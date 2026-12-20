@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         system: [x86_64-linux, aarch64-linux]
-        nixpkgs: [locked, nixos-unstable, nixos-26.05]
+        nixpkgs: [locked, nixos-unstable, nixos-26.05, nixos-26.11]
         include:
           - system: x86_64-linux
             runner: ubuntu-latest
