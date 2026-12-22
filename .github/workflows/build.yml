@@ -4,8 +4,9 @@ on: [push, pull_request, workflow_dispatch]
 jobs:
   # The Mac mini (self-hosted, label macmini) for pushes and manual runs when its heartbeat
   # (~/actions-runner/dux-macmini-heartbeat.sh on the Mac mini, every minute) says it's online and idle
-  # within the last 3 minutes; GitHub's Mac otherwise. Pull requests always use GitHub's Mac, so no
-  # pull request code ever runs on the Mac mini.
+  # within the last 3 minutes; GitHub's Mac otherwise, and for pull requests. This only picks a runner,
+  # it doesn't protect the Mac mini: a fork's pull request can change this file. Keeping forks off it is
+  # up to the repo's Actions approval setting and the runner itself.
   gate:
     name: Pick macOS runner
     runs-on: ubuntu-latest
