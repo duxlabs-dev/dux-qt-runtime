@@ -2,13 +2,12 @@ name: Build
 on: [push, pull_request, workflow_dispatch]
 
 jobs:
-  # The Mac mini (self-hosted, label macmini) for pushes and manual runs when its heartbeat
-  # (~/actions-runner/dux-macmini-heartbeat.sh on the Mac mini, every minute) says it's online and idle
-  # within the last 3 minutes; GitHub's Mac otherwise, and for pull requests. This only picks a runner,
-  # it doesn't protect the Mac mini: a fork's pull request can change this file. Keeping forks off it is
-  # up to the repo's Actions approval setting and the runner itself.
+  # macOS runs on master only, not on pull requests or other branches. It uses the Mac mini (self-hosted,
+  # label macmini) when its heartbeat (~/actions-runner/dux-macmini-heartbeat.sh on the Mac mini, every
+  # minute) says it's online and idle within the last 3 minutes; GitHub's Mac otherwise.
   gate:
     name: Pick macOS runner
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     outputs:
       mac: ${{ steps.pick.outputs.mac }}
@@ -16,10 +15,9 @@ jobs:
       - id: pick
         env:
           MACMINI: ${{ vars.MACMINI }}
-          EVENT: ${{ github.event_name }}
         run: |
           read -r seen status busy <<< "${MACMINI:-0 offline true}"
-          if [ "$EVENT" != pull_request ] && [ $(( $(date +%s) - seen )) -lt 180 ] && [ "$status" = online ] && [ "$busy" = false ]; then
+          if [ $(( $(date +%s) - seen )) -lt 180 ] && [ "$status" = online ] && [ "$busy" = false ]; then
             echo 'mac=["self-hosted","macmini"]' >> "$GITHUB_OUTPUT"
           else
             echo 'mac="macos-latest"' >> "$GITHUB_OUTPUT"
@@ -96,6 +94,7 @@ jobs:
   macos:
     name: macOS
     needs: gate
+    if: github.ref == 'refs/heads/master'
     runs-on: ${{ fromJSON(needs.gate.outputs.mac) }}
     steps:
       - uses: actions/checkout@v4
