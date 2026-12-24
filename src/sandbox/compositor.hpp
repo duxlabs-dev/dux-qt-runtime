@@ -47,7 +47,9 @@ constexpr int MAX_POPUP_AXIS = 1024;
 constexpr int MAX_POPUP_OFFSET = 512;
 // Files of buffers the shell holds open for one worker: one for each pool of memory, and at
 // most two for each plane of a GPU buffer.
-constexpr int MAX_BUFFER_FDS = 512;
+constexpr int MAX_BUFFER_FDS = MAX_SURFACES * 3;
+// A worker with this few is not the one to disconnect when the shell runs out of them.
+constexpr int FEW_BUFFER_FDS = 32;
 // Windows of its own a worker has on the screens at a time, if it may have any.
 constexpr int MAX_LAYER_SURFACES = 8;
 constexpr int MAX_NAMESPACE_LENGTH = 64;
@@ -63,6 +65,10 @@ constexpr int COMMITS_PER_WINDOW = 25;
 constexpr qint64 COPIED_BYTES_PER_COMMIT = 256LL * 1024;
 // The same for rows, as each can be a read of its own however short it is.
 constexpr int COPIED_ROWS_PER_COMMIT = 256;
+
+// If the shell can open files for a worker and still have a quarter of what it may open for
+// itself. All workers draw on that one number, whatever each may have.
+[[nodiscard]] bool filesLeft();
 } // namespace limits
 
 // One connected worker.
@@ -107,6 +113,8 @@ public:
 	// Disconnects the worker for breaking a limit or the protocol.
 	void kick(const char* reason);
 	// The count of buffer files the shell holds open for this worker.
+	// If it may have the shell hold one more. Disconnects it if not.
+	[[nodiscard]] bool takesBufferFd();
 	[[nodiscard]] const std::shared_ptr<std::atomic<int>>& bufferFds() const {
 		return this->mBufferFds;
 	}

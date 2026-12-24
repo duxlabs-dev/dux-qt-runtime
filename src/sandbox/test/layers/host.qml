@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell._Window
 import Quickshell.Sandbox
 
 QtObject {
@@ -20,6 +21,7 @@ QtObject {
 			required property bool keyboard
 			required property bool atBottom
 			required property QtObject window
+			property bool stops: false
 
 			objectName: "mark"
 			x: 28
@@ -27,6 +29,23 @@ QtObject {
 			width: 10
 			height: 8
 			color: keyboard ? "#ff0000" : "#ffffff"
+
+			MouseArea {
+				anchors.fill: parent
+				enabled: parent.stops
+				onClicked: allowed.running = false
+			}
+		}
+	}
+
+	property FloatingWindow embedding: FloatingWindow {
+		objectName: "embedding"
+		implicitWidth: 100
+		implicitHeight: 100
+
+		SandboxSurface {
+			sandbox: allowed
+			name: "embedded"
 		}
 	}
 

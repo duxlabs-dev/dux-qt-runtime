@@ -7,7 +7,6 @@
 #include <utility>
 #include <vector>
 
-#include <qalgorithms.h>
 #include <qevent.h>
 #include <qguiapplication.h>
 #include <qimage.h>
@@ -276,8 +275,18 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 		QObject::disconnect(this->layer->popupSet(), nullptr, this, nullptr);
 	}
 
-	qDeleteAll(this->hostPopups);
-	this->hostPopups.clear();
+	// Not at once: this can be the answer to a click on something of the shell's in one of them.
+	for (auto* window: std::exchange(this->hostPopups, {})) {
+		auto* content = window->findChild<SandboxSurface*>(QStringLiteral("content"));
+
+		if (auto* open = content->popup.data()) {
+			QObject::disconnect(window, nullptr, open, nullptr);
+			open->hostWindow = nullptr;
+		}
+
+		content->setPopup(nullptr, QSize());
+		window->deleteLater();
+	}
 
 	this->toplevel = toplevel;
 	this->popup = popup;
@@ -499,7 +508,7 @@ void SandboxSurface::onContentChanged() {
 	                 && (this->toplevel ? this->toplevel->isMapped()
 	                     : this->popup  ? this->popup->isMapped()
 	                                    : this->layer->isMapped());
-	auto size = mapped ? surface->size() : QSize();
+	auto size = mapped ? surface->size() : QSize(0, 0);
 
 	// The shell's window for a popup is as large as this says, which is no more than a popup
 	// may ask for and the screen holds, whatever it then drew.

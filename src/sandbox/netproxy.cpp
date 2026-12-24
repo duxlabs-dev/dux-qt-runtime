@@ -28,6 +28,7 @@
 #include <unistd.h>
 
 #include "../core/logcat.hpp"
+#include "compositor.hpp"
 
 namespace qs::sandbox {
 
@@ -244,7 +245,7 @@ void NetProxy::onReadable() {
 
 	// No more connections than a plugin has use for. One over that is answered with no socket.
 	const auto allowed = this->connections < MAX_CONNECTIONS
-	                  && this->windowCount < MAX_CONNECTIONS_PER_MINUTE
+	                  && this->windowCount < MAX_CONNECTIONS_PER_MINUTE && limits::filesLeft()
 	                  && socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair.data()) == 0;
 
 	const auto answered = this->answer(pair.at(1));

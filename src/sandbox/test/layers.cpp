@@ -31,6 +31,7 @@
 
 #include "../../core/qmlglobal.hpp"
 #include "../../core/region.hpp"
+#include "../../core/reload.hpp"
 #include "../../core/types.hpp"
 #include "../../window/panelinterface.hpp"
 #include "../../window/popupwindow.hpp"
@@ -216,6 +217,18 @@ void TestLayers::overlayMask() {
 	QTRY_VERIFY_WITH_TIMEOUT(window->property("mask").value<PendingRegion*>() != nullptr, 10000);
 	auto* mask = window->property("mask").value<PendingRegion*>();
 	QCOMPARE(mask->applyTo(QRect(0, 0, 120, 60)), QRegion(0, 0, 60, 60));
+
+	// Only what changes it has the shell work it out again.
+	auto changes = 0;
+	const QObject counting;
+	auto* proxy = qobject_cast<ProxyWindowBase*>(window);
+	QObject::connect(proxy, &ProxyWindowBase::maskChanged, &counting, [&] { changes++; });
+	QObject::connect(mask, &PendingRegion::changed, &counting, [&] { changes++; });
+	this->send("keyboard", {{"keyboard", 0}});
+	QTRY_COMPARE_WITH_TIMEOUT(window->property("keyboardFocus").toInt(), 0, 10000);
+	this->send("keyboard", {{"keyboard", 1}});
+	QTRY_COMPARE_WITH_TIMEOUT(window->property("keyboardFocus").toInt(), 1, 10000);
+	QCOMPARE(changes, 0);
 }
 
 // Any window of a worker can show what is typed into another one of it, so all the marks warn
@@ -595,6 +608,36 @@ void TestLayers::stop() {
 	this->sandbox->setProperty("running", false);
 	QTRY_COMPARE_WITH_TIMEOUT(this->windows().size(), 0, 10000);
 	QCOMPARE(this->sandbox->findChildren<QObject*>("mark").size(), 0);
+}
+
+// The shell's own mark on a popup can be a button that ends the worker, and so the popup.
+void TestLayers::stopFromPopup() {
+	auto* embedding = this->engine->rootObjects().first()->findChild<QObject*>("embedding");
+	QVERIFY(embedding);
+	// What the engine of a shell does.
+	qobject_cast<Reloadable*>(embedding)->reload(nullptr);
+	this->events.clear();
+	QCOMPARE(startWorker(this->sandbox, this->events), "");
+	this->send("inner", {{"visible", true}});
+
+	const auto popup = [&] {
+		for (auto* child: embedding->findChildren<QObject*>()) {
+			if (child->inherits("ProxyPopupWindow")) return child;
+		}
+
+		return static_cast<QObject*>(nullptr);
+	};
+
+	QTRY_VERIFY_WITH_TIMEOUT(popup() != nullptr, 10000);
+	QTRY_VERIFY_WITH_TIMEOUT(popup()->property("visible").toBool(), 10000);
+	auto* mark = popup()->findChild<QObject*>("mark");
+	QVERIFY(mark);
+
+	mark->setProperty("stops", true);
+	QTest::mouseClick(TestLayers::backing(popup()), Qt::LeftButton, {}, QPoint(33, 12));
+	QVERIFY(!this->sandbox->property("running").toBool());
+	QTRY_VERIFY(popup() == nullptr);
+	embedding->setProperty("visible", false);
 }
 
 void TestLayers::withoutPermission() {

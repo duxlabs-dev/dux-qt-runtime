@@ -53,6 +53,7 @@ QS_LOGGING_CATEGORY(logWorker, "quickshell.sandbox.host", QtWarningMsg);
 // Set by prepareWorker, taken over by the connection once Qt runs.
 int CONTROL_FD = -1;                  // NOLINT
 QJsonObject* START_CONTEXT = nullptr; // NOLINT
+WorkerConnection* INSTANCE = nullptr; // NOLINT
 bool HOST_PROCESSES = false;          // NOLINT
 // The programs the shell is asked to run. Empty for all of them.
 QList<QString>* HOST_PROGRAMS = nullptr; // NOLINT
@@ -225,18 +226,16 @@ void workerLoaded() {
 }
 
 WorkerConnection* WorkerConnection::instance() {
-	static WorkerConnection* instance = nullptr; // NOLINT
-
-	if (!instance && CONTROL_FD != -1) {
+	if (!INSTANCE && CONTROL_FD != -1) {
 		const auto context = START_CONTEXT ? *START_CONTEXT : QJsonObject();
 		delete START_CONTEXT;
 		START_CONTEXT = nullptr;
 
-		instance = new WorkerConnection(CONTROL_FD, context);
+		INSTANCE = new WorkerConnection(CONTROL_FD, context);
 		CONTROL_FD = -1;
 	}
 
-	return instance;
+	return INSTANCE;
 }
 
 WorkerConnection::WorkerConnection(int fd, QJsonObject context)
@@ -271,6 +270,13 @@ WorkerConnection::WorkerConnection(int fd, QJsonObject context)
 
 		    this->send({{"t", "ipc.targets"}, {"targets", list}});
 	    };
+}
+
+// Goes with the application, before the QML that still has processes and IPC handlers does.
+WorkerConnection::~WorkerConnection() {
+	qs::io::process::ProcessRelay::set(nullptr);
+	qs::io::ipc::IpcHandlerRegistry::targetsChanged = nullptr;
+	INSTANCE = nullptr;
 }
 
 namespace {

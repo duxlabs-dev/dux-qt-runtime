@@ -158,7 +158,7 @@ private:
 	QPointer<QQuickWindow> watchedWindow;
 	QString mName;
 	bool mMapped = false;
-	QSize mSurfaceSize;
+	QSize mSurfaceSize = QSize(0, 0);
 	QSize popupBound;
 	bool mFill = false;
 	bool mFocusOnPress = true;

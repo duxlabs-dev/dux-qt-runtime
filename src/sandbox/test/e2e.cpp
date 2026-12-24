@@ -677,6 +677,7 @@ void TestSandbox::persistentHome() {
 
 	this->sandbox->setProperty("running", false);
 	QVERIFY(!this->surface->property("mapped").toBool());
+	QCOMPARE(this->surface->property("implicitWidth").toInt(), 0);
 	QTRY_COMPARE(this->pixel(20 + 60, 30 + 40), QColor("#0000ff"));
 
 	QCOMPARE(restart(home), "");

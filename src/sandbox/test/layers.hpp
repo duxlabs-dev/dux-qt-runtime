@@ -28,6 +28,7 @@ private slots:
 	void floatingWindow();
 	void windowLimit();
 	void stop();
+	void stopFromPopup();
 	void withoutPermission();
 
 private:

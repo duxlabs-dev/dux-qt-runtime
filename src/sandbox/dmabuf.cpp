@@ -129,9 +129,8 @@ void DmabufParams::zwp_linux_buffer_params_v1_add(
 	auto* session = ClientSession::fromClient(resource->client());
 	if (!this->contents->held && session) this->contents->held = session->bufferFds();
 
-	if (!this->contents->held || this->contents->held->load() >= limits::MAX_BUFFER_FDS) {
+	if (!session || !session->takesBufferFd()) {
 		closeFd();
-		if (session) session->kick("too many buffers");
 		return;
 	}
 

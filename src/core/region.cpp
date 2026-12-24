@@ -287,6 +287,12 @@ QQmlListProperty<PendingRegion> PendingRegion::regions() {
 	);
 }
 
+void PendingRegion::setRects(const QRegion& rects) {
+	if (rects == this->mRects) return;
+	this->mRects = rects;
+	emit this->changed();
+}
+
 bool PendingRegion::empty() const {
 	return this->mItem == nullptr && this->mX == 0 && this->mY == 0 && this->mWidth == 0
 	    && this->mHeight == 0;
@@ -377,6 +383,8 @@ QRegion PendingRegion::build(Bound bound) const {
 		}
 	}
 
+	region += this->mRects;
+
 	for (const auto& childRegion: this->mRegions) {
 		region = childRegion->applyTo(region);
 	}
@@ -420,6 +428,8 @@ QRegion PendingRegion::buildBounded(Bound bound) const {
 
 		region = rasterize(shape, bound == Bound::Inside);
 	}
+
+	region += this->mRects;
 
 	for (const auto& childRegion: this->mRegions) {
 		region = childRegion->applyTo(region, bound);

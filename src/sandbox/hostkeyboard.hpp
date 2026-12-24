@@ -49,6 +49,7 @@ public:
 signals:
 	void keymapChanged();
 	void modifiersChanged();
+	void repeatInfoChanged();
 
 private:
 	void releaseKeyboard();

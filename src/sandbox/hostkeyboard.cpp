@@ -269,8 +269,10 @@ void HostKeyboard::onRepeatInfo(
     int32_t delay
 ) {
 	auto* self = static_cast<HostKeyboard*>(data);
+	if (rate == self->mRepeatRate && delay == self->mRepeatDelay) return;
 	self->mRepeatRate = rate;
 	self->mRepeatDelay = delay;
+	emit self->repeatInfoChanged();
 }
 
 } // namespace qs::sandbox

@@ -272,7 +272,7 @@ What a worker has:
   is `plugin` unless it is made of letters, digits, `_`, `:` and `-`, and
   they go when the worker does. Such a window can cover a screen and take
   every key typed while it is open, so this is off unless the shell turns it
-  on. A `FloatingWindow` of the worker's is shown by a floating window of
+  on. On X11 the worker gets none. A `FloatingWindow` of the worker's is shown by a floating window of
   the shell's the same way, with the worker's title and size bounds, and
   counts among the eight. Closing it asks the worker to close its own.
   `layerMark` is a component of the shell's that each of these windows, and
@@ -367,8 +367,9 @@ protocol objects, commits more than 1000 frames a second, or sends more than
 16 MiB or 4000 messages a second on the message channel. The first frame of a
 surface, and one that replaces a frame never shown, count once more for every
 256 KiB or 256 rows copied. Calls are refused while 256 of them, or 8 MiB,
-wait for an answer. A worker has 512 open buffer files, 64 processes and 24
-connections through the shell at most.
+wait for an answer. A worker has 192 open buffer files, 64 processes and 24
+connections through the shell at most, and gets no more of any while the shell
+has three quarters of the files open that it may.
 
 A worker draws frames only while its `SandboxSurface` is visible in a shown
 window. An idle one uses no CPU. Measured on machines without a GPU, where a

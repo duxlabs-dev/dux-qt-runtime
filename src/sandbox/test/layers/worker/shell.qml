@@ -147,9 +147,20 @@ ShellRoot {
 	}
 
 	SandboxWindow {
+		id: embedded
+
 		name: "embedded"
 		implicitWidth: 30
 		implicitHeight: 30
+	}
+
+	PopupWindow {
+		id: inner
+
+		anchor.window: embedded
+		implicitWidth: 80
+		implicitHeight: 50
+		color: "#ffff00"
 	}
 
 	Component.onCompleted: SandboxHost.send("screens", {
@@ -170,6 +181,8 @@ ShellRoot {
 				window.implicitHeight = data.height;
 			} else if (name === "menu") {
 				menu.visible = data.visible;
+			} else if (name === "inner") {
+				inner.visible = data.visible;
 			} else if (name === "far") {
 				far.visible = data.visible;
 			} else if (name === "keyboard") {

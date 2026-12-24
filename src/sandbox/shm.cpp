@@ -188,9 +188,8 @@ void Shm::shm_create_pool(Resource* resource, uint32_t id, int32_t fd, int32_t s
 	}
 
 	// Each one is a file the shell keeps open, of which it has only so many.
-	if (session->bufferFds()->load() >= limits::MAX_BUFFER_FDS) {
+	if (!session->takesBufferFd()) {
 		close(fd);
-		session->kick("too many buffers");
 		return;
 	}
 

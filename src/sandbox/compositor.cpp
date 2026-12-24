@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <utility>
 
+#include <fcntl.h>
 #include <qcoreapplication.h>
 #include <qelapsedtimer.h>
 #include <qguiapplication.h>
@@ -20,6 +21,7 @@
 #include <qtmetamacros.h>
 #include <qtypes.h>
 #include <qwayland-server-wayland.h>
+#include <sys/resource.h>
 #include <unistd.h>
 #include <wayland-server-core.h>
 #include <wayland-server-protocol.h>
@@ -91,6 +93,33 @@ void ClientSession::onResourceCreated(wl_listener* listener, void* /*data*/) {
 
 	session->resourcesCreated = live;
 	if (live >= limits::MAX_RESOURCES) session->kick("too many protocol objects");
+}
+
+bool limits::filesLeft() {
+	// The lowest number that is free, so all below it are taken.
+	const auto next = open("/dev/null", O_RDONLY | O_CLOEXEC); // NOLINT(*-vararg)
+	if (next == -1) return false;
+	close(next);
+
+	struct rlimit most = {};
+	if (getrlimit(RLIMIT_NOFILE, &most) == -1) return true;
+	return static_cast<rlim_t>(next) < most.rlim_cur - most.rlim_cur / 4;
+}
+
+bool ClientSession::takesBufferFd() {
+	const auto held = this->mBufferFds->load();
+
+	if (held >= limits::MAX_BUFFER_FDS) {
+		this->kick("too many buffers");
+		return false;
+	}
+
+	if (held >= limits::FEW_BUFFER_FDS && !limits::filesLeft()) {
+		this->kick("too many buffers for the files the shell has left");
+		return false;
+	}
+
+	return true;
 }
 
 bool ClientSession::countCommit(int count) {

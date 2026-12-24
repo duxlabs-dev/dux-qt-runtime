@@ -16,7 +16,6 @@
 #include <qqmlcomponent.h>
 #include <qqmlcontext.h>
 #include <qqmlengine.h>
-#include <qqmllist.h>
 #include <qquickitem.h>
 #include <qrect.h>
 #include <qregion.h>
@@ -123,28 +122,22 @@ QVariantMap windowProperties(const LayerState& state) {
 
 // The part of the window that takes input is the part of the worker's surface that does.
 void applyInputRegion(ProxyWindowBase* window, const QRegion* region) {
-	auto* before = window->mask();
+	auto* mask = window->mask();
 
 	if (!region) {
 		window->setMask(nullptr);
-		delete before;
+		delete mask;
 		return;
 	}
 
-	auto* mask = new PendingRegion(window);
-	auto parts = mask->regions();
-
-	for (const auto& rect: *region) {
-		auto* part = new PendingRegion(mask);
-		part->setProperty("x", rect.x());
-		part->setProperty("y", rect.y());
-		part->setProperty("width", rect.width());
-		part->setProperty("height", rect.height());
-		parts.append(&parts, part);
+	if (mask) {
+		mask->setRects(*region);
+		return;
 	}
 
+	mask = new PendingRegion(window);
+	mask->setRects(*region);
 	window->setMask(mask);
-	delete before;
 }
 
 // One part in this many of a screen is the most a worker's windows keep free for themselves,

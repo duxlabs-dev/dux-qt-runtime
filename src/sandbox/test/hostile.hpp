@@ -16,6 +16,7 @@ private slots:
 	static void limits();
 	static void protocolErrors_data(); // NOLINT(readability-identifier-naming)
 	static void protocolErrors();
+	static void sharedFiles();
 	static void destroyOutOfOrder();
 	static void inputAfterDestroy();
 	static void kickSilentClient();

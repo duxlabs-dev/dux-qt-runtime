@@ -315,6 +315,12 @@ void Sandbox::start() {
 	}
 #endif
 
+	const auto layerSurfaces = this->mLayerSurfaces && QGuiApplication::platformName() != "xcb";
+
+	if (this->mLayerSurfaces && !layerSurfaces) {
+		qmlWarning(this) << "layerSurfaces needs a Wayland session. The worker gets no windows.";
+	}
+
 	const LaunchRequest request = {
 	    .entry = this->mEntry,
 	    .readPaths = this->mReadPaths,
@@ -382,9 +388,9 @@ void Sandbox::start() {
 
 	session->setDefaultScale(qGuiApp->devicePixelRatio());
 	session->setGpu(!renderNode.isEmpty());
-	session->setLayerSurfaces(this->mLayerSurfaces);
+	session->setLayerSurfaces(layerSurfaces);
 	session->setWindowsHidden(this->mWindowsHidden);
-	if (this->mLayerSurfaces) new LayerHost(session, this, this->mLayerMark);
+	if (layerSurfaces) new LayerHost(session, this, this->mLayerMark);
 
 	if (this->mGpuActive != !renderNode.isEmpty()) {
 		this->mGpuActive = !renderNode.isEmpty();
@@ -796,6 +802,8 @@ Sandbox::spawn(qint64 id, const QJsonValue& asked, const QVariantMap& options, b
 	if (this->processes.size() + this->detachedProcesses.size() >= MAX_PROCESSES) {
 		return QStringLiteral("too many running processes");
 	}
+
+	if (!limits::filesLeft()) return QStringLiteral("the shell has too many files open");
 
 	if (detached) {
 		// Not among `processes`, whose ids are the worker's to write to and signal. Without the

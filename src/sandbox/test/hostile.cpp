@@ -20,6 +20,7 @@
 #include <qpointer.h>
 #include <qqmlengine.h>
 #include <qrect.h>
+#include <qscopeguard.h>
 #include <qscreen.h>
 #include <qsize.h>
 #include <qstring.h>
@@ -29,6 +30,7 @@
 #include <qtestsupport_core.h>
 #include <qtypes.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -550,6 +552,39 @@ void TestHostileClient::limits() {
 	const auto result = run(body);
 	QVERIFY(!result.result);
 	QVERIFY(result.kicked);
+}
+
+// What each worker may have does not count on the others having theirs.
+void TestHostileClient::sharedFiles() {
+	struct rlimit before = {};
+	QCOMPARE(getrlimit(RLIMIT_NOFILE, &before), 0);
+	const auto restore = qScopeGuard([&] { setrlimit(RLIMIT_NOFILE, &before); });
+	auto few = before;
+	few.rlim_cur = 200;
+	QCOMPARE(setrlimit(RLIMIT_NOFILE, &few), 0);
+
+	QTest::ignoreMessage(
+	    QtWarningMsg,
+	    "Disconnecting sandboxed client: too many buffers for the files the shell has left"
+	);
+
+	const auto greedy = run([](Client& client) {
+		for (auto i = 0; i != limits::MAX_BUFFER_FDS; i++) {
+			(void) client.createBuffer(8, 8);
+			if (!client.roundtrip()) return false;
+		}
+
+		return true;
+	});
+
+	QVERIFY(greedy.kicked);
+
+	const auto modest = run([](Client& client) {
+		client.draw(client.createWindow("fine"), 8, 8);
+		return client.roundtrip();
+	});
+
+	QVERIFY(modest.result && !modest.kicked);
 }
 
 void TestHostileClient::destroyOutOfOrder() {

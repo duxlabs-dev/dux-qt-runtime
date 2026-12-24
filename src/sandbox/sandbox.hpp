@@ -260,6 +260,8 @@ class Sandbox // NOLINT(misc-multiple-inheritance)
 	/// shell's screens by their names and sizes. A worker has eight such windows at most.
 	/// Such a window can cover the screen and take every key typed while it is open, so
 	/// this is for workers that are trusted with that.
+	///
+	/// Only in a Wayland session. On X11 the worker gets none of these windows.
 	Q_PROPERTY(bool layerSurfaces READ layerSurfaces WRITE setLayerSurfaces NOTIFY layerSurfacesChanged);
 	/// Something of the shell's own to draw on every window the worker has through
 	/// @@layerSurfaces, and with that set on every popup it opens, such as a badge that says

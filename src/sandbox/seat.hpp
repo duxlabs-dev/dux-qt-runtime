@@ -83,6 +83,7 @@ private slots:
 	void onPointerFocusDestroyed();
 	void onKeyboardFocusDestroyed();
 	void onKeymapChanged();
+	void onRepeatInfoChanged();
 	void onModifiersChanged();
 
 private:

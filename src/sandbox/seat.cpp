@@ -83,6 +83,13 @@ Seat::Seat(Compositor* compositor)
 
 	QObject::connect(
 	    this->hostKeyboard,
+	    &HostKeyboard::repeatInfoChanged,
+	    this,
+	    &Seat::onRepeatInfoChanged
+	);
+
+	QObject::connect(
+	    this->hostKeyboard,
 	    &HostKeyboard::modifiersChanged,
 	    this,
 	    &Seat::onModifiersChanged
@@ -400,6 +407,21 @@ void Seat::onKeymapChanged() {
 		    Keyboard::keymap_format_xkb_v1,
 		    this->hostKeyboard->keymapFd(),
 		    this->hostKeyboard->keymapSize()
+		);
+	}
+
+	this->compositor->scheduleFlush();
+}
+
+// The worker repeats held keys itself.
+void Seat::onRepeatInfoChanged() {
+	for (auto* resource: this->keyboard.resourceMap()) {
+		if (resource->version() < 4) continue;
+
+		this->keyboard.send_repeat_info(
+		    resource->handle,
+		    this->hostKeyboard->repeatRate(),
+		    this->hostKeyboard->repeatDelay()
 		);
 	}
 

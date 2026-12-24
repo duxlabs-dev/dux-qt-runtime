@@ -35,7 +35,10 @@ class WorkerConnection
 	Q_OBJECT;
 
 public:
-	// Null outside of a worker.
+	~WorkerConnection() override;
+	Q_DISABLE_COPY_MOVE(WorkerConnection);
+
+	// Null outside of a worker, and once the application is gone.
 	static WorkerConnection* instance();
 
 	[[nodiscard]] QJsonObject context() const { return this->mContext; }
