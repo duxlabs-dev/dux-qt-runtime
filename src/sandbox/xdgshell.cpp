@@ -4,6 +4,7 @@
 
 #include <qbytearray.h>
 #include <qlatin1stringview.h>
+#include <qobject.h>
 #include <qpoint.h>
 #include <qrect.h>
 #include <qsize.h>
@@ -382,7 +383,19 @@ void Toplevel::setMapped(bool mapped) {
 	emit this->mappedChanged();
 }
 
-void Toplevel::setRequestedSize(QSize size) {
+void Toplevel::setRequestedSize(const QObject* viewer, QSize size) {
+	this->sizedBy = viewer;
+	this->changeRequestedSize(size);
+}
+
+void Toplevel::releaseRequestedSize(const QObject* viewer) {
+	if (viewer != this->sizedBy) return;
+	this->sizedBy = nullptr;
+	emit this->requestedSizeReleased();
+	if (!this->sizedBy) this->changeRequestedSize(QSize());
+}
+
+void Toplevel::changeRequestedSize(QSize size) {
 	if (size.isEmpty()) size = QSize(0, 0);
 	if (size == this->requestedSize) return;
 	this->requestedSize = size;

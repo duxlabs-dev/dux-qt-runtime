@@ -241,8 +241,11 @@ public:
 	[[nodiscard]] QSize minimumSize() const { return this->mMinimumSize; }
 	[[nodiscard]] QSize maximumSize() const { return this->mMaximumSize; }
 
-	// An empty size leaves the size to the worker.
-	void setRequestedSize(QSize size);
+	// The size `viewer`, an item that shows the window, wants it to have.
+	void setRequestedSize(const QObject* viewer, QSize size);
+	// Leaves the size to the worker again, unless another item asks for one. Does nothing if
+	// the size is not from `viewer`.
+	void releaseRequestedSize(const QObject* viewer);
 	void setActivated(bool activated);
 	void sendInitialConfigure();
 	void sendClose();
@@ -256,6 +259,8 @@ public:
 signals:
 	void titleChanged();
 	void mappedChanged();
+	// The item that gave the window its size no longer does. Another may, right away.
+	void requestedSizeReleased();
 	void toplevelDestroyed();
 
 protected:
@@ -269,6 +274,7 @@ protected:
 
 private:
 	void sendConfigure();
+	void changeRequestedSize(QSize size);
 
 	XdgSurface* xdgSurface;
 	QPointer<ClientSession> session;
@@ -277,6 +283,8 @@ private:
 	QSize mMaximumSize = QSize(0, 0);
 	bool floating = false;
 	QSize requestedSize = QSize(0, 0);
+	// Only compared, never used: the item the requested size is from.
+	const QObject* sizedBy = nullptr;
 	bool activated = false;
 	bool mMapped = false;
 	bool initialConfigureSent = false;

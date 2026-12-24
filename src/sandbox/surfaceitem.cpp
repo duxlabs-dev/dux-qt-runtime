@@ -255,11 +255,11 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 
 	this->gavePointer = false;
 	this->gaveKeyboard = false;
-	this->gaveSize = false;
 
 	if (this->toplevel) {
 		QObject::disconnect(this->toplevel, nullptr, this, nullptr);
 		QObject::disconnect(this->toplevel->popupSet(), nullptr, this, nullptr);
+		this->toplevel->releaseRequestedSize(this);
 	}
 
 	if (this->popup) QObject::disconnect(this->popup, nullptr, this, nullptr);
@@ -282,6 +282,12 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 
 	if (toplevel) {
 		QObject::connect(toplevel, &Toplevel::mappedChanged, this, &SandboxSurface::onContentChanged);
+		QObject::connect(
+		    toplevel,
+		    &Toplevel::requestedSizeReleased,
+		    this,
+		    &SandboxSurface::updateRequestedSize
+		);
 	}
 
 	if (popup) {
@@ -512,10 +518,12 @@ void SandboxSurface::updateRequestedSize() {
 
 	if (!this->toplevel) return;
 
-	if (!this->mFill && !this->gaveSize) return;
-	const auto size = this->mFill ? QSize(qRound(this->width()), qRound(this->height())) : QSize();
-	this->gaveSize = this->mFill;
-	this->toplevel->setRequestedSize(size);
+	if (this->mFill) {
+		const auto size = QSize(qRound(this->width()), qRound(this->height()));
+		this->toplevel->setRequestedSize(this, size);
+	} else {
+		this->toplevel->releaseRequestedSize(this);
+	}
 }
 
 void SandboxSurface::updateScale() {

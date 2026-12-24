@@ -304,6 +304,42 @@ void TestSandbox::fillResize() {
 	QCOMPARE(this->surface->property("implicitWidth").toReal(), 150.0);
 }
 
+// A window has the size of an item that fills with it only while that item shows it.
+void TestSandbox::fillTakenOver() {
+	auto* second = this->window->findChild<QObject*>("second");
+	const auto width = this->surface->property("width");
+	const auto height = this->surface->property("height");
+	this->surface->setProperty("width", 200);
+	this->surface->setProperty("height", 90);
+	this->surface->setProperty("fill", true);
+	second->setProperty("name", "main");
+	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(200, 90));
+
+	// What is left does not fill, so the worker chooses again.
+	this->surface->setProperty("name", "second");
+	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(150, 80));
+
+	// What is left does fill, so its size is next.
+	second->setProperty("width", 100);
+	second->setProperty("height", 60);
+	second->setProperty("fill", true);
+	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(100, 60));
+	this->surface->setProperty("name", "main");
+	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(200, 90));
+	this->surface->setProperty("name", "second");
+	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(100, 60));
+
+	second->setProperty("fill", false);
+	second->setProperty("width", QVariant());
+	second->setProperty("height", QVariant());
+	second->setProperty("name", "second");
+	this->surface->setProperty("fill", false);
+	this->surface->setProperty("width", width);
+	this->surface->setProperty("height", height);
+	this->surface->setProperty("name", "main");
+	QTRY_COMPARE(this->surface->property("surfaceSize").toSize(), QSize(150, 80));
+}
+
 // Two items can show one window, and the keyboard is with one of them.
 void TestSandbox::secondViewer() {
 	auto* second = this->window->findChild<QObject*>("second");

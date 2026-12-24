@@ -27,6 +27,7 @@ private slots:
 	void pendingRequestSize();
 	void failedFork();
 	void fillResize();
+	void fillTakenOver();
 	void secondViewer();
 	void confinement();
 	static void seccompSyncFailure();

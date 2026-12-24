@@ -164,7 +164,6 @@ private:
 	// What this item gave the window, and no other item that shows it: only that is taken back.
 	bool gavePointer = false;
 	bool gaveKeyboard = false;
-	bool gaveSize = false;
 	// How far the content is drawn from the item's own position, to land on whole pixels.
 	QPointF pixelOffset;
 };
