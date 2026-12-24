@@ -160,6 +160,17 @@ QSize screenSize(const QScreen* screen) {
 	return size;
 }
 
+// The bounds the worker set for the size of a floating window, as properties of the shell's.
+QVariantMap sizeBounds(const Toplevel* toplevel) {
+	const auto most = toplevel->maximumSize();
+	const auto bound = [](int length) { return length == 0 ? limits::MAX_BUFFER_AXIS : length; };
+
+	return {
+	    {"minimumSize", toplevel->minimumSize().boundedTo(screenSize(nullptr))},
+	    {"maximumSize", QSize(bound(most.width()), bound(most.height()))},
+	};
+}
+
 // Bounds the margins to what keeps all of the window in `room`. One only counts on a side
 // the window is anchored to, and between two the window is as large as they leave it.
 void boundMargins(LayerState& state, QSize room) {
@@ -562,10 +573,7 @@ void LayerHost::onToplevelMapped(Toplevel* toplevel) {
 	    {"implicitHeight", size.height()},
 	};
 
-	const auto least = toplevel->minimumSize().boundedTo(screen);
-	if (!least.isEmpty()) properties.insert("minimumSize", least);
-	if (!toplevel->maximumSize().isEmpty()) properties.insert("maximumSize", toplevel->maximumSize());
-
+	properties.insert(sizeBounds(toplevel));
 	auto* window = this->create(HOST_FLOATING, properties);
 
 	if (!window) {
@@ -581,6 +589,13 @@ void LayerHost::onToplevelMapped(Toplevel* toplevel) {
 
 	QObject::connect(toplevel, &Toplevel::titleChanged, window, [window, toplevel] {
 		window->setProperty("title", toplevel->title());
+	});
+
+	QObject::connect(toplevel, &Toplevel::sizeBoundsChanged, window, [window, toplevel] {
+		const auto bounds = sizeBounds(toplevel);
+		for (const auto& [name, value]: bounds.asKeyValueRange()) {
+			window->setProperty(name.toUtf8().constData(), value);
+		}
 	});
 
 	// Closed by the user: the worker is asked to close its own, and this one is gone either way.

@@ -140,6 +140,9 @@ public:
 	bool add(Popup* popup);
 	void remove(Popup* popup) { this->popups.removeOne(popup); }
 
+	// The item showing the window that last gave it the pointer or the keyboard.
+	QPointer<QObject> lastUsed;
+
 signals:
 	void added(qs::sandbox::Popup* popup);
 
@@ -179,6 +182,7 @@ public:
 
 	[[nodiscard]] const PopupPlacement& placement() const { return this->mPlacement; }
 	[[nodiscard]] bool isMapped() const { return this->mMapped; }
+	[[nodiscard]] bool isDismissed() const { return this->dismissed; }
 	// If the worker asked for the keyboard to go to the popup while it is open.
 	// Comes after the shell was told of the popup, and before it is mapped.
 	[[nodiscard]] bool wantsGrab() const { return this->mGrab; }
@@ -188,6 +192,9 @@ public:
 	// Tells the worker the popup is gone from the screen.
 	void dismiss();
 	void xdgSurfaceDestroyed() { this->xdgSurface = nullptr; }
+
+	// The shell's window for it, of the one item that opened it.
+	QPointer<QObject> hostWindow;
 
 signals:
 	void mappedChanged();
@@ -254,10 +261,13 @@ public:
 	[[nodiscard]] PopupSet* popupSet() { return &this->mPopups; }
 
 	void setMapped(bool mapped);
+	// Takes up the size bounds the worker set since its last commit.
+	void commitSizeBounds();
 	void xdgSurfaceDestroyed() { this->xdgSurface = nullptr; }
 
 signals:
 	void titleChanged();
+	void sizeBoundsChanged();
 	void mappedChanged();
 	// The item that gave the window its size no longer does. Another may, right away.
 	void requestedSizeReleased();
@@ -281,6 +291,8 @@ private:
 	QString mTitle;
 	QSize mMinimumSize = QSize(0, 0);
 	QSize mMaximumSize = QSize(0, 0);
+	QSize pendingMinimumSize = QSize(0, 0);
+	QSize pendingMaximumSize = QSize(0, 0);
 	bool floating = false;
 	QSize requestedSize = QSize(0, 0);
 	// Only compared, never used: the item the requested size is from.

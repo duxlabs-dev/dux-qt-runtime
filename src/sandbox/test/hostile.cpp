@@ -394,9 +394,14 @@ void TestHostileClient::limits_data() {
 	row("memory", "surface contents over the memory limit", [](Client& client) {
 		constexpr qint64 side = 4096;
 		constexpr auto fitting = limits::MAX_SESSION_BYTES / (side * side * 4);
-		for (auto i = 0; i <= fitting; i++)
+		for (auto i = 0; i <= fitting; i++) {
 			client.draw(client.createWindow("large"), static_cast<int>(side), static_cast<int>(side));
-		return client.roundtrip();
+			if (!client.roundtrip()) return false;
+			// Slow enough that the copying is not what ends this.
+			std::this_thread::sleep_for(std::chrono::milliseconds(400));
+		}
+
+		return true;
 	});
 
 	row("surfaces", "too many surfaces", [](Client& client) {
@@ -452,6 +457,40 @@ void TestHostileClient::limits_data() {
 		return true;
 	});
 
+	row("copiesOfNewSurfaces", "committing faster than frames can be shown", [](Client& client) {
+		auto* buffer = client.createBuffer(2048, 2048);
+
+		for (auto i = 0; i < 60; i++) {
+			auto* surface = wl_compositor_create_surface(client.compositor);
+			wl_surface_attach(surface, buffer, 0, 0);
+			wl_surface_damage_buffer(surface, 0, 0, 2048, 2048);
+			wl_surface_commit(surface);
+			wl_surface_destroy(surface);
+			if (!client.roundtrip()) return false;
+		}
+
+		return true;
+	});
+
+	// Few bytes, but the shell reads each row on its own.
+	row("rows", "committing faster than frames can be shown", [](Client& client) {
+		const auto window = client.createWindow("tall");
+		const auto fd = memfd_create("hostile", MFD_CLOEXEC);
+		if (ftruncate(fd, 64L * 8192) != 0) qFatal("ftruncate failed");
+		auto* pool = wl_shm_create_pool(client.shm, fd, 64 * 8192);
+		close(fd);
+		auto* buffer = wl_shm_pool_create_buffer(pool, 0, 1, 8192, 64, WL_SHM_FORMAT_ARGB8888);
+
+		for (auto i = 0; i < 100; i++) {
+			wl_surface_attach(window.surface, buffer, 0, 0);
+			wl_surface_damage_buffer(window.surface, 0, 0, 1, 8192);
+			wl_surface_commit(window.surface);
+			if (!client.roundtrip()) return false;
+		}
+
+		return true;
+	});
+
 	// The shell keeps a file open for each.
 	row("pools", "too many buffers", [](Client& client) {
 		for (auto i = 0; i <= limits::MAX_BUFFER_FDS; i++) {
@@ -481,6 +520,24 @@ void TestHostileClient::limits_data() {
 		}
 
 		return client.roundtrip();
+	});
+
+	// The shell can have to open a window's popups again when its name changes.
+	row("names", "committing faster than frames can be shown", [](Client& client) {
+		const auto window = client.createWindow("owner");
+		auto* positioner = xdg_wm_base_create_positioner(client.wmBase);
+		xdg_positioner_set_size(positioner, 60, 40);
+		xdg_positioner_set_anchor_rect(positioner, 10, 20, 30, 10);
+		auto* surface = wl_compositor_create_surface(client.compositor);
+		auto* xdgSurface = xdg_wm_base_get_xdg_surface(client.wmBase, surface);
+		xdg_surface_get_popup(xdgSurface, window.xdgSurface, positioner);
+
+		for (auto i = 0; i < 100; i++) {
+			xdg_toplevel_set_title(window.toplevel, i % 2 == 0 ? "other" : "owner");
+			if (!client.roundtrip()) return false;
+		}
+
+		return true;
 	});
 }
 

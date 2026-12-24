@@ -361,13 +361,14 @@ Where the user's systemd is running, each sandbox is a scope with `MemoryMax`
 set to `memoryLimit` and 256 tasks. `Sandbox.limitsEnforced` says if that is
 the case; without it only the worker's own heap is capped.
 
-The shell disconnects a worker that sends a buffer over 8192 pixels on an
-axis or 16 megapixels, holds over 256 MiB of surface content, 64 surfaces or
-4096 protocol objects, commits more than 1000 frames a second, or sends more
-than 16 MiB or 4000 messages a second on the message channel. A frame that
-replaces one never shown counts once more for every 256 KiB copied. Calls are
-refused while 256 of them, or 8 MiB, wait for an answer. A worker has 512 open
-buffer files, 64 processes and 24 connections through the shell at most.
+The shell disconnects a worker that sends a buffer over 8192 pixels on an axis
+or 16 megapixels, holds over 256 MiB of surface content, 64 surfaces or 4096
+protocol objects, commits more than 1000 frames a second, or sends more than
+16 MiB or 4000 messages a second on the message channel. The first frame of a
+surface, and one that replaces a frame never shown, count once more for every
+256 KiB or 256 rows copied. Calls are refused while 256 of them, or 8 MiB,
+wait for an answer. A worker has 512 open buffer files, 64 processes and 24
+connections through the shell at most.
 
 A worker draws frames only while its `SandboxSurface` is visible in a shown
 window. An idle one uses no CPU. Measured on machines without a GPU, where a

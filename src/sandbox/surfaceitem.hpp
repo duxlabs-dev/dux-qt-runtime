@@ -22,6 +22,7 @@ namespace qs::sandbox {
 class ClientSession;
 class LayerSurface; // NOLINT(cppcoreguidelines-virtual-class-destructor)
 class Popup;        // NOLINT(cppcoreguidelines-virtual-class-destructor)
+class PopupSet;
 class Sandbox;
 class Surface;  // NOLINT(cppcoreguidelines-virtual-class-destructor)
 class Toplevel; // NOLINT(cppcoreguidelines-virtual-class-destructor)
@@ -125,12 +126,14 @@ private slots:
 	void onFrameRequested();
 	void onFrameSwapped();
 	void onContentSynced();
-	void onWindowVisibleChanged();
+	void onShowingChanged();
 	void onImportFailed();
 
 private:
 	void bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer);
 	void onPopupAdded(Popup* popup);
+	[[nodiscard]] PopupSet* popupSet() const;
+	[[nodiscard]] bool hostsPopup(const Popup* popup) const;
 	void watchWindow(QQuickWindow* window);
 	void updateScale();
 	void updateRequestedSize();

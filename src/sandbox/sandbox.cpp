@@ -540,6 +540,11 @@ void Sandbox::stop(const QString& error) {
 		emit this->readyChanged();
 	}
 
+	if (this->mGpuActive) {
+		this->mGpuActive = false;
+		emit this->gpuActiveChanged();
+	}
+
 	emit this->runningChanged();
 }
 

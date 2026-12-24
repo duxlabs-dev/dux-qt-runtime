@@ -451,9 +451,22 @@ void TestLayers::hiddenWindows() {
 	QCOMPARE(input(card), QRegion());
 	QCOMPARE(this->windows(), windows);
 
+	// Nor does it draw what nobody sees.
+	auto frames = 0;
+	const QObject counting;
+	QObject::connect(TestLayers::backing(bar), &QQuickWindow::frameSwapped, &counting, [&frames] {
+		frames++;
+	});
+	this->send("animate", {{"running", true}});
+	ask(this->sandbox, this->events, "ping", {}, "pong");
+	QTest::qWait(300);
+	QCOMPARE_LT(frames, 5);
+
 	this->send("menu", {{"visible", false}});
 	this->send("keyboard", {{"keyboard", 1}});
 	this->sandbox->setProperty("windowsHidden", false);
+	QTRY_VERIFY_WITH_TIMEOUT(frames > 10, 5000);
+	this->send("animate", {{"running", false}});
 	QTRY_COMPARE_WITH_TIMEOUT(pixel(card), QColor("#ff0000"), 10000);
 	QTRY_COMPARE_WITH_TIMEOUT(card->property("keyboardFocus").toInt(), 1, 10000);
 	QCOMPARE(input(card), takes);
@@ -529,6 +542,9 @@ void TestLayers::floatingWindow() {
 	    10000
 	);
 	QTRY_COMPARE_WITH_TIMEOUT(backing->grabWindow().pixelColor(20, 20), QColor("#0000ff"), 10000);
+
+	this->send("least", {{"width", 160}, {"height", 0}});
+	QTRY_COMPARE_WITH_TIMEOUT(window->property("minimumSize").toSize(), QSize(160, 0), 5000);
 
 	// Closed by the user.
 	this->events.clear();

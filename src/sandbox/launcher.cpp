@@ -538,15 +538,24 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	// The directory, not the file: what the library was loaded as is a link in it.
 	const auto library = libraryPath();
 	mounts.read(QFileInfo(library).absolutePath());
-	if (!entryMounted) mounts.read(entry.absolutePath());
 
-	// None of these was asked for, so one the worker may have replaced is left out.
+	// None of these was asked for, so one the worker may have replaced is left out. One in a
+	// path it can write is there already, and must not become executable.
 	mounts.mounts.removeIf([&](const Mount& mount) {
-		return !refusal(mount.path, mount.path).isEmpty();
+		return !refusal(mount.path, mount.path).isEmpty()
+		    || std::ranges::any_of(request.writePaths, [&](const QString& path) {
+			       return isBeneath(mount.path, path);
+		       });
 	});
 
 	// Deeper paths later, so a grant inside another is not hidden by it.
 	QList<Mount> granted;
+	const auto entryDir = entry.absolutePath();
+
+	if (!entryMounted && !mounts.covers(entryDir) && refusal(entryDir, entryDir).isEmpty()) {
+		granted.append({.path = entryDir, .writable = false});
+	}
+
 	for (const auto& path: request.readPaths) granted.append({.path = path, .writable = false});
 	for (const auto& path: request.writePaths) granted.append({.path = path, .writable = true});
 

@@ -284,7 +284,13 @@ class IpcHandlerRegistry
 	Q_OBJECT;
 
 public:
+	IpcHandlerRegistry() = default;
+	~IpcHandlerRegistry() override;
+	Q_DISABLE_COPY_MOVE(IpcHandlerRegistry);
+
 	static IpcHandlerRegistry* forGeneration(EngineGeneration* generation);
+	// The one that last took a handler, which has the targets of this process.
+	static IpcHandlerRegistry* current();
 
 	void registerHandler(IpcHandler* handler);
 	void deregisterHandler(IpcHandler* handler);

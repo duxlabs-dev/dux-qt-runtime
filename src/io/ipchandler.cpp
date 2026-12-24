@@ -30,6 +30,10 @@ QS_LOGGING_CATEGORY(logIpcHandler, "quickshell.ipchandler", QtWarningMsg)
 // The targets handlers of this process have had. A remote target does not answer to one of
 // them, also while no handler of this process does.
 QSet<QString> LOCAL_TARGETS; // NOLINT
+
+// While a reload replaces one generation with another both have a registry, and what the old
+// one loses is not news.
+IpcHandlerRegistry* CURRENT = nullptr; // NOLINT
 } // namespace
 
 bool IpcFunction::resolve(QString& error) {
@@ -359,6 +363,12 @@ void IpcHandler::setTarget(const QString& target) {
 	}
 }
 
+IpcHandlerRegistry::~IpcHandlerRegistry() {
+	if (CURRENT == this) CURRENT = nullptr;
+}
+
+IpcHandlerRegistry* IpcHandlerRegistry::current() { return CURRENT; }
+
 void IpcHandlerRegistry::registerHandler(IpcHandler* handler) {
 	// inserting a new vec if not present is the desired behavior
 	auto& targetVec = this->knownHandlers[handler->targetState.target];
@@ -376,6 +386,7 @@ void IpcHandlerRegistry::registerHandler(IpcHandler* handler) {
 	handler->registeredState = handler->targetState;
 	handler->registeredState.enabled = true;
 
+	CURRENT = this;
 	if (IpcHandlerRegistry::targetsChanged) IpcHandlerRegistry::targetsChanged(this->wireTargets());
 }
 
@@ -393,6 +404,7 @@ void IpcHandlerRegistry::deregisterHandler(IpcHandler* handler) {
 
 	handler->registeredState = IpcHandler::RegistrationState(false);
 
+	if (CURRENT != this) return;
 	if (IpcHandlerRegistry::targetsChanged) IpcHandlerRegistry::targetsChanged(this->wireTargets());
 }
 

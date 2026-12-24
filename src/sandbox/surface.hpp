@@ -299,8 +299,8 @@ private:
 	std::vector<HeldBuffer> retired;
 	QList<const SurfaceViewer*> viewers;
 	quint64 contentSerial = 0;
-	// Contents were copied since the shell last showed any.
-	bool copied = false;
+	// The shell showed a frame since it last copied contents.
+	bool shown = false;
 	QSize mSize;
 	int scale = 1;
 	QSize destination;

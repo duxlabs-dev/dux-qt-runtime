@@ -51,7 +51,7 @@ ShellRoot {
 				animated.visible = false;
 				SandboxHost.send("animated", {
 					renderControl: Quickshell.renderControl,
-					gap: gaps.sort((a, b) => a - b)[20]
+					gap: gaps.sort((a, b) => a - b)[10]
 				});
 			}
 		}

@@ -346,6 +346,7 @@ void Process::relayFinished(qint32 exitCode, bool crashed, const QString& error)
 		// NOLINTNEXTLINE(cppcoreguidelines-slicing)
 		qmlWarning(this) << "Process was not started: " << error << " Command: " << this->mCommand;
 		emit this->runningChanged();
+		this->startProcessIfReady();
 		return;
 	}
 

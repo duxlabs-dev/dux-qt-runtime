@@ -312,7 +312,9 @@ QJsonArray callers(const QObject* owner) {
 		for (const auto& file: owner->property("callers").toStringList()) add(file);
 	}
 
-	auto* generation = EngineGeneration::currentGeneration();
+	auto* generation =
+	    owner ? EngineGeneration::findObjectGeneration(owner) : EngineGeneration::currentGeneration();
+
 	if (generation && generation->engine) {
 		for (const auto& frame: generation->engine->handle()->stackTrace(16)) add(frame.source);
 	}
@@ -404,15 +406,14 @@ void WorkerConnection::onMessage(const QJsonObject& message) {
 	} else if (type == "message") {
 		emit this->message(message.value("name").toString(), message.value("data"));
 	} else if (type == "ipc.call") {
-		auto* generation = EngineGeneration::currentGeneration();
-		if (!generation) return;
+		auto* registry = qs::io::ipc::IpcHandlerRegistry::current();
+		if (!registry) return;
 
 		QVector<QString> arguments;
 		for (const auto& argument: message.value("arguments").toArray()) {
 			arguments.append(argument.toString());
 		}
 
-		auto* registry = qs::io::ipc::IpcHandlerRegistry::forGeneration(generation);
 		const auto target = message.value("target").toString();
 		const auto function = message.value("function").toString();
 

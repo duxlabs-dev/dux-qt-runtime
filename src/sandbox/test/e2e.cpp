@@ -88,6 +88,9 @@ void TestSandbox::initTestCase() {
 	QVERIFY(this->hostDir.isValid());
 	QVERIFY(QDir(this->hostDir.path()).mkdir("granted"));
 	QVERIFY(QDir(this->hostDir.path()).mkpath("readable/writable"));
+	// Every worker can read the user's fonts, and this one can write them too.
+	const auto userData = QDir::homePath() + "/.local";
+	QVERIFY(QDir().mkpath(userData + "/share/fonts"));
 
 	auto secret = QFile(this->hostDir.filePath("secret.txt"));
 	QVERIFY(secret.open(QFile::WriteOnly));
@@ -105,7 +108,9 @@ void TestSandbox::initTestCase() {
 	);
 	context->setContextProperty(
 	    "testWritePaths",
-	    QStringList({this->hostDir.filePath("granted"), this->hostDir.filePath("readable/writable")})
+	    QStringList(
+	        {this->hostDir.filePath("granted"), this->hostDir.filePath("readable/writable"), userData}
+	    )
 	);
 	context->setContextProperty("testRelayEnvironment", QVariantMap({{"RELAY", "the shell's"}}));
 	this->engine->load(QUrl::fromLocalFile(QStringLiteral(SANDBOX_TEST_DATA "/host.qml")));
@@ -217,13 +222,15 @@ void TestSandbox::keyboardInput() {
 }
 
 void TestSandbox::popupGrab() {
-	const auto popup = [this]() -> QObject* {
-		for (auto* child: this->surface->findChildren<QObject*>()) {
+	const auto popupOf = [](const QObject* item) -> QObject* {
+		for (auto* child: item->findChildren<QObject*>()) {
 			if (child->inherits("ProxyPopupWindow")) return child;
 		}
 
 		return nullptr;
 	};
+
+	const auto popup = [&, this] { return popupOf(this->surface); };
 
 	const auto at = QPoint(20 + 10, 30 + 15);
 	QTest::mousePress(this->window, Qt::MiddleButton, {}, at);
@@ -234,6 +241,18 @@ void TestSandbox::popupGrab() {
 	// The next press of another button closes it.
 	QTest::mouseClick(this->window, Qt::LeftButton, {}, at);
 	QTRY_VERIFY(popup() == nullptr);
+
+	// Of two items that show the window, the one that was pressed opens it.
+	auto* second = this->window->findChild<QObject*>("second");
+	second->setProperty("name", "main");
+	QTRY_VERIFY(second->property("surfaceSize").toSize().height() == 80);
+	const auto other = QPoint(200 + 10, 150 + 15);
+	QTest::mouseClick(this->window, Qt::MiddleButton, {}, other);
+	QTRY_VERIFY(popupOf(second) != nullptr);
+	QVERIFY(popup() == nullptr);
+	QTest::mouseClick(this->window, Qt::LeftButton, {}, other);
+	QTRY_VERIFY(popupOf(second) == nullptr);
+	second->setProperty("name", "second");
 }
 
 void TestSandbox::requests() {
@@ -441,8 +460,9 @@ void TestSandbox::confinement() {
 
 	if (landlockVersion() < 1) QSKIP("No Landlock for the rest.");
 
-	// Writable is never executable, nor inside of a path that is only readable.
-	for (const auto& path: {granted, this->hostDir.filePath("readable/writable")}) {
+	// Writable is never executable, wherever else the path is granted.
+	const auto fonts = QDir::homePath() + "/.local/share/fonts";
+	for (const auto& path: {granted, this->hostDir.filePath("readable/writable"), fonts}) {
 		const auto exec = this->probe(QString("cp /usr/bin/true %1/t && %1/t; echo rc=$?").arg(path));
 		QVERIFY2(exec.contains("rc=126\n"), qPrintable(exec));
 	}
@@ -511,6 +531,19 @@ void TestSandbox::nestedPaths() {
 	};
 
 	for (const auto& change: nested) QCOMPARE(plan(change), "");
+
+	// The shell's own code stays read only in a directory the worker can write.
+	LaunchRequest inWritable;
+	inWritable.entry = outer + "/a/shell.qml";
+	inWritable.writePaths = {outer};
+	QVERIFY(QFile::copy(outer + "/file", inWritable.entry));
+	LaunchPlan planned;
+	QString error;
+	QVERIFY2(Launcher::plan(inWritable, planned, error), qPrintable(error));
+	const auto arguments = planned.arguments.join(' ');
+	const auto writes = arguments.indexOf(QString("--bind %1 %1").arg(outer));
+	const auto reads = arguments.indexOf(QString("--ro-bind %1 %1").arg(outer + "/a"));
+	QVERIFY2(writes != -1 && reads > writes, qPrintable(arguments));
 
 	// The user's own links are fine.
 	QVERIFY(QFile::link(outer, base + "/alias"));
@@ -825,6 +858,12 @@ void TestSandbox::heldProcesses() {
 	QTest::qWait(150); // host.qml starts it after 100 ms.
 	QCOMPARE(events.count("started"), 0);
 
+	// Another command given meanwhile runs in its place.
+	sendTo(relay, "run", {{"tag", "run"}, {"command", held}});
+	const auto other = QJsonObject({{"tag", "run"}, {"command", shell("echo other")}});
+	result = ask(relay, events, "replace", other, "exited");
+	QCOMPARE(result.value("stdout").toString(), "other\n");
+
 	// The same for one that is not held back.
 	sendTo(relay, "run", {{"tag", "run"}, {"command", shell("exec sleep 30")}});
 	QVERIFY(ask(relay, events, "stop", {{"tag", "run"}}, "exited").value("crashed").toBool());
@@ -851,6 +890,13 @@ void TestSandbox::ipcTargets() {
 	IpcRemoteTargets::call("relayed", "ping", {"again", "1"});
 	QTRY_COMPARE(events.count("pinged"), 2);
 	QCOMPARE(events.last("pinged").value("text").toString(), "again");
+
+	// They stay through a reload, which makes the new handlers before the old ones go.
+	events.clear();
+	ask(relay, events, "reload", {}, "loaded");
+	QTest::qWait(200);
+	IpcRemoteTargets::call("relayed", "ping", {"reloaded", "1"});
+	QTRY_COMPARE(events.count("pinged"), 1);
 
 	// Has the worker list its targets again. The answer to the call comes after the list.
 	const auto relist = [&] {

@@ -300,6 +300,7 @@ bool XdgSurface::beforeCommit(bool attachesBuffer) {
 
 void XdgSurface::afterCommit() {
 	if (!this->mSurface) return;
+	if (this->toplevel) this->toplevel->commitSizeBounds();
 
 	if (!this->mSurface->hasContent()) {
 		// Unmapping takes the surface back to before its first configure.
@@ -350,6 +351,12 @@ void Toplevel::xdg_toplevel_destroy(Resource* resource) { wl_resource_destroy(re
 void Toplevel::xdg_toplevel_set_title(Resource* /*resource*/, const QString& title) {
 	const auto trimmed = title.left(limits::MAX_TITLE_LENGTH);
 	if (trimmed == this->mTitle) return;
+
+	// The item that shows the window finds it by this name, and opens its popups again.
+	const auto popups = static_cast<int>(this->popups().size());
+	const auto cost = 1 + popups * limits::COMMITS_PER_WINDOW;
+	if (this->session && !this->session->countCommit(cost)) return;
+
 	this->mTitle = trimmed;
 	emit this->titleChanged();
 	if (this->session) this->session->toplevelRenamed();
@@ -363,12 +370,21 @@ void Toplevel::xdg_toplevel_set_app_id(Resource* /*resource*/, const QString& ap
 
 void Toplevel::xdg_toplevel_set_min_size(Resource* /*resource*/, int32_t width, int32_t height) {
 	const auto bound = [](int32_t value) { return std::clamp(value, 0, limits::MAX_BUFFER_AXIS); };
-	this->mMinimumSize = QSize(bound(width), bound(height));
+	this->pendingMinimumSize = QSize(bound(width), bound(height));
 }
 
 void Toplevel::xdg_toplevel_set_max_size(Resource* /*resource*/, int32_t width, int32_t height) {
 	const auto bound = [](int32_t value) { return std::clamp(value, 0, limits::MAX_BUFFER_AXIS); };
-	this->mMaximumSize = QSize(bound(width), bound(height));
+	this->pendingMaximumSize = QSize(bound(width), bound(height));
+}
+
+void Toplevel::commitSizeBounds() {
+	const auto same = this->pendingMinimumSize == this->mMinimumSize
+	               && this->pendingMaximumSize == this->mMaximumSize;
+	if (same) return;
+	this->mMinimumSize = this->pendingMinimumSize;
+	this->mMaximumSize = this->pendingMaximumSize;
+	emit this->sizeBoundsChanged();
 }
 
 void Toplevel::setMapped(bool mapped) {

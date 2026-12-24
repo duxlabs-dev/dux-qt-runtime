@@ -317,8 +317,16 @@ void TestDmabuf::rendersBuffer() {
 	QCOMPARE(pixel(this->window, 20 + 16, 30 + 16), QColor(0, 0x80, 0x7f));
 }
 
-void TestDmabuf::releaseAfterReplacement() {
-	auto worker = Worker(true, [](Client& client, Worker& self) {
+void TestDmabuf::releaseWhenUnused_data() {
+	QTest::addColumn<bool>("replaced");
+	QTest::newRow("replaced") << true;
+	QTest::newRow("window hidden by the worker") << false;
+}
+
+void TestDmabuf::releaseWhenUnused() {
+	QFETCH(const bool, replaced);
+
+	auto worker = Worker(true, [replaced](Client& client, Worker& self) {
 		static const wl_buffer_listener listener = {
 		    .release = [](void* data, wl_buffer* /*buffer*/) {
 			    static_cast<Worker*>(data)->released++;
@@ -333,7 +341,7 @@ void TestDmabuf::releaseAfterReplacement() {
 		(void) client.roundtrip();
 
 		self.waitForStep(client, 1);
-		wl_surface_attach(surface, client.createColored(0xff00ff00), 0, 0);
+		wl_surface_attach(surface, replaced ? client.createColored(0xff00ff00) : nullptr, 0, 0);
 		wl_surface_commit(surface);
 		(void) client.roundtrip();
 	});
@@ -348,7 +356,7 @@ void TestDmabuf::releaseAfterReplacement() {
 	QCOMPARE(worker.released.load(), 0);
 
 	worker.step = 1;
-	QTRY_COMPARE(pixel(this->window, 10, 10), QColor("#00ff00"));
+	QTRY_COMPARE(pixel(this->window, 10, 10), QColor(replaced ? "#00ff00" : "#0000ff"));
 	QTRY_COMPARE(worker.released.load(), 1);
 }
 

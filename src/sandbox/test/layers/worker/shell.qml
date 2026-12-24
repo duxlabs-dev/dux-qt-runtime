@@ -11,6 +11,8 @@ ShellRoot {
 
 	property bool menuOnClick: false
 
+	property bool animate: false
+
 	function report(window, name) {
 		SandboxHost.send("size", {
 			name: name,
@@ -36,6 +38,18 @@ ShellRoot {
 
 		onWidthChanged: root.report(bar, "bar")
 		onHeightChanged: root.report(bar, "bar")
+
+		Rectangle {
+			width: 10
+			height: 10
+
+			ColorAnimation on color {
+				running: root.animate
+				from: "#00ff00"
+				to: "#ff0000"
+				loops: Animation.Infinite
+			}
+		}
 
 		MouseArea {
 			anchors.fill: parent
@@ -172,8 +186,12 @@ ShellRoot {
 					card.exclusiveZone = data.zone;
 			} else if (name === "least") {
 				floater.minimumSize = Qt.size(data.width, data.height);
+				// The bounds go with the next content.
+				floater.color = Qt.darker(floater.color, 1.1);
 			} else if (name === "more") {
 				more.model = data.count;
+			} else if (name === "animate") {
+				root.animate = data.running;
 			} else if (name === "menuOnClick") {
 				root.menuOnClick = true;
 			} else if (name === "ping") {

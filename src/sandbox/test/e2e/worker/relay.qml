@@ -10,6 +10,8 @@ ShellRoot {
 		SandboxHost.send(name, data);
 	}
 
+	Component.onCompleted: report("loaded", null)
+
 	Component {
 		id: runner
 
@@ -102,6 +104,10 @@ ShellRoot {
 			} else if (name === "stall") {
 				const end = Date.now() + data.ms;
 				while (Date.now() < end) {}
+			} else if (name === "replace") {
+				root.live[data.tag].exec(data.command);
+			} else if (name === "reload") {
+				Quickshell.reload(true);
 			} else if (name === "stop") {
 				root.live[data.tag].running = false;
 			} else if (name === "drop") {

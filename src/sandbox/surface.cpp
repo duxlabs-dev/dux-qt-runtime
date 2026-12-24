@@ -607,13 +607,14 @@ bool Surface::applyShmBuffer(const ShmBuffer* buffer) {
 	if (rect.isEmpty()) return true;
 
 	// Once for each frame shown a copy comes with the commit.
-	if (this->copied && this->mSession) {
+	if (!this->shown && this->mSession) {
 		const auto bytes = static_cast<qint64>(rect.width()) * rect.height() * 4;
-		const auto cost = static_cast<int>(bytes / limits::COPIED_BYTES_PER_COMMIT);
+		const auto cost = static_cast<int>(bytes / limits::COPIED_BYTES_PER_COMMIT)
+		                + rect.height() / limits::COPIED_ROWS_PER_COMMIT;
 		if (!this->mSession->countCommit(cost)) return false;
 	}
 
-	this->copied = true;
+	this->shown = false;
 	if (buffer->copyTo(this->mImage, rect)) return true;
 	if (this->mSession) this->mSession->kick("the memory of a buffer is not all there");
 	return false;
@@ -672,7 +673,7 @@ void Surface::sendPreferredScale() {
 }
 
 void Surface::sendFrameDone() {
-	this->copied = false;
+	this->shown = true;
 	if (this->frameCallbacks.isEmpty()) return;
 
 	const auto callbacks = this->frameCallbacks;

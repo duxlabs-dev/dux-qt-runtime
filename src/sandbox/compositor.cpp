@@ -7,6 +7,7 @@
 #include <qcoreapplication.h>
 #include <qelapsedtimer.h>
 #include <qguiapplication.h>
+#include <qlist.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
 #include <qminmax.h>
@@ -136,6 +137,23 @@ Toplevel* ClientSession::toplevelNamed(const QString& name) const {
 	}
 
 	return nullptr;
+}
+
+void ClientSession::setWindowsHidden(bool hidden) {
+	if (hidden == this->mWindowsHidden) return;
+	this->mWindowsHidden = hidden;
+
+	if (hidden) {
+		// Mapped or not: one that waits for its first content would come up later.
+		const auto dismiss = [](const QList<Popup*>& popups) {
+			for (auto* popup: popups) popup->dismiss();
+		};
+
+		for (auto* toplevel: this->mToplevels) dismiss(toplevel->popups());
+		for (auto* layer: this->mLayers) dismiss(layer->popupSet()->list());
+	}
+
+	emit this->windowsHiddenChanged();
 }
 
 void ClientSession::kick(const char* reason) {

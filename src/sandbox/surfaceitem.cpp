@@ -175,7 +175,10 @@ Surface* SandboxSurface::surface() const {
 
 bool SandboxSurface::showing() const {
 	auto* window = this->window();
-	return window && window->isVisible() && this->isVisible();
+	if (!window || !window->isVisible() || !this->isVisible()) return false;
+
+	const auto* session = this->layer && this->boundSurface ? this->boundSurface->session() : nullptr;
+	return !session || !session->windowsHidden();
 }
 
 void SandboxSurface::setSandbox(Sandbox* sandbox) {
@@ -251,6 +254,10 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 		this->leavePointer();
 		this->leaveKeyboard();
 		QObject::disconnect(surface, nullptr, this, nullptr);
+
+		if (this->layer && surface->session()) {
+			QObject::disconnect(surface->session(), nullptr, this, nullptr);
+		}
 	}
 
 	this->gavePointer = false;
@@ -296,10 +303,19 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 
 	if (layer) {
 		QObject::connect(layer, &LayerSurface::mappedChanged, this, &SandboxSurface::onContentChanged);
+
+		if (auto* session = this->boundSurface ? this->boundSurface->session() : nullptr) {
+			QObject::connect(
+			    session,
+			    &ClientSession::windowsHiddenChanged,
+			    this,
+			    &SandboxSurface::onShowingChanged
+			);
+		}
 	}
 
 	// The popups that go with the window go with the item that shows it.
-	if (auto* popups = toplevel ? toplevel->popupSet() : layer ? layer->popupSet() : nullptr) {
+	if (auto* popups = this->popupSet()) {
 		QObject::connect(popups, &PopupSet::added, this, &SandboxSurface::onPopupAdded);
 		for (auto* open: popups->list()) this->onPopupAdded(open);
 	}
@@ -384,6 +400,20 @@ void place(ProxyPopupWindow* window, const PopupPlacement& placement, QSize show
 }
 } // namespace
 
+PopupSet* SandboxSurface::popupSet() const {
+	if (this->toplevel) return this->toplevel->popupSet();
+	return this->layer ? this->layer->popupSet() : nullptr;
+}
+
+// Of the items that show the window one opens the popup: the one last given input, or any while
+// that is not shown. While none is, the popup waits for the first that is.
+bool SandboxSurface::hostsPopup(const Popup* popup) const {
+	if (popup->hostWindow || popup->isDismissed() || !this->showing()) return false;
+	const auto* popups = this->popupSet();
+	const auto* used = popups ? qobject_cast<SandboxSurface*>(popups->lastUsed) : nullptr;
+	return !used || used == this || used->popupSet() != popups || !used->showing();
+}
+
 // A popup of the worker's window opened: the shell opens one of its own where the worker
 // asked, and shows the worker's in it.
 void SandboxSurface::onPopupAdded(Popup* popup) {
@@ -397,12 +427,7 @@ void SandboxSurface::onPopupAdded(Popup* popup) {
 		return;
 	}
 
-	// Mapped or not: one that waits for its first content would come up later.
-	if (session) {
-		QObject::connect(session, &ClientSession::windowsHiddenChanged, popup, [popup, session] {
-			if (session->windowsHidden()) popup->dismiss();
-		});
-	}
+	if (!this->hostsPopup(popup)) return;
 
 	// Compiled once for an engine, and kept with its root context for the next popup.
 	static const auto name = QStringLiteral("quickshell.sandbox.HostPopup");
@@ -425,6 +450,7 @@ void SandboxSurface::onPopupAdded(Popup* popup) {
 	}
 
 	window->setParent(this);
+	popup->hostWindow = window;
 	// In an engine that is not a shell's, nothing else brings a window up.
 	if (!EngineGeneration::findObjectGeneration(window)) window->reload(nullptr);
 	this->hostPopups.append(window);
@@ -547,6 +573,7 @@ void SandboxSurface::updateKeyboardFocus() {
 	}
 
 	this->gaveKeyboard = true;
+	if (auto* popups = this->popupSet()) popups->lastUsed = this;
 	seat()->keyboardEnter(surface);
 	if (this->toplevel) this->toplevel->setActivated(true);
 }
@@ -560,6 +587,7 @@ void SandboxSurface::leaveKeyboard() {
 
 void SandboxSurface::enterPointer(const QPointF& position) {
 	this->gavePointer = true;
+	if (auto* popups = this->popupSet()) popups->lastUsed = this;
 	seat()->pointerEnter(this->boundSurface, position);
 }
 
@@ -583,7 +611,7 @@ void SandboxSurface::watchWindow(QQuickWindow* window) {
 
 	QObject::connect(window, &QQuickWindow::frameSwapped, this, &SandboxSurface::onFrameSwapped);
 
-	QObject::connect(window, &QWindow::visibleChanged, this, &SandboxSurface::onWindowVisibleChanged);
+	QObject::connect(window, &QWindow::visibleChanged, this, &SandboxSurface::onShowingChanged);
 }
 
 // The window is on screen, or changed size there: what a layer surface is told.
@@ -597,9 +625,15 @@ bool SandboxSurface::eventFilter(QObject* watched, QEvent* event) {
 	return this->QQuickItem::eventFilter(watched, event);
 }
 
-void SandboxSurface::onWindowVisibleChanged() {
+void SandboxSurface::onShowingChanged() {
 	auto* surface = this->surface();
 	if (surface && surface->hasFrameCallbacks()) this->scheduleFrame();
+	if (!surface || !this->showing()) return;
+
+	if (auto* popups = this->popupSet()) {
+		const auto open = popups->list();
+		for (auto* popup: open) this->onPopupAdded(popup);
+	}
 }
 
 void SandboxSurface::onFrameRequested() { this->scheduleFrame(); }
@@ -635,11 +669,11 @@ void SandboxSurface::itemChange(ItemChange change, const ItemChangeData& data) {
 	if (change == ItemSceneChange) {
 		this->watchWindow(data.window);
 		this->updateScale();
-		this->onWindowVisibleChanged();
+		this->onShowingChanged();
 	} else if (change == ItemDevicePixelRatioHasChanged) {
 		this->updateScale();
 	} else if (change == ItemVisibleHasChanged) {
-		this->onWindowVisibleChanged();
+		this->onShowingChanged();
 	}
 
 	this->QQuickItem::itemChange(change, data);
@@ -710,6 +744,9 @@ QSGNode* SandboxSurface::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* 
 
 	if (!surface || !this->mMapped) {
 		this->viewer.serial = 0;
+		if (oldNode) {
+			QMetaObject::invokeMethod(this, &SandboxSurface::onContentSynced, Qt::QueuedConnection);
+		}
 		delete oldNode;
 		return nullptr;
 	}

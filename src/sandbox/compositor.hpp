@@ -58,9 +58,11 @@ constexpr int MAX_COMMITS_PER_SECOND = 1000;
 // What a popup or a window of the worker's own counts for among those: the shell opens a
 // window of its own for each.
 constexpr int COMMITS_PER_WINDOW = 25;
-// What counts as one of those too, of contents the shell copies before it has shown the ones
-// it copied last.
+// What counts as one of those too, of contents the shell copies when it has shown nothing since
+// the last it copied, or never copied any.
 constexpr qint64 COPIED_BYTES_PER_COMMIT = 256LL * 1024;
+// The same for rows, as each can be a read of its own however short it is.
+constexpr int COPIED_ROWS_PER_COMMIT = 256;
 } // namespace limits
 
 // One connected worker.
@@ -92,11 +94,7 @@ public:
 	void setLayerSurfaces(bool allowed);
 	// If the shell shows nothing of the worker's own windows and popups for now.
 	[[nodiscard]] bool windowsHidden() const { return this->mWindowsHidden; }
-	void setWindowsHidden(bool hidden) {
-		if (hidden == this->mWindowsHidden) return;
-		this->mWindowsHidden = hidden;
-		emit this->windowsHiddenChanged();
-	}
+	void setWindowsHidden(bool hidden);
 	[[nodiscard]] const QList<LayerSurface*>& layers() const { return this->mLayers; }
 	// False if the worker has as many as it may.
 	bool addLayer(LayerSurface* layer);

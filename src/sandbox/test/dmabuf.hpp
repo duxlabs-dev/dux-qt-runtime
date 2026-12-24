@@ -14,7 +14,8 @@ private slots:
 	void cleanupTestCase();
 
 	void rendersBuffer();
-	void releaseAfterReplacement();
+	static void releaseWhenUnused_data(); // NOLINT(readability-identifier-naming)
+	void releaseWhenUnused();
 	static void invalidBuffers_data(); // NOLINT(readability-identifier-naming)
 	static void invalidBuffers();
 	static void multiPlaneBuffer();
