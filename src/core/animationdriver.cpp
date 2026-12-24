@@ -15,6 +15,7 @@
 #include <qnamespace.h>
 #include <qobject.h>
 #include <qscreen.h>
+#include <qtenvironmentvariables.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
 #include <qwindow.h>
@@ -50,7 +51,10 @@ void FrameAnimationDriver::install() {
 	if (DRIVER) return;
 
 	// Only one driver can be installed; the loop's must leave first, which also stops its timer.
-	if (auto* loopDriver = QSGRenderLoop::instance()->animationDriver()) loopDriver->uninstall();
+	// The basic loop has none, and asking for the loop loads the graphics driver.
+	if (qgetenv("QSG_RENDER_LOOP") != "basic") {
+		if (auto* loopDriver = QSGRenderLoop::instance()->animationDriver()) loopDriver->uninstall();
+	}
 
 	DRIVER = new FrameAnimationDriver();
 	DRIVER->QAnimationDriver::install();

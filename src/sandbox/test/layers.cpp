@@ -1,9 +1,7 @@
 #include "layers.hpp"
 #include <array>
-#include <cstring>
 #include <initializer_list>
 
-#include <dux-qt-runtime/dux_qt_runtime.h>
 #include <qcolor.h>
 #include <qguiapplication.h>
 #include <qimage.h>
@@ -606,9 +604,6 @@ void TestLayers::withoutPermission() {
 void installWlProxySafeDeref(); // NOLINT(misc-use-internal-linkage)
 
 int main(int argc, char** argv) {
-	// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-	if (argc >= 2 && strcmp(argv[1], "--private-sandbox-worker") == 0) return dqr_main(argc, argv);
-
 	if (!useTestCompositor()) return 0;
 	const PrivateHome home;
 	QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);

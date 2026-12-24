@@ -36,7 +36,6 @@
 #endif
 
 #ifdef QS_SANDBOX
-#include "../sandbox/launcher.hpp"
 #include "../sandbox/worker.hpp"
 #endif
 
@@ -186,10 +185,6 @@ int launch(const LaunchArgs& args, char** argv) {
 	QsPaths::instance()->linkPathDir();
 
 	Common::INITIAL_ENVIRONMENT = QProcessEnvironment::systemEnvironment();
-#ifdef QS_SANDBOX
-	// How this process was started says nothing about a shell started from it.
-	Common::INITIAL_ENVIRONMENT.remove(QString::fromLatin1(qs::sandbox::SELF_COMMAND_ENV));
-#endif
 
 	if (!pragmas.useSystemStyle) {
 		qunsetenv("QT_STYLE_OVERRIDE");
@@ -336,7 +331,11 @@ int launch(const LaunchArgs& args, char** argv) {
 		QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 	}
 
-	if (pragmas.renderControl) qs::window::WindowRenderControl::setEnabled(true);
+	if (pragmas.renderControl) {
+		// A worker may have no windows, and the graphics driver is much of what one weighs.
+		if (args.sandboxWorker) qs::window::WindowRenderControl::enableWithFirstWindow();
+		else qs::window::WindowRenderControl::setEnabled(true);
+	}
 
 	if (!args.sandboxWorker) qs::ipc::IpcServer::start();
 #ifdef QS_SANDBOX

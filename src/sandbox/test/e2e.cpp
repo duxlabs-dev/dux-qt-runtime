@@ -12,7 +12,6 @@
 #include <string_view>
 #include <thread>
 
-#include <dux-qt-runtime/dux_qt_runtime.h>
 #include <fcntl.h>
 #include <linux/bpf_common.h>
 #include <linux/filter.h>
@@ -99,7 +98,11 @@ void TestSandbox::initTestCase() {
 	this->engine = new QQmlApplicationEngine(this);
 	auto* context = this->engine->rootContext();
 	context->setContextProperty("testWorkerDir", QStringLiteral(SANDBOX_TEST_DATA "/worker"));
-	context->setContextProperty("testReadPaths", QStringList({this->hostDir.filePath("readable")}));
+	// The worker runs some of this program's modes, see main().
+	context->setContextProperty(
+	    "testReadPaths",
+	    QStringList({this->hostDir.filePath("readable"), QCoreApplication::applicationFilePath()})
+	);
 	context->setContextProperty(
 	    "testWritePaths",
 	    QStringList({this->hostDir.filePath("granted"), this->hostDir.filePath("readable/writable")})
@@ -450,9 +453,7 @@ void TestSandbox::confinement() {
 	QVERIFY(!QFile::exists(granted + "/fifo"));
 	QCOMPARE(this->probe("mkfifo \"$XDG_RUNTIME_DIR/fifo\" 2>&1; echo rc=$?"), "rc=0\n");
 
-	// Also for a thread older than the confinement, see startHostThread().
 	QVERIFY(this->probe("ls / 2>&1").contains("Permission denied"));
-	QTRY_COMPARE(this->probe("cat /tmp/host-thread"), QString::number(EACCES));
 }
 
 // A thread with a filter of its own cannot take the worker's.
@@ -584,6 +585,9 @@ void TestSandbox::environmentOfPid1() {
 
 	const auto options = plan.arguments.first(plan.arguments.lastIndexOf("--") + 1);
 	QProcess process;
+	process.setChildProcessModifier([] {
+		if (dup2(open("/dev/null", O_RDONLY), qs::sandbox::WORKER_PROGRAM_FD) == -1) _exit(126);
+	});
 	process.start(
 	    plan.program,
 	    options + QList<QString> {"/bin/sh", "-c", "cat /proc/1/comm /proc/1/environ"}
@@ -662,30 +666,6 @@ void TestSandbox::persistentHome() {
 	QVERIFY(!this->sandbox->property("running").toBool());
 	QCOMPARE(restart(""), "");
 }
-
-namespace {
-// Like the threads a Go host has before it calls dqr_main. Reports whether this one can still
-// open the root directory.
-void startHostThread() {
-	// Only libc: Qt takes the first thread to use it for the main thread.
-	std::thread([] {
-		while (true) {
-			const auto fd = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-			const auto result = fd == -1 ? std::to_string(errno) : std::string("open");
-			if (fd != -1) close(fd);
-
-			const auto out = open("/tmp/host-thread", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-
-			if (out != -1) {
-				(void) write(out, result.data(), result.size());
-				close(out);
-			}
-
-			std::this_thread::sleep_for(std::chrono::milliseconds(50));
-		}
-	}).detach();
-}
-} // namespace
 
 // RLIMIT_DATA does not count shared memory. The systemd scope does.
 void TestSandbox::memoryLimit() {
@@ -1113,11 +1093,6 @@ int filterCheck() {
 int main(int argc, char** argv) {
 	const auto args = std::span(argv, static_cast<size_t>(argc));
 	const auto mode = std::string_view(argc >= 2 ? args[1] : "");
-
-	if (mode == "--private-sandbox-worker") {
-		startHostThread();
-		return dqr_main(argc, argv);
-	}
 
 	if (mode == "--filter-check") return filterCheck();
 	if (mode == "--probe-syscalls") return probeSyscalls();

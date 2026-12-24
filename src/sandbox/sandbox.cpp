@@ -1,6 +1,7 @@
 #include "sandbox.hpp"
 #include <array>
 #include <csignal> // NOLINT
+#include <cstdio>
 #include <utility>
 
 #include <fcntl.h>
@@ -28,6 +29,7 @@
 #include <qtmetamacros.h>
 #include <qtypes.h>
 #include <qvariant.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -74,6 +76,16 @@ QList<QString> toStrings(const QJsonArray& array) {
 	QList<QString> list;
 	for (const auto& entry: array) list.append(entry.toString());
 	return list;
+}
+
+// In the child, between fork and exec.
+bool provideProgram() {
+	const auto fd = memfd_create("dux-qt-worker", 0);
+	if (fd == -1) return false;
+
+	const auto program = Launcher::program();
+	if (write(fd, program.data(), program.size()) != program.size()) return false;
+	return lseek(fd, 0, SEEK_SET) == 0 && dup2(fd, WORKER_PROGRAM_FD) != -1;
 }
 } // namespace
 
@@ -397,12 +409,13 @@ void Sandbox::start() {
 		if (controlTmp == -1 || waylandTmp == -1 || (proxyFd != -1 && proxyTmp == -1)) _exit(126);
 		if (dup2(controlTmp, WORKER_CONTROL_FD) == -1) _exit(126);
 		if (dup2(waylandTmp, WORKER_WAYLAND_FD) == -1) _exit(126);
+		if (!provideProgram()) _exit(126);
 		if (proxyTmp != -1 && dup2(proxyTmp, WORKER_PROXY_FD) == -1) _exit(126);
 	});
 
 	QProcess::UnixProcessParameters parameters;
 	parameters.flags = QProcess::UnixProcessFlag::CloseFileDescriptors;
-	parameters.lowestFileDescriptorToClose = (proxied ? WORKER_PROXY_FD : WORKER_WAYLAND_FD) + 1;
+	parameters.lowestFileDescriptorToClose = (proxied ? WORKER_PROXY_FD : WORKER_PROGRAM_FD) + 1;
 	process->setUnixProcessParameters(parameters);
 
 	QObject::connect(process, &QProcess::finished, this, &Sandbox::onProcessFinished);

@@ -3,6 +3,7 @@
 
 #include <dlfcn.h>
 #include <qbytearray.h>
+#include <qbytearrayview.h>
 #include <qchar.h>
 #include <qcoreapplication.h>
 #include <qdir.h>
@@ -25,17 +26,36 @@
 #include "../core/logcat.hpp"
 #include "confine.hpp"
 
+// The executable that src/sandbox/program.cpp makes.
+// NOLINTNEXTLINE(hicpp-no-assembler)
+asm(R"(
+	.pushsection .rodata
+	.globl dqr_worker_program
+	.hidden dqr_worker_program
+	.globl dqr_worker_program_end
+	.hidden dqr_worker_program_end
+dqr_worker_program:
+	.incbin ")" WORKER_PROGRAM_FILE R"("
+dqr_worker_program_end:
+	.popsection
+)");
+
+extern "C" {
+// NOLINTBEGIN(modernize-avoid-c-arrays, readability-identifier-naming)
+extern const char dqr_worker_program[];
+extern const char dqr_worker_program_end[];
+// NOLINTEND(modernize-avoid-c-arrays, readability-identifier-naming)
+}
+
 namespace qs::sandbox {
 
 namespace {
 QS_LOGGING_CATEGORY(logLauncher, "quickshell.sandbox.launcher", QtWarningMsg);
 
-constexpr QChar ARGUMENT_SEPARATOR = QChar(0x1f);
-
 QString libraryPath() {
 	Dl_info info;
 	// Any symbol of this library does.
-	if (dladdr(reinterpret_cast<void*>(&Launcher::recordEntry), &info) == 0
+	if (dladdr(reinterpret_cast<void*>(&Launcher::isHostProgram), &info) == 0
 	    || !info.dli_fname) { // NOLINT
 		return {};
 	}
@@ -204,44 +224,11 @@ bool Launcher::limitsEnforced() {
 	return enforced;
 }
 
-void Launcher::recordEntry(int argc, char** argv) {
-	if (qEnvironmentVariableIsSet(SELF_COMMAND_ENV)) return;
-
-	QList<QByteArray> real;
-	auto cmdline = QFile("/proc/self/cmdline");
-	if (cmdline.open(QFile::ReadOnly)) {
-		real = cmdline.readAll().split('\0');
-		if (!real.isEmpty() && real.last().isEmpty()) real.removeLast();
-	}
-
-	QList<QByteArray> passed;
-	for (auto i = 1; i < argc; i++) passed.append(QByteArray(argv[i])); // NOLINT
-
-	// Whatever the process was given before the arguments that reached dqr_main is how its
-	// wrapper routes a command line here, `qs` for dms.
-	QList<QString> prefix;
-	if (real.size() > passed.size() && real.mid(real.size() - passed.size()) == passed) {
-		for (const auto& encoded: real.mid(1, real.size() - passed.size() - 1)) {
-			auto argument = QFile::decodeName(encoded);
-
-			// The script of an interpreter, which the worker looks for from another directory.
-			const auto isPath = argument.contains('/') || argument.contains('.');
-			if (isPath && QFileInfo(argument).isFile()) {
-				argument = QFileInfo(argument).absoluteFilePath();
-			}
-
-			prefix.append(argument);
-		}
-	}
-
-	qputenv(SELF_COMMAND_ENV, prefix.join(ARGUMENT_SEPARATOR).toLocal8Bit());
-}
-
-QList<QString> Launcher::selfCommand() {
-	QList<QString> command = {QCoreApplication::applicationFilePath()};
-	const auto prefix = qEnvironmentVariable(SELF_COMMAND_ENV);
-	if (!prefix.isEmpty()) command += prefix.split(ARGUMENT_SEPARATOR);
-	return command;
+QByteArrayView Launcher::program() {
+	return {
+	    static_cast<const char*>(dqr_worker_program),
+	    static_cast<const char*>(dqr_worker_program_end),
+	};
 }
 
 bool Launcher::isHostProgram(const QList<QString>& programs, const QList<QString>& command) {
@@ -536,7 +523,7 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		if (validPath(path) && QFileInfo(path).isFile()) mounts.read(path);
 	}
 
-	// A Qt outside of the system directories, and the program itself.
+	// A Qt outside of the system directories, and this library.
 	for (const auto location:
 	     {
 	         QLibraryInfo::PrefixPath,
@@ -548,19 +535,9 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		mounts.read(QLibraryInfo::path(location));
 	}
 
-	auto command = selfCommand();
-	mounts.read(command.first());
-
-	// The script, if an interpreter loaded the library.
-	for (const auto& argument: command.sliced(1)) {
-		if (!validPath(argument) || !QFileInfo(argument).isFile()) continue;
-		mounts.read(argument);
-		break;
-	}
-
-	// The directory, not the file: a host that carries the library inside itself unpacks it
-	// next to a marker and looks for both before it loads it again in the worker.
-	mounts.read(QFileInfo(libraryPath()).absolutePath());
+	// The directory, not the file: what the library was loaded as is a link in it.
+	const auto library = libraryPath();
+	mounts.read(QFileInfo(library).absolutePath());
 	if (!entryMounted) mounts.read(entry.absolutePath());
 
 	// None of these was asked for, so one the worker may have replaced is left out.
@@ -619,6 +596,10 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 			if (!directory.isEmpty() && !covered) plan.readPaths.append(directory);
 		}
 	}
+
+	args.append({"--perms", "0755", "--ro-bind-data"});
+	args.append({QString::number(WORKER_PROGRAM_FD), WORKER_PROGRAM});
+	plan.readPaths.append(WORKER_PROGRAM);
 
 	plan.writePaths = writable;
 
@@ -700,7 +681,6 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	         "XDG_DATA_HOME",
 	         "XDG_STATE_HOME",
 	         "XDG_CACHE_HOME",
-	         SELF_COMMAND_ENV,
 	     })
 	{
 		if (host.contains(name)) setenv(name, host.value(name));
@@ -730,7 +710,8 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 
 	args += env;
 	args.append("--");
-	args.append(command);
+	args.append(WORKER_PROGRAM);
+	args.append(library);
 	args.append(WORKER_ARGUMENT);
 	args.append(QString::number(WORKER_CONTROL_FD));
 	args.append(QString::number(WORKER_WAYLAND_FD));

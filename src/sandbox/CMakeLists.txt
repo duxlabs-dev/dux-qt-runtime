@@ -84,6 +84,18 @@ qt_add_library(quickshell-sandbox STATIC
 	worker.cpp
 )
 
+# What workers start as, which launcher.cpp holds.
+set(WORKER_PROGRAM_DIR "${CMAKE_CURRENT_BINARY_DIR}/program")
+add_executable(dux-qt-worker program.cpp)
+set_target_properties(dux-qt-worker PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${WORKER_PROGRAM_DIR}")
+target_link_libraries(dux-qt-worker PRIVATE ${CMAKE_DL_LIBS})
+target_link_options(dux-qt-worker PRIVATE -s LINKER:--as-needed)
+
+set_source_files_properties(launcher.cpp PROPERTIES OBJECT_DEPENDS "${WORKER_PROGRAM_DIR}/dux-qt-worker")
+target_compile_definitions(quickshell-sandbox PRIVATE
+	WORKER_PROGRAM_FILE="${WORKER_PROGRAM_DIR}/dux-qt-worker"
+)
+
 qt_add_qml_module(quickshell-sandbox
 	URI Quickshell.Sandbox
 	VERSION 0.1

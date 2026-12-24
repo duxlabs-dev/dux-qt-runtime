@@ -1,8 +1,5 @@
 #include "worker.hpp"
-#include <cerrno>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <utility>
 
 #include <fcntl.h>
@@ -28,7 +25,6 @@
 #include <qtenvironmentvariables.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
-#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -112,40 +108,10 @@ int proxyListener(int& port) {
 	return fd;
 }
 
-// Hands the configuration to the image that replaces this one.
-int configFd(const QJsonObject& config) {
-	const auto fd = memfd_create("dux-qt-runtime-worker", 0);
-	if (fd == -1) return -1;
-
-	if (!Channel::writeBlocking(fd, config) || lseek(fd, 0, SEEK_SET) == -1) {
-		close(fd);
-		return -1;
-	}
-
-	return fd;
-}
-
-// Starts the program over inside the Landlock domain, with the configuration on a third fd.
-// Only returns if that failed.
-void reexec(int configFd) {
-	auto cmdline = QFile("/proc/self/cmdline");
-	if (!cmdline.open(QFile::ReadOnly)) return;
-
-	auto arguments = cmdline.readAll().split('\0');
-	if (!arguments.isEmpty() && arguments.last().isEmpty()) arguments.removeLast();
-	arguments.append(QByteArray::number(configFd));
-
-	QList<char*> argv;
-	for (auto& argument: arguments) argv.append(argument.data());
-	argv.append(nullptr);
-
-	execv("/proc/self/exe", argv.data());
-}
-
 } // namespace
 
 int prepareWorker(int argc, char** argv, QString& entry) {
-	if (argc != 4 && argc != 5) return 64;
+	if (argc != 4) return 64;
 
 	auto controlFd = atoi(argv[2]); // NOLINT
 	auto waylandFd = atoi(argv[3]); // NOLINT
@@ -155,35 +121,22 @@ int prepareWorker(int argc, char** argv, QString& entry) {
 		return 64;
 	}
 
-	// With a fifth argument this image was started by the one that applied Landlock.
-	const auto restarted = argc == 5;
-	auto sourceFd = restarted ? atoi(argv[4]) : controlFd; // NOLINT
-
 	QJsonObject config;
-	if (!Channel::readBlocking(sourceFd, config) || config.value("t").toString() != "config") {
+	if (!Channel::readBlocking(controlFd, config) || config.value("t").toString() != "config") {
 		return 64;
 	}
-
-	if (restarted) close(sourceFd);
 
 	entry = config.value("entry").toString();
 	if (entry.isEmpty()) return fail(controlFd, QStringLiteral("no entry given"));
 
-	// Bound before the worker loses the right to, and kept across the restart below.
-	if (config.value("proxy").toBool() && !restarted) {
-		auto port = 0;
-		const auto listener = proxyListener(port);
+	// Bound before the worker loses the right to.
+	if (config.value("proxy").toBool()) {
+		PROXY_LISTEN_FD = proxyListener(PROXY_PORT);
 
-		if (listener == -1) {
+		if (PROXY_LISTEN_FD == -1) {
 			return fail(controlFd, QStringLiteral("could not listen for the worker's own connections"));
 		}
-
-		config.insert("proxyListenFd", listener);
-		config.insert("proxyPort", port);
 	}
-
-	PROXY_LISTEN_FD = config.value("proxyListenFd").toInt(-1);
-	PROXY_PORT = config.value("proxyPort").toInt();
 
 	const Confinement confinement = {
 	    .readPaths = stringList(config.value("readPaths")),
@@ -195,30 +148,16 @@ int prepareWorker(int argc, char** argv, QString& entry) {
 	    .taskLimit = config.value("taskLimit").toInt(),
 	};
 
+	// Landlock holds for this thread and what it starts from here on.
+	if (threadCount() > 1) {
+		return fail(controlFd, QStringLiteral("could not confine the worker: it has other threads"));
+	}
+
 	QString error;
+	auto landlockAbi = 0;
 
-	if (!restarted) {
-		auto landlockAbi = 0;
-
-		if (!confineFiles(confinement, landlockAbi, error)) {
-			return fail(controlFd, QStringLiteral("could not confine the worker: %1").arg(error));
-		}
-
-		config.insert("landlock", landlockAbi);
-
-		// Landlock holds for this thread and what it starts from here on. A host with a runtime
-		// of its own, like Go's, already has other threads, which would stay outside of it.
-		// Starting the program again puts every thread inside.
-		if (landlockAbi > 0 && threadCount() > 1) {
-			const auto fd = configFd(config);
-			if (fd != -1) reexec(fd);
-
-			return fail(
-			    controlFd,
-			    QStringLiteral("could not restart the worker inside its sandbox: %1")
-			        .arg(QString::fromLocal8Bit(strerror(errno))) // NOLINT(concurrency-mt-unsafe)
-			);
-		}
+	if (!confineFiles(confinement, landlockAbi, error)) {
+		return fail(controlFd, QStringLiteral("could not confine the worker: %1").arg(error));
 	}
 
 	if (!confineSyscalls(confinement, error)) {
@@ -226,7 +165,7 @@ int prepareWorker(int argc, char** argv, QString& entry) {
 	}
 
 	// Nothing the worker later starts gets the shell's connection, or the worker's end of the
-	// proxy, which had to last through the restart above.
+	// proxy.
 	fcntl(controlFd, F_SETFD, FD_CLOEXEC);
 
 	if (PROXY_LISTEN_FD != -1) {
@@ -244,7 +183,7 @@ int prepareWorker(int argc, char** argv, QString& entry) {
 	    controlFd,
 	    {
 	        {"t", "hello"},
-	        {"landlock", config.value("landlock").toInt()},
+	        {"landlock", landlockAbi},
 	    }
 	);
 

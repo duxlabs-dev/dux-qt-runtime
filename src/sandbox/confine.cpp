@@ -513,7 +513,7 @@ bool confineFiles(const Confinement& confinement, int& landlockAbi, QString& err
 }
 
 bool confineSyscalls(const Confinement& confinement, QString& error) {
-	// Already set by confineFiles, unless that ran in the image this one replaced.
+	// The kernel takes no filter from a process without it.
 	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == -1) {
 		error = QStringLiteral("no_new_privs: %1").arg(QString::fromLocal8Bit(strerror(errno)));
 		return false;

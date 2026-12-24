@@ -164,8 +164,6 @@ int main(int argc, char** argv) {
 	if (argc >= 2 && strcmp(argv[1], qs::sandbox::WORKER_ARGUMENT) == 0) { // NOLINT
 		return runSandboxWorker(argc, argv);
 	}
-
-	qs::sandbox::Launcher::recordEntry(argc, argv);
 #endif
 
 #if CRASH_HANDLER

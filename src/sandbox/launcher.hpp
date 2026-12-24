@@ -1,5 +1,6 @@
 #pragma once
 
+#include <qbytearrayview.h>
 #include <qlist.h>
 #include <qprocess.h>
 #include <qstring.h>
@@ -9,16 +10,18 @@ namespace qs::sandbox {
 // File descriptors the worker finds its two connections to the shell on.
 constexpr int WORKER_CONTROL_FD = 3;
 constexpr int WORKER_WAYLAND_FD = 4;
+// Where Bubblewrap reads the program the worker starts as.
+constexpr int WORKER_PROGRAM_FD = 5;
 // Where it finds the socket it hands its outgoing connections to the shell on, if it has one.
-constexpr int WORKER_PROXY_FD = 5;
+constexpr int WORKER_PROXY_FD = 6;
 // The application id of a worker's windows that the shell shows inside of itself, by their
 // names. A window with another one is the worker's own window among the user's.
 constexpr const char* SURFACE_APP_ID = "dux.sandbox.surface";
 // Hidden first argument that makes dqr_main run as a worker.
 constexpr const char* WORKER_ARGUMENT = "--private-sandbox-worker";
 
-// Where a shell remembers how it was started, for its workers. Nothing else it starts gets this.
-constexpr const char* SELF_COMMAND_ENV = "DQB_SELF_COMMAND";
+// The program's path in the sandbox, and so the name of a worker's process.
+constexpr const char* WORKER_PROGRAM = "/dux-qt-worker";
 
 // A file or directory of the host shown read only at another path in the sandbox.
 struct LaunchMount {
@@ -60,10 +63,8 @@ public:
 	// Processes and threads a worker and everything it starts may be, together.
 	static constexpr int MAX_TASKS = 256;
 
-	// Remembers how this process reached dqr_main, so a worker can be started the same way.
-	static void recordEntry(int argc, char** argv);
-	// The command that re-enters dqr_main in a new process, without the worker's own arguments.
-	[[nodiscard]] static QList<QString> selfCommand();
+	// The program a worker starts as, for the plan's WORKER_PROGRAM_FD.
+	[[nodiscard]] static QByteArrayView program();
 
 	// If a command is one the shell is asked for, going by Sandbox.hostPrograms. The worker uses
 	// it to choose where to start a program, and the shell to hold the worker to it.

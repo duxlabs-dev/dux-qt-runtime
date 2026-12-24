@@ -89,6 +89,7 @@ Window {
 		objectName: "net"
 		mounts: sandbox.mounts
 		entry: "/app/net.qml"
+		readPaths: testReadPaths
 		networkHosts: ["listed.invalid"]
 		softwareRenderer: true
 		memoryLimit: 256
