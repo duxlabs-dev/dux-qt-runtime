@@ -149,7 +149,7 @@ void PwCore::onError(void* data, quint32 id, qint32 /*seq*/, qint32 res, const c
 	// Pipewire's documentation calls the error event fatal, however it isn't. ENOENT
 	// (probably device-removal teardown, cause unclear) and ESTALE (a bind racing
 	// removed/reused global IDs) are harmless; don't trigger shells.
-	if (res == -ENOENT || res == -ESTALE) {
+	if (res == -ENOENT || res == -ESTALE) { // NOLINT(misc-include-cleaner)
 		qCDebug(logLoop) << "Pipewire ignoring non-fatal error on object" << id << "with code" << res
 		                 << message;
 		return;

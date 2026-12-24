@@ -206,7 +206,7 @@ private:
 	static void
 	regionsReplace(QQmlListProperty<PendingRegion>* prop, qsizetype i, PendingRegion* region);
 
-	void connectChild(PendingRegion* child);
+	void connectChild(PendingRegion* child) const;
 
 	enum CornerOverride : quint8 {
 		TopLeft = 0b1,

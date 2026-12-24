@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -295,9 +296,45 @@ public:
 
 	[[nodiscard]] QVector<WireTargetDefinition> wireTargets() const;
 
+	// Calls a function of one of this registry's targets with its arguments as text, the
+	// result unused. False if there is no such function or the arguments do not fit it.
+	bool
+	callString(const QString& target, const QString& function, const QVector<QString>& arguments);
+
+	// Told the targets of this process each time they change. Set in a sandboxed worker,
+	// whose targets the shell answers for.
+	static std::function<void(const QVector<WireTargetDefinition>&)> targetsChanged; // NOLINT
+
 private:
 	QHash<QString, IpcHandler*> handlers;
 	QHash<QString, QVector<IpcHandler*>> knownHandlers;
+};
+
+// Targets that live in another process and are called through this one, as a shell does for
+// its sandboxed workers. A target of this process with the same name comes first. Their
+// functions are called without waiting, so a call returns nothing.
+class IpcRemoteTargets {
+public:
+	using Call = std::function<
+	    void(const QString& target, const QString& function, const QVector<QString>& arguments)>;
+
+	// Replaces what the owner listed before.
+	static void set(const QObject* owner, QVector<WireTargetDefinition> targets, Call call);
+	static void remove(const QObject* owner);
+
+	[[nodiscard]] static const WireTargetDefinition* find(const QString& target);
+	[[nodiscard]] static QVector<WireTargetDefinition> all();
+	static void
+	call(const QString& target, const QString& function, const QVector<QString>& arguments);
+
+private:
+	struct Entry {
+		const QObject* owner;
+		QVector<WireTargetDefinition> targets;
+		Call call;
+	};
+
+	static QVector<Entry> entries; // NOLINT
 };
 
 class IpcSignalRemoteListener: public QObject {

@@ -178,6 +178,9 @@ private:
 	uint32_t height = 0;
 	bool usedImplicitModifier = false;
 	bool renderTarget = false;
+	// Made by another process: a failed import is that process's fault and not fatal.
+	bool foreign = false;
+	bool foreignAlpha = false;
 
 	friend class LinuxDmabufManager;
 	friend QDebug& operator<<(QDebug& debug, const WlDmaBuffer* buffer);
@@ -247,6 +250,10 @@ public:
 	);
 
 	bool initRenderFormats(QQuickWindow* window);
+
+	[[nodiscard]] QList<WlBufferImportFormat> importFormats() const;
+	[[nodiscard]] QString renderNodePath() const { return QString::fromStdString(this->renderNode); }
+	[[nodiscard]] static WlBuffer* wrapForeign(const ForeignDmabuf& dmabuf, bool hasAlpha);
 	bool initRenderFormatsFromPlatformDisplay();
 
 private:

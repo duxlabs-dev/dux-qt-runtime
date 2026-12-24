@@ -1,0 +1,51 @@
+#pragma once
+
+#include <qcolor.h>
+#include <qobject.h>
+#include <qqmlapplicationengine.h>
+#include <qquickwindow.h>
+#include <qstring.h>
+#include <qtemporarydir.h>
+#include <qtmetamacros.h>
+
+#include "support.hpp"
+
+class TestSandbox: public QObject {
+	Q_OBJECT;
+
+private slots:
+	void initTestCase();
+	void cleanupTestCase();
+	void cleanup();
+
+	void showsWorkerWindows();
+	void contextUpdates();
+	void pointerInput();
+	void keyboardInput();
+	void popupGrab();
+	void requests();
+	void fillResize();
+	void confinement();
+	static void seccompSyncFailure();
+	void nestedPaths();
+	static void eglVendor();
+	static void fifoPaths();
+	void persistentHome();
+	void memoryLimit();
+	void hostProcesses();
+	void ipcTargets();
+	void trackedProcesses();
+	void hostPrograms();
+	void networkHosts();
+
+private:
+	[[nodiscard]] QColor pixel(int x, int y) const;
+	QString probe(const QString& script);
+
+	QTemporaryDir hostDir;
+	QQmlApplicationEngine* engine = nullptr;
+	QQuickWindow* window = nullptr;
+	QObject* sandbox = nullptr;
+	QObject* surface = nullptr;
+	Recorder recorder;
+};

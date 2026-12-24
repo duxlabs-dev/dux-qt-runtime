@@ -139,6 +139,21 @@ Dependencies:
 - `libgbm`
 - `vulkan-headers` (build-time)
 
+#### Sandboxed workers
+The `Quickshell.Sandbox` module: QML in a confined process, shown inside the shell.
+Linux only, and off by default elsewhere.
+
+To disable: `-DSANDBOX=OFF`
+
+Dependencies: `wayland` (libwayland-server), `libxkbcommon`. With the screencopy or render
+control features, which bring the buffer code, also `libdrm` and the Vulkan headers: workers
+then render on the GPU. With the network feature, `Qt6Network`: workers can then be given
+single hosts to reach.
+
+Runtime: `bubblewrap` 0.9 or later (`bwrap` in `PATH`) and unprivileged user namespaces.
+Without them the module loads and `Sandbox.available` is false. Recommend it from the package
+instead of requiring it. A user systemd instance adds memory and task limits per sandbox.
+
 ### X11
 Panel windows for X11.
 

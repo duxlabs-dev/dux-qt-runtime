@@ -64,7 +64,7 @@ jobs:
             'pkgconfig(CLI11)' 'pkgconfig(egl)' 'pkgconfig(gbm)' 'pkgconfig(glib-2.0)' \
             'pkgconfig(gobject-2.0)' 'pkgconfig(libdrm)' 'pkgconfig(libpipewire-0.3)' \
             'pkgconfig(pam)' 'pkgconfig(polkit-agent-1)' 'pkgconfig(polkit-gobject-1)' \
-            'pkgconfig(wayland-client)' 'pkgconfig(wayland-protocols)' 'pkgconfig(xcb)' \
+            'pkgconfig(wayland-client)' 'pkgconfig(wayland-server)' 'pkgconfig(wayland-protocols)' 'pkgconfig(xcb)' \
             'pkgconfig(xkbcommon)' spirv-tools vulkan-headers wayland-devel
 
       - name: Configure

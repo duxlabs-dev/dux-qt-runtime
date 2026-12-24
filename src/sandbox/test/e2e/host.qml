@@ -1,0 +1,109 @@
+import QtQuick
+import Quickshell.Sandbox
+
+Window {
+	id: root
+	width: 300
+	height: 200
+	visible: true
+	color: "#0000ff"
+
+	property var held: null
+
+	Sandbox {
+		id: sandbox
+		objectName: "sandbox"
+		mounts: [
+			{
+				source: testWorkerDir,
+				target: "/app"
+			}
+		]
+		entry: "/app/shell.qml"
+		writePaths: testWritePaths
+		memoryLimit: 256
+		context: ({
+			color: "#ff0000"
+		})
+
+		onRequest: request => {
+			if (request.name === "echo") {
+				request.reply(request.args);
+			} else if (request.name === "later") {
+				request.hold();
+				root.held = request;
+				answer.start();
+			} else if (request.name === "denied") {
+				request.fail("not allowed");
+			}
+		}
+	}
+
+	Sandbox {
+		objectName: "relay"
+		mounts: sandbox.mounts
+		entry: "/app/relay.qml"
+		hostProcesses: true
+		ipcTargets: true
+		reservedIpcTargets: ["kept"]
+		softwareRenderer: true
+		memoryLimit: 256
+
+		property string askedFrom: ""
+
+		onRequest: request => {
+			if (request.name !== "process")
+				return;
+			const command = request.args.command;
+			askedFrom = request.args.files.join(" ");
+			if (command[1] === "refused")
+				return;
+			if (command[0] === "swapped") {
+				request.spawn({
+					command: ["echo", "the shell chose this"]
+				});
+				return;
+			}
+			request.spawn({
+				command: command,
+				environment: testRelayEnvironment,
+				workingDirectory: "/",
+				input: command[1] !== "-",
+				timeout: command[0] === "sleep" ? 300 : command[3] === "short" ? 500 : 0,
+				detached: request.args.detached === true,
+				tracked: command[3] === "tracked" || command[3] === "short"
+			});
+		}
+	}
+
+	Sandbox {
+		objectName: "net"
+		mounts: sandbox.mounts
+		entry: "/app/net.qml"
+		networkHosts: ["listed.invalid"]
+		softwareRenderer: true
+		memoryLimit: 256
+	}
+
+	Timer {
+		id: answer
+		interval: 20
+		onTriggered: root.held.reply("late")
+	}
+
+	SandboxSurface {
+		objectName: "surface"
+		x: 20
+		y: 30
+		sandbox: sandbox
+		name: "main"
+	}
+
+	SandboxSurface {
+		objectName: "second"
+		x: 200
+		y: 150
+		sandbox: sandbox
+		name: "second"
+	}
+}

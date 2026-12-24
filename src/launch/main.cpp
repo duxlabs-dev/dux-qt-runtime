@@ -1,5 +1,6 @@
 #include "main.hpp"
 #include <cerrno>
+#include <cstring>
 
 #include <fcntl.h>
 #include <qcoreapplication.h>
@@ -24,6 +25,11 @@
 #include "../crash/main.hpp"
 #endif
 
+#ifdef QS_SANDBOX
+#include "../sandbox/launcher.hpp"
+#include "../sandbox/worker.hpp"
+#endif
+
 namespace qs::launch {
 
 namespace {
@@ -45,6 +51,17 @@ void configureAllocator() {
 	// NOLINTEND(concurrency-mt-unsafe)
 #endif
 }
+
+#ifdef QS_SANDBOX
+// A sandboxed worker confines itself here, before Qt starts and before any config is read.
+int runSandboxWorker(int argc, char** argv) {
+	QString entry;
+	if (const auto code = qs::sandbox::prepareWorker(argc, argv, entry); code != 0) return code;
+
+	LogManager::init(false, false, true, QtWarningMsg, "");
+	return launch({.configPath = entry, .sandboxWorker = true}, argv);
+}
+#endif
 
 void checkCrashRelaunch(char** argv) {
 #if CRASH_HANDLER
@@ -142,6 +159,14 @@ int main(int argc, char** argv) {
 	configureAllocator();
 	QCoreApplication::setApplicationName("quickshell");
 	QCoreApplication::setApplicationVersion(QS_VERSION);
+
+#ifdef QS_SANDBOX
+	if (argc >= 2 && strcmp(argv[1], qs::sandbox::WORKER_ARGUMENT) == 0) { // NOLINT
+		return runSandboxWorker(argc, argv);
+	}
+
+	qs::sandbox::Launcher::recordEntry(argc, argv);
+#endif
 
 #if CRASH_HANDLER
 	qsCheckCrash(argc, argv);

@@ -37,6 +37,7 @@ BuildRequires:  pkgconfig(pam)
 BuildRequires:  pkgconfig(polkit-agent-1)
 BuildRequires:  pkgconfig(polkit-gobject-1)
 BuildRequires:  pkgconfig(wayland-client)
+BuildRequires:  pkgconfig(wayland-server)
 BuildRequires:  pkgconfig(wayland-protocols) >= 1.41
 BuildRequires:  pkgconfig(xcb)
 BuildRequires:  pkgconfig(xkbcommon)
@@ -46,6 +47,7 @@ BuildRequires:  wayland-devel
 
 Requires:       qt6-qtwayland%{?_isa}
 Recommends:     qt6-qtsvg%{?_isa}
+Recommends:     bubblewrap
 
 Provides:       dux-qt-base = %{version}-%{release}
 Obsoletes:      dux-qt-base < %{version}-%{release}

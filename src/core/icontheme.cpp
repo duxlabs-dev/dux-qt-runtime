@@ -457,9 +457,8 @@ void IconThemeIndex::index(const QString& theme) {
 // when the desktop entries first load.
 void IconThemeIndex::onApplicationsChanged() {
 	if (this->mRevision == 0) return;
-	const auto unchanged = std::chrono::ceil<std::chrono::milliseconds>(
-	    this->unchangedUntil.remainingTimeAsDuration()
-	);
+	const auto unchanged =
+	    std::chrono::ceil<std::chrono::milliseconds>(this->unchangedUntil.remainingTimeAsDuration());
 	this->rescanTimer.start(std::max<std::chrono::milliseconds>(RESCAN_DELAY, unchanged));
 }
 

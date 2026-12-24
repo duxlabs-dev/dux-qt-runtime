@@ -17,7 +17,6 @@
 #include <qmetatype.h>
 #include <qobject.h>
 #include <qtmetamacros.h>
-#include <qtversionchecks.h>
 #include <qvariant.h>
 
 #include "../core/logcat.hpp"

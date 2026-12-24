@@ -44,6 +44,7 @@ BuildRequires:  pkgconfig(pam)
 BuildRequires:  pkgconfig(polkit-agent-1)
 BuildRequires:  pkgconfig(polkit-gobject-1)
 BuildRequires:  pkgconfig(wayland-client)
+BuildRequires:  pkgconfig(wayland-server)
 BuildRequires:  pkgconfig(xcb)
 BuildRequires:  pkgconfig(xkbcommon)
 
@@ -56,6 +57,7 @@ compiled into the library.
 Summary:        Quickshell QML runtime shared library
 Requires:       qt6-wayland
 Recommends:     qt6-svg-imports
+Recommends:     bubblewrap
 Provides:       dux-qt-base = %{version}-%{release}
 Obsoletes:      dux-qt-base < %{version}-%{release}
 Provides:       libdux-qt-base%{sover} = %{version}-%{release}

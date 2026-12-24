@@ -1,0 +1,225 @@
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+
+#include <qlist.h>
+#include <qobject.h>
+#include <qscreen.h>
+#include <qsocketnotifier.h>
+#include <qstring.h>
+#include <qtclasshelpermacros.h>
+#include <qtmetamacros.h>
+#include <qtypes.h>
+#include <qwayland-server-wayland.h>
+#include <wayland-server-core.h>
+
+namespace qs::sandbox {
+
+class Surface;  // NOLINT(cppcoreguidelines-virtual-class-destructor)
+class Toplevel; // NOLINT(cppcoreguidelines-virtual-class-destructor)
+class Seat;
+class Output;
+class XdgWmBase;
+class Viewporter;
+class FractionalScaleManager;
+class LinuxDmabuf;
+class LayerShell;
+class LayerSurface; // NOLINT(cppcoreguidelines-virtual-class-destructor)
+
+// Limits on what one worker may make the shell hold. A worker over one is disconnected.
+namespace limits {
+constexpr int MAX_SURFACES = 64;
+constexpr int MAX_REGIONS = 256;
+constexpr int MAX_REGION_RECTS = 256;
+constexpr int MAX_FRAME_CALLBACKS = 32;
+constexpr int MAX_BUFFER_AXIS = 8192;
+constexpr qint64 MAX_BUFFER_PIXELS = 16LL * 1024 * 1024;
+// Copies of surface contents the shell holds for one worker.
+constexpr qint64 MAX_SESSION_BYTES = 256LL * 1024 * 1024;
+constexpr int MAX_TITLE_LENGTH = 256;
+// Popups open on one window at a time.
+constexpr int MAX_POPUPS = 8;
+// A popup is a menu or a hint next to what it is for, not a screen of its own.
+constexpr int MAX_POPUP_AXIS = 1024;
+constexpr int MAX_POPUP_OFFSET = 512;
+// Files of GPU buffers the shell holds open for one worker, at most two for each plane.
+constexpr int MAX_DMABUF_FDS = 512;
+// Windows of its own a worker has on the screens at a time, if it may have any.
+constexpr int MAX_LAYER_SURFACES = 8;
+constexpr int MAX_NAMESPACE_LENGTH = 64;
+// Protocol objects of any kind. Each costs the shell memory, and most kinds have no other cap.
+constexpr int MAX_RESOURCES = 4096;
+// Far above any refresh rate; a worker past it is not waiting for its frames to be shown.
+constexpr int MAX_COMMITS_PER_SECOND = 1000;
+// What a popup or a window of the worker's own counts for among those: the shell opens a
+// window of its own for each.
+constexpr int COMMITS_PER_WINDOW = 25;
+} // namespace limits
+
+// One connected worker.
+class ClientSession: public QObject {
+	Q_OBJECT;
+
+public:
+	~ClientSession() override;
+	Q_DISABLE_COPY_MOVE(ClientSession);
+
+	// Takes ownership of fd. Returns null if the client could not be created.
+	static ClientSession* create(int fd, QObject* parent);
+	static ClientSession* fromClient(wl_client* client);
+
+	[[nodiscard]] wl_client* client() const { return this->mClient; }
+	[[nodiscard]] const QList<Toplevel*>& toplevels() const { return this->mToplevels; }
+	[[nodiscard]] Toplevel* toplevelNamed(const QString& name) const;
+
+	// If the worker may hand over buffers it rendered on the GPU.
+	[[nodiscard]] bool gpu() const { return this->mGpu; }
+	void setGpu(bool gpu) { this->mGpu = gpu; }
+
+	[[nodiscard]] qreal defaultScale() const { return this->mDefaultScale; }
+	void setDefaultScale(qreal scale) { this->mDefaultScale = scale; }
+
+	// If the worker may put windows of its own on the screens. To be set before the worker
+	// first looks at what the compositor offers.
+	[[nodiscard]] bool layerSurfaces() const { return this->mLayerSurfaces; }
+	void setLayerSurfaces(bool allowed);
+	// If the shell shows nothing of the worker's own windows and popups for now.
+	[[nodiscard]] bool windowsHidden() const { return this->mWindowsHidden; }
+	void setWindowsHidden(bool hidden) {
+		if (hidden == this->mWindowsHidden) return;
+		this->mWindowsHidden = hidden;
+		emit this->windowsHiddenChanged();
+	}
+	[[nodiscard]] const QList<LayerSurface*>& layers() const { return this->mLayers; }
+	// False if the worker has as many as it may.
+	bool addLayer(LayerSurface* layer);
+	void removeLayer(LayerSurface* layer) { this->mLayers.removeOne(layer); }
+	// A layer surface made its first commit and waits to be told its size.
+	void announceLayer(LayerSurface* layer) {
+		if (this->countCommit(limits::COMMITS_PER_WINDOW)) emit this->layerSurfaceReady(layer);
+	}
+
+	// Disconnects the worker for breaking a limit or the protocol.
+	void kick(const char* reason);
+	// The count of GPU buffer files the shell holds open for this worker.
+	[[nodiscard]] const std::shared_ptr<std::atomic<int>>& dmabufFds() const {
+		return this->mDmabufFds;
+	}
+	// False, after kicking the worker, if it holds too much.
+	bool adjustBytes(qint64 delta);
+	bool adjustSurfaces(int delta);
+	bool adjustRegions(int delta);
+	// Counts a commit, or what costs the shell as much as that many of them.
+	bool countCommit(int count = 1);
+
+	void addToplevel(Toplevel* toplevel);
+	void removeToplevel(Toplevel* toplevel);
+	void toplevelRenamed() { emit this->toplevelsChanged(); }
+
+signals:
+	// A toplevel appeared, went away or changed its title.
+	void toplevelsChanged();
+	// The connection is gone, whichever side ended it.
+	void disconnected();
+	// A window of the worker's own waits to be shown.
+	void layerSurfaceReady(qs::sandbox::LayerSurface* layer);
+	// The shell made a window of its own for a popup of the worker's.
+	void popupWindowMade(QObject* window);
+	void windowsHiddenChanged();
+
+private:
+	explicit ClientSession(QObject* parent): QObject(parent) {}
+	static void onClientDestroyed(wl_listener* listener, void* data);
+	static void onResourceCreated(wl_listener* listener, void* data);
+
+	struct Listener {
+		wl_listener listener = {};
+		ClientSession* session = nullptr;
+	};
+
+	Listener destroyListener;
+	Listener resourceListener;
+	// Created since the live ones were last counted.
+	int resourcesCreated = 0;
+	// Shared with the buffers themselves, which the renderer may let go of on its own thread
+	// and after the worker is gone.
+	std::shared_ptr<std::atomic<int>> mDmabufFds = std::make_shared<std::atomic<int>>(0);
+	int commits = 0;
+	uint32_t commitWindow = 0;
+	wl_client* mClient = nullptr;
+	QList<Toplevel*> mToplevels;
+	QList<LayerSurface*> mLayers;
+	qreal mDefaultScale = 1.0;
+	bool mGpu = false;
+	bool mLayerSurfaces = false;
+	bool mWindowsHidden = false;
+	qint64 bytes = 0;
+	int surfaces = 0;
+	int regions = 0;
+};
+
+// The private Wayland server workers connect to. It has no listening socket: each worker gets
+// one end of a socket pair, so nothing else can connect.
+// NOLINTNEXTLINE(misc-multiple-inheritance)
+class Compositor
+    : public QObject
+    , public QtWaylandServer::wl_compositor {
+	Q_OBJECT;
+
+public:
+	~Compositor() override;
+	Q_DISABLE_COPY_MOVE(Compositor);
+
+	static Compositor* instance();
+
+	[[nodiscard]] wl_display* display() const { return this->mDisplay; }
+	[[nodiscard]] Seat* seat() const { return this->mSeat; }
+	[[nodiscard]] Output* output() const { return this->mOutput; }
+	// The output a surface of that worker is on when the shell shows it on that screen.
+	[[nodiscard]] Output* outputFor(const ClientSession* session, QScreen* screen) const;
+	// The same pointer if it is still an output, null otherwise.
+	[[nodiscard]] Output* knownOutput(const Output* output) const;
+	// Makes the layer shell and an output for each screen, for the workers that may use them.
+	void offerScreens();
+	// Path of the render node workers can render on, once the shell's renderer is known to
+	// sample their buffers. Empty if it cannot, and in a build without dmabuf support.
+	[[nodiscard]] QString gpuRenderNode();
+	[[nodiscard]] uint32_t nextSerial() const { return wl_display_next_serial(this->mDisplay); }
+	// Milliseconds on the clock input and frame events are stamped with.
+	[[nodiscard]] static uint32_t time();
+
+	// Sends what was queued for the workers. Anything that sends an event outside of a
+	// dispatch of their requests has to ask for this.
+	void scheduleFlush();
+
+protected:
+	void compositor_create_surface(Resource* resource, uint32_t id) override;
+	void compositor_create_region(Resource* resource, uint32_t id) override;
+
+private slots:
+	void onReadable();
+	void flush();
+
+private:
+	explicit Compositor();
+	static bool globalVisible(const wl_client* client, const wl_global* global, void* data);
+
+	bool flushScheduled = false;
+	bool dmabufTried = false;
+	LinuxDmabuf* dmabuf = nullptr;
+
+	wl_display* mDisplay = nullptr;
+	QSocketNotifier* notifier = nullptr;
+	Seat* mSeat = nullptr;
+	Output* mOutput = nullptr;
+	// One for each screen of the shell, once a worker may use them.
+	QList<Output*> screenOutputs;
+	LayerShell* layerShell = nullptr;
+	XdgWmBase* xdgWmBase = nullptr;
+	Viewporter* viewporter = nullptr;
+	FractionalScaleManager* fractionalScale = nullptr;
+};
+
+} // namespace qs::sandbox

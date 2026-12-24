@@ -38,6 +38,10 @@ void TestSplitParser::splits_data() { // NOLINT
 	QTest::addRow("longsplit-incomplete") << "123"
 		<< "foo12" << "3bar123baz"
 		<< QList<QString>({ "foo", "bar" }) << "baz";
+
+	QTest::addRow("nonascii") << "é"
+		<< "foo" << "ébaré"
+		<< QList<QString>({ "foo", "bar" }) << "";
 	// clang-format on
 	// NOLINTEND
 }

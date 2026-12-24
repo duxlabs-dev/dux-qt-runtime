@@ -11,7 +11,6 @@
 #include <qstandardpaths.h>
 #include <qsystemdetection.h>
 #include <qtenvironmentvariables.h>
-#include <qtversionchecks.h>
 #include <qtypes.h>
 #include <unistd.h>
 

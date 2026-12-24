@@ -12,6 +12,8 @@
 #include <qobjectdefs.h>
 #include <qpair.h>
 #include <qqmlinfo.h>
+#include <qset.h>
+#include <qstring.h>
 #include <qstringbuilder.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
@@ -24,7 +26,11 @@ namespace qs::io::ipc {
 
 namespace {
 QS_LOGGING_CATEGORY(logIpcHandler, "quickshell.ipchandler", QtWarningMsg)
-}
+
+// The targets handlers of this process have had. A remote target does not answer to one of
+// them, also while no handler of this process does.
+QSet<QString> LOCAL_TARGETS; // NOLINT
+} // namespace
 
 bool IpcFunction::resolve(QString& error) {
 	if (this->method.parameterCount() > 10) {
@@ -357,6 +363,7 @@ void IpcHandlerRegistry::registerHandler(IpcHandler* handler) {
 	// inserting a new vec if not present is the desired behavior
 	auto& targetVec = this->knownHandlers[handler->targetState.target];
 	targetVec.append(handler);
+	LOCAL_TARGETS.insert(handler->targetState.target);
 
 	if (this->handlers.contains(handler->targetState.target)) {
 		qmlWarning(handler) << "Handler was registered but will not be used because another handler "
@@ -368,6 +375,8 @@ void IpcHandlerRegistry::registerHandler(IpcHandler* handler) {
 
 	handler->registeredState = handler->targetState;
 	handler->registeredState.enabled = true;
+
+	if (IpcHandlerRegistry::targetsChanged) IpcHandlerRegistry::targetsChanged(this->wireTargets());
 }
 
 void IpcHandlerRegistry::deregisterHandler(IpcHandler* handler) {
@@ -383,6 +392,8 @@ void IpcHandlerRegistry::deregisterHandler(IpcHandler* handler) {
 	}
 
 	handler->registeredState = IpcHandler::RegistrationState(false);
+
+	if (IpcHandlerRegistry::targetsChanged) IpcHandlerRegistry::targetsChanged(this->wireTargets());
 }
 
 QString IpcHandler::listMembers(qsizetype indent) {
@@ -476,6 +487,91 @@ QVector<WireTargetDefinition> IpcHandlerRegistry::wireTargets() const {
 	}
 
 	return wire;
+}
+
+bool IpcHandlerRegistry::callString(
+    const QString& target,
+    const QString& function,
+    const QVector<QString>& arguments
+) {
+	auto* handler = this->findHandler(target);
+	if (!handler) return false;
+
+	auto* func = handler->findFunction(function);
+	if (!func || func->argumentTypes.length() != arguments.length()) return false;
+
+	auto storage = IpcCallStorage(*func);
+
+	for (auto i = 0; i < arguments.length(); i++) {
+		if (!storage.setArgumentStr(i, arguments.value(i))) return false;
+	}
+
+	func->invoke(handler, storage);
+	return true;
+}
+
+// NOLINTBEGIN (cppcoreguidelines-avoid-non-const-global-variables)
+std::function<void(const QVector<WireTargetDefinition>&)> IpcHandlerRegistry::targetsChanged;
+QVector<IpcRemoteTargets::Entry> IpcRemoteTargets::entries;
+// NOLINTEND
+
+void IpcRemoteTargets::set(const QObject* owner, QVector<WireTargetDefinition> targets, Call call) {
+	IpcRemoteTargets::remove(owner);
+
+	// A name goes to the first to take it, and stays this process's own if it ever was.
+	targets.removeIf([](const WireTargetDefinition& target) {
+		return LOCAL_TARGETS.contains(target.name) || IpcRemoteTargets::find(target.name);
+	});
+
+	if (targets.isEmpty()) return;
+
+	IpcRemoteTargets::entries.append(
+	    {.owner = owner, .targets = std::move(targets), .call = std::move(call)}
+	);
+}
+
+void IpcRemoteTargets::remove(const QObject* owner) {
+	IpcRemoteTargets::entries.removeIf([owner](const Entry& entry) { return entry.owner == owner; });
+}
+
+const WireTargetDefinition* IpcRemoteTargets::find(const QString& target) {
+	if (LOCAL_TARGETS.contains(target)) return nullptr;
+
+	for (const auto& entry: IpcRemoteTargets::entries) {
+		for (const auto& definition: entry.targets) {
+			if (definition.name == target) return &definition;
+		}
+	}
+
+	return nullptr;
+}
+
+QVector<WireTargetDefinition> IpcRemoteTargets::all() {
+	QVector<WireTargetDefinition> targets;
+
+	for (const auto& entry: IpcRemoteTargets::entries) {
+		for (const auto& definition: entry.targets) {
+			if (!LOCAL_TARGETS.contains(definition.name)) targets += definition;
+		}
+	}
+
+	return targets;
+}
+
+void IpcRemoteTargets::call(
+    const QString& target,
+    const QString& function,
+    const QVector<QString>& arguments
+) {
+	if (LOCAL_TARGETS.contains(target)) return;
+
+	for (const auto& entry: IpcRemoteTargets::entries) {
+		for (const auto& definition: entry.targets) {
+			if (definition.name != target) continue;
+			entry.call(target, function, arguments);
+			return;
+		}
+	}
 }
 
 IpcSignalRemoteListener* IpcSignalRemoteListener::instance() {

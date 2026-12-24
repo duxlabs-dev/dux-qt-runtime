@@ -1,7 +1,6 @@
 #include "processcore.hpp"
 
 #include <qcontainerfwd.h>
-#include <qmap.h>
 #include <qprocess.h>
 #include <qvariant.h>
 
@@ -9,11 +8,9 @@
 
 namespace qs::io::process {
 
-void setupProcessEnvironment(
-    QProcess* process,
-    bool clear,
-    const QVariantMap& envChanges
-) {
+ProcessRelay* ProcessRelay::current = nullptr; // NOLINT
+
+void setupProcessEnvironment(QProcess* process, bool clear, const QVariantMap& envChanges) {
 	const auto& sysenv = qs::Common::INITIAL_ENVIRONMENT;
 	auto env = clear ? QProcessEnvironment() : sysenv;
 

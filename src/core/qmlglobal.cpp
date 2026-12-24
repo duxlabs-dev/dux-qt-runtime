@@ -377,16 +377,21 @@ void QuickshellGlobal::execDetached(const qs::io::process::ProcessContext& conte
 		return;
 	}
 
+	if (auto* relay = qs::io::process::ProcessRelay::forCommand(context.command)) {
+		relay->startDetached(context);
+		return;
+	}
+
 #ifdef QS_WAYLAND
 	if (context.xdgActivation) {
-		auto spawnWithToken = [context = qs::io::process::ProcessContext(context)](const QString& token
-		                      ) mutable {
-			if (!token.isEmpty()) {
-				context.environment.insert("XDG_ACTIVATION_TOKEN", token);
-				context.environment.insert("DESKTOP_STARTUP_ID", token);
-			}
-			spawnDetached(context);
-		};
+		auto spawnWithToken =
+		    [context = qs::io::process::ProcessContext(context)](const QString& token) mutable {
+			    if (!token.isEmpty()) {
+				    context.environment.insert("XDG_ACTIVATION_TOKEN", token);
+				    context.environment.insert("DESKTOP_STARTUP_ID", token);
+			    }
+			    spawnDetached(context);
+		    };
 
 		if (qs::wayland::activation::requestActivationToken(spawnWithToken)) return;
 	}

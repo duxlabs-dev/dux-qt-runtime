@@ -2,11 +2,14 @@
 
 #include <utility>
 
+#include <qbytearray.h>
 #include <qcontainerfwd.h>
 #include <qlist.h>
 #include <qmap.h>
 #include <qprocess.h>
 #include <qqmlintegration.h>
+#include <qtclasshelpermacros.h>
+#include <qtypes.h>
 #include <qvariant.h>
 
 namespace qs::io::process {
@@ -62,10 +65,57 @@ public:
 	bool xdgActivation = false;
 };
 
-void setupProcessEnvironment(
-    QProcess* process,
-    bool clear,
-    const QVariantMap& envChanges
-);
+void setupProcessEnvironment(QProcess* process, bool clear, const QVariantMap& envChanges);
+
+// Starts processes somewhere other than under this one. A sandboxed worker has one, which
+// hands every process to the shell: started by the worker itself, a process would be confined
+// with it. Null in any other program.
+class ProcessRelay {
+public:
+	class Listener {
+	public:
+		Listener() = default;
+		virtual ~Listener() = default;
+		Q_DISABLE_COPY_MOVE(Listener);
+
+		virtual void relayStarted(qint64 processId) = 0;
+		virtual void relayOutput(bool isStderr, const QByteArray& data) = 0;
+		// With an error the process was refused or could not start.
+		virtual void relayFinished(qint32 exitCode, bool crashed, const QString& error) = 0;
+		// The object of the QML code that starts it.
+		[[nodiscard]] virtual const QObject* relayOwner() const = 0;
+	};
+
+	struct Streams {
+		bool stdoutWanted = false;
+		bool stderrWanted = false;
+		bool stdinWanted = false;
+	};
+
+	ProcessRelay() = default;
+	virtual ~ProcessRelay() = default;
+	Q_DISABLE_COPY_MOVE(ProcessRelay);
+
+	// The handle the other calls take. The listener hears nothing more after forget().
+	virtual qint64 start(Listener* listener, const ProcessContext& context, Streams streams) = 0;
+	virtual void write(qint64 handle, const QByteArray& data) = 0;
+	virtual void closeInput(qint64 handle) = 0;
+	virtual void signal(qint64 handle, qint32 signal) = 0;
+	virtual void forget(qint64 handle) = 0;
+	virtual void startDetached(const ProcessContext& context) = 0;
+	// False for a command that is started here after all.
+	[[nodiscard]] virtual bool relays(const QList<QString>& /*command*/) const { return true; }
+
+	static ProcessRelay* instance() { return ProcessRelay::current; }
+	// The relay that starts this command, null if it starts here.
+	static ProcessRelay* forCommand(const QList<QString>& command) {
+		auto* relay = ProcessRelay::current;
+		return relay && relay->relays(command) ? relay : nullptr;
+	}
+	static void set(ProcessRelay* relay) { ProcessRelay::current = relay; }
+
+private:
+	static ProcessRelay* current; // NOLINT
+};
 
 } // namespace qs::io::process

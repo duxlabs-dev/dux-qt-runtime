@@ -186,6 +186,8 @@ macOS build is compile checked only so far.
   and `inputOnly`.
 - Layer focus: `WlrLayershell.focusOnMap` and
   `WlrLayershell.releaseKeyboardFocus()`.
+- Confined processes: `Sandbox`, `SandboxSurface`, `SandboxWindow` and
+  `SandboxHost` in `Quickshell.Sandbox`, see [Sandboxed workers](#sandboxed-workers).
 
 `inputOnly` and the layer focus additions require `RenderControl`.
 Without it, `frameDelta()` returns the supplied frame time unchanged.
@@ -202,6 +204,187 @@ Ten seconds after a config loads, the runtime collects JavaScript garbage,
 drops unused compiled components and returns freed heap pages to the system.
 It also unmaps the resident pages of the host executable and of LLVM, which
 startup touched and which come back from the page cache if they are needed.
+
+## Sandboxed workers
+
+`Quickshell.Sandbox` runs QML in a confined process and shows what it draws
+inside the shell. It is meant for code the shell does not trust, such as third
+party plugins. Linux only; it needs `bwrap` (Bubblewrap) at runtime.
+
+```qml
+import Quickshell.Sandbox
+
+Sandbox {
+  id: sandbox
+  entry: Quickshell.shellPath("worker/shell.qml")
+  readPaths: [pluginDir]
+  running: true
+
+  onRequest: request => {
+    if (request.name == "notify") {
+      notify(String(request.args.text).slice(0, 200));
+      request.reply();
+    } else request.fail("not allowed");
+  }
+}
+
+SandboxSurface {
+  sandbox: sandbox
+  name: "pill"
+}
+```
+
+The worker is the same program started again, so nothing extra is installed.
+Its entry is a normal config that uses `SandboxWindow` for what it shows and
+the `SandboxHost` singleton to talk to the shell. [example/sandbox](example/sandbox)
+is a bar with one sandboxed widget. `mounts` shows files and directories at
+other paths than their own, which is how a worker gets a config root made of
+directories that are apart on the host.
+
+What a worker has:
+
+- The system's programs and libraries, read only, and the user's fonts and
+  icon themes. An empty home, an empty `/tmp`, its entry's directory and the
+  paths granted with `readPaths` and `writePaths`. No other file of the user
+  exists for it.
+- Its own process, IPC and network namespaces. No session bus, no compositor
+  socket, no PipeWire and an empty environment. `network: true` shares the
+  host's network instead.
+- The GPU the shell renders with: that device's render node and its directory
+  in sysfs, and no other device. `gpu: false` takes it away.
+- One connection to a Wayland server inside the shell that only speaks
+  `wl_compositor`, `wl_shm`, `xdg_wm_base`, `wl_seat`, `wl_output`, viewporter,
+  fractional scale and, with the GPU, `zwp_linux_dmabuf_v1`. It has no
+  clipboard, no screen capture, no layer shell and no other client.
+- Popups. A `PopupWindow` of a worker's window, a menu for one, is shown by a
+  popup of the shell's own at the place the worker asked for, next to the
+  `SandboxSurface` that shows the window. It closes when either side closes
+  it. A popup of a popup is not shown, and a window has eight at most.
+- With `layerSurfaces: true`, windows of its own on the screens. A
+  `PanelWindow` of the worker's is shown by a layer-shell window of the
+  shell's with the worker's surface in it: on the screen, in the layer, at
+  the anchors and margins, with the exclusive zone, the keyboard focus and
+  the input mask the worker set, and at the size the shell's compositor gives
+  that window. The worker then sees the shell's screens by name and size in
+  `Quickshell.screens`, instead of one made-up screen. Popups work on such a
+  window as on any other. A worker has eight of them at most, their namespace
+  is `plugin` unless it is made of letters, digits, `_`, `:` and `-`, and
+  they go when the worker does. Such a window can cover a screen and take
+  every key typed while it is open, so this is off unless the shell turns it
+  on. A `FloatingWindow` of the worker's is shown by a floating window of
+  the shell's the same way, with the worker's title and size bounds, and
+  counts among the eight. Closing it asks the worker to close its own.
+  `layerMark` is a component of the shell's that each of these windows, and
+  each popup of the worker's, gets an instance of, above everything the
+  worker draws in it: a badge that says whose window it is. The instance's
+  `keyboard` is true on all of them while any of its layer-shell windows asks
+  for the keyboard or it has a floating window, and its `window` is the shell's window. The top centre of
+  a window stays on the screen: a window is no larger than the screen,
+  margins are cut to what keeps it there, the worker's exclusive zones take a
+  quarter of the screen at most, and popups slide. Panels of others can still
+  push up a window that is nearly as high as the screen and not held to its
+  top. `atBottom` is true for that one, to be marked at the bottom too.
+  While `windowsHidden` is true these windows show nothing and get no input,
+  and popups close: for a question of the shell's that nothing of a worker's
+  may cover.
+- Pointer input while the pointer is over its `SandboxSurface`, and keys while
+  that item has focus. Its windows get a size, a scale and the keyboard
+  layout, and nothing about where they are shown.
+- One message channel. Each `SandboxHost.call()` arrives as `Sandbox.request`
+  for the shell to check and answer. A request the shell does not answer fails.
+
+A worker renders on the GPU and the shell samples its buffers where they are,
+without a copy. The shell takes 32 bit RGB in a format and modifier its own
+renderer imports, with the planes a driver's modifier adds for its own use,
+checks the size of the pixels against their file, and gives a buffer back to
+the worker once its scene has moved on to the next one. A buffer the driver will not import ends the worker. `Sandbox.gpuActive`
+says if a worker got the GPU. It does not when the shell has no render node
+or cannot import buffers, as with the software backend; the worker then
+renders with OpenGL on the CPU and the shell copies each frame. A worker with
+`softwareRenderer: true` always draws on the CPU, without shader effects.
+
+Two things a worker cannot do itself can go through the shell:
+
+- `hostProcesses: true` sends its `Process` objects and `execDetached()` calls
+  to the shell as requests named `process`. Nothing runs unless the handler
+  answers with `request.spawn()`, and what runs is the command line, the
+  environment and the directory the handler passes. Output, input and signals
+  are carried both ways, and the program ends with the worker. Without it a
+  worker's processes run confined with it. `detached: true` in `spawn()` lets
+  the program outlive the worker, uncounted, and `tracked: true` with it
+  answers the worker the same way but counts, times and ends the program like
+  any other.
+  `hostPrograms: ["notify-send", "wl-copy"]` narrows that to the programs it
+  names. Any other command starts inside the sandbox, as without
+  `hostProcesses`: it sees the worker's files and nothing of the session.
+- `networkHosts: ["api.example.com", "*.cdn.example.com"]` lets its HTTP stack
+  reach those names over TLS on port 443, at public addresses only. Requests,
+  `XMLHttpRequest` and image sources included, go to a proxy on the worker's
+  own loopback and from there to the shell, which looks the name up and
+  connects it or refuses. The worker has no other socket and no name service.
+  What it starts inside the sandbox finds the proxy in `HTTPS_PROXY`, so
+  `curl https://api.example.com/` there reaches the same hosts.
+
+With `ipcTargets: true` a worker's `IpcHandler` targets are called through
+the shell's IPC. A target of the shell's own with the same name comes first,
+once it exists. `reservedIpcTargets: ["lock"]` keeps a name from every worker
+of that `Sandbox` whether or not the shell has a handler for it yet.
+
+A worker's home directory is empty and is gone when it stops. `home` names a
+directory of the host to be it instead, for what the worker writes there to
+last: it sees that directory at the path of the user's home, of which it still
+sees only fonts and icons.
+
+A granted path inside a writable one, or inside `home`, is refused if any part
+of it below the outer one is a link, as the worker could have put it there.
+
+What holds it there, all of which must apply or the worker does not start:
+
+1. Bubblewrap: user, mount, pid, ipc, uts and network namespaces, with every
+   mount read only except the granted writable ones and size limited tmpfs.
+2. A seccomp filter on every thread: no ptrace, mounts, namespaces, bpf,
+   io_uring, keyrings or kernel modules, and no new sockets (internet sockets
+   only, with `network: true`; TCP on its own loopback only, with
+   `networkHosts`).
+3. Landlock, where the kernel has it: the same file rules again, nothing
+   writable is executable, no named pipes in directories of the host (a
+   program of the user's would hang on opening one), no TCP without the
+   network grant (one loopback port with `networkHosts`), and from ABI 6 no
+   signals or abstract sockets outside the sandbox. A host with threads of its
+   own before `dqr_main` (a Go program) is started once more inside the
+   Landlock domain so every thread is in it.
+
+Where the user's systemd is running, each sandbox is a scope with `MemoryMax`
+set to `memoryLimit` and 256 tasks. `Sandbox.limitsEnforced` says if that is
+the case; without it only the worker's own heap is capped.
+
+The shell disconnects a worker that sends a buffer over 8192 pixels on an
+axis or 16 megapixels, holds over 256 MiB of surface content, 64 surfaces or
+4096 protocol objects, commits more than 1000 frames a second, or sends more
+than 16 MiB or 4000 messages a second on the message channel. A worker has
+64 processes and 24 connections through the shell at most.
+
+A worker draws frames only while its `SandboxSurface` is visible in a shown
+window. An idle one uses no CPU. Measured on machines without a GPU, where a
+worker renders with OpenGL on the CPU (Fedora 45, aarch64, Mesa 26.2): the
+example's worker held 68 MiB of private memory, and 21 MiB with
+`softwareRenderer: true`. First frame 140 ms and 72 ms after `running` is
+set. A worker that is `dms` running a plugin with the shared widgets held
+41 MiB before it showed anything and 88 MiB with a surface shown.
+
+On a GPU (x86-64, Qt 6.12, a Radeon 890M on Mesa 26.3 and an RTX 4070 on
+NVIDIA's driver): two workers that are `dms` running 27 plugins between
+them held 56 MiB of anonymous memory each on the Radeon, with 78 and 15 MiB
+of GPU memory, and 61 MiB each on the NVIDIA. That is with
+`//@ pragma RenderControl` in the worker's entry, which draws all of a
+worker's windows with one renderer. Qt's own render loop makes one for each
+window, and the same workers then held 77 and 84 MiB on the Radeon. Give a
+worker's entry the pragma.
+
+Not covered: a granted path is the worker's to read in full, and a worker can
+use its CPU, memory and GPU allowance. A GPU driver is a large surface that a
+worker with the render node can call into. Drag and drop, touch, tablet and
+input methods are not passed to workers.
 
 ## Rendering
 
