@@ -85,6 +85,7 @@ bool ToplevelHandle::fullscreen() const { return this->mFullscreen; }
 void ToplevelHandle::activate() {
 	auto* display = QtWaylandClient::QWaylandIntegration::instance()->display();
 	auto* inputDevice = display->lastInputDevice();
+	if (inputDevice == nullptr) inputDevice = display->defaultInputDevice();
 	if (inputDevice == nullptr) return;
 	this->QtWayland::zwlr_foreign_toplevel_handle_v1::activate(inputDevice->object());
 }
