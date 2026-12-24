@@ -62,6 +62,10 @@ void FrameAnimationDriver::install() {
 
 FrameAnimationDriver* FrameAnimationDriver::instance() { return DRIVER; }
 
+void FrameAnimationDriver::tickUnrequested() {
+	if (DRIVER) DRIVER->clock.tickUnrequested();
+}
+
 bool FrameAnimationDriver::frameStarted(QWindow* window) {
 	if (!DRIVER) return false;
 	DRIVER->clock.forget(window);

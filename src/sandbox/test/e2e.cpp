@@ -980,6 +980,18 @@ void TestSandbox::hostPrograms() {
 	QVERIFY(!QFile::exists(outside));
 }
 
+// Its windows turn out to have no render control, and animations keep the rate Qt has.
+void TestSandbox::animatesWithoutGpu() {
+	auto* net = this->window->findChild<QObject*>("net");
+	QVERIFY(net);
+	auto events = Recorder();
+	QCOMPARE(startWorker(net, events), "");
+
+	const auto animated = ask(net, events, "animate", {}, "animated");
+	QVERIFY(!animated.value("renderControl").toBool(true));
+	QCOMPARE_LT(animated.value("gap").toDouble(), 25);
+}
+
 // The names end in .invalid, which no name server knows. The proxy answers 502 for the one it
 // tried to look up, and 403 for what it does not let through.
 void TestSandbox::networkHosts() {

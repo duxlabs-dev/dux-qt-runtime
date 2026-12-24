@@ -27,6 +27,7 @@
 
 #include "../io/processcore.hpp"
 #include "../wayland/activation.hpp"
+#include "../window/rendercontrol.hpp"
 #include "animationdriver.hpp"
 #include "generation.hpp"
 #include "iconimageprovider.hpp"
@@ -190,8 +191,7 @@ QDateTime QuickshellGlobal::launchTime() const { // NOLINT
 }
 
 bool QuickshellGlobal::renderControl() const { // NOLINT
-	// Only installed for render control; see WindowRenderControl::setEnabled().
-	return qs::core::FrameAnimationDriver::instance() != nullptr;
+	return qs::window::WindowRenderControl::enabled();
 }
 
 qsizetype QuickshellGlobal::screensCount(QQmlListProperty<QuickshellScreenInfo>* /*unused*/) {

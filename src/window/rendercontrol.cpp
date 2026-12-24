@@ -61,6 +61,7 @@ bool WindowRenderControl::enabled() {
 	if (std::exchange(UNDECIDED, false)) {
 		ENABLED = usable();
 		if (ENABLED) installGlyphCache();
+		else qs::core::FrameAnimationDriver::tickUnrequested();
 	}
 
 	return ENABLED;

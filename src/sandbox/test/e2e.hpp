@@ -45,6 +45,7 @@ private slots:
 	void trackedProcesses();
 	void hostPrograms();
 	void networkHosts();
+	void animatesWithoutGpu();
 
 private:
 	[[nodiscard]] QColor pixel(int x, int y) const;
