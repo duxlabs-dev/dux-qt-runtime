@@ -18,6 +18,7 @@ ShellRoot {
 
 			required property string tag
 			property string input: ""
+			property bool early: false
 
 			stdinEnabled: input !== ""
 			stdout: StdioCollector {
@@ -33,7 +34,7 @@ ShellRoot {
 					pid: processId
 				});
 
-				if (input !== "") {
+				if (input !== "" && !early) {
 					write(input);
 					stdinEnabled = false;
 				}
@@ -43,7 +44,8 @@ ShellRoot {
 				tag: tag,
 				exitCode: exitCode,
 				crashed: exitStatus !== 0,
-				stdout: out.text,
+				stdout: out.text.slice(0, 3000000),
+				length: out.text.length,
 				stderr: err.text
 			})
 
@@ -89,12 +91,25 @@ ShellRoot {
 					command: data.command,
 					input: data.input ?? "",
 					environment: data.environment ?? ({}),
+					early: data.early ?? false,
 					running: true
 				});
+
+				if (data.early) {
+					root.live[data.tag].write(data.input);
+					root.live[data.tag].stdinEnabled = false;
+				}
+			} else if (name === "stall") {
+				const end = Date.now() + data.ms;
+				while (Date.now() < end) {}
 			} else if (name === "stop") {
 				root.live[data.tag].running = false;
 			} else if (name === "drop") {
 				root.live[data.tag].destroy();
+			} else if (name === "call") {
+				SandboxHost.call(data.name, data.args, (result, error) => root.report("called", {
+					error: error ?? null
+				}));
 			} else if (name === "detach") {
 				Quickshell.execDetached(data.command);
 			}

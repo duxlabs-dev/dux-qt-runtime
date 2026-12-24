@@ -9,6 +9,7 @@
 #include <string>
 #include <thread>
 
+#include <fcntl.h>
 #include <qguiapplication.h>
 #include <qimage.h>
 #include <qlist.h>
@@ -17,6 +18,7 @@
 #include <qnamespace.h>
 #include <qpoint.h>
 #include <qpointer.h>
+#include <qqmlengine.h>
 #include <qrect.h>
 #include <qscreen.h>
 #include <qsize.h>
@@ -28,6 +30,7 @@
 #include <qtypes.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
 #include <wayland-client-core.h>
@@ -277,6 +280,25 @@ void TestHostileClient::wellBehaved() {
 	QCOMPARE(bytes[0], static_cast<uchar>(0));                          // NOLINT
 }
 
+// An item that goes from one window to another tells them apart by these.
+void TestHostileClient::contentSerials() {
+	const auto result = run(
+	    [](Client& client) {
+		    client.draw(client.createWindow("one"), 16, 16);
+		    client.draw(client.createWindow("two"), 16, 16);
+		    return client.roundtrip();
+	    },
+	    [](ClientSession* session) {
+		    const auto* one = session->toplevelNamed("one")->surface();
+		    const auto* two = session->toplevelNamed("two")->surface();
+		    QVERIFY(one->hasContent() && two->hasContent());
+		    QVERIFY(one->serial() != two->serial());
+	    }
+	);
+
+	QVERIFY(result.result);
+}
+
 // A client may acknowledge an older configure while a newer one is on its way.
 void TestHostileClient::ackOfEarlierConfigure() {
 	std::atomic<bool> reconfigured = false;
@@ -318,13 +340,12 @@ void TestHostileClient::ackOfEarlierConfigure() {
 	QVERIFY(!result.kicked);
 }
 
-// Reading a mapping past the end of its file raises SIGBUS.
+// Reading a mapping past the end of its file would raise SIGBUS in the shell.
 void TestHostileClient::truncatedPool() {
 	const auto result = run([](Client& client) {
 		const auto window = client.createWindow("truncated");
 		auto fd = -1;
 		auto* buffer = client.createBuffer(256, 256, WL_SHM_FORMAT_ARGB8888, &fd);
-		// The server has mapped it by now.
 		if (!client.roundtrip() || ftruncate(fd, 0) != 0) return false;
 		close(fd);
 		wl_surface_attach(window.surface, buffer, 0, 0);
@@ -334,6 +355,27 @@ void TestHostileClient::truncatedPool() {
 
 	QVERIFY(result.result);
 	QVERIFY(result.kicked);
+}
+
+// Memory the client never wrote to stays unallocated, whatever the shell does with it.
+void TestHostileClient::sparsePool() {
+	struct stat info = {};
+
+	const auto result = run([&](Client& client) {
+		const auto window = client.createWindow("sparse");
+		auto fd = -1;
+		auto* buffer = client.createBuffer(1024, 1024, WL_SHM_FORMAT_ARGB8888, &fd);
+		wl_surface_attach(window.surface, buffer, 0, 0);
+		wl_surface_commit(window.surface);
+		const auto shown = client.roundtrip() && fstat(fd, &info) == 0;
+		close(fd);
+		return shown;
+	});
+
+	QVERIFY(result.result);
+	QVERIFY(!result.kicked);
+	QCOMPARE(info.st_size, 1024 * 1024 * 4);
+	QCOMPARE(info.st_blocks, 0);
 }
 
 void TestHostileClient::limits_data() {
@@ -390,6 +432,31 @@ void TestHostileClient::limits_data() {
 			wl_surface_commit(surface);
 			// Keeps within the server's read buffer.
 			if (i % 100 == 99 && !client.roundtrip()) return false;
+		}
+
+		return client.roundtrip();
+	});
+
+	// Each of these has the shell copy 16 MiB, for a window that no one looks at.
+	row("copies", "committing faster than frames can be shown", [](Client& client) {
+		const auto window = client.createWindow("busy");
+		auto* buffer = client.createBuffer(2048, 2048);
+
+		for (auto i = 0; i < 60; i++) {
+			wl_surface_attach(window.surface, buffer, 0, 0);
+			wl_surface_damage_buffer(window.surface, 0, 0, 2048, 2048);
+			wl_surface_commit(window.surface);
+			if (!client.roundtrip()) return false;
+		}
+
+		return true;
+	});
+
+	// The shell keeps a file open for each.
+	row("pools", "too many buffers", [](Client& client) {
+		for (auto i = 0; i <= limits::MAX_BUFFER_FDS; i++) {
+			(void) client.createBuffer(8, 8);
+			if (i % 20 == 19 && !client.roundtrip()) return false;
 		}
 
 		return client.roundtrip();
@@ -694,6 +761,63 @@ void TestHostileClient::popupSize() {
 	QVERIFY(!result.kicked);
 }
 
+// Showing one again has the shell open another window, as a new one would.
+void TestHostileClient::popupShownAgain() {
+	QTest::ignoreMessage(
+	    QtWarningMsg,
+	    "Disconnecting sandboxed client: committing faster than frames can be shown"
+	);
+	PopupEvents events;
+
+	const auto result = run([&](Client& client) {
+		const auto window = client.createWindow("owner");
+		client.draw(window, 120, 80);
+		const auto popup = openPopup(client, window.xdgSurface, createPositioner(client), &events);
+
+		for (auto i = 0; i < limits::MAX_COMMITS_PER_SECOND / 10; i++) {
+			if (!client.roundtrip()) return false;
+			drawPopup(client, popup, 60, 40);
+			wl_surface_attach(popup.surface, nullptr, 0, 0);
+			wl_surface_commit(popup.surface);
+		}
+
+		return client.roundtrip();
+	});
+
+	QVERIFY(!result.result);
+	QVERIFY(result.kicked);
+}
+
+// A popup opened before the shell hides the client's windows may only have something to show
+// after that.
+void TestHostileClient::popupWhileHidden() {
+	PopupEvents events;
+	const QQmlEngine engine;
+	auto item = SandboxSurface();
+	QQmlEngine::setContextForObject(&item, engine.rootContext());
+
+	const auto result = run(
+	    [&](Client& client) {
+		    const auto window = client.createWindow("owner");
+		    client.draw(window, 120, 80);
+		    openPopup(client, window.xdgSurface, createPositioner(client), &events);
+		    return client.roundtrip();
+	    },
+	    [&](ClientSession* session) {
+		    item.setName("owner");
+		    item.setSession(session);
+		    QTest::qWait(20);
+		    QCOMPARE(events.done.load(), 0);
+
+		    session->setWindowsHidden(true);
+		    QTRY_COMPARE(events.done.load(), 1);
+		    item.setSession(nullptr);
+	    }
+	);
+
+	QVERIFY(result.result);
+}
+
 // Only the serial of a press the client was given lets a popup take the keyboard.
 void TestHostileClient::popupGrab() {
 	struct Buttons {
@@ -978,6 +1102,22 @@ void TestHostileClient::protocolErrors_data() {
 		xdg_surface_get_toplevel(xdg_wm_base_get_xdg_surface(client.wmBase, surface));
 		wl_surface_attach(surface, client.createBuffer(16, 16), 0, 0);
 		wl_surface_commit(surface);
+		return client.roundtrip();
+	});
+
+	// Reading from it could make the shell wait.
+	row("pool that is not memory", WL_SHM_ERROR_INVALID_FD, [](Client& client) {
+		const auto fd = open("/dev/zero", O_RDWR | O_CLOEXEC);
+		wl_shm_create_pool(client.shm, fd, 4096);
+		close(fd);
+		return client.roundtrip();
+	});
+
+	row("buffer larger than its pool", WL_SHM_ERROR_INVALID_STRIDE, [](Client& client) {
+		const auto fd = memfd_create("small", MFD_CLOEXEC);
+		auto* pool = wl_shm_create_pool(client.shm, fd, 4096);
+		wl_shm_pool_create_buffer(pool, 4, 32, 32, 128, WL_SHM_FORMAT_ARGB8888);
+		close(fd);
 		return client.roundtrip();
 	});
 

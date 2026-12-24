@@ -67,7 +67,7 @@ HostKeyboard::HostKeyboard(QObject* parent)
 }
 
 HostKeyboard::~HostKeyboard() {
-	if (this->keyboard) wl_keyboard_destroy(this->keyboard); // NOLINT(misc-include-cleaner)
+	this->releaseKeyboard();
 	if (this->state) xkb_state_unref(this->state);
 	if (this->keymap) xkb_keymap_unref(this->keymap);
 	if (this->context) xkb_context_unref(this->context);
@@ -126,13 +126,38 @@ bool HostKeyboard::setKeymap(const QByteArray& keymap) {
 	return true;
 }
 
+void HostKeyboard::releaseKeyboard() {
+	if (!this->keyboard) return;
+
+	// NOLINTBEGIN(misc-include-cleaner)
+	if (wl_keyboard_get_version(this->keyboard) >= WL_KEYBOARD_RELEASE_SINCE_VERSION) {
+		wl_keyboard_release(this->keyboard);
+	} else {
+		wl_keyboard_destroy(this->keyboard);
+	}
+	// NOLINTEND(misc-include-cleaner)
+
+	this->keyboard = nullptr;
+}
+
 void HostKeyboard::refresh() {
-	if (this->keyboard) return;
 	if (QGuiApplication::platformName() != "wayland") return;
 
 	auto* integration = QtWaylandClient::QWaylandIntegration::instance();
 	auto* device = integration ? integration->display()->defaultInputDevice() : nullptr;
-	if (!device || !device->keyboard()) return;
+	auto* current = device ? device->keyboard() : nullptr;
+	if (this->keyboard && current && current == this->seatKeyboard) return;
+
+	// Nothing more comes through one the seat has lost, not even that a modifier was let go.
+	if (this->keyboard) {
+		this->releaseKeyboard();
+		this->hostDriven = false;
+		this->mModifiers = {};
+		emit this->modifiersChanged();
+	}
+
+	if (!current) return;
+	this->seatKeyboard = current;
 
 	// NOLINTNEXTLINE(misc-include-cleaner)
 	static const wl_keyboard_listener listener = {

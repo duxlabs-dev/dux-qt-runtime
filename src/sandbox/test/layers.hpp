@@ -26,6 +26,7 @@ private slots:
 	void hiddenWindows();
 	void popupGrab();
 	void floatingWindow();
+	void windowLimit();
 	void stop();
 	void withoutPermission();
 
@@ -33,6 +34,7 @@ private:
 	// In the order they were made.
 	[[nodiscard]] QList<QObject*> windows() const;
 	[[nodiscard]] QList<QObject*> popups() const;
+	[[nodiscard]] QList<QObject*> floating() const;
 	[[nodiscard]] static QQuickWindow* backing(QObject* window);
 	void send(const QString& name, const QJsonObject& data);
 

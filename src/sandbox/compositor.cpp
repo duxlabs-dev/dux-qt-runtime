@@ -28,6 +28,7 @@
 #include "../core/logcat.hpp"
 #include "layershell.hpp"
 #include "seat.hpp"
+#include "shm.hpp"
 #include "surface.hpp"
 #include "xdgshell.hpp"
 
@@ -214,9 +215,9 @@ Compositor::Compositor() {
 #endif
 
 	this->init(this->mDisplay, qMin(6, interfaceVersion()));
-	wl_display_init_shm(this->mDisplay);
 	wl_display_set_global_filter(this->mDisplay, &Compositor::globalVisible, this);
 
+	this->shm = new Shm(this->mDisplay);
 	this->mOutput = new Output(this->mDisplay);
 	this->mSeat = new Seat(this);
 	this->xdgWmBase = new XdgWmBase(this->mDisplay);

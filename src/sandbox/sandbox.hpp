@@ -45,7 +45,13 @@ class SandboxRequest: public QObject {
 	// clang-format on
 
 public:
-	explicit SandboxRequest(Sandbox* sandbox, qint64 id, QString name, QJsonValue args);
+	explicit SandboxRequest(
+	    Sandbox* sandbox,
+	    qint64 id,
+	    QString name,
+	    QJsonValue args,
+	    qsizetype size
+	);
 
 	/// Answer the request with a result.
 	Q_INVOKABLE void reply(const QJsonValue& result = QJsonValue());
@@ -86,6 +92,13 @@ public:
 	[[nodiscard]] QJsonValue args() const { return this->mArgs; }
 	[[nodiscard]] bool isPending() const { return this->mPending; }
 	[[nodiscard]] bool isHeld() const { return this->mHeld; }
+	// Bytes the worker sent for it.
+	[[nodiscard]] qsizetype size() const { return this->mSize + this->input.size(); }
+
+	// What the worker writes to a program that the shell has yet to start.
+	void addInput(const QByteArray& data) { this->input.append(data); }
+	void endInput() { this->inputEnded = true; }
+	void passInput(HostProcess* process);
 
 signals:
 	void pendingChanged();
@@ -99,6 +112,9 @@ private:
 	QJsonValue mArgs;
 	bool mPending = true;
 	bool mHeld = false;
+	qsizetype mSize;
+	QByteArray input;
+	bool inputEnded = false;
 };
 
 ///! A confined process that runs QML and draws into the shell.
@@ -472,6 +488,12 @@ private:
 	void stop(const QString& error = QString());
 	void stopSoon(const QString& error);
 	[[nodiscard]] QString logLabel() const;
+	[[nodiscard]] qsizetype pendingBytes() const;
+	// A message for a process that waits for the shell to start it.
+	void
+	onEarlyProcessMessage(SandboxRequest* request, const QString& type, const QJsonObject& message);
+	// Why a call is refused without asking the shell's handler, empty if it is not.
+	[[nodiscard]] QString refusal(const QString& name, const QJsonValue& args) const;
 	void setError(const QString& error);
 
 	QString mEntry;
@@ -498,6 +520,10 @@ private:
 	bool mReady = false;
 	bool contextQueued = false;
 	QString mError;
+
+	// What the running worker was started with.
+	bool startedHostProcesses = false;
+	QList<QString> startedHostPrograms;
 
 	QProcess* process = nullptr;
 	Channel* channel = nullptr;

@@ -17,6 +17,7 @@
 #include <qlogging.h>
 #include <qloggingcategory.h>
 #include <qnamespace.h>
+#include <qnetworkinterface.h>
 #include <qobject.h>
 #include <qpointer.h>
 #include <qsocketnotifier.h>
@@ -41,6 +42,8 @@ constexpr int SETUP_TIMEOUT = 15000;
 // A joined connection that carries nothing for this long is closed.
 constexpr int IDLE_TIMEOUT = 300000;
 constexpr quint16 HTTPS_PORT = 443;
+// The most of the IPv6 internet a home is usually given, as a prefix length.
+constexpr int HOME_PREFIX = 56;
 
 bool validHostName(const QString& host) {
 	if (host.isEmpty() || host.size() > 253 || !host.contains('.')) return false;
@@ -132,6 +135,40 @@ bool isPublicAddress(const QHostAddress& address) {
 	    || inRange(0xe0000000, 3)
 	); // multicast and reserved
 }
+
+bool isNearbyAddress(const QHostAddress& address, const QList<std::pair<QHostAddress, int>>& own) {
+	auto ok = false;
+	const auto v4 = address.toIPv4Address(&ok);
+	const auto plain = ok ? QHostAddress(v4) : address;
+
+	return std::ranges::any_of(own, [&](const auto& entry) {
+		const auto& [mine, prefix] = entry;
+		if (plain.isEqual(mine)) return true;
+		auto length = prefix;
+
+		// An address given out one by one has a prefix of its own, and a home that is given
+		// several networks has them side by side.
+		if (mine.protocol() == QAbstractSocket::IPv6Protocol) {
+			length = prefix > 0 ? std::min(prefix, HOME_PREFIX) : HOME_PREFIX;
+		}
+
+		return length > 0 && plain.isInSubnet(mine, length);
+	});
+}
+
+namespace {
+QList<std::pair<QHostAddress, int>> ownAddresses() {
+	QList<std::pair<QHostAddress, int>> addresses;
+
+	for (const auto& interface: QNetworkInterface::allInterfaces()) {
+		for (const auto& entry: interface.addressEntries()) {
+			addresses.append({entry.ip(), entry.prefixLength()});
+		}
+	}
+
+	return addresses;
+}
+} // namespace
 
 NetProxy::NetProxy(int fd, QList<QString> hosts, QObject* parent)
     : QObject(parent)
@@ -335,13 +372,21 @@ void ProxyConnection::onLookedUp(const QHostInfo& info) {
 	// Every address has to be a public one: a name that also points inside is not trusted
 	// to be reached at its outside address.
 	const auto found = info.addresses();
-	const auto allPublic = std::ranges::all_of(found, isPublicAddress);
+	const auto own = ownAddresses();
+	const auto allPublic = std::ranges::all_of(found, [&](const QHostAddress& address) {
+		return isPublicAddress(address) && !isNearbyAddress(address, own);
+	});
 
 	if (info.error() != QHostInfo::NoError || found.isEmpty() || !allPublic) {
 		this->refuse(found.isEmpty() ? "502 Bad Gateway" : "403 Forbidden");
 		return;
 	}
 
+	// The address that was checked, not the name looked up a second time.
+	this->connectTo(found.first(), HTTPS_PORT);
+}
+
+void ProxyConnection::connectTo(const QHostAddress& address, quint16 port) {
 	this->remote = new QTcpSocket(this);
 	this->remote->setReadBufferSize(BUFFER);
 
@@ -352,14 +397,15 @@ void ProxyConnection::onLookedUp(const QHostInfo& info) {
 		this->remoteClosed = true;
 		this->drain();
 	});
-	QObject::connect(this->remote, &QTcpSocket::errorOccurred, this, [this] {
+	QObject::connect(this->remote, &QTcpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError error) {
+		// The far end is done, which drain() sees to once what it sent has been read.
+		if (this->joined && error == QAbstractSocket::RemoteHostClosedError) return;
 		if (this->joined) this->finish();
 		else this->refuse("502 Bad Gateway");
 	});
 	// clang-format on
 
-	// The address that was checked, not the name looked up a second time.
-	this->remote->connectToHost(found.first(), HTTPS_PORT);
+	this->remote->connectToHost(address, port);
 }
 
 void ProxyConnection::onRemoteConnected() {

@@ -212,6 +212,7 @@ private:
 	bool mGrab = false;
 	// Of the press the grab was given for.
 	uint32_t grabSerial = 0;
+	bool shownBefore = false;
 	bool dismissed = false;
 	bool adoptable = false;
 };

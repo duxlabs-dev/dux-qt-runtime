@@ -59,6 +59,7 @@
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/ptrace.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -87,6 +88,7 @@ QString TestSandbox::probe(const QString& script) {
 void TestSandbox::initTestCase() {
 	QVERIFY(this->hostDir.isValid());
 	QVERIFY(QDir(this->hostDir.path()).mkdir("granted"));
+	QVERIFY(QDir(this->hostDir.path()).mkpath("readable/writable"));
 
 	auto secret = QFile(this->hostDir.filePath("secret.txt"));
 	QVERIFY(secret.open(QFile::WriteOnly));
@@ -97,7 +99,11 @@ void TestSandbox::initTestCase() {
 	this->engine = new QQmlApplicationEngine(this);
 	auto* context = this->engine->rootContext();
 	context->setContextProperty("testWorkerDir", QStringLiteral(SANDBOX_TEST_DATA "/worker"));
-	context->setContextProperty("testWritePaths", QStringList({this->hostDir.filePath("granted")}));
+	context->setContextProperty("testReadPaths", QStringList({this->hostDir.filePath("readable")}));
+	context->setContextProperty(
+	    "testWritePaths",
+	    QStringList({this->hostDir.filePath("granted"), this->hostDir.filePath("readable/writable")})
+	);
 	context->setContextProperty("testRelayEnvironment", QVariantMap({{"RELAY", "the shell's"}}));
 	this->engine->load(QUrl::fromLocalFile(QStringLiteral(SANDBOX_TEST_DATA "/host.qml")));
 	QCOMPARE(this->engine->rootObjects().size(), 1);
@@ -239,6 +245,42 @@ void TestSandbox::requests() {
 	QCOMPARE(call("later", {}).value("result").toString(), "late");
 	QCOMPARE(call("denied", {}).value("error").toString(), "not allowed");
 	QCOMPARE(call("unknown", {}).value("error").toString(), "not handled");
+
+	// This one has no hostProcesses, so its handler is not even asked.
+	const auto process = call("process", QJsonObject({{"command", QJsonArray({"true"})}}));
+	QCOMPARE(process.value("error").toString(), "not a program the shell runs for this worker");
+}
+
+// Requests the shell has yet to answer take up its memory, not the worker's.
+void TestSandbox::pendingRequestSize() {
+	this->recorder.clear();
+	const auto text = QString(512LL * 1024, 'x');
+
+	// host.qml holds each of them. 15 is the most that fit in 8 MiB.
+	for (auto i = 0; i != 17; i++) sendTo(this->sandbox, "call", {{"name", "keep"}, {"args", text}});
+
+	QTRY_COMPARE_WITH_TIMEOUT(this->recorder.count("called"), 2, 10000);
+	QCOMPARE(this->recorder.last("called").value("error").toString(), "too many pending requests");
+	QVERIFY(this->sandbox->property("running").toBool());
+
+	this->sandbox->setProperty("running", false);
+	QCOMPARE(startWorker(this->sandbox, this->recorder), "");
+}
+
+void TestSandbox::failedFork() {
+	if (geteuid() == 0) QSKIP("root has no limit on processes");
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+
+	rlimit before {};
+	QCOMPARE(getrlimit(RLIMIT_NPROC, &before), 0);
+	const rlimit none = {.rlim_cur = 0, .rlim_max = before.rlim_max};
+	QCOMPARE(setrlimit(RLIMIT_NPROC, &none), 0);
+	relay->setProperty("running", true);
+	QCOMPARE(setrlimit(RLIMIT_NPROC, &before), 0);
+
+	QVERIFY(!relay->property("running").toBool());
+	QCOMPARE(relay->property("error").toString(), "bubblewrap failed to start");
 }
 
 void TestSandbox::fillResize() {
@@ -252,10 +294,35 @@ void TestSandbox::fillResize() {
 	QTRY_COMPARE(this->recorder.last("resized").value("width").toInt(), 200);
 	QTRY_COMPARE(this->pixel(20 + 190, 30 + 85), QColor("#ffff00"));
 
+	// What the worker would like to be does not matter until then.
+	this->sandbox->setProperty("context", QJsonObject({{"color", "#00ffff"}, {"width", 150}}));
+	QTRY_COMPARE(this->pixel(20 + 190, 30 + 85), QColor("#00ffff"));
+	QCOMPARE(this->surface->property("surfaceSize").toSize(), QSize(200, 90));
+
 	this->surface->setProperty("fill", false);
-	this->sandbox->setProperty("context", QJsonObject({{"color", "#ffff00"}, {"width", 150}}));
-	QTRY_COMPARE(this->surface->property("surfaceSize").toSize(), QSize(150, 90));
+	QTRY_COMPARE(this->surface->property("surfaceSize").toSize(), QSize(150, 80));
 	QCOMPARE(this->surface->property("implicitWidth").toReal(), 150.0);
+}
+
+// Two items can show one window, and the keyboard is with one of them.
+void TestSandbox::secondViewer() {
+	auto* second = this->window->findChild<QObject*>("second");
+	QTRY_COMPARE(this->pixel(200 + 20, 150 + 10), QColor("#00ff00"));
+	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 30 + 15));
+	QTRY_VERIFY(this->recorder.last("focus").value("active").toBool());
+	this->recorder.clear();
+
+	const auto color = this->pixel(20 + 60, 30 + 40);
+	second->setProperty("name", "main");
+	QTRY_COMPARE(this->pixel(200 + 20, 150 + 10), color);
+	QTest::keyClick(this->window, Qt::Key_C);
+	QTRY_COMPARE(this->recorder.last("key").value("text").toString(), "c");
+
+	second->setProperty("name", "second");
+	QTRY_COMPARE(this->pixel(200 + 20, 150 + 10), QColor("#00ff00"));
+	QTest::keyClick(this->window, Qt::Key_D);
+	QTRY_COMPARE(this->recorder.last("key").value("text").toString(), "d");
+	QCOMPARE(this->recorder.count("focus"), 0);
 }
 
 namespace {
@@ -267,7 +334,8 @@ QString deniedSyscalls(int tcpError) {
 
 	return line("unshare", EPERM) + line("clone", EPERM) + line("clone3", ENOSYS)
 	     + line("io_uring", EPERM) + line("ptrace", EPERM) + line("tiocsti", EPERM)
-	     + line("unix", EAFNOSUPPORT) + line("udp", EAFNOSUPPORT) + line("tcp", tcpError);
+	     + line("unix", EAFNOSUPPORT) + line("datagram pair", EAFNOSUPPORT)
+	     + line("udp", EAFNOSUPPORT) + line("tcp", tcpError);
 }
 
 int landlockVersion() {
@@ -334,9 +402,11 @@ void TestSandbox::confinement() {
 
 	if (landlockVersion() < 1) QSKIP("No Landlock for the rest.");
 
-	// Writable is never executable.
-	const auto exec = this->probe(QString("cp /usr/bin/true %1/t && %1/t; echo rc=$?").arg(granted));
-	QVERIFY2(exec.contains("rc=126\n"), qPrintable(exec));
+	// Writable is never executable, nor inside of a path that is only readable.
+	for (const auto& path: {granted, this->hostDir.filePath("readable/writable")}) {
+		const auto exec = this->probe(QString("cp /usr/bin/true %1/t && %1/t; echo rc=$?").arg(path));
+		QVERIFY2(exec.contains("rc=126\n"), qPrintable(exec));
+	}
 
 	// A fifo can block whoever opens it, so none is made where the host can see it.
 	const auto fifo = this->probe(QString("mkfifo %1/fifo 2>&1").arg(granted));
@@ -466,6 +536,43 @@ void TestSandbox::eglVendor() {
 		QVERIFY2(Launcher::plan(request, plan, error), qPrintable(error));
 		QCOMPARE(plan.arguments.contains(vendor), !request.renderNode.isEmpty());
 	}
+}
+
+// Without Landlock a worker can read what Bubblewrap itself was started with.
+void TestSandbox::environmentOfPid1() {
+	LaunchRequest request;
+	request.entry = SANDBOX_TEST_DATA "/worker/shell.qml";
+	LaunchPlan plan;
+	QString error;
+	QVERIFY2(Launcher::plan(request, plan, error), qPrintable(error));
+
+	const auto options = plan.arguments.first(plan.arguments.lastIndexOf("--") + 1);
+	QProcess process;
+	process.start(
+	    plan.program,
+	    options + QList<QString> {"/bin/sh", "-c", "cat /proc/1/comm /proc/1/environ"}
+	);
+	QVERIFY(process.waitForFinished(20000));
+	QCOMPARE(process.readAllStandardOutput(), "bwrap\n");
+}
+
+void TestSandbox::fontConfig() {
+	const auto had = qgetenv("FONTCONFIG_FILE");
+	const auto restore = qScopeGuard([&] {
+		if (had.isEmpty()) qunsetenv("FONTCONFIG_FILE");
+		else qputenv("FONTCONFIG_FILE", had);
+	});
+
+	const auto path = this->hostDir.filePath("fonts.conf");
+	QVERIFY(QFile::copy(this->hostDir.filePath("secret.txt"), path));
+	qputenv("FONTCONFIG_FILE", path.toUtf8());
+
+	LaunchRequest request;
+	request.entry = SANDBOX_TEST_DATA "/worker/shell.qml";
+	LaunchPlan plan;
+	QString error;
+	QVERIFY2(Launcher::plan(request, plan, error), qPrintable(error));
+	QVERIFY(plan.readPaths.contains(path));
 }
 
 // Landlock rights reach what is mounted beneath a path, so a parent of a shared one has none.
@@ -668,6 +775,45 @@ void TestSandbox::hostProcesses() {
 	QTRY_VERIFY(QFile::exists(done));
 }
 
+// What a worker has yet to read stays with the program, which waits.
+void TestSandbox::slowWorker() {
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	QCOMPARE(startWorker(relay, events), "");
+
+	const auto command = shell("head -c 20000000 /dev/zero | tr '\\0' x");
+	sendTo(relay, "run", {{"tag", "run"}, {"command", command}});
+	sendTo(relay, "stall", {{"ms", 700}});
+	QTRY_COMPARE_WITH_TIMEOUT(events.count("exited"), 1, 15000);
+	QCOMPARE(events.last("exited").value("length").toInt(), 20000000);
+	QVERIFY(!events.last("exited").value("crashed").toBool());
+}
+
+// The user can take a while to answer a prompt, and the worker does not wait for that.
+void TestSandbox::heldProcesses() {
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	QCOMPARE(startWorker(relay, events), "");
+	const auto held = QJsonArray({"cat", "held"});
+
+	auto result = runProcess(relay, events, held, {{"input", "typed early"}, {"early", true}});
+	QCOMPARE(result.value("stdout").toString(), "typed early");
+	QCOMPARE(result.value("exitCode").toInt(-1), 0);
+
+	events.clear();
+	sendTo(relay, "run", {{"tag", "run"}, {"command", held}});
+	sendTo(relay, "stop", {{"tag", "run"}});
+	QTRY_COMPARE(events.count("stopped"), 1);
+	QTest::qWait(150); // host.qml starts it after 100 ms.
+	QCOMPARE(events.count("started"), 0);
+
+	// The same for one that is not held back.
+	sendTo(relay, "run", {{"tag", "run"}, {"command", shell("exec sleep 30")}});
+	QVERIFY(ask(relay, events, "stop", {{"tag", "run"}}, "exited").value("crashed").toBool());
+}
+
 void TestSandbox::ipcTargets() {
 	using qs::io::ipc::IpcRemoteTargets;
 	auto* relay = this->window->findChild<QObject*>("relay");
@@ -792,6 +938,11 @@ void TestSandbox::hostPrograms() {
 	QCOMPARE(output({"/usr/bin/cat", secret}), "host secret");
 	QCOMPARE(output({"swapped"}), "the shell chose this\n");
 
+	// A plugin can skip the worker's own check and ask directly.
+	const auto args = QJsonObject({{"command", shell("true")}, {"files", QJsonArray()}});
+	const auto direct = ask(relay, events, "call", {{"name", "process"}, {"args", args}}, "called");
+	QCOMPARE(direct.value("error").toString(), "not a program the shell runs for this worker");
+
 	// The same name outside of the system's directories is a file of the plugin.
 	relay->setProperty("askedFrom", QString());
 	ask(relay, events, "run", {{"tag", "run"}, {"command", QJsonArray({"/app/cat"})}}, "stopped");
@@ -874,6 +1025,8 @@ int probeSyscalls() {
 	report("ptrace", ptrace(PTRACE_ATTACH, 0, nullptr, nullptr));
 	report("tiocsti", ioctl(STDIN_FILENO, TIOCSTI, "x")); // NOLINT(misc-include-cleaner)
 	report("unix", socket(AF_UNIX, SOCK_STREAM, 0));
+	std::array<int, 2> pair {};
+	report("datagram pair", socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, pair.data()));
 	report("udp", socket(AF_INET, SOCK_DGRAM, 0));
 
 	const auto tcp = socket(AF_INET, SOCK_STREAM, 0);

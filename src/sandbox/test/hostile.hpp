@@ -8,8 +8,10 @@ class TestHostileClient: public QObject {
 
 private slots:
 	static void wellBehaved();
+	static void contentSerials();
 	static void ackOfEarlierConfigure();
 	static void truncatedPool();
+	static void sparsePool();
 	static void limits_data(); // NOLINT(readability-identifier-naming)
 	static void limits();
 	static void protocolErrors_data(); // NOLINT(readability-identifier-naming)
@@ -19,6 +21,8 @@ private slots:
 	static void kickSilentClient();
 	static void popups();
 	static void popupSize();
+	static void popupShownAgain();
+	static void popupWhileHidden();
 	static void popupGrab();
 	static void layerSurfaces();
 	static void layerSurfaceLimits();

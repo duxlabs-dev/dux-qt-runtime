@@ -36,6 +36,7 @@
 #endif
 
 #ifdef QS_SANDBOX
+#include "../sandbox/launcher.hpp"
 #include "../sandbox/worker.hpp"
 #endif
 
@@ -185,6 +186,10 @@ int launch(const LaunchArgs& args, char** argv) {
 	QsPaths::instance()->linkPathDir();
 
 	Common::INITIAL_ENVIRONMENT = QProcessEnvironment::systemEnvironment();
+#ifdef QS_SANDBOX
+	// How this process was started says nothing about a shell started from it.
+	Common::INITIAL_ENVIRONMENT.remove(QString::fromLatin1(qs::sandbox::SELF_COMMAND_ENV));
+#endif
 
 	if (!pragmas.useSystemStyle) {
 		qunsetenv("QT_STYLE_OVERRIDE");

@@ -251,7 +251,8 @@ What a worker has:
   socket, no PipeWire and an empty environment. `network: true` shares the
   host's network instead.
 - The GPU the shell renders with: that device's render node and its directory
-  in sysfs, and no other device. `gpu: false` takes it away.
+  in sysfs, with NVIDIA's driver also its own device nodes, and no other GPU.
+  `gpu: false` takes it away.
 - One connection to a Wayland server inside the shell that only speaks
   `wl_compositor`, `wl_shm`, `xdg_wm_base`, `wl_seat`, `wl_output`, viewporter,
   fractional scale and, with the GPU, `zwp_linux_dmabuf_v1`. It has no
@@ -316,9 +317,11 @@ Two things a worker cannot do itself can go through the shell:
   any other.
   `hostPrograms: ["notify-send", "wl-copy"]` narrows that to the programs it
   names. Any other command starts inside the sandbox, as without
-  `hostProcesses`: it sees the worker's files and nothing of the session.
+  `hostProcesses`: it sees the worker's files and nothing of the session. The
+  shell refuses a request for one that is not named, however it was made.
 - `networkHosts: ["api.example.com", "*.cdn.example.com"]` lets its HTTP stack
-  reach those names over TLS on port 443, at public addresses only. Requests,
+  reach those names over TLS on port 443, at public addresses only and not on
+  the machine's own networks, whose IPv6 addresses are public too. Requests,
   `XMLHttpRequest` and image sources included, go to a proxy on the worker's
   own loopback and from there to the shell, which looks the name up and
   connects it or refuses. The worker has no other socket and no name service.
@@ -361,8 +364,10 @@ the case; without it only the worker's own heap is capped.
 The shell disconnects a worker that sends a buffer over 8192 pixels on an
 axis or 16 megapixels, holds over 256 MiB of surface content, 64 surfaces or
 4096 protocol objects, commits more than 1000 frames a second, or sends more
-than 16 MiB or 4000 messages a second on the message channel. A worker has
-64 processes and 24 connections through the shell at most.
+than 16 MiB or 4000 messages a second on the message channel. A frame that
+replaces one never shown counts once more for every 256 KiB copied. Calls are
+refused while 256 of them, or 8 MiB, wait for an answer. A worker has 512 open
+buffer files, 64 processes and 24 connections through the shell at most.
 
 A worker draws frames only while its `SandboxSurface` is visible in a shown
 window. An idle one uses no CPU. Measured on machines without a GPU, where a

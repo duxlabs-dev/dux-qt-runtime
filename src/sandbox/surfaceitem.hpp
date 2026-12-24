@@ -15,6 +15,8 @@
 #include <qtmetamacros.h>
 #include <qtypes.h>
 
+#include "surfaceviewer.hpp"
+
 namespace qs::sandbox {
 
 class ClientSession;
@@ -133,6 +135,9 @@ private:
 	void updateScale();
 	void updateRequestedSize();
 	void updateKeyboardFocus();
+	void enterPointer(const QPointF& position);
+	void leavePointer();
+	void leaveKeyboard();
 	void scheduleFrame();
 	void releaseButtons();
 	[[nodiscard]] bool showing() const;
@@ -155,8 +160,11 @@ private:
 	bool mFill = false;
 	bool mFocusOnPress = true;
 	Qt::MouseButtons pressedButtons;
-	// The content the scene graph last took up. Written while the GUI thread waits on a sync.
-	quint64 syncedSerial = ~0ULL;
+	SurfaceViewer viewer;
+	// What this item gave the window, and no other item that shows it: only that is taken back.
+	bool gavePointer = false;
+	bool gaveKeyboard = false;
+	bool gaveSize = false;
 	// How far the content is drawn from the item's own position, to land on whole pixels.
 	QPointF pixelOffset;
 };

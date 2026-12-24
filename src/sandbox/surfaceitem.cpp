@@ -245,15 +245,19 @@ void SandboxSurface::setLayerSurface(LayerSurface* layer) {
 // layer surface it was handed.
 void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer) {
 	if (auto* surface = this->boundSurface.data()) {
-		surface->removeViewer();
+		this->viewer.serial = 0;
+		surface->removeViewer(&this->viewer);
 		this->releaseButtons();
-		seat()->pointerLeave(surface);
-		seat()->keyboardLeave(surface);
+		this->leavePointer();
+		this->leaveKeyboard();
 		QObject::disconnect(surface, nullptr, this, nullptr);
 	}
 
+	this->gavePointer = false;
+	this->gaveKeyboard = false;
+	this->gaveSize = false;
+
 	if (this->toplevel) {
-		this->toplevel->setActivated(false);
 		QObject::disconnect(this->toplevel, nullptr, this, nullptr);
 		QObject::disconnect(this->toplevel->popupSet(), nullptr, this, nullptr);
 	}
@@ -295,7 +299,7 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 	}
 
 	if (auto* surface = this->boundSurface.data()) {
-		surface->addViewer();
+		surface->addViewer(&this->viewer);
 		QObject::connect(surface, &Surface::contentChanged, this, &SandboxSurface::onContentChanged);
 
 		QObject::connect(surface, &Surface::frameRequested, this, &SandboxSurface::onFrameRequested);
@@ -387,6 +391,13 @@ void SandboxSurface::onPopupAdded(Popup* popup) {
 		return;
 	}
 
+	// Mapped or not: one that waits for its first content would come up later.
+	if (session) {
+		QObject::connect(session, &ClientSession::windowsHiddenChanged, popup, [popup, session] {
+			if (session->windowsHidden()) popup->dismiss();
+		});
+	}
+
 	// Compiled once for an engine, and kept with its root context for the next popup.
 	static const auto name = QStringLiteral("quickshell.sandbox.HostPopup");
 	auto* owner = engine->rootContext();
@@ -447,13 +458,7 @@ void SandboxSurface::onPopupAdded(Popup* popup) {
 		if (!window->isVisible() && popup->isMapped()) popup->dismiss();
 	});
 
-	if (!session) return;
-
-	QObject::connect(session, &ClientSession::windowsHiddenChanged, window, [window, session] {
-		if (session->windowsHidden()) window->setVisible(false);
-	});
-
-	emit session->popupWindowMade(window);
+	if (session) emit session->popupWindowMade(window);
 }
 
 void SandboxSurface::onContentChanged() {
@@ -507,7 +512,9 @@ void SandboxSurface::updateRequestedSize() {
 
 	if (!this->toplevel) return;
 
+	if (!this->mFill && !this->gaveSize) return;
 	const auto size = this->mFill ? QSize(qRound(this->width()), qRound(this->height())) : QSize();
+	this->gaveSize = this->mFill;
 	this->toplevel->setRequestedSize(size);
 }
 
@@ -526,10 +533,32 @@ void SandboxSurface::updateKeyboardFocus() {
 	auto* surface = this->surface();
 	if (!surface) return;
 
-	if (this->hasActiveFocus()) seat()->keyboardEnter(surface);
-	else seat()->keyboardLeave(surface);
+	if (!this->hasActiveFocus()) {
+		this->leaveKeyboard();
+		return;
+	}
 
-	if (this->toplevel) this->toplevel->setActivated(this->hasActiveFocus());
+	this->gaveKeyboard = true;
+	seat()->keyboardEnter(surface);
+	if (this->toplevel) this->toplevel->setActivated(true);
+}
+
+void SandboxSurface::leaveKeyboard() {
+	if (!this->gaveKeyboard) return;
+	this->gaveKeyboard = false;
+	seat()->keyboardLeave(this->boundSurface);
+	if (this->toplevel) this->toplevel->setActivated(false);
+}
+
+void SandboxSurface::enterPointer(const QPointF& position) {
+	this->gavePointer = true;
+	seat()->pointerEnter(this->boundSurface, position);
+}
+
+void SandboxSurface::leavePointer() {
+	if (!this->gavePointer) return;
+	this->gavePointer = false;
+	seat()->pointerLeave(this->boundSurface);
 }
 
 void SandboxSurface::watchWindow(QQuickWindow* window) {
@@ -588,11 +617,10 @@ void SandboxSurface::onFrameSwapped() {
 	}
 }
 
-// The scene took up new content. Unless the worker has committed again since, no frame from
-// here on samples the buffers before it, and the frames before have been rendered.
+// The scene took up new content. No frame from here on samples the buffers before it, and the
+// frames before have been rendered.
 void SandboxSurface::onContentSynced() {
-	auto* surface = this->surface();
-	if (surface && this->syncedSerial == surface->serial()) surface->releaseRetired();
+	if (auto* surface = this->surface()) surface->releaseRetired();
 }
 
 void SandboxSurface::itemChange(ItemChange change, const ItemChangeData& data) {
@@ -673,6 +701,7 @@ QSGNode* SandboxSurface::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* 
 	auto* surface = this->surface();
 
 	if (!surface || !this->mMapped) {
+		this->viewer.serial = 0;
 		delete oldNode;
 		return nullptr;
 	}
@@ -684,7 +713,7 @@ QSGNode* SandboxSurface::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* 
 
 	if (node->serial != surface->serial()) {
 		node->serial = surface->serial();
-		this->syncedSerial = node->serial;
+		this->viewer.serial = node->serial;
 		QMetaObject::invokeMethod(this, &SandboxSurface::onContentSynced, Qt::QueuedConnection);
 		QSGTexture* texture = nullptr;
 
@@ -695,6 +724,7 @@ QSGNode* SandboxSurface::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* 
 			if (!texture) {
 				// The worker handed over something the GPU driver will not take.
 				QMetaObject::invokeMethod(this, &SandboxSurface::onImportFailed, Qt::QueuedConnection);
+				this->viewer.serial = 0;
 				delete node;
 				return nullptr;
 			}
@@ -755,7 +785,7 @@ bool SandboxSurface::contains(const QPointF& point) const {
 
 void SandboxSurface::hoverEnterEvent(QHoverEvent* event) {
 	auto* surface = this->surface();
-	if (surface) seat()->pointerEnter(surface, event->position());
+	if (surface) this->enterPointer(event->position());
 	event->setAccepted(surface != nullptr);
 }
 
@@ -763,7 +793,7 @@ void SandboxSurface::hoverMoveEvent(QHoverEvent* event) {
 	auto* surface = this->surface();
 
 	if (surface) {
-		seat()->pointerEnter(surface, event->position());
+		this->enterPointer(event->position());
 		seat()->pointerMotion(surface, event->position());
 	}
 
@@ -772,7 +802,7 @@ void SandboxSurface::hoverMoveEvent(QHoverEvent* event) {
 
 void SandboxSurface::hoverLeaveEvent(QHoverEvent* event) {
 	auto* surface = this->surface();
-	if (surface && this->pressedButtons == Qt::NoButton) seat()->pointerLeave(surface);
+	if (surface && this->pressedButtons == Qt::NoButton) this->leavePointer();
 	event->setAccepted(surface != nullptr);
 }
 
@@ -786,7 +816,7 @@ void SandboxSurface::mousePressEvent(QMouseEvent* event) {
 
 	if (this->mFocusOnPress) this->forceActiveFocus(Qt::MouseFocusReason);
 
-	seat()->pointerEnter(surface, event->position());
+	this->enterPointer(event->position());
 	seat()->pointerMotion(surface, event->position());
 	seat()->pointerButton(surface, event->button(), true);
 	this->pressedButtons |= event->button();
@@ -816,7 +846,7 @@ void SandboxSurface::mouseReleaseEvent(QMouseEvent* event) {
 	}
 
 	if (this->pressedButtons == Qt::NoButton && !this->contains(event->position())) {
-		seat()->pointerLeave(surface);
+		this->leavePointer();
 	}
 
 	event->accept();
@@ -851,7 +881,7 @@ void SandboxSurface::wheelEvent(QWheelEvent* event) {
 		return;
 	}
 
-	seat()->pointerEnter(surface, event->position());
+	this->enterPointer(event->position());
 
 	seat()->pointerAxis(
 	    surface,

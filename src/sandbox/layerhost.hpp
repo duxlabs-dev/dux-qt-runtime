@@ -55,6 +55,7 @@ private:
 	void drop(LayerSurface* layer);
 	void addMark(QObject* window);
 	[[nodiscard]] QVariantMap markProperties(QObject* window) const;
+	[[nodiscard]] bool hasRoom() const;
 	void onToplevelMapped(Toplevel* toplevel);
 	void dropFloating(Toplevel* toplevel);
 	// Null, after logging why, if the window could not be made.

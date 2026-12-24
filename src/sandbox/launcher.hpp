@@ -17,6 +17,9 @@ constexpr const char* SURFACE_APP_ID = "dux.sandbox.surface";
 // Hidden first argument that makes dqr_main run as a worker.
 constexpr const char* WORKER_ARGUMENT = "--private-sandbox-worker";
 
+// Where a shell remembers how it was started, for its workers. Nothing else it starts gets this.
+constexpr const char* SELF_COMMAND_ENV = "DQB_SELF_COMMAND";
+
 // A file or directory of the host shown read only at another path in the sandbox.
 struct LaunchMount {
 	QString source;
@@ -61,6 +64,11 @@ public:
 	static void recordEntry(int argc, char** argv);
 	// The command that re-enters dqr_main in a new process, without the worker's own arguments.
 	[[nodiscard]] static QList<QString> selfCommand();
+
+	// If a command is one the shell is asked for, going by Sandbox.hostPrograms. The worker uses
+	// it to choose where to start a program, and the shell to hold the worker to it.
+	[[nodiscard]] static bool
+	isHostProgram(const QList<QString>& programs, const QList<QString>& command);
 
 	// Empty if sandboxed workers can be started here, otherwise why not.
 	[[nodiscard]] static QString unavailableReason();

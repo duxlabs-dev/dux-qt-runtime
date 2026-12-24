@@ -23,6 +23,7 @@ class Seat;
 class Output;
 class XdgWmBase;
 class Viewporter;
+class Shm;
 class FractionalScaleManager;
 class LinuxDmabuf;
 class LayerShell;
@@ -44,8 +45,9 @@ constexpr int MAX_POPUPS = 8;
 // A popup is a menu or a hint next to what it is for, not a screen of its own.
 constexpr int MAX_POPUP_AXIS = 1024;
 constexpr int MAX_POPUP_OFFSET = 512;
-// Files of GPU buffers the shell holds open for one worker, at most two for each plane.
-constexpr int MAX_DMABUF_FDS = 512;
+// Files of buffers the shell holds open for one worker: one for each pool of memory, and at
+// most two for each plane of a GPU buffer.
+constexpr int MAX_BUFFER_FDS = 512;
 // Windows of its own a worker has on the screens at a time, if it may have any.
 constexpr int MAX_LAYER_SURFACES = 8;
 constexpr int MAX_NAMESPACE_LENGTH = 64;
@@ -56,6 +58,9 @@ constexpr int MAX_COMMITS_PER_SECOND = 1000;
 // What a popup or a window of the worker's own counts for among those: the shell opens a
 // window of its own for each.
 constexpr int COMMITS_PER_WINDOW = 25;
+// What counts as one of those too, of contents the shell copies before it has shown the ones
+// it copied last.
+constexpr qint64 COPIED_BYTES_PER_COMMIT = 256LL * 1024;
 } // namespace limits
 
 // One connected worker.
@@ -103,9 +108,9 @@ public:
 
 	// Disconnects the worker for breaking a limit or the protocol.
 	void kick(const char* reason);
-	// The count of GPU buffer files the shell holds open for this worker.
-	[[nodiscard]] const std::shared_ptr<std::atomic<int>>& dmabufFds() const {
-		return this->mDmabufFds;
+	// The count of buffer files the shell holds open for this worker.
+	[[nodiscard]] const std::shared_ptr<std::atomic<int>>& bufferFds() const {
+		return this->mBufferFds;
 	}
 	// False, after kicking the worker, if it holds too much.
 	bool adjustBytes(qint64 delta);
@@ -145,7 +150,7 @@ private:
 	int resourcesCreated = 0;
 	// Shared with the buffers themselves, which the renderer may let go of on its own thread
 	// and after the worker is gone.
-	std::shared_ptr<std::atomic<int>> mDmabufFds = std::make_shared<std::atomic<int>>(0);
+	std::shared_ptr<std::atomic<int>> mBufferFds = std::make_shared<std::atomic<int>>(0);
 	int commits = 0;
 	uint32_t commitWindow = 0;
 	wl_client* mClient = nullptr;
@@ -212,6 +217,7 @@ private:
 
 	wl_display* mDisplay = nullptr;
 	QSocketNotifier* notifier = nullptr;
+	Shm* shm = nullptr;
 	Seat* mSeat = nullptr;
 	Output* mOutput = nullptr;
 	// One for each screen of the shell, once a worker may use them.

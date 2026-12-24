@@ -51,6 +51,8 @@ QS_LOGGING_CATEGORY(logSandbox, "quickshell.sandbox", QtWarningMsg);
 QS_LOGGING_CATEGORY(logWorker, "quickshell.sandbox.worker", QtInfoMsg);
 
 constexpr qsizetype MAX_PENDING_REQUESTS = 256;
+// Of all requests that wait for an answer, which the shell holds in its own memory.
+constexpr qsizetype MAX_PENDING_BYTES = static_cast<qsizetype>(8) * 1024 * 1024;
 constexpr qsizetype MAX_PROCESSES = 64;
 constexpr qsizetype MAX_IPC_TARGETS = 16;
 constexpr qsizetype MAX_IPC_FUNCTIONS = 64;
@@ -67,14 +69,27 @@ QJsonArray toJson(const QList<QString>& list) {
 	for (const auto& entry: list) array.append(entry);
 	return array;
 }
+
+QList<QString> toStrings(const QJsonArray& array) {
+	QList<QString> list;
+	for (const auto& entry: array) list.append(entry.toString());
+	return list;
+}
 } // namespace
 
-SandboxRequest::SandboxRequest(Sandbox* sandbox, qint64 id, QString name, QJsonValue args)
+SandboxRequest::SandboxRequest(
+    Sandbox* sandbox,
+    qint64 id,
+    QString name,
+    QJsonValue args,
+    qsizetype size
+)
     : QObject(sandbox)
     , sandbox(sandbox)
     , id(id)
     , mName(std::move(name))
-    , mArgs(std::move(args)) {}
+    , mArgs(std::move(args))
+    , mSize(size) {}
 
 void SandboxRequest::reply(const QJsonValue& result) { this->finish(true, result, QString()); }
 void SandboxRequest::fail(const QString& error) { this->finish(false, QJsonValue(), error); }
@@ -94,6 +109,12 @@ void SandboxRequest::spawn(const QVariantMap& options) {
 	if (!error.isEmpty()) this->fail(error);
 	else if (detached) this->reply(QJsonObject({{"detached", true}}));
 	else this->mHeld = true;
+}
+
+void SandboxRequest::passInput(HostProcess* process) {
+	if (!this->input.isEmpty()) process->write(this->input);
+	if (this->inputEnded) process->closeInput();
+	this->input.clear();
 }
 
 void SandboxRequest::finish(bool ok, const QJsonValue& result, const QString& error) {
@@ -392,6 +413,8 @@ void Sandbox::start() {
 	this->mSession = session;
 	this->channel = new Channel(control.at(0), this);
 	this->channel->setReceiveLimit(MAX_BYTES_PER_SECOND, MAX_MESSAGES_PER_SECOND);
+	this->startedHostProcesses = this->mHostProcesses;
+	this->startedHostPrograms = this->mHostPrograms;
 	this->setError(QString());
 
 	QObject::connect(this->channel, &Channel::message, this, &Sandbox::onMessage);
@@ -410,10 +433,16 @@ void Sandbox::start() {
 
 	close(control.at(1));
 	close(wayland.at(1));
+	if (proxied) close(proxy.at(1));
+
+	// start() reports a failed fork before it returns, and everything is stopped by now.
+	if (this->process != process) {
+		if (proxied) close(proxy.at(0));
+		return;
+	}
 
 #ifdef QS_SANDBOX_PROXY
 	if (proxied) {
-		close(proxy.at(1));
 		this->proxy = new NetProxy(proxy.at(0), this->mNetworkHosts, this);
 	}
 #endif
@@ -580,6 +609,49 @@ void Sandbox::onProcessOutput() {
 	}
 }
 
+qsizetype Sandbox::pendingBytes() const {
+	qsizetype bytes = 0;
+	for (const auto* request: this->requests) bytes += request->size();
+	return bytes;
+}
+
+QString Sandbox::refusal(const QString& name, const QJsonValue& args) const {
+	const auto bytes = this->pendingBytes() + this->channel->messageSize();
+
+	if (this->requests.size() >= MAX_PENDING_REQUESTS || bytes > MAX_PENDING_BYTES) {
+		return QStringLiteral("too many pending requests");
+	}
+
+	// The worker keeps to these by itself, unless its code makes the call directly.
+	if (name == "process") {
+		const auto command = toStrings(args.toObject().value("command").toArray());
+
+		if (!this->startedHostProcesses || !Launcher::isHostProgram(this->startedHostPrograms, command))
+		{
+			return QStringLiteral("not a program the shell runs for this worker");
+		}
+	}
+
+	return QString();
+}
+
+void Sandbox::onEarlyProcessMessage(
+    SandboxRequest* request,
+    const QString& type,
+    const QJsonObject& message
+) {
+	const auto signal = message.value("signal").toInt();
+
+	if (type == "proc.in") {
+		request->addInput(QByteArray::fromBase64(message.value("data").toString().toLatin1()));
+		if (this->pendingBytes() > MAX_PENDING_BYTES) request->fail(QStringLiteral("too much input"));
+	} else if (type == "proc.eof") {
+		request->endInput();
+	} else if (type == "proc.forget" || signal == SIGTERM || signal == SIGKILL) { // NOLINT
+		request->fail(QStringLiteral("stopped before it was started"));
+	}
+}
+
 void Sandbox::onMessage(const QJsonObject& message) {
 	const auto type = message.value("t").toString();
 
@@ -593,13 +665,16 @@ void Sandbox::onMessage(const QJsonObject& message) {
 			return;
 		}
 
-		if (this->requests.size() >= MAX_PENDING_REQUESTS) {
-			this->finishRequest(id, false, QJsonValue(), QStringLiteral("too many pending requests"));
+		const auto args = message.value("args");
+		const auto refused = this->refusal(name, args);
+
+		if (!refused.isEmpty()) {
+			this->finishRequest(id, false, QJsonValue(), refused);
 			return;
 		}
 
 		QPointer<SandboxRequest> const request =
-		    new SandboxRequest(this, id, name, message.value("args"));
+		    new SandboxRequest(this, id, name, args, this->channel->messageSize());
 		this->requests.insert(id, request);
 		emit this->request(request);
 
@@ -611,8 +686,17 @@ void Sandbox::onMessage(const QJsonObject& message) {
 	}
 
 	if (type == "proc.in" || type == "proc.eof" || type == "proc.signal" || type == "proc.forget") {
-		auto* process = this->processes.value(message.value("id").toInteger(-1));
-		if (!process) return;
+		const auto id = message.value("id").toInteger(-1);
+		auto* process = this->processes.value(id);
+
+		if (!process) {
+			auto* request = this->requests.value(id);
+			if (request && request->name() == "process") {
+				this->onEarlyProcessMessage(request, type, message);
+			}
+
+			return;
+		}
 
 		if (type == "proc.in") {
 			process->write(QByteArray::fromBase64(message.value("data").toString().toLatin1()));
@@ -720,6 +804,8 @@ Sandbox::spawn(qint64 id, const QJsonValue& asked, const QVariantMap& options, b
 	this->processes.insert(id, host);
 	QObject::connect(host, &HostProcess::finished, this, &Sandbox::onHostProcessFinished);
 	host->start(process);
+	// Gone already if the program could not be started.
+	if (auto* request = this->requests.value(id)) request->passInput(host);
 	return QString();
 }
 

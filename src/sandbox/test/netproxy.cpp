@@ -2,6 +2,7 @@
 #include <array>
 #include <cerrno>
 #include <cstring>
+#include <utility>
 
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -12,6 +13,7 @@
 #include <qlocalsocket.h>
 #include <qscopeguard.h>
 #include <qstring.h>
+#include <qtcpserver.h>
 #include <qtcpsocket.h>
 #include <qtest.h>
 #include <qtestcase.h>
@@ -119,6 +121,33 @@ void TestNetProxy::addresses() {
 	QVERIFY(isPublicAddress(QHostAddress("100.128.0.1")));
 }
 
+// With IPv6 a printer at home has an address on the internet.
+void TestNetProxy::nearbyAddresses() {
+	const QList<std::pair<QHostAddress, int>> own = {
+	    {QHostAddress("2a02:8108:1:2200::10"), 64},
+	    // From DHCP, which says nothing of the network.
+	    {QHostAddress("2a02:8108:7:100::5"), 128},
+	    {QHostAddress("203.0.113.20"), 28},
+	};
+
+	for (const auto* address:
+	     {
+	         "2a02:8108:1:2200::10",
+	         "2a02:8108:1:2200::99",
+	         "2a02:8108:1:22ff::1", // another network of the same home
+	         "2a02:8108:7:100::1",
+	         "203.0.113.17",
+	         "::ffff:203.0.113.17",
+	     })
+	{
+		QVERIFY2(isNearbyAddress(QHostAddress(address), own), address);
+	}
+
+	for (const auto* address: {"2a02:8108:1:2300::1", "2606:2800:220:1::1", "203.0.113.40"}) {
+		QVERIFY2(!isNearbyAddress(QHostAddress(address), own), address);
+	}
+}
+
 namespace {
 struct Answer {
 	bool answered = false;
@@ -165,7 +194,7 @@ QByteArray readAll(int fd) {
 
 	(void) QTest::qWaitFor(
 	    [&] {
-		    std::array<char, 4096> chunk {};
+		    std::array<char, 65536> chunk {};
 		    const auto count = recv(fd, chunk.data(), chunk.size(), MSG_DONTWAIT);
 		    if (count > 0) data.append(chunk.data(), count);
 		    return count == 0;
@@ -315,6 +344,32 @@ void TestNetProxy::relay() {
 		QVERIFY(client.readAll().startsWith("HTTP/1.1 403 "));
 		QTRY_COMPARE(client.state(), QAbstractSocket::UnconnectedState);
 	}
+}
+
+// A server may close as soon as it has sent its answer, long before a slow worker has read it.
+void TestNetProxy::farEndCloses() {
+	QTcpServer server;
+	QVERIFY(server.listen(QHostAddress::LocalHost));
+	const auto body = QByteArray(3LL * 1024 * 1024, 'x');
+
+	QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+		auto* client = server.nextPendingConnection();
+		client->write(body);
+		client->disconnectFromHost();
+	});
+
+	std::array<int, 2> control {};
+	QCOMPARE(socketpair(AF_UNIX, SOCK_STREAM, 0, control.data()), 0);
+	auto proxy = NetProxy(control.at(0), {}, nullptr);
+	std::array<int, 2> pair {};
+	QCOMPARE(socketpair(AF_UNIX, SOCK_STREAM, 0, pair.data()), 0);
+	auto* connection = new ProxyConnection(pair.at(0), &proxy);
+	connection->connectTo(QHostAddress::LocalHost, server.serverPort());
+
+	const auto answer = readAll(pair.at(1));
+	QCOMPARE(answer.size() - answer.indexOf("\r\n\r\n") - 4, body.size());
+	close(pair.at(1));
+	close(control.at(1));
 }
 
 QTEST_GUILESS_MAIN(TestNetProxy);

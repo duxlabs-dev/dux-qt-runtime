@@ -31,7 +31,25 @@ void ProxySandboxWindow::connectWindow() {
 	    &ProxySandboxWindow::onVisibleChanged
 	);
 
+	QObject::connect(
+	    this->window,
+	    &QWindow::windowStateChanged,
+	    this,
+	    &ProxySandboxWindow::onWindowStateChanged
+	);
+
 	this->onVisibleChanged();
+}
+
+// The shell says so with the state of a maximized window.
+bool ProxySandboxWindow::isFilled() const {
+	return this->window && this->window->windowStates().testFlag(Qt::WindowMaximized);
+}
+
+void ProxySandboxWindow::onWindowStateChanged() {
+	if (!this->window || this->isFilled()) return;
+	this->trySetWidth(this->implicitWidth());
+	this->trySetHeight(this->implicitHeight());
 }
 
 // Tells the shell that this window is one it shows by its name, each time it gets the
@@ -65,11 +83,11 @@ void ProxySandboxWindow::markSurface() {
 
 // A window cannot be empty, and a size of zero would leave its last frame showing.
 void ProxySandboxWindow::trySetWidth(qint32 implicitWidth) {
-	this->window->setWidth(qMax(1, implicitWidth));
+	if (!this->isFilled()) this->window->setWidth(qMax(1, implicitWidth));
 }
 
 void ProxySandboxWindow::trySetHeight(qint32 implicitHeight) {
-	this->window->setHeight(qMax(1, implicitHeight));
+	if (!this->isFilled()) this->window->setHeight(qMax(1, implicitHeight));
 }
 
 void ProxySandboxWindow::onNameChanged() {

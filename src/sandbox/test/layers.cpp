@@ -61,6 +61,16 @@ QList<QObject*> TestLayers::popups() const {
 	return found;
 }
 
+QList<QObject*> TestLayers::floating() const {
+	QList<QObject*> found;
+
+	for (auto* child: this->sandbox->findChildren<QObject*>()) {
+		if (child->inherits("ProxyFloatingWindow")) found.append(child);
+	}
+
+	return found;
+}
+
 QQuickWindow* TestLayers::backing(QObject* window) {
 	return window->property("_backingWindow").value<QQuickWindow*>();
 }
@@ -482,23 +492,13 @@ void TestLayers::popupGrab() {
 }
 
 void TestLayers::floatingWindow() {
-	const auto floating = [this] {
-		QList<QObject*> found;
-
-		for (auto* child: this->sandbox->findChildren<QObject*>()) {
-			if (child->inherits("ProxyFloatingWindow")) found.append(child);
-		}
-
-		return found;
-	};
-
 	// The worker's SandboxWindow gets none.
-	QCOMPARE(floating().size(), 0);
+	QCOMPARE(this->floating().size(), 0);
 
 	this->send("show", {{"window", "floater"}, {"visible", true}});
-	QTRY_COMPARE_WITH_TIMEOUT(floating().size(), 1, 10000);
+	QTRY_COMPARE_WITH_TIMEOUT(this->floating().size(), 1, 10000);
 
-	auto* proxy = floating().first();
+	auto* proxy = this->floating().first();
 	auto* window = proxy->parent();
 	QCOMPARE(window->property("title").toString(), "Floater");
 	QCOMPARE(window->property("minimumSize").toSize(), QSize(100, 80));
@@ -537,16 +537,43 @@ void TestLayers::floatingWindow() {
 	window->setProperty("visible", false);
 	QTRY_COMPARE_WITH_TIMEOUT(this->events.count("floater"), 1, 10000);
 	QCOMPARE(this->events.last("floater").value("visible").toBool(), false);
-	QTRY_COMPARE_WITH_TIMEOUT(floating().size(), 0, 10000);
+	QTRY_COMPARE_WITH_TIMEOUT(this->floating().size(), 0, 10000);
 	QCOMPARE(onBar->property("keyboard").toBool(), false);
 	this->send("keyboard", {{"keyboard", 1}});
 	QTRY_COMPARE_WITH_TIMEOUT(onBar->property("keyboard").toBool(), true, 10000);
 
+	// Shown again, and larger than the screen.
+	const auto screen = QGuiApplication::primaryScreen()->size();
 	this->send("show", {{"window", "floater"}, {"visible", false}});
+	this->send("least", {{"width", screen.width() + 200}, {"height", screen.height() + 100}});
 	this->send("show", {{"window", "floater"}, {"visible", true}});
-	QTRY_COMPARE_WITH_TIMEOUT(floating().size(), 1, 10000);
+	QTRY_COMPARE_WITH_TIMEOUT(this->floating().size(), 1, 10000);
+	window = this->floating().first()->parent();
+	QCOMPARE(window->property("minimumSize").toSize(), screen);
+	QCOMPARE(window->property("implicitHeight").toInt(), screen.height());
+
 	this->send("show", {{"window", "floater"}, {"visible", false}});
-	QTRY_COMPARE_WITH_TIMEOUT(floating().size(), 0, 10000);
+	QTRY_COMPARE_WITH_TIMEOUT(this->floating().size(), 0, 10000);
+	this->send("least", {{"width", 100}, {"height", 80}});
+}
+
+// Eight, of both kinds together.
+void TestLayers::windowLimit() {
+	QCOMPARE(this->windows().size(), 2);
+	this->send("show", {{"window", "floater"}, {"visible", true}});
+	QTRY_COMPARE_WITH_TIMEOUT(this->floating().size(), 1, 10000);
+
+	this->send("more", {{"count", 6}});
+	QTRY_COMPARE_WITH_TIMEOUT(this->windows().size(), 7, 10000);
+	ask(this->sandbox, this->events, "ping", {}, "pong");
+	QTest::qWait(100);
+	QCOMPARE(this->windows().size(), 7);
+	QCOMPARE(this->floating().size(), 1);
+
+	this->send("more", {{"count", 0}});
+	this->send("show", {{"window", "floater"}, {"visible", false}});
+	QTRY_COMPARE_WITH_TIMEOUT(this->windows().size(), 2, 10000);
+	QTRY_COMPARE_WITH_TIMEOUT(this->floating().size(), 0, 10000);
 }
 
 void TestLayers::stop() {

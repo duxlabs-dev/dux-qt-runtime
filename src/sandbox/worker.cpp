@@ -24,7 +24,6 @@
 #include <qqml.h>
 #include <qqmlcontext.h>
 #include <qqmlengine.h>
-#include <qset.h>
 #include <qstring.h>
 #include <qtenvironmentvariables.h>
 #include <qtmetamacros.h>
@@ -60,7 +59,7 @@ int CONTROL_FD = -1;                  // NOLINT
 QJsonObject* START_CONTEXT = nullptr; // NOLINT
 bool HOST_PROCESSES = false;          // NOLINT
 // The programs the shell is asked to run. Empty for all of them.
-QSet<QString>* HOST_PROGRAMS = nullptr; // NOLINT
+QList<QString>* HOST_PROGRAMS = nullptr; // NOLINT
 // The worker's proxy listener and its port, when the shell lets it reach named hosts.
 int PROXY_LISTEN_FD = -1; // NOLINT
 int PROXY_PORT = 0;       // NOLINT
@@ -252,7 +251,7 @@ int prepareWorker(int argc, char** argv, QString& entry) {
 	CONTROL_FD = controlFd;
 	HOST_PROCESSES = config.value("hostProcesses").toBool();
 	const auto programs = stringList(config.value("hostPrograms"));
-	HOST_PROGRAMS = new QSet<QString>(programs.begin(), programs.end());
+	HOST_PROGRAMS = new QList<QString>(programs);
 	START_CONTEXT = new QJsonObject(config.value("context").toObject());
 	return 0;
 }
@@ -413,14 +412,7 @@ qint64 WorkerConnection::start(
 }
 
 bool WorkerConnection::relays(const QList<QString>& command) const {
-	if (!HOST_PROGRAMS || HOST_PROGRAMS->isEmpty()) return true;
-	if (command.isEmpty()) return false;
-
-	// A file anywhere else is the plugin's own, whatever its name, and runs in here.
-	static const auto systemDirs = QList<QString> {"", "/usr/bin/", "/bin/", "/usr/local/bin/"};
-	const auto& program = command.first();
-	const auto name = program.lastIndexOf('/') + 1;
-	return systemDirs.contains(program.first(name)) && HOST_PROGRAMS->contains(program.sliced(name));
+	return !HOST_PROGRAMS || Launcher::isHostProgram(*HOST_PROGRAMS, command);
 }
 
 void WorkerConnection::startDetached(const qs::io::process::ProcessContext& context) {

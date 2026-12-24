@@ -32,6 +32,8 @@ public:
 	void close();
 	// Bytes the peer has yet to take.
 	[[nodiscard]] qsizetype queued() const { return this->writeBuffer.size(); }
+	// Bytes the message being delivered was sent as.
+	[[nodiscard]] qsizetype messageSize() const { return this->currentSize; }
 
 	// For the worker's bootstrap, before an event loop exists.
 	static bool readBlocking(int fd, QJsonObject& message);
@@ -60,6 +62,7 @@ private:
 	int messageLimit = 0;
 	qsizetype windowBytes = 0;
 	int windowMessages = 0;
+	qsizetype currentSize = 0;
 	QElapsedTimer window;
 };
 

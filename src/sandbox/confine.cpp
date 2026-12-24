@@ -4,6 +4,7 @@
 
 #ifdef __linux__
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstddef>
@@ -215,8 +216,17 @@ bool applyLandlock(const Confinement& confinement, int& abi, QString& error) {
 
 	auto ok = true;
 
+	// A right to a directory reaches everything beneath it, a writable path among that.
+	const auto holdsWritable = [&](const QString& path) {
+		return std::ranges::any_of(confinement.writePaths, [&](const QString& writable) {
+			return writable == path || writable.startsWith(path.endsWith('/') ? path : path + '/');
+		});
+	};
+
 	for (const auto& path: confinement.readPaths) {
-		ok = ok && allowPath(ruleset, path, landlock::FS_READ & fsMask);
+		auto access = landlock::FS_READ & fsMask;
+		if (holdsWritable(path)) access &= ~landlock::FS_EXECUTE;
+		ok = ok && allowPath(ruleset, path, access);
 	}
 
 	for (const auto& path: confinement.writePaths) {
@@ -373,6 +383,11 @@ bool applySeccomp(const Confinement& confinement, QString& error) {
 	// Its flags are behind a pointer the filter cannot read. libc falls back to clone.
 	filter.denySyscall(sys::CLONE3, ENOSYS);
 
+#ifdef SYS_socketcall
+	// The older way to every socket call, with its arguments behind a pointer as well.
+	filter.denySyscall(SYS_socketcall, ENOSYS);
+#endif
+
 	// clone may make threads and processes, not namespaces.
 	constexpr uint32_t namespaceFlags = 0x7E020000U;
 	filter.forSyscall(SYS_clone, 3);
@@ -398,11 +413,16 @@ bool applySeccomp(const Confinement& confinement, QString& error) {
 
 	// New sockets: none without the network grant, internet sockets with it. The worker's two
 	// connections to the shell were made for it, and socketpair stays available for a pair of
-	// AF_UNIX sockets, which reach each other and nothing else. socket never makes one of
-	// those, so nothing can be reached by path or by abstract name.
-	filter.forSyscall(SYS_socketpair, 3);
+	// connected AF_UNIX sockets, which reach each other and nothing else. A datagram socket can
+	// send to any other by its name, even one of a pair. socket never makes one of either, so
+	// nothing can be reached by path or by abstract name.
+	filter.forSyscall(SYS_socketpair, 7);
 	filter.loadArg(0);
-	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, AF_UNIX, 1, 0);
+	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, AF_UNIX, 0, 4);
+	filter.loadArg(1);
+	filter.stmt(BPF_ALU | BPF_AND | BPF_K, 0xf);
+	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, SOCK_STREAM, 2, 0);
+	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, SOCK_SEQPACKET, 1, 0);
 	filter.deny(EAFNOSUPPORT);
 
 	if (confinement.network) {

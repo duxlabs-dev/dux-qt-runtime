@@ -69,6 +69,7 @@ qt_add_library(quickshell-sandbox STATIC
 	channel.cpp
 	compositor.cpp
 	surface.cpp
+	shm.cpp
 	xdgshell.cpp
 	layershell.cpp
 	layerhost.cpp

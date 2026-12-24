@@ -1,11 +1,14 @@
 #pragma once
 
+#include <array>
+
 #include <qbytearray.h>
 #include <qlist.h>
 #include <qmap.h>
 #include <qobject.h>
 #include <qpointer.h>
 #include <qprocess.h>
+#include <qsocketnotifier.h>
 #include <qstring.h>
 #include <qtclasshelpermacros.h>
 #include <qtimer.h>
@@ -56,19 +59,37 @@ private slots:
 	void onFinished(qint32 exitCode, QProcess::ExitStatus status);
 	void onErrorOccurred(QProcess::ProcessError error);
 	void onTimeout();
-	void pump();
+	void onDrained();
 
 private:
-	bool pumpStream(QProcess::ProcessChannel stream);
-	void end(qint32 exitCode, bool crashed, const QString& error);
+	// A pipe the process writes its output to. QProcess would read all there is into the
+	// shell's memory, however little of it the worker takes.
+	struct Output {
+		int number = 0;
+		int fd = -1;
+		QSocketNotifier* notifier = nullptr;
+	};
+
+	// The file for the process to write to, empty if there is none to be had.
+	QString openOutput(Output& output, int& writeEnd);
+	static void closeOutput(Output& output);
+	void read(Output& output);
+	void waitForDrain();
+	void readRest();
+	void end(const QString& error);
 
 	qint64 id;
 	QPointer<Channel> channel;
 	QProcess* process = nullptr;
 	QTimer timeout;
-	bool stdoutWanted = false;
-	bool stderrWanted = false;
+	std::array<Output, 2> outputs = {{{.number = 1}, {.number = 2}}};
+	bool stdinWanted = false;
 	bool timedOut = false;
+	// Set once the process is over, while the last of its output is still on the way.
+	bool exited = false;
+	qint64 unread = 0;
+	qint32 exitCode = -1;
+	bool crashed = false;
 	bool ended = false;
 	bool waitingForDrain = false;
 };

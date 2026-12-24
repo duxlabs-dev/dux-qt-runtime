@@ -441,8 +441,18 @@ void LayerHost::onPopupWindowMade(QObject* window) {
 	}
 }
 
+// A worker may have the same few windows, of either kind.
+bool LayerHost::hasRoom() const {
+	return this->windows.size() + this->floating.size() < limits::MAX_LAYER_SURFACES;
+}
+
 void LayerHost::onLayerReady(LayerSurface* layer) {
 	if (!layer || layer->isClosed() || this->windows.contains(layer)) return;
+
+	if (!this->hasRoom()) {
+		layer->close();
+		return;
+	}
 
 	// The marks on the other windows hear of it before it shows.
 	this->windows.insert(layer, nullptr);
@@ -534,8 +544,7 @@ void LayerHost::onToplevelMapped(Toplevel* toplevel) {
 	const auto known = this->floating.contains(toplevel) || this->dismissed.contains(toplevel);
 	if (!toplevel->isFloating() || known || !surface) return;
 
-	// The same few windows a worker may have, of either kind.
-	if (this->windows.size() + this->floating.size() >= limits::MAX_LAYER_SURFACES) {
+	if (!this->hasRoom()) {
 		this->dismissed.insert(toplevel);
 		toplevel->sendClose();
 		return;
@@ -543,13 +552,18 @@ void LayerHost::onToplevelMapped(Toplevel* toplevel) {
 
 	if (!this->session || !this->session->countCommit(limits::COMMITS_PER_WINDOW)) return;
 
+	// No larger than a screen, or the mark at its top could be off it.
+	const auto screen = screenSize(nullptr);
+	const auto size = surface->size().boundedTo(screen);
+
 	QVariantMap properties = {
 	    {"title", toplevel->title()},
-	    {"implicitWidth", surface->size().width()},
-	    {"implicitHeight", surface->size().height()},
+	    {"implicitWidth", size.width()},
+	    {"implicitHeight", size.height()},
 	};
 
-	if (!toplevel->minimumSize().isEmpty()) properties.insert("minimumSize", toplevel->minimumSize());
+	const auto least = toplevel->minimumSize().boundedTo(screen);
+	if (!least.isEmpty()) properties.insert("minimumSize", least);
 	if (!toplevel->maximumSize().isEmpty()) properties.insert("maximumSize", toplevel->maximumSize());
 
 	auto* window = this->create(HOST_FLOATING, properties);

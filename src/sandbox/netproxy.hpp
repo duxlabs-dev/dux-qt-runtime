@@ -1,6 +1,9 @@
 #pragma once
 
+#include <utility>
+
 #include <qbytearray.h>
+#include <qhostaddress.h>
 #include <qhostinfo.h>
 #include <qlist.h>
 #include <qlocalsocket.h>
@@ -37,6 +40,10 @@ namespace qs::sandbox {
 [[nodiscard]] bool parseConnect(const QByteArray& request, QString& host, quint16& port);
 // True for an address on the internet at large: not this machine, not its local networks.
 [[nodiscard]] bool isPublicAddress(const QHostAddress& address);
+// True for an address of this machine or of a network it is on, given its own addresses with
+// their prefix lengths. With IPv6 the devices of a home have addresses of the internet's.
+[[nodiscard]] bool
+isNearbyAddress(const QHostAddress& address, const QList<std::pair<QHostAddress, int>>& own);
 
 // The shell's end.
 class NetProxy: public QObject {
@@ -76,6 +83,9 @@ public:
 	explicit ProxyConnection(int fd, NetProxy* proxy);
 	~ProxyConnection() override;
 	Q_DISABLE_COPY_MOVE(ProxyConnection);
+
+	// Joins the worker to what is at an address, which was checked.
+	void connectTo(const QHostAddress& address, quint16 port);
 
 private slots:
 	void onWorkerReadable();

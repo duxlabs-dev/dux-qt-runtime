@@ -385,7 +385,7 @@ void TestDmabuf::invalidBuffers_data() {
 
 	// Each is a file the shell holds open.
 	row("too many", WL_DISPLAY_ERROR_IMPLEMENTATION, [](const Client& client) {
-		for (auto i = 0; i < limits::MAX_DMABUF_FDS; i++) (void) client.createColored(0);
+		for (auto i = 0; i < limits::MAX_BUFFER_FDS; i++) (void) client.createColored(0);
 		return client.createColored(0);
 	});
 

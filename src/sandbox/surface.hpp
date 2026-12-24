@@ -20,11 +20,14 @@
 #include <qwayland-server-wayland.h>
 #include <wayland-server-core.h>
 
+#include "surfaceviewer.hpp"
+
 namespace qs::sandbox {
 
 class ClientSession;
 class DmabufContents;
-class Surface; // NOLINT(cppcoreguidelines-virtual-class-destructor)
+class ShmBuffer; // NOLINT(cppcoreguidelines-virtual-class-destructor)
+class Surface;   // NOLINT(cppcoreguidelines-virtual-class-destructor)
 
 // Calls back when a resource held across requests is destroyed.
 class ResourceRef {
@@ -192,15 +195,15 @@ public:
 	// What a worker that renders on the GPU last committed, sampled in place. Null otherwise.
 	[[nodiscard]] const std::shared_ptr<DmabufContents>& dmabuf() const { return this->mDmabuf; }
 	[[nodiscard]] bool hasContent() const { return !this->mImage.isNull() || this->mDmabuf; }
-	// Changes with every commit that changed what there is to show.
+	// Changes with every commit that changed what there is to show. No two surfaces have the same.
 	[[nodiscard]] quint64 serial() const { return this->contentSerial; }
 	// Size of the committed buffer in its own pixels.
 	[[nodiscard]] QSize bufferSize() const;
 
-	// A GPU buffer goes back to the worker once the shell has drawn a frame without it.
-	// While nothing shows the surface, that is as soon as it is replaced.
-	void addViewer() { this->viewers++; }
-	void removeViewer();
+	// A GPU buffer goes back to the worker once it was replaced and no viewer samples it. The
+	// viewer has to last until it is removed.
+	void addViewer(const SurfaceViewer* viewer) { this->viewers.append(viewer); }
+	void removeViewer(const SurfaceViewer* viewer);
 	void releaseRetired();
 	// Size in the worker's logical pixels.
 	[[nodiscard]] QSize size() const { return this->mSize; }
@@ -256,7 +259,7 @@ protected:
 private:
 	static void onCallbackDestroyed(wl_resource* resource);
 	bool applyBuffer(wl_resource* buffer);
-	bool applyShmBuffer(wl_resource* buffer);
+	bool applyShmBuffer(const ShmBuffer* buffer);
 	void retireHeldBuffer();
 	void clearContent();
 	void updateSize();
@@ -284,11 +287,20 @@ private:
 
 	QImage mImage;
 	std::shared_ptr<DmabufContents> mDmabuf;
+	struct HeldBuffer {
+		std::unique_ptr<ResourceRef> buffer;
+		// The contents it was, by their serials.
+		quint64 first = 0;
+		quint64 last = 0;
+	};
+
 	// The wl_buffer behind mDmabuf, and the ones before it that may still be on screen.
-	std::unique_ptr<ResourceRef> heldBuffer;
-	std::vector<std::unique_ptr<ResourceRef>> retired;
-	int viewers = 0;
+	HeldBuffer heldBuffer;
+	std::vector<HeldBuffer> retired;
+	QList<const SurfaceViewer*> viewers;
 	quint64 contentSerial = 0;
+	// Contents were copied since the shell last showed any.
+	bool copied = false;
 	QSize mSize;
 	int scale = 1;
 	QSize destination;

@@ -24,6 +24,7 @@ ShellRoot {
 			anchors.leftMargin: 12
 			anchors.verticalCenter: parent.verticalCenter
 			color: "#cdd6f4"
+			textFormat: Text.PlainText
 			text: sandbox.available ? status.text : "No sandbox: " + sandbox.unavailableReason
 		}
 

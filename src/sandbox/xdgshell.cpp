@@ -410,6 +410,12 @@ void Toplevel::sendConfigure() {
 		states.append(reinterpret_cast<const char*>(&state), sizeof(state)); // NOLINT
 	}
 
+	// Tells a window the shell sizes that its size is not its own to choose.
+	if (!this->floating && !this->requestedSize.isEmpty()) {
+		uint32_t state = state_maximized;
+		states.append(reinterpret_cast<const char*>(&state), sizeof(state)); // NOLINT
+	}
+
 	this->send_configure(this->requestedSize.width(), this->requestedSize.height(), states);
 	this->xdgSurface->sendConfigure();
 	Compositor::instance()->scheduleFlush();
@@ -499,6 +505,15 @@ void Popup::xdg_popup_reposition(Resource* resource, wl_resource* positioner, ui
 
 void Popup::setMapped(bool mapped) {
 	if (mapped == this->mMapped || (mapped && this->dismissed)) return;
+
+	// The shell opens a window for it again. The first one was counted when it was made.
+	if (mapped && this->shownBefore) {
+		auto* surface = this->surface();
+		auto* session = surface ? surface->session() : nullptr;
+		if (session && !session->countCommit(limits::COMMITS_PER_WINDOW)) return;
+	}
+
+	this->shownBefore = this->shownBefore || mapped;
 
 	// Held back until long after the press, or shown a second time, it does not answer one.
 	const auto answers = [this] {

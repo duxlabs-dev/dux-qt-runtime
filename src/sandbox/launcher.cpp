@@ -1,6 +1,5 @@
 #include "launcher.hpp"
 #include <algorithm>
-#include <utility>
 
 #include <dlfcn.h>
 #include <qbytearray.h>
@@ -22,6 +21,7 @@
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
+#include "../core/common.hpp"
 #include "../core/logcat.hpp"
 #include "confine.hpp"
 
@@ -30,7 +30,6 @@ namespace qs::sandbox {
 namespace {
 QS_LOGGING_CATEGORY(logLauncher, "quickshell.sandbox.launcher", QtWarningMsg);
 
-constexpr const char* SELF_COMMAND_ENV = "DQB_SELF_COMMAND";
 constexpr QChar ARGUMENT_SEPARATOR = QChar(0x1f);
 
 QString libraryPath() {
@@ -95,6 +94,22 @@ public:
 
 	QList<Mount> mounts;
 };
+
+// The nodes NVIDIA's driver talks to for the GPU at a PCI address: its own, not another GPU's.
+QList<QString> nvidiaDevices(const QString& pciAddress) {
+	QList<QString> devices = {"/dev/nvidiactl", "/dev/nvidia-uvm", "/dev/nvidia-uvm-tools"};
+
+	auto information = QFile("/proc/driver/nvidia/gpus/" + pciAddress + "/information");
+	if (information.open(QFile::ReadOnly)) {
+		for (const auto& line: information.readAll().split('\n')) {
+			if (!line.startsWith("Device Minor:")) continue;
+			devices.append("/dev/nvidia" + QString::fromLatin1(line.sliced(13).trimmed()));
+		}
+	}
+
+	devices.removeIf([](const QString& device) { return !QFileInfo::exists(device); });
+	return devices;
+}
 
 // Outcome of starting an empty sandbox once, which finds a kernel or policy that denies
 // unprivileged user namespaces before a plugin is blamed for it.
@@ -206,8 +221,16 @@ void Launcher::recordEntry(int argc, char** argv) {
 	// wrapper routes a command line here, `qs` for dms.
 	QList<QString> prefix;
 	if (real.size() > passed.size() && real.mid(real.size() - passed.size()) == passed) {
-		for (const auto& argument: real.mid(1, real.size() - passed.size() - 1)) {
-			prefix.append(QFile::decodeName(argument));
+		for (const auto& encoded: real.mid(1, real.size() - passed.size() - 1)) {
+			auto argument = QFile::decodeName(encoded);
+
+			// The script of an interpreter, which the worker looks for from another directory.
+			const auto isPath = argument.contains('/') || argument.contains('.');
+			if (isPath && QFileInfo(argument).isFile()) {
+				argument = QFileInfo(argument).absoluteFilePath();
+			}
+
+			prefix.append(argument);
 		}
 	}
 
@@ -219,6 +242,17 @@ QList<QString> Launcher::selfCommand() {
 	const auto prefix = qEnvironmentVariable(SELF_COMMAND_ENV);
 	if (!prefix.isEmpty()) command += prefix.split(ARGUMENT_SEPARATOR);
 	return command;
+}
+
+bool Launcher::isHostProgram(const QList<QString>& programs, const QList<QString>& command) {
+	if (programs.isEmpty()) return true;
+	if (command.isEmpty()) return false;
+
+	// A file anywhere else is the plugin's own, whatever its name, and runs in the sandbox.
+	static const auto systemDirs = QList<QString> {"", "/usr/bin/", "/bin/", "/usr/local/bin/"};
+	const auto& program = command.first();
+	const auto name = program.lastIndexOf('/') + 1;
+	return systemDirs.contains(program.first(name)) && programs.contains(program.sliced(name));
 }
 
 QString Launcher::unavailableReason() {
@@ -397,27 +431,18 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 					for (const auto& card: cards) {
 						args.append({"--ro-bind", "/dev/null", "/dev/dri/" + card});
 					}
+
+					for (const auto& device: nvidiaDevices(QFileInfo(deviceDir).fileName())) {
+						args.append({"--dev-bind", device, device});
+					}
+
+					// It asks the kernel module if it is loaded before it does anything.
+					if (QFileInfo::exists("/sys/module/nvidia")) {
+						args.append({"--ro-bind", "/sys/module/nvidia", "/sys/module/nvidia"});
+						plan.readPaths.append("/sys/module/nvidia");
+					}
 				}
 			}
-		}
-
-		// The proprietary NVIDIA driver talks to these instead.
-		for (const auto* device:
-		     {
-		         "/dev/nvidiactl",
-		         "/dev/nvidia0",
-		         "/dev/nvidia1",
-		         "/dev/nvidia-uvm",
-		         "/dev/nvidia-uvm-tools",
-		     })
-		{
-			if (QFileInfo::exists(device)) args.append({"--dev-bind", device, device});
-		}
-
-		// And it asks the kernel module if it is loaded before it does anything.
-		if (QFileInfo::exists("/sys/module/nvidia")) {
-			args.append({"--ro-bind", "/sys/module/nvidia", "/sys/module/nvidia"});
-			plan.readPaths.append("/sys/module/nvidia");
 		}
 	}
 
@@ -501,6 +526,16 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		mounts.read(home + '/' + path);
 	}
 
+	// The shell may have replaced the user's font configuration with one that includes it.
+	for (const auto& path:
+	     {
+	         qEnvironmentVariable("FONTCONFIG_FILE"),
+	         Common::INITIAL_ENVIRONMENT.value("FONTCONFIG_FILE"),
+	     })
+	{
+		if (validPath(path) && QFileInfo(path).isFile()) mounts.read(path);
+	}
+
 	// A Qt outside of the system directories, and the program itself.
 	for (const auto location:
 	     {
@@ -515,6 +550,14 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 
 	auto command = selfCommand();
 	mounts.read(command.first());
+
+	// The script, if an interpreter loaded the library.
+	for (const auto& argument: command.sliced(1)) {
+		if (!validPath(argument) || !QFileInfo(argument).isFile()) continue;
+		mounts.read(argument);
+		break;
+	}
+
 	// The directory, not the file: a host that carries the library inside itself unpacks it
 	// next to a marker and looks for both before it loads it again in the worker.
 	mounts.read(QFileInfo(libraryPath()).absolutePath());
@@ -565,8 +608,15 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		// A file lands in a directory Bubblewrap makes for it, which the worker has to be able
 		// to list: a module is found by what its directory holds.
 		if (QFileInfo(mount.source).isFile()) {
-			const auto parent = mount.target.left(mount.target.lastIndexOf('/'));
-			if (!parent.isEmpty() && !plan.readPaths.contains(parent)) plan.readPaths.append(parent);
+			const auto directory = mount.target.left(mount.target.lastIndexOf('/'));
+
+			// One the worker can write to can be listed already, and nothing in it may be run.
+			const auto covered = plan.readPaths.contains(directory)
+			                  || std::ranges::any_of(writable, [&](const QString& path) {
+				                     return isBeneath(directory, path);
+			                     });
+
+			if (!directory.isEmpty() && !covered) plan.readPaths.append(directory);
 		}
 	}
 
@@ -585,10 +635,18 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 
 	plan.runtimeDir = RUNTIME_DIR;
 
-	plan.program = QStandardPaths::findExecutable("bwrap");
+	// Bubblewrap stays in the sandbox as pid 1, and what it was started with can be read there
+	// from /proc. systemd-run needs the real environment, so it is dropped in between.
+	const auto bwrap = QStandardPaths::findExecutable("bwrap");
+	plan.program = QStandardPaths::findExecutable("env");
+
+	if (bwrap.isEmpty() || plan.program.isEmpty()) {
+		error = QStringLiteral("%1 is not installed").arg(bwrap.isEmpty() ? "bwrap" : "env");
+		return false;
+	}
 
 	// The worker starts from an empty environment: no session bus address, no compositor
-	// socket, no tokens. Bubblewrap clears it, as systemd-run needs the real one to get here.
+	// socket, no tokens.
 	const auto host = QProcessEnvironment::systemEnvironment();
 	QList<QString> env = {"--clearenv"};
 	const auto setenv = [&](const QString& name, const QString& value) {
@@ -676,10 +734,10 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	args.append(WORKER_ARGUMENT);
 	args.append(QString::number(WORKER_CONTROL_FD));
 	args.append(QString::number(WORKER_WAYLAND_FD));
-	plan.arguments = std::move(args);
+	plan.arguments = QList<QString> {"-i", bwrap} + args;
 
 	if (limitsEnforced()) {
-		// systemd-run puts itself in the scope and then becomes bubblewrap, so the process
+		// systemd-run puts itself in the scope and then becomes the command, so the process
 		// tree, the inherited sockets and dying with the shell stay as they are without it.
 		QList<QString> scope = {
 		    "--user",

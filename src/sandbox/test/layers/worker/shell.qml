@@ -1,3 +1,4 @@
+import QtQml
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -118,6 +119,19 @@ ShellRoot {
 		})
 	}
 
+	Instantiator {
+		id: more
+
+		model: 0
+
+		PanelWindow {
+			implicitWidth: 20
+			implicitHeight: 20
+			exclusionMode: ExclusionMode.Ignore
+			anchors.left: true
+		}
+	}
+
 	SandboxWindow {
 		name: "embedded"
 		implicitWidth: 30
@@ -156,6 +170,10 @@ ShellRoot {
 				card.exclusionMode = data.zone === undefined ? ExclusionMode.Ignore : ExclusionMode.Normal;
 				if (data.zone !== undefined)
 					card.exclusiveZone = data.zone;
+			} else if (name === "least") {
+				floater.minimumSize = Qt.size(data.width, data.height);
+			} else if (name === "more") {
+				more.model = data.count;
 			} else if (name === "menuOnClick") {
 				root.menuOnClick = true;
 			} else if (name === "ping") {

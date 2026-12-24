@@ -214,6 +214,7 @@ void Channel::onReadable() {
 			return;
 		}
 
+		this->currentSize = length;
 		emit this->message(message);
 	}
 }

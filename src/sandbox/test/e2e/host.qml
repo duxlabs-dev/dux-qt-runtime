@@ -20,6 +20,7 @@ Window {
 			}
 		]
 		entry: "/app/shell.qml"
+		readPaths: testReadPaths
 		writePaths: testWritePaths
 		memoryLimit: 256
 		context: ({
@@ -33,6 +34,8 @@ Window {
 				request.hold();
 				root.held = request;
 				answer.start();
+			} else if (request.name === "keep") {
+				request.hold();
 			} else if (request.name === "denied") {
 				request.fail("not allowed");
 			}
@@ -58,6 +61,12 @@ Window {
 			askedFrom = request.args.files.join(" ");
 			if (command[1] === "refused")
 				return;
+			if (command[1] === "held") {
+				request.hold();
+				root.held = request;
+				start.start();
+				return;
+			}
 			if (command[0] === "swapped") {
 				request.spawn({
 					command: ["echo", "the shell chose this"]
@@ -89,6 +98,14 @@ Window {
 		id: answer
 		interval: 20
 		onTriggered: root.held.reply("late")
+	}
+
+	Timer {
+		id: start
+		interval: 100
+		onTriggered: root.held?.spawn({
+			command: ["cat"]
+		})
 	}
 
 	SandboxSurface {

@@ -4,6 +4,7 @@
 
 #include <qbytearray.h>
 #include <qobject.h>
+#include <qpointer.h>
 #include <qtclasshelpermacros.h>
 #include <qtmetamacros.h>
 
@@ -41,7 +42,7 @@ public:
 	[[nodiscard]] int repeatRate() const { return this->mRepeatRate; }
 	[[nodiscard]] int repeatDelay() const { return this->mRepeatDelay; }
 
-	// Binds to the host's keyboard if it has appeared since.
+	// Follows the host's keyboard if it has appeared, gone or been replaced since.
 	void refresh();
 	void trackKey(uint32_t key, bool pressed);
 
@@ -50,6 +51,7 @@ signals:
 	void modifiersChanged();
 
 private:
+	void releaseKeyboard();
 	bool setKeymap(const QByteArray& keymap);
 	void loadDefaultKeymap();
 
@@ -78,6 +80,8 @@ private:
 	static void onRepeatInfo(void* data, wl_keyboard* keyboard, int32_t rate, int32_t delay);
 
 	wl_keyboard* keyboard = nullptr;
+	// Qt's own object for the seat's keyboard, which goes and comes back with it.
+	QPointer<QObject> seatKeyboard;
 	// Modifiers come from the host's keyboard instead of the forwarded keys.
 	bool hostDriven = false;
 	xkb_context* context = nullptr;

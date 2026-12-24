@@ -65,7 +65,7 @@ DmabufBuffer::DmabufBuffer(std::shared_ptr<DmabufContents> contents, wl_client* 
 
 DmabufBuffer* DmabufBuffer::fromResource(wl_resource* resource) {
 	auto* res = Resource::fromResource(resource);
-	return res ? static_cast<DmabufBuffer*>(res->object()) : nullptr; // NOLINT
+	return res ? dynamic_cast<DmabufBuffer*>(res->object()) : nullptr;
 }
 
 void DmabufBuffer::buffer_destroy_resource(Resource* /*resource*/) { delete this; }
@@ -127,9 +127,9 @@ void DmabufParams::zwp_linux_buffer_params_v1_add(
 
 	// Each one is a file the shell keeps open, of which it has only so many.
 	auto* session = ClientSession::fromClient(resource->client());
-	if (!this->contents->held && session) this->contents->held = session->dmabufFds();
+	if (!this->contents->held && session) this->contents->held = session->bufferFds();
 
-	if (!this->contents->held || this->contents->held->load() >= limits::MAX_DMABUF_FDS) {
+	if (!this->contents->held || this->contents->held->load() >= limits::MAX_BUFFER_FDS) {
 		closeFd();
 		if (session) session->kick("too many buffers");
 		return;

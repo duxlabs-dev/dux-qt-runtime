@@ -20,7 +20,7 @@ public:
 
 	void connectWindow() override;
 	// The shell lays the window out by the size its content asks for, so unlike a floating
-	// window it follows its implicit size while shown.
+	// window it follows its implicit size while shown, except while the shell's item sizes it.
 	void trySetWidth(qint32 implicitWidth) override;
 	void trySetHeight(qint32 implicitHeight) override;
 
@@ -29,10 +29,12 @@ signals:
 
 private slots:
 	void onVisibleChanged();
+	void onWindowStateChanged();
 	void markSurface();
 
 private:
 	void onNameChanged();
+	[[nodiscard]] bool isFilled() const;
 
 public:
 	Q_OBJECT_BINDABLE_PROPERTY(

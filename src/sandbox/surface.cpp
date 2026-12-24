@@ -1,8 +1,8 @@
 #include "surface.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <utility>
 
@@ -27,12 +27,22 @@
 #ifdef QS_SANDBOX_DMABUF
 #include "dmabuf.hpp"
 #endif
+#include "shm.hpp"
+#include "surfaceviewer.hpp"
 
 namespace qs::sandbox {
 
 namespace {
 // Coordinates a client may send for a rect, wide enough for the largest buffer.
 constexpr int COORD_LIMIT = 1024 * 1024;
+// GPU buffers a surface keeps from its worker for viewers that still sample them.
+constexpr size_t MAX_RETIRED = 2;
+
+// One count for all surfaces: an item that goes from one to another has to see a change.
+quint64 nextContentSerial() {
+	static quint64 serial = 0;
+	return ++serial;
+}
 
 QRect clampRect(int32_t x, int32_t y, int32_t w, int32_t h) {
 	if (w <= 0 || h <= 0) return {};
@@ -490,37 +500,53 @@ QSize Surface::bufferSize() const {
 
 void Surface::retireHeldBuffer() {
 	this->mDmabuf.reset();
-	if (!this->heldBuffer) return;
+	if (!this->heldBuffer.buffer) return;
 
-	this->retired.push_back(std::move(this->heldBuffer));
-	// Nothing may be drawing, with the surface hidden; a worker that commits anyway gets its
-	// buffers back instead of piling them up here.
-	if (this->viewers == 0 || this->retired.size() > 3) this->releaseRetired();
+	this->heldBuffer.last = this->contentSerial;
+	this->retired.push_back(std::exchange(this->heldBuffer, {}));
+	this->releaseRetired();
 }
 
 void Surface::releaseRetired() {
-	if (this->retired.empty()) return;
+	const auto release = [](const HeldBuffer& held) {
+		if (auto* buffer = held.buffer->get()) wl_buffer_send_release(buffer);
+		Compositor::instance()->scheduleFlush();
+	};
 
-	for (const auto& ref: this->retired) {
-		if (auto* buffer = ref->get()) wl_buffer_send_release(buffer);
+	std::erase_if(this->retired, [&, this](const HeldBuffer& held) {
+		const auto sampled = std::ranges::any_of(this->viewers, [&](const SurfaceViewer* viewer) {
+			return viewer->serial >= held.first && viewer->serial <= held.last;
+		});
+
+		if (!sampled) release(held);
+		return !sampled;
+	});
+
+	// Viewers that are not shown stay at what they drew last. They may not leave the worker
+	// without a buffer to draw the next frame in.
+	while (this->retired.size() > MAX_RETIRED) {
+		release(this->retired.front());
+		this->retired.erase(this->retired.begin());
 	}
-
-	this->retired.clear();
-	Compositor::instance()->scheduleFlush();
 }
 
-void Surface::removeViewer() {
-	if (--this->viewers == 0) this->releaseRetired();
+void Surface::removeViewer(const SurfaceViewer* viewer) {
+	this->viewers.removeOne(viewer);
+	this->releaseRetired();
 }
 
 bool Surface::applyBuffer(wl_resource* buffer) {
 #ifdef QS_SANDBOX_DMABUF
 	if (auto* dmabuf = DmabufBuffer::fromResource(buffer)) {
 		// The same buffer again is a redraw into it, not a new one to hold.
-		if (!this->heldBuffer || this->heldBuffer->get() != buffer) {
-			this->retireHeldBuffer();
-			this->heldBuffer = std::make_unique<ResourceRef>();
-			this->heldBuffer->set(buffer);
+		const auto same = this->heldBuffer.buffer && this->heldBuffer.buffer->get() == buffer;
+		if (!same) this->retireHeldBuffer();
+		this->contentSerial = nextContentSerial();
+
+		if (!same) {
+			this->heldBuffer.buffer = std::make_unique<ResourceRef>();
+			this->heldBuffer.buffer->set(buffer);
+			this->heldBuffer.first = this->contentSerial;
 		}
 
 		if (!this->mImage.isNull()) {
@@ -529,57 +555,34 @@ bool Surface::applyBuffer(wl_resource* buffer) {
 		}
 
 		this->mDmabuf = dmabuf->contents();
-		this->contentSerial++;
 		return true;
 	}
 #endif
 
-	this->retireHeldBuffer();
-	if (!this->applyShmBuffer(buffer)) return false;
-	this->contentSerial++;
-	return true;
-}
-
-bool Surface::applyShmBuffer(wl_resource* buffer) {
-	auto* shm = wl_shm_buffer_get(buffer);
+	const auto* shm = ShmBuffer::fromResource(buffer);
 
 	if (!shm) {
 		if (this->mSession) this->mSession->kick("not a buffer the shell can show");
 		return false;
 	}
 
-	const auto width = wl_shm_buffer_get_width(shm);
-	const auto height = wl_shm_buffer_get_height(shm);
-	const auto stride = wl_shm_buffer_get_stride(shm);
-	const auto format = wl_shm_buffer_get_format(shm);
+	this->retireHeldBuffer();
+	if (!this->applyShmBuffer(shm)) return false;
+	this->contentSerial = nextContentSerial();
 
-	const auto validSize = width > 0 && height > 0 && width <= limits::MAX_BUFFER_AXIS
-	                    && height <= limits::MAX_BUFFER_AXIS
-	                    && static_cast<qint64>(width) * height <= limits::MAX_BUFFER_PIXELS
-	                    && stride >= width * 4;
+	// The copy is the shell's, so the worker can have its buffer back right away.
+	wl_buffer_send_release(buffer);
+	return true;
+}
 
-	if (!validSize) {
-		if (this->mSession) this->mSession->kick("buffer size out of range");
-		return false;
-	}
-
-	auto imageFormat = QImage::Format_Invalid;
-	if (format == WL_SHM_FORMAT_ARGB8888) {
-		imageFormat = QImage::Format_ARGB32_Premultiplied;
-	} else if (format == WL_SHM_FORMAT_XRGB8888) {
-		imageFormat = QImage::Format_RGB32;
-	} else {
-		if (this->mSession) this->mSession->kick("unsupported buffer format");
-		return false;
-	}
-
-	const auto opaque = format == WL_SHM_FORMAT_XRGB8888;
-	const auto size = QSize(width, height);
+bool Surface::applyShmBuffer(const ShmBuffer* buffer) {
+	const auto size = buffer->size();
+	const auto imageFormat = buffer->format();
 	const auto full = this->pending.damageAll || this->mImage.size() != size
 	               || this->mImage.format() != imageFormat;
 
 	if (full) {
-		const auto bytes = static_cast<qint64>(width) * height * 4;
+		const auto bytes = static_cast<qint64>(size.width()) * size.height() * 4;
 		const auto previous = this->mImage.sizeInBytes();
 		this->mImage = QImage();
 
@@ -601,40 +604,24 @@ bool Surface::applyShmBuffer(wl_resource* buffer) {
 	                    ? QRect(QPoint(0, 0), size)
 	                    : this->pending.damage.boundingRect().intersected(QRect(QPoint(0, 0), size));
 
-	if (!rect.isEmpty()) {
-		// The worker can truncate the pool under us; libwayland turns the fault into zeros and
-		// a protocol error.
-		wl_shm_buffer_begin_access(shm);
+	if (rect.isEmpty()) return true;
 
-		const auto* source = static_cast<const uchar*>(wl_shm_buffer_get_data(shm));
-		const auto lineBytes = static_cast<size_t>(rect.width()) * 4;
-
-		for (auto y = rect.top(); y <= rect.bottom(); y++) {
-			// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-			const auto* from =
-			    source + static_cast<qsizetype>(y) * stride + static_cast<qsizetype>(rect.left()) * 4;
-			auto* to = this->mImage.scanLine(y) + static_cast<qsizetype>(rect.left()) * 4;
-			// NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-			memcpy(to, from, lineBytes);
-
-			// A format without alpha says nothing of the byte where alpha would be, and a
-			// renderer leaves anything there. The shell draws it as fully there.
-			if (opaque) {
-				for (auto* byte = to + 3; byte < to + lineBytes; byte += 4) *byte = 0xff; // NOLINT
-			}
-		}
-
-		wl_shm_buffer_end_access(shm);
+	// Once for each frame shown a copy comes with the commit.
+	if (this->copied && this->mSession) {
+		const auto bytes = static_cast<qint64>(rect.width()) * rect.height() * 4;
+		const auto cost = static_cast<int>(bytes / limits::COPIED_BYTES_PER_COMMIT);
+		if (!this->mSession->countCommit(cost)) return false;
 	}
 
-	// The copy is the shell's, so the worker can have its buffer back right away.
-	wl_buffer_send_release(buffer);
-	return true;
+	this->copied = true;
+	if (buffer->copyTo(this->mImage, rect)) return true;
+	if (this->mSession) this->mSession->kick("the memory of a buffer is not all there");
+	return false;
 }
 
 void Surface::clearContent() {
 	this->retireHeldBuffer();
-	this->contentSerial++;
+	this->contentSerial = nextContentSerial();
 	if (this->mImage.isNull()) return;
 	if (this->mSession) this->mSession->adjustBytes(-this->mImage.sizeInBytes());
 	this->mImage = QImage();
@@ -685,6 +672,7 @@ void Surface::sendPreferredScale() {
 }
 
 void Surface::sendFrameDone() {
+	this->copied = false;
 	if (this->frameCallbacks.isEmpty()) return;
 
 	const auto callbacks = this->frameCallbacks;
