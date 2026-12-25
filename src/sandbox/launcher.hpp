@@ -5,6 +5,8 @@
 #include <qprocess.h>
 #include <qstring.h>
 
+#include "program.hpp"
+
 namespace qs::sandbox {
 
 // File descriptors the worker finds its two connections to the shell on.
@@ -20,9 +22,6 @@ constexpr const char* SURFACE_APP_ID = "dux.sandbox.surface";
 // Hidden first argument that makes dqr_main run as a worker.
 constexpr const char* WORKER_ARGUMENT = "--private-sandbox-worker";
 
-// The program's path in the sandbox, and so the name of a worker's process.
-constexpr const char* WORKER_PROGRAM = "/dux-qt-worker";
-
 // A file or directory of the host shown read only at another path in the sandbox.
 struct LaunchMount {
 	QString source;
@@ -35,6 +34,8 @@ struct LaunchRequest {
 	QList<QString> readPaths;
 	QList<QString> writePaths;
 	QList<LaunchMount> mounts;
+	// Cameras the worker can open.
+	QList<QString> devicePaths;
 	bool network = false;
 	// The worker reaches named hosts through the shell, and needs the certificates to know them by.
 	bool proxy = false;
@@ -45,6 +46,9 @@ struct LaunchRequest {
 	QString renderNode;
 	// Megabytes, 0 for no limit.
 	int memoryLimit = 0;
+	// Programs the shell runs for the worker, as in Sandbox.hostPrograms. Scripts in the sandbox
+	// find a stand-in for each that is installed.
+	QList<QString> hostPrograms;
 };
 
 struct LaunchPlan {

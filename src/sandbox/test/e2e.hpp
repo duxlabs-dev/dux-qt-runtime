@@ -23,6 +23,9 @@ private slots:
 	void pointerInput();
 	void keyboardInput();
 	void popupGrab();
+	void copyAndPaste();
+	void pasteOnlyOnKey();
+	void devices();
 	void requests();
 	void pendingRequestSize();
 	void failedFork();
@@ -37,6 +40,7 @@ private slots:
 	void fontConfig();
 	static void fifoPaths();
 	void persistentHome();
+	void linkedWritePath();
 	void memoryLimit();
 	void hostProcesses();
 	void slowWorker();
@@ -44,6 +48,13 @@ private slots:
 	void ipcTargets();
 	void trackedProcesses();
 	void hostPrograms();
+	void hostProgramsInScripts();
+	void hostProgramPipes();
+	void hostProgramSignals();
+	void hostProgramFinishes();
+	void hostProgramPaths();
+	void hostProgramArguments();
+	void workerFiles();
 	void networkHosts();
 	void animatesWithoutGpu();
 

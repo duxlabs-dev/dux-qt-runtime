@@ -19,6 +19,8 @@
 #include <qtypes.h>
 #include <qvariant.h>
 
+#include "workerfiles.hpp"
+
 namespace qs::sandbox {
 
 class Channel;
@@ -70,18 +72,36 @@ public:
 	/// - `command`: The program and its arguments. Required.
 	/// - `environment`: Changes to the shell's environment, as for @@Quickshell.Io.Process.environment.
 	/// - `clearEnvironment`: Start from an empty environment.
-	/// - `workingDirectory`: Where the program runs. The shell's when not given.
+	/// - `workingDirectory`: Where the program runs. `/` when not given.
 	/// - `timeout`: Milliseconds after which the program is killed. Never when not given.
 	/// - `input`: False for a program that is to have no input, whatever the worker writes to
 	///   it. What a program does can be all in its input. True when not given.
+	/// - `files`: The arguments of `command` that name a file of the worker's, as a list of
+	///   `{ arg, from, mode }`. See below.
 	/// - `detached`: Run the program with no ties to the worker, as execDetached does.
 	/// - `tracked`: With `detached`, keep the shell's hold on the program. The worker is
 	///   answered at once and hears no more of it, but it counts among the 64 programs a
-	///   worker may have running, and is killed at `timeout` and when the worker stops.
+	///   worker may have running, is killed at `timeout` and ends when the worker stops.
 	///
 	/// The program's output goes to the worker's Process and the worker can write to it and
-	/// signal it. It is killed when the worker stops, unless detached. A detached program,
-	/// tracked or not, has no input and its output is dropped.
+	/// signal it. When the worker stops it gets a SIGTERM, and is killed if it still runs five
+	/// seconds later, unless detached. A detached program, tracked or not, has no input and its
+	/// output is dropped.
+	///
+	/// A path means something else to the worker than on the host, where the program would
+	/// open another file of that name. With an entry in `files`, the shell opens what the path
+	/// leads to for the worker, and the program gets a path to that with the same file name.
+	/// `arg` is the index in `command`, and `from` where in that argument the path begins, as
+	/// in `--file=/tmp/x.png`. The path has to be absolute. `mode` is one of:
+	/// - `"read"`: A regular file that is there.
+	/// - `"write"`: A regular file, made if it is not there. The program empties it if it does.
+	/// - `"path"`: The file by its place in the worker's directory, there or not, for a program
+	///   that makes, replaces or removes it. The worker can put a link in that place at any
+	///   time, which the program follows on the host: only for a worker trusted with that.
+	///
+	/// The request fails and nothing runs if one of them cannot be had. A program that asks
+	/// where the path leads and opens that, as with `realpath`, is told the worker's path, and
+	/// opens the host's file there after all. Use this only for programs that open what they get.
 	///
 	/// > [!WARNING] The program runs with everything the shell can reach. A worker that can
 	/// > choose the program, an argument a program runs, or a variable such as `LD_PRELOAD`
@@ -159,6 +179,11 @@ private:
 ///
 /// If any of it is unavailable the worker does not start: see @@available.
 ///
+/// The worker has no access to the user's clipboard. What the user copies in its windows
+/// arrives as @@clipboardCopied(s), for the shell to put there. When the user presses Ctrl+V,
+/// Ctrl+Shift+V or Shift+Insert in one of them, the worker can read the text that is on the
+/// clipboard then, for two seconds.
+///
 /// What the worker prints is logged by the shell under `quickshell.sandbox.worker`, with
 /// the sandbox's `objectName` in front if it has one.
 ///
@@ -185,8 +210,14 @@ class Sandbox // NOLINT(misc-multiple-inheritance)
 	///
 	/// A path given in @@readPaths, @@mounts or here can be inside one of these, or inside
 	/// @@home. The worker does not start if a part of it below the outer one is a link: a
-	/// worker could have put it there to be shown what it leads to.
+	/// worker could have put it there to be shown what it leads to. Otherwise a path can be a
+	/// link, if that does not lead through a link inside one of these either.
 	Q_PROPERTY(QList<QString> writePaths READ writePaths WRITE setWritePaths NOTIFY writePathsChanged);
+	/// Cameras the worker can use, by their device nodes: `["/dev/video0"]`. Only character
+	/// devices named `/dev/video` or `/dev/media` with a number are taken, and with anything
+	/// else in the list the worker does not start. One that is not plugged in when the worker
+	/// starts is left out.
+	Q_PROPERTY(QList<QString> devicePaths READ devicePaths WRITE setDevicePaths NOTIFY devicePathsChanged);
 	/// Files and directories shown to the worker read only at a path other than their own,
 	/// as a list of `{ source, target }`. The target must not be inside another path the
 	/// worker has. @@entry may name a file under a target.
@@ -219,6 +250,9 @@ class Sandbox // NOLINT(misc-multiple-inheritance)
 	Q_PROPERTY(bool gpu READ gpu WRITE setGpu NOTIFY gpuChanged);
 	/// If the running worker renders on the GPU.
 	Q_PROPERTY(bool gpuActive READ gpuActive NOTIFY gpuActiveChanged);
+	/// How many programs run that were asked for with `detached` and `tracked`, see
+	/// @@SandboxRequest.spawn().
+	Q_PROPERTY(int trackedPrograms READ trackedPrograms NOTIFY trackedProgramsChanged);
 	/// Render with Qt Quick's software backend instead of OpenGL. It starts faster
 	/// and uses less memory, and cannot draw shader effects. Defaults to false.
 	Q_PROPERTY(bool softwareRenderer READ softwareRenderer WRITE setSoftwareRenderer NOTIFY softwareRendererChanged);
@@ -250,6 +284,17 @@ class Sandbox // NOLINT(misc-multiple-inheritance)
 	/// `["notify-send", "wl-copy"]`. A command whose program is not one of them starts
 	/// inside the sandbox, confined with the worker. A program given with a path is known by
 	/// its file name. Empty, the default, asks the shell for every command.
+	///
+	/// An entry can be a program and its first argument, such as `"dms ipc"`. Only commands
+	/// that start with both are asked of the shell then, and any other use of the program
+	/// runs the one inside the sandbox.
+	///
+	/// Scripts and programs inside the sandbox reach them too, if they are installed on the
+	/// host. Something else is in the place of each there, first on the `PATH` and, for
+	/// entries without an argument, at its path in `/usr/bin`, `/bin` and `/usr/local/bin`. It
+	/// arrives as the same `process` request, and passes on the input, output, signals and exit
+	/// code of the program the shell runs. The files such a command names are the host's, not the
+	/// sandbox's.
 	Q_PROPERTY(QList<QString> hostPrograms READ hostPrograms WRITE setHostPrograms NOTIFY hostProgramsChanged);
 	/// If the worker may put windows of its own on the screens, as a
 	/// @@Quickshell.PanelWindow or a @@Quickshell.Wayland.WlrLayershell: panels, overlays,
@@ -376,6 +421,9 @@ public:
 	[[nodiscard]] QList<QString> writePaths() const { return this->mWritePaths; }
 	void setWritePaths(const QList<QString>& paths);
 
+	[[nodiscard]] QList<QString> devicePaths() const { return this->mDevicePaths; }
+	void setDevicePaths(const QList<QString>& paths);
+
 	[[nodiscard]] QVariantList mounts() const { return this->mMounts; }
 	void setMounts(const QVariantList& mounts);
 
@@ -385,6 +433,9 @@ public:
 	[[nodiscard]] bool gpu() const { return this->mGpu; }
 	void setGpu(bool gpu);
 	[[nodiscard]] bool gpuActive() const { return this->mGpuActive; }
+	[[nodiscard]] int trackedPrograms() const {
+		return static_cast<int>(this->detachedProcesses.size());
+	}
 
 	[[nodiscard]] bool softwareRenderer() const { return this->mSoftwareRenderer; }
 	void setSoftwareRenderer(bool softwareRenderer);
@@ -446,18 +497,28 @@ signals:
 	void request(qs::sandbox::SandboxRequest* request);
 	/// The worker sent a message with @@SandboxHost.send().
 	void message(const QString& name, const QJsonValue& data);
+	/// The user copied text in one of the worker's windows. It is not on the user's clipboard
+	/// until the shell puts it there, by whatever means it has: on Wayland a client without
+	/// the keyboard focus cannot set @@Quickshell.Quickshell.clipboardText.
+	///
+	/// The text is what the worker says it is, 64 KiB at most. This comes no more than twice a
+	/// second, and only while the worker answers a click or a key it was given less than five
+	/// seconds ago.
+	void clipboardCopied(const QString& text);
 	/// The worker ended without being stopped by @@running. @@error says why.
 	void exited(int exitCode);
 
 	void entryChanged();
 	void readPathsChanged();
 	void writePathsChanged();
+	void devicePathsChanged();
 	void mountsChanged();
 	void networkChanged();
 	void softwareRendererChanged();
 	void homeChanged();
 	void gpuChanged();
 	void gpuActiveChanged();
+	void trackedProgramsChanged();
 	void networkHostsChanged();
 	void hostProcessesChanged();
 	void hostProgramsChanged();
@@ -505,6 +566,7 @@ private:
 	QString mEntry;
 	QList<QString> mReadPaths;
 	QList<QString> mWritePaths;
+	QList<QString> mDevicePaths;
 	QVariantList mMounts;
 	bool mNetwork = false;
 	bool mSoftwareRenderer = false;
@@ -542,6 +604,9 @@ private:
 	// The ones the worker let go of when it started them.
 	QList<HostProcess*> detachedProcesses;
 	NetProxy* proxy = nullptr;
+	// The worker's files, once it runs.
+	WorkerRoot root;
+	bool rootTaken = false;
 };
 
 } // namespace qs::sandbox

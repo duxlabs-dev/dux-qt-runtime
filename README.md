@@ -310,15 +310,25 @@ Two things a worker cannot do itself can go through the shell:
   to the shell as requests named `process`. Nothing runs unless the handler
   answers with `request.spawn()`, and what runs is the command line, the
   environment and the directory the handler passes. Output, input and signals
-  are carried both ways, and the program ends with the worker. Without it a
+  are carried both ways, and the program ends with the worker: a SIGTERM, and
+  five seconds to finish what it is at. Without it a
   worker's processes run confined with it. `detached: true` in `spawn()` lets
   the program outlive the worker, uncounted, and `tracked: true` with it
   answers the worker the same way but counts, times and ends the program like
   any other.
+  `files: [{ arg: 1, mode: "read" }]` in `spawn()` says which arguments name a
+  file: the shell opens it as the worker sees it, and the program gets a path
+  to that instead of the host's file of the same name.
   `hostPrograms: ["notify-send", "wl-copy"]` narrows that to the programs it
   names. Any other command starts inside the sandbox, as without
   `hostProcesses`: it sees the worker's files and nothing of the session. The
   shell refuses a request for one that is not named, however it was made.
+  An entry can name a first argument as well: with `"dms ipc"`, `dms ipc call`
+  is the shell's to run and `dms version` runs inside the sandbox. A script of
+  the worker's reaches the named programs too, by name or by their path in
+  `/usr/bin`: each one the host has is replaced in the sandbox by a stand-in
+  that makes the same request and passes on input, output, signals and exit
+  code.
 - `networkHosts: ["api.example.com", "*.cdn.example.com"]` lets its HTTP stack
   reach those names over TLS on port 443, at public addresses only and not on
   the machine's own networks, whose IPv6 addresses are public too. Requests,
@@ -339,7 +349,9 @@ last: it sees that directory at the path of the user's home, of which it still
 sees only fonts and icons.
 
 A granted path inside a writable one, or inside `home`, is refused if any part
-of it below the outer one is a link, as the worker could have put it there.
+of it below the outer one is a link, as the worker could have put it there. A
+granted path can itself be a link to elsewhere, as long as no link on the way is
+inside something the worker can write.
 
 What holds it there, all of which must apply or the worker does not start:
 

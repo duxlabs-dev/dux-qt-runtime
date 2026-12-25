@@ -141,6 +141,18 @@ constexpr auto KEY_CODES = std::to_array<std::pair<int, uint32_t>>({
     {Qt::Key_Meta, 125},
 });
 
+// The keys a text field pastes on. Spelled out, as the shell's platform theme may have others.
+bool isPaste(const QKeyEvent* event) {
+	const auto modifiers = event->modifiers() & ~(Qt::KeypadModifier | Qt::GroupSwitchModifier);
+
+	switch (event->key()) {
+	case Qt::Key_V: return (modifiers & ~Qt::ShiftModifier) == Qt::ControlModifier;
+	case Qt::Key_Insert: return modifiers == Qt::ShiftModifier;
+	case Qt::Key_Paste: return modifiers == Qt::NoModifier;
+	default: return false;
+	}
+}
+
 // 0 if the key cannot be sent.
 uint32_t keyCode(const QKeyEvent* event) {
 	// Wayland and X11 both report the key code offset by 8.
@@ -957,7 +969,7 @@ void SandboxSurface::keyPressEvent(QKeyEvent* event) {
 	}
 
 	// The worker repeats held keys itself.
-	if (!event->isAutoRepeat()) seat()->keyboardKey(surface, code, true);
+	if (!event->isAutoRepeat()) seat()->keyboardKey(surface, code, true, isPaste(event));
 	event->accept();
 }
 

@@ -1,4 +1,5 @@
 #include "hostile.hpp"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
@@ -10,6 +11,8 @@
 #include <thread>
 
 #include <fcntl.h>
+#include <qclipboard.h>
+#include <qelapsedtimer.h>
 #include <qguiapplication.h>
 #include <qimage.h>
 #include <qlist.h>
@@ -30,6 +33,7 @@
 #include <qtestsupport_core.h>
 #include <qtypes.h>
 #include <sys/mman.h>
+#include <sys/poll.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -59,6 +63,7 @@ struct Client {
 	wl_shm* shm = nullptr;
 	xdg_wm_base* wmBase = nullptr;
 	wl_seat* seat = nullptr;
+	wl_data_device_manager* dataDevices = nullptr;
 	zwlr_layer_shell_v1* layerShell = nullptr;
 	QList<wl_output*> outputs;
 	QString lastOutputName;
@@ -137,6 +142,10 @@ void onGlobal(
 		    static_cast<xdg_wm_base*>(wl_registry_bind(registry, name, &xdg_wm_base_interface, 1));
 	} else if (strcmp(interface, "wl_seat") == 0) {
 		client->seat = static_cast<wl_seat*>(wl_registry_bind(registry, name, &wl_seat_interface, 5));
+	} else if (strcmp(interface, "wl_data_device_manager") == 0) {
+		client->dataDevices = static_cast<wl_data_device_manager*>(
+		    wl_registry_bind(registry, name, &wl_data_device_manager_interface, 3)
+		);
 	} else if (strcmp(interface, "zwlr_layer_shell_v1") == 0) {
 		client->layerShell = static_cast<zwlr_layer_shell_v1*>(
 		    wl_registry_bind(registry, name, &zwlr_layer_shell_v1_interface, 4)
@@ -910,33 +919,35 @@ void TestHostileClient::popupWhileHidden() {
 	QVERIFY(result.result);
 }
 
+namespace {
+struct Buttons {
+	std::atomic<uint32_t> pressed = 0;
+	std::atomic<uint32_t> released = 0;
+};
+
+// Not all fields: newer Wayland versions have more events.
+const auto BUTTON_LISTENER = [] {
+	wl_pointer_listener listener {};
+	listener.enter = [](void*, wl_pointer*, uint32_t, wl_surface*, wl_fixed_t, wl_fixed_t) {};
+	listener.leave = [](void*, wl_pointer*, uint32_t, wl_surface*) {};
+	listener.motion = [](void*, wl_pointer*, uint32_t, wl_fixed_t, wl_fixed_t) {};
+	listener.button =
+	    [](void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t, uint32_t state) {
+		    auto* buttons = static_cast<Buttons*>(data);
+		    if (state == WL_POINTER_BUTTON_STATE_PRESSED) buttons->pressed = serial;
+		    else buttons->released = serial;
+	    };
+	listener.axis = [](void*, wl_pointer*, uint32_t, uint32_t, wl_fixed_t) {};
+	listener.frame = [](void*, wl_pointer*) {};
+	listener.axis_source = [](void*, wl_pointer*, uint32_t) {};
+	listener.axis_stop = [](void*, wl_pointer*, uint32_t, uint32_t) {};
+	listener.axis_discrete = [](void*, wl_pointer*, uint32_t, int32_t) {};
+	return listener;
+}();
+} // namespace
+
 // Only the serial of a press the client was given lets a popup take the keyboard.
 void TestHostileClient::popupGrab() {
-	struct Buttons {
-		std::atomic<uint32_t> pressed = 0;
-		std::atomic<uint32_t> released = 0;
-	};
-
-	// Not all fields: newer Wayland versions have more events.
-	static const auto listener = [] {
-		wl_pointer_listener listener {};
-		listener.enter = [](void*, wl_pointer*, uint32_t, wl_surface*, wl_fixed_t, wl_fixed_t) {};
-		listener.leave = [](void*, wl_pointer*, uint32_t, wl_surface*) {};
-		listener.motion = [](void*, wl_pointer*, uint32_t, wl_fixed_t, wl_fixed_t) {};
-		listener.button =
-		    [](void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t, uint32_t state) {
-			    auto* buttons = static_cast<Buttons*>(data);
-			    if (state == WL_POINTER_BUTTON_STATE_PRESSED) buttons->pressed = serial;
-			    else buttons->released = serial;
-		    };
-		listener.axis = [](void*, wl_pointer*, uint32_t, uint32_t, wl_fixed_t) {};
-		listener.frame = [](void*, wl_pointer*) {};
-		listener.axis_source = [](void*, wl_pointer*, uint32_t) {};
-		listener.axis_stop = [](void*, wl_pointer*, uint32_t, uint32_t) {};
-		listener.axis_discrete = [](void*, wl_pointer*, uint32_t, int32_t) {};
-		return listener;
-	}();
-
 	Buttons buttons;
 	PopupEvents onPress;
 	PopupEvents onRelease;
@@ -946,7 +957,7 @@ void TestHostileClient::popupGrab() {
 
 	const auto result = run(
 	    [&](Client& client) {
-		    wl_pointer_add_listener(wl_seat_get_pointer(client.seat), &listener, &buttons);
+		    wl_pointer_add_listener(wl_seat_get_pointer(client.seat), &BUTTON_LISTENER, &buttons);
 		    const auto window = client.createWindow("owner");
 		    client.draw(window, 120, 80);
 		    if (!client.roundtrip()) return false;
@@ -1387,6 +1398,229 @@ void TestHostileClient::layerSurfaceTeardown() {
 	QVERIFY(!after.kicked);
 	QVERIFY(!mappedAfter);
 	QCOMPARE(closed.closed.load(), 1);
+}
+
+namespace {
+struct Transfers {
+	std::atomic<int> cancelled = 0;
+	// What the client was asked to write its copy to.
+	int out = -1;
+	wl_data_offer* offer = nullptr;
+};
+
+const wl_data_source_listener SOURCE_LISTENER = {
+    .target = [](void*, wl_data_source*, const char*) {},
+    .send =
+        [](void* data, wl_data_source*, const char*, int32_t fd) {
+	        static_cast<Transfers*>(data)->out = fd;
+        },
+    .cancelled = [](void* data, wl_data_source*) { static_cast<Transfers*>(data)->cancelled++; },
+    .dnd_drop_performed = [](void*, wl_data_source*) {},
+    .dnd_finished = [](void*, wl_data_source*) {},
+    .action = [](void*, wl_data_source*, uint32_t) {},
+};
+
+const wl_data_device_listener DEVICE_LISTENER = {
+    .data_offer = [](void*, wl_data_device*, wl_data_offer*) {},
+    .enter =
+        [](void*, wl_data_device*, uint32_t, wl_surface*, wl_fixed_t, wl_fixed_t, wl_data_offer*) {
+        },
+    .leave = [](void*, wl_data_device*) {},
+    .motion = [](void*, wl_data_device*, uint32_t, wl_fixed_t, wl_fixed_t) {},
+    .drop = [](void*, wl_data_device*) {},
+    .selection =
+        [](void* data, wl_data_device*, wl_data_offer* offer) {
+	        if (offer) static_cast<Transfers*>(data)->offer = offer;
+        },
+};
+
+// Until the shell let go of the other end, and false if it did not in time.
+bool letGo(int fd) {
+	pollfd end = {.fd = fd, .events = 0, .revents = 0};
+	const auto gone = poll(&end, 1, 6000) == 1;
+	close(fd);
+	return gone;
+}
+
+bool dispatchUntil(const Client& client, const std::function<bool()>& done) {
+	while (!done()) {
+		if (wl_display_dispatch(client.display) == -1) return false;
+	}
+
+	return true;
+}
+
+// Opens a window and waits for the click that clickAndPaste makes in it.
+bool pressed(Client& client, Buttons& buttons) {
+	wl_pointer_add_listener(wl_seat_get_pointer(client.seat), &BUTTON_LISTENER, &buttons);
+	client.draw(client.createWindow("window"), 16, 16);
+	return dispatchUntil(client, [&] { return buttons.released != 0; });
+}
+
+// False as long as the client has no window for it.
+bool clickAndPaste(ClientSession* session) {
+	if (session->toplevels().isEmpty()) return false;
+	auto* surface = session->toplevels().first()->surface();
+	if (!surface->hasContent()) return false;
+
+	auto* seat = Compositor::instance()->seat();
+	seat->pointerEnter(surface, QPointF(1, 1));
+	seat->pointerButton(surface, Qt::LeftButton, true);
+	seat->pointerButton(surface, Qt::LeftButton, false);
+	seat->keyboardEnter(surface);
+	seat->keyboardKey(surface, 47, true, true);
+	seat->keyboardKey(surface, 47, false);
+	return true;
+}
+} // namespace
+
+void TestHostileClient::clipboardPipes_data() {
+	QTest::addColumn<ClientBody>("body");
+
+	const auto copy = [](Client& client, Transfers& transfers, uint32_t serial) {
+		auto* source = wl_data_device_manager_create_data_source(client.dataDevices);
+		wl_data_source_add_listener(source, &SOURCE_LISTENER, &transfers);
+		wl_data_source_offer(source, "text/plain");
+		auto* device = wl_data_device_manager_get_data_device(client.dataDevices, client.seat);
+		wl_data_device_set_selection(device, source, serial);
+		const auto cancelled = transfers.cancelled.load();
+
+		return dispatchUntil(client, [&] {
+			return transfers.out != -1 || transfers.cancelled != cancelled;
+		});
+	};
+
+	const ClientBody neverFinishes = [=](Client& client) {
+		Buttons buttons;
+		Transfers transfers;
+		if (!pressed(client, buttons)) return false;
+
+		// Not a serial the client was given.
+		if (!copy(client, transfers, buttons.pressed + 1000)) return false;
+		if (transfers.cancelled != 1 || transfers.out != -1) return false;
+
+		if (!copy(client, transfers, buttons.pressed) || transfers.out == -1) return false;
+		return write(transfers.out, "half", 4) == 4 && letGo(transfers.out);
+	};
+
+	const ClientBody neverStops = [=](Client& client) {
+		Buttons buttons;
+		Transfers transfers;
+		if (!pressed(client, buttons)) return false;
+		if (!copy(client, transfers, buttons.released) || transfers.out == -1) return false;
+
+		const std::array<char, 4096> text {'x'};
+		for (auto i = 0; i < 100; i++) {
+			if (write(transfers.out, text.data(), text.size()) == -1) return letGo(transfers.out);
+		}
+
+		return false;
+	};
+
+	// The pipe stays one that a write waits on, whatever the shell sets on it.
+	const ClientBody neverReads = [](Client& client) {
+		Buttons buttons;
+		Transfers transfers;
+		auto* device = wl_data_device_manager_get_data_device(client.dataDevices, client.seat);
+		wl_data_device_add_listener(device, &DEVICE_LISTENER, &transfers);
+		if (!pressed(client, buttons)) return false;
+		if (!dispatchUntil(client, [&] { return transfers.offer != nullptr; })) return false;
+
+		std::array<int, 2> pipe {};
+		if (pipe2(pipe.data(), O_CLOEXEC) == -1) return false;
+		wl_data_offer_receive(transfers.offer, "text/plain", pipe.at(1));
+		close(pipe.at(1));
+		// Not a round trip, which a shell that waits for this client never answers.
+		return wl_display_flush(client.display) != -1 && letGo(pipe.at(0));
+	};
+
+	QTest::newRow("never finishes what it copied") << neverFinishes;
+	QTest::newRow("writes without end") << neverStops;
+	QTest::newRow("never reads what is pasted") << neverReads;
+}
+
+// The shell neither waits for a client nor keeps a file open for it for long.
+void TestHostileClient::clipboardPipes() {
+	QFETCH(const ClientBody, body);
+	QGuiApplication::clipboard()->setText(QString(500000, 'x'));
+	const auto clear = qScopeGuard([] { QGuiApplication::clipboard()->clear(); });
+
+	auto copies = 0;
+	auto given = false;
+	qint64 longest = 0;
+	QElapsedTimer turn;
+
+	const auto result = run(
+	    body,
+	    {},
+	    [&](ClientSession* session) {
+		    if (turn.isValid()) longest = std::max(longest, turn.elapsed());
+		    turn.start();
+
+		    given = given || clickAndPaste(session);
+	    },
+	    [&](ClientSession* session) {
+		    QObject::connect(session, &ClientSession::textCopied, session, [&] { copies++; });
+	    }
+	);
+
+	QVERIFY(result.result);
+	QVERIFY(!result.kicked);
+	QCOMPARE(copies, 0);
+	QVERIFY2(longest < 1000, qPrintable(QString::number(longest)));
+}
+
+// A client that keeps the offer gets what was on the clipboard at that key, and only for a while.
+void TestHostileClient::pasteOffer() {
+	QGuiApplication::clipboard()->setText("pasted");
+	const auto clear = qScopeGuard([] { QGuiApplication::clipboard()->clear(); });
+	std::array<std::string, 3> reads;
+	std::atomic<bool> readOnce = false;
+	std::atomic<bool> copiedNext = false;
+	auto given = false;
+
+	const auto result = run(
+	    [&](Client& client) {
+		    Buttons buttons;
+		    Transfers transfers;
+		    auto* device = wl_data_device_manager_get_data_device(client.dataDevices, client.seat);
+		    wl_data_device_add_listener(device, &DEVICE_LISTENER, &transfers);
+		    if (!pressed(client, buttons)) return false;
+		    if (!dispatchUntil(client, [&] { return transfers.offer != nullptr; })) return false;
+
+		    const auto readOffer = [&]() -> std::string {
+			    std::array<int, 2> pipe {};
+			    if (pipe2(pipe.data(), O_CLOEXEC) == -1) return "no pipe";
+			    wl_data_offer_receive(transfers.offer, "text/plain", pipe.at(1));
+			    close(pipe.at(1));
+			    if (!client.roundtrip()) return "disconnected";
+			    std::array<char, 64> text {};
+			    const auto count = read(pipe.at(0), text.data(), text.size());
+			    close(pipe.at(0));
+			    return {text.data(), static_cast<size_t>(std::max<ssize_t>(count, 0))};
+		    };
+
+		    reads.at(0) = readOffer();
+		    readOnce = true;
+		    while (!copiedNext) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		    reads.at(1) = readOffer();
+		    std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+		    reads.at(2) = readOffer();
+		    return true;
+	    },
+	    {},
+	    [&](ClientSession* session) {
+		    given = given || clickAndPaste(session);
+		    if (!readOnce || copiedNext) return;
+		    QGuiApplication::clipboard()->setText("copied next");
+		    copiedNext = true;
+	    }
+	);
+
+	QVERIFY(result.result);
+	QCOMPARE(reads.at(0), "pasted");
+	QCOMPARE(reads.at(1), "pasted");
+	QCOMPARE(reads.at(2), "");
 }
 
 // The app id at the first map decides if a toplevel floats or is shown by its name.

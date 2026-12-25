@@ -58,6 +58,8 @@ public:
 	[[nodiscard]] Surface* pointerFocus() const { return this->mPointerFocus; }
 	// If `serial` is of a press of a button or a key this worker was given a moment ago.
 	[[nodiscard]] bool tookInput(wl_client* client, uint32_t serial) const;
+	// The same, or of letting go of one, which is when a click is one.
+	[[nodiscard]] bool hadInput(wl_client* client, uint32_t serial) const;
 	[[nodiscard]] Surface* keyboardFocus() const { return this->mKeyboardFocus; }
 
 	void pointerEnter(Surface* surface, QPointF position);
@@ -69,8 +71,8 @@ public:
 
 	void keyboardEnter(Surface* surface);
 	void keyboardLeave(Surface* surface);
-	// A Linux evdev key code.
-	void keyboardKey(Surface* surface, uint32_t key, bool pressed);
+	// A Linux evdev key code. A press that `pastes` comes with the text on the user's clipboard.
+	void keyboardKey(Surface* surface, uint32_t key, bool pressed, bool pastes = false);
 
 protected:
 	void seat_bind_resource(Resource* resource) override;
@@ -97,17 +99,18 @@ private:
 	Keyboard keyboard;
 	Surface* mPointerFocus = nullptr;
 	Surface* mKeyboardFocus = nullptr;
-	void noteInput(Surface* surface, uint32_t serial);
+	void noteInput(Surface* surface, uint32_t serial, bool pressed);
 
 	struct InputSerial {
 		wl_client* client;
 		uint32_t serial;
+		bool pressed;
 		// When it was given, on the clock of Compositor::time().
 		uint32_t time;
 	};
 
 	QList<uint32_t> pressedKeys;
-	// The newest presses of a button or a key given to workers, newest last.
+	// The newest presses and releases of a button or a key given to workers, newest last.
 	QList<InputSerial> inputSerials;
 	QPoint wheelRemainder;
 };

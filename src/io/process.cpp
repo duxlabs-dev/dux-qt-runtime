@@ -313,7 +313,12 @@ void Process::setupEnvironment(QProcess* process) {
 		process->setWorkingDirectory(this->mWorkingDirectory);
 	}
 
-	qs::io::process::setupProcessEnvironment(process, this->mClearEnvironment, this->mEnvironment);
+	qs::io::process::setupProcessEnvironment(
+	    process,
+	    this->mClearEnvironment,
+	    this->mEnvironment,
+	    this
+	);
 }
 
 ProcessContext Process::context() const {

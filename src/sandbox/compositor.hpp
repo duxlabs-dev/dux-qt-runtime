@@ -28,6 +28,8 @@ class FractionalScaleManager;
 class LinuxDmabuf;
 class LayerShell;
 class LayerSurface; // NOLINT(cppcoreguidelines-virtual-class-destructor)
+class Clipboard;
+class DataDeviceManager;
 
 // Limits on what one worker may make the shell hold. A worker over one is disconnected.
 namespace limits {
@@ -110,6 +112,8 @@ public:
 		if (this->countCommit(limits::COMMITS_PER_WINDOW)) emit this->layerSurfaceReady(layer);
 	}
 
+	[[nodiscard]] Clipboard* clipboard();
+
 	// Disconnects the worker for breaking a limit or the protocol.
 	void kick(const char* reason);
 	// The count of buffer files the shell holds open for this worker.
@@ -139,6 +143,8 @@ signals:
 	// The shell made a window of its own for a popup of the worker's.
 	void popupWindowMade(QObject* window);
 	void windowsHiddenChanged();
+	// The user had the worker copy this.
+	void textCopied(const QString& text);
 
 private:
 	explicit ClientSession(QObject* parent): QObject(parent) {}
@@ -160,6 +166,7 @@ private:
 	int commits = 0;
 	uint32_t commitWindow = 0;
 	wl_client* mClient = nullptr;
+	Clipboard* mClipboard = nullptr;
 	QList<Toplevel*> mToplevels;
 	QList<LayerSurface*> mLayers;
 	qreal mDefaultScale = 1.0;
@@ -230,6 +237,7 @@ private:
 	QList<Output*> screenOutputs;
 	LayerShell* layerShell = nullptr;
 	XdgWmBase* xdgWmBase = nullptr;
+	DataDeviceManager* dataDevices = nullptr;
 	Viewporter* viewporter = nullptr;
 	FractionalScaleManager* fractionalScale = nullptr;
 };

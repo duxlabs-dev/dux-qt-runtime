@@ -76,7 +76,7 @@ Window {
 			request.spawn({
 				command: command,
 				environment: testRelayEnvironment,
-				workingDirectory: "/",
+				files: testFiles,
 				input: command[1] !== "-",
 				timeout: command[0] === "sleep" ? 300 : command[3] === "short" ? 500 : 0,
 				detached: request.args.detached === true,
@@ -93,6 +93,19 @@ Window {
 		networkHosts: ["listed.invalid"]
 		softwareRenderer: true
 		memoryLimit: 256
+	}
+
+	Sandbox {
+		id: fields
+		objectName: "fields"
+		mounts: sandbox.mounts
+		entry: "/app/fields.qml"
+		softwareRenderer: true
+		memoryLimit: 256
+
+		property var copied: []
+
+		onClipboardCopied: text => copied = copied.concat(text)
 	}
 
 	Timer {
@@ -115,6 +128,14 @@ Window {
 		y: 30
 		sandbox: sandbox
 		name: "main"
+	}
+
+	SandboxSurface {
+		objectName: "fieldsSurface"
+		x: 20
+		y: 130
+		sandbox: fields
+		name: "fields"
 	}
 
 	SandboxSurface {

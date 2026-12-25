@@ -17,6 +17,7 @@
 namespace qs::sandbox {
 
 class Channel;
+class ProgramRelay;
 
 // Turns this process into a sandboxed worker: reads what the shell allows it, then confines
 // it for good. Runs before Qt and before any QML. Returns 0 and the entry to launch, or the
@@ -53,10 +54,12 @@ public:
 	) override;
 	void write(qint64 handle, const QByteArray& data) override;
 	void closeInput(qint64 handle) override;
+	void pause(qint64 handle, bool paused) override;
 	void signal(qint64 handle, qint32 signal) override;
 	void forget(qint64 handle) override;
 	void startDetached(const qs::io::process::ProcessContext& context) override;
 	[[nodiscard]] bool relays(const QList<QString>& command) const override;
+	[[nodiscard]] QString callers(const QObject* owner) const override;
 
 signals:
 	void contextChanged();
@@ -71,6 +74,7 @@ private:
 	explicit WorkerConnection(int fd, QJsonObject context);
 
 	Channel* channel;
+	ProgramRelay* programs = nullptr;
 	QJsonObject mContext;
 	qint64 lastCallId = 0;
 	// Call id to who hears about the process. Null once the listener is gone.

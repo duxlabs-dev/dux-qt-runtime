@@ -110,6 +110,8 @@ ShellRoot {
 				Quickshell.reload(true);
 			} else if (name === "stop") {
 				root.live[data.tag].running = false;
+			} else if (name === "signal") {
+				root.live[data.tag].signal(data.signal);
 			} else if (name === "drop") {
 				root.live[data.tag].destroy();
 			} else if (name === "call") {

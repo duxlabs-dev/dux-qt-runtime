@@ -37,6 +37,7 @@
 #include "channel.hpp"
 #include "confine.hpp"
 #include "launcher.hpp"
+#include "programrelay.hpp"
 
 #ifdef QS_SANDBOX_PROXY
 #include <qnetworkproxy.h>
@@ -244,7 +245,13 @@ WorkerConnection::WorkerConnection(int fd, QJsonObject context)
     , mContext(std::move(context)) {
 	QObject::connect(this->channel, &Channel::message, this, &WorkerConnection::onMessage);
 	QObject::connect(this->channel, &Channel::closed, this, &WorkerConnection::onClosed);
-	if (HOST_PROCESSES) qs::io::process::ProcessRelay::set(this);
+	if (HOST_PROCESSES) {
+		qs::io::process::ProcessRelay::set(this);
+		// Not a child, so that it is gone before the relay it uses.
+		if (HOST_PROGRAMS && !HOST_PROGRAMS->isEmpty() && ProgramRelay::prepare()) {
+			this->programs = new ProgramRelay(this);
+		}
+	}
 
 	// The worker has no IPC server. Its handlers are reached through the shell's, if it lets them.
 	qs::io::ipc::IpcHandlerRegistry::targetsChanged =
@@ -274,6 +281,7 @@ WorkerConnection::WorkerConnection(int fd, QJsonObject context)
 
 // Goes with the application, before the QML that still has processes and IPC handlers does.
 WorkerConnection::~WorkerConnection() {
+	delete this->programs;
 	qs::io::process::ProcessRelay::set(nullptr);
 	qs::io::ipc::IpcHandlerRegistry::targetsChanged = nullptr;
 	INSTANCE = nullptr;
@@ -346,7 +354,7 @@ qint64 WorkerConnection::start(
 	args.insert("stdout", streams.stdoutWanted);
 	args.insert("stderr", streams.stderrWanted);
 	args.insert("stdin", streams.stdinWanted);
-	args.insert("files", callers(listener->relayOwner()));
+	args.insert("files", qs::sandbox::callers(listener->relayOwner()));
 
 	this->send({
 	    {"t", "call"},
@@ -362,10 +370,16 @@ bool WorkerConnection::relays(const QList<QString>& command) const {
 	return !HOST_PROGRAMS || Launcher::isHostProgram(*HOST_PROGRAMS, command);
 }
 
+QString WorkerConnection::callers(const QObject* owner) const {
+	QList<QString> files;
+	for (const auto& file: qs::sandbox::callers(owner)) files.append(file.toString());
+	return files.join('\n');
+}
+
 void WorkerConnection::startDetached(const qs::io::process::ProcessContext& context) {
 	auto args = processArgs(context);
 	args.insert("detached", true);
-	args.insert("files", callers(nullptr));
+	args.insert("files", qs::sandbox::callers(nullptr));
 
 	this->send({
 	    {"t", "call"},
@@ -387,6 +401,11 @@ void WorkerConnection::write(qint64 handle, const QByteArray& data) {
 
 void WorkerConnection::closeInput(qint64 handle) {
 	if (this->processes.contains(handle)) this->send({{"t", "proc.eof"}, {"id", handle}});
+}
+
+void WorkerConnection::pause(qint64 handle, bool paused) {
+	if (!this->processes.contains(handle)) return;
+	this->send({{"t", "proc.pause"}, {"id", handle}, {"paused", paused}});
 }
 
 void WorkerConnection::signal(qint64 handle, qint32 signal) {
@@ -426,12 +445,14 @@ void WorkerConnection::onMessage(const QJsonObject& message) {
 		if (!registry->callString(target, function, arguments)) {
 			qCWarning(logWorker).noquote() << "IPC call did not fit" << target + "." + function;
 		}
-	} else if (type == "proc.started" || type == "proc.out") {
+	} else if (type == "proc.started" || type == "proc.out" || type == "proc.input") {
 		auto* listener = this->processes.value(message.value("id").toInteger(-1));
 		if (!listener) return;
 
 		if (type == "proc.started") {
 			listener->relayStarted(message.value("pid").toInteger());
+		} else if (type == "proc.input") {
+			listener->relayInputWanted(message.value("wanted").toBool());
 		} else {
 			listener->relayOutput(
 			    message.value("stream").toInt() == 2,

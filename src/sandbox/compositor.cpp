@@ -29,6 +29,7 @@
 #include <wayland-version.h>
 
 #include "../core/logcat.hpp"
+#include "clipboard.hpp"
 #include "layershell.hpp"
 #include "seat.hpp"
 #include "shm.hpp"
@@ -168,6 +169,11 @@ Toplevel* ClientSession::toplevelNamed(const QString& name) const {
 	return nullptr;
 }
 
+Clipboard* ClientSession::clipboard() {
+	if (!this->mClipboard) this->mClipboard = new Clipboard(this);
+	return this->mClipboard;
+}
+
 void ClientSession::setWindowsHidden(bool hidden) {
 	if (hidden == this->mWindowsHidden) return;
 	this->mWindowsHidden = hidden;
@@ -267,6 +273,7 @@ Compositor::Compositor() {
 	this->shm = new Shm(this->mDisplay);
 	this->mOutput = new Output(this->mDisplay);
 	this->mSeat = new Seat(this);
+	this->dataDevices = new DataDeviceManager(this->mDisplay);
 	this->xdgWmBase = new XdgWmBase(this->mDisplay);
 	this->viewporter = new Viewporter(this->mDisplay);
 	this->fractionalScale = new FractionalScaleManager(this->mDisplay);

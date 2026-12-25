@@ -13,6 +13,7 @@
 #include <wayland-server-protocol.h>
 #include <wayland-util.h>
 
+#include "clipboard.hpp"
 #include "compositor.hpp"
 #include "hostkeyboard.hpp"
 #include "surface.hpp"
@@ -130,15 +131,26 @@ QList<Keyboard::Resource*> Seat::keyboardsFor(Surface* surface) const {
 	return this->keyboard.resourceMap().values(surface->resource()->client());
 }
 
-void Seat::noteInput(Surface* surface, uint32_t serial) {
-	this->inputSerials.append(
-	    {.client = surface->resource()->client(), .serial = serial, .time = Compositor::time()}
-	);
+void Seat::noteInput(Surface* surface, uint32_t serial, bool pressed) {
+	this->inputSerials.append({
+	    .client = surface->resource()->client(),
+	    .serial = serial,
+	    .pressed = pressed,
+	    .time = Compositor::time(),
+	});
 
-	if (this->inputSerials.size() > 16) this->inputSerials.removeFirst();
+	if (this->inputSerials.size() > 32) this->inputSerials.removeFirst();
 }
 
 bool Seat::tookInput(wl_client* client, uint32_t serial) const {
+	const auto pressed = std::ranges::any_of(this->inputSerials, [&](const InputSerial& input) {
+		return input.pressed && input.client == client && input.serial == serial;
+	});
+
+	return pressed && this->hadInput(client, serial);
+}
+
+bool Seat::hadInput(wl_client* client, uint32_t serial) const {
 	const auto now = Compositor::time();
 
 	return std::ranges::any_of(this->inputSerials, [&](const InputSerial& input) {
@@ -219,7 +231,7 @@ void Seat::pointerButton(Surface* surface, Qt::MouseButton button, bool pressed)
 
 	const auto serial = this->compositor->nextSerial();
 	const auto time = Compositor::time();
-	if (pressed) this->noteInput(surface, serial);
+	this->noteInput(surface, serial, pressed);
 
 	for (auto* resource: this->pointersFor(surface)) {
 		this->pointer.send_button(
@@ -346,7 +358,7 @@ void Seat::onKeyboardFocusDestroyed() {
 	this->mKeyboardFocus = nullptr;
 }
 
-void Seat::keyboardKey(Surface* surface, uint32_t key, bool pressed) {
+void Seat::keyboardKey(Surface* surface, uint32_t key, bool pressed, bool pastes) {
 	if (!surface || surface != this->mKeyboardFocus) return;
 
 	if (pressed) {
@@ -357,9 +369,12 @@ void Seat::keyboardKey(Surface* surface, uint32_t key, bool pressed) {
 		return;
 	}
 
+	// Before the key, which the worker answers by reading it.
+	if (pressed && pastes && surface->session()) surface->session()->clipboard()->offerUserText();
+
 	const auto serial = this->compositor->nextSerial();
 	const auto time = Compositor::time();
-	if (pressed) this->noteInput(surface, serial);
+	this->noteInput(surface, serial, pressed);
 
 	for (auto* resource: this->keyboardsFor(surface)) {
 		this->keyboard.send_key(

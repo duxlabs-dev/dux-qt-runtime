@@ -65,7 +65,12 @@ public:
 	bool xdgActivation = false;
 };
 
-void setupProcessEnvironment(QProcess* process, bool clear, const QVariantMap& envChanges);
+void setupProcessEnvironment(
+    QProcess* process,
+    bool clear,
+    const QVariantMap& envChanges,
+    const QObject* owner = nullptr
+);
 
 // Starts processes somewhere other than under this one. A sandboxed worker has one, which
 // hands every process to the shell: started by the worker itself, a process would be confined
@@ -82,6 +87,8 @@ public:
 		virtual void relayOutput(bool isStderr, const QByteArray& data) = 0;
 		// With an error the process was refused or could not start.
 		virtual void relayFinished(qint32 exitCode, bool crashed, const QString& error) = 0;
+		// If the process keeps up with its input. More than it reads for long ends it.
+		virtual void relayInputWanted(bool /*wanted*/) {}
 		// The object of the QML code that starts it.
 		[[nodiscard]] virtual const QObject* relayOwner() const = 0;
 	};
@@ -100,11 +107,16 @@ public:
 	virtual qint64 start(Listener* listener, const ProcessContext& context, Streams streams) = 0;
 	virtual void write(qint64 handle, const QByteArray& data) = 0;
 	virtual void closeInput(qint64 handle) = 0;
+	// Leaves the output with the process, which then waits to write more.
+	virtual void pause(qint64 handle, bool paused) = 0;
 	virtual void signal(qint64 handle, qint32 signal) = 0;
 	virtual void forget(qint64 handle) = 0;
 	virtual void startDetached(const ProcessContext& context) = 0;
 	// False for a command that is started here after all.
 	[[nodiscard]] virtual bool relays(const QList<QString>& /*command*/) const { return true; }
+	// Whose code starts a process, by its files. One that is started here is told in its
+	// environment, for what it may later ask of the relay itself.
+	[[nodiscard]] virtual QString callers(const QObject* /*owner*/) const { return QString(); }
 
 	static ProcessRelay* instance() { return ProcessRelay::current; }
 	// The relay that starts this command, null if it starts here.

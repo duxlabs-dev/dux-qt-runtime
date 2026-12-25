@@ -28,5 +28,8 @@ private slots:
 	static void layerSurfaces();
 	static void layerSurfaceLimits();
 	static void layerSurfaceTeardown();
+	static void clipboardPipes_data(); // NOLINT(readability-identifier-naming)
+	static void clipboardPipes();
+	static void pasteOffer();
 	static void floatingToplevels();
 };

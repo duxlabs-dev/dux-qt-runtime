@@ -41,6 +41,7 @@
 #include "hostprocess.hpp"
 #include "launcher.hpp"
 #include "layerhost.hpp"
+#include "workerfiles.hpp"
 
 #ifdef QS_SANDBOX_PROXY
 #include "netproxy.hpp"
@@ -167,6 +168,12 @@ void Sandbox::setWritePaths(const QList<QString>& paths) {
 	if (paths == this->mWritePaths) return;
 	this->mWritePaths = paths;
 	emit this->writePathsChanged();
+}
+
+void Sandbox::setDevicePaths(const QList<QString>& paths) {
+	if (paths == this->mDevicePaths) return;
+	this->mDevicePaths = paths;
+	emit this->devicePathsChanged();
 }
 
 void Sandbox::setMounts(const QVariantList& mounts) {
@@ -326,12 +333,14 @@ void Sandbox::start() {
 	    .readPaths = this->mReadPaths,
 	    .writePaths = this->mWritePaths,
 	    .mounts = mounts,
+	    .devicePaths = this->mDevicePaths,
 	    .network = this->mNetwork,
 	    .proxy = proxied,
 	    .softwareRenderer = this->mSoftwareRenderer,
 	    .home = this->mHome,
 	    .renderNode = renderNode,
 	    .memoryLimit = this->mMemoryLimit,
+	    .hostPrograms = this->mHostProcesses ? this->mHostPrograms : QList<QString>(),
 	};
 
 	LaunchPlan plan;
@@ -439,6 +448,8 @@ void Sandbox::start() {
 	QObject::connect(this->channel, &Channel::message, this, &Sandbox::onMessage);
 	QObject::connect(this->channel, &Channel::closed, this, &Sandbox::onChannelClosed);
 
+	QObject::connect(session, &ClientSession::textCopied, this, &Sandbox::clipboardCopied);
+
 	QObject::connect(
 	    session,
 	    &ClientSession::disconnected,
@@ -514,11 +525,12 @@ void Sandbox::stop(const QString& error) {
 
 	qs::io::ipc::IpcRemoteTargets::remove(this);
 
-	// Takes each process that still runs down with it.
+	// Each process that still runs is asked to end.
 	qDeleteAll(this->processes);
 	this->processes.clear();
 	qDeleteAll(this->detachedProcesses);
 	this->detachedProcesses.clear();
+	emit this->trackedProgramsChanged();
 
 	// Both may be in the middle of delivering the event that led here.
 	QObject::disconnect(this->channel, nullptr, this, nullptr);
@@ -527,6 +539,9 @@ void Sandbox::stop(const QString& error) {
 	this->channel = nullptr;
 	this->contextQueued = false;
 	this->outputBuffer.clear();
+
+	this->root.close();
+	this->rootTaken = false;
 
 	auto* session = this->mSession;
 	this->mSession = nullptr;
@@ -664,14 +679,15 @@ void Sandbox::onEarlyProcessMessage(
     const QString& type,
     const QJsonObject& message
 ) {
-	const auto signal = message.value("signal").toInt();
+	// NOLINTNEXTLINE(misc-include-cleaner)
+	static const QList<int> ending = {SIGHUP, SIGINT, SIGTERM, SIGKILL};
 
 	if (type == "proc.in") {
 		request->addInput(QByteArray::fromBase64(message.value("data").toString().toLatin1()));
 		if (this->pendingBytes() > MAX_PENDING_BYTES) request->fail(QStringLiteral("too much input"));
 	} else if (type == "proc.eof") {
 		request->endInput();
-	} else if (type == "proc.forget" || signal == SIGTERM || signal == SIGKILL) { // NOLINT
+	} else if (type == "proc.forget" || ending.contains(message.value("signal").toInt())) {
 		request->fail(QStringLiteral("stopped before it was started"));
 	}
 }
@@ -709,7 +725,9 @@ void Sandbox::onMessage(const QJsonObject& message) {
 		return;
 	}
 
-	if (type == "proc.in" || type == "proc.eof" || type == "proc.signal" || type == "proc.forget") {
+	if (type == "proc.in" || type == "proc.eof" || type == "proc.pause" || type == "proc.signal"
+	    || type == "proc.forget")
+	{
 		const auto id = message.value("id").toInteger(-1);
 		auto* process = this->processes.value(id);
 
@@ -726,11 +744,13 @@ void Sandbox::onMessage(const QJsonObject& message) {
 			process->write(QByteArray::fromBase64(message.value("data").toString().toLatin1()));
 		} else if (type == "proc.eof") {
 			process->closeInput();
+		} else if (type == "proc.pause") {
+			process->pause(message.value("paused").toBool());
 		} else if (type == "proc.signal") {
 			process->signal(message.value("signal").toInt());
 		} else {
 			// The worker dropped its Process. The request stays open until the program is gone.
-			process->signal(SIGKILL); // NOLINT(misc-include-cleaner)
+			process->stop();
 		}
 
 		return;
@@ -749,6 +769,9 @@ void Sandbox::onMessage(const QJsonObject& message) {
 	}
 
 	if (type == "hello") {
+		// The worker sends it before any of its QML runs. A later one changes nothing.
+		if (!this->rootTaken) this->root.take(this->process->processId());
+		this->rootTaken = true;
 		qCDebug(logSandbox) << "Worker confined itself, landlock ABI"
 		                    << message.value("landlock").toInt();
 		return;
@@ -789,6 +812,13 @@ Sandbox::spawn(qint64 id, const QJsonValue& asked, const QVariantMap& options, b
 	const auto tracked = options.value("tracked").toBool();
 	detached = options.value("detached").toBool();
 
+	if (const auto files = options.value("files").toList(); !files.isEmpty()) {
+		if (!limits::filesLeft()) return QStringLiteral("the shell has too many files open");
+		QString error;
+		process.files = WorkerFiles::open(this->root, files, process.command, error);
+		if (!process.files) return error;
+	}
+
 	if (detached && !tracked) {
 		if (!HostProcess::startDetached(process)) {
 			return QStringLiteral("the program could not be started");
@@ -810,9 +840,11 @@ Sandbox::spawn(qint64 id, const QJsonValue& asked, const QVariantMap& options, b
 		// channel nothing of it reaches the worker.
 		auto* host = new HostProcess(id, nullptr, this);
 		this->detachedProcesses.append(host);
+		emit this->trackedProgramsChanged();
 
 		QObject::connect(host, &HostProcess::finished, this, [this, host] {
 			this->detachedProcesses.removeOne(host);
+			emit this->trackedProgramsChanged();
 			host->deleteLater();
 		});
 

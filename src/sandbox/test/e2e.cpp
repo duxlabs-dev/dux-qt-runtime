@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 
 #include <fcntl.h>
 #include <linux/bpf_common.h>
@@ -19,6 +20,7 @@
 #include <linux/seccomp.h>
 #include <netinet/in.h>
 #include <qbytearray.h>
+#include <qclipboard.h>
 #include <qcolor.h>
 #include <qcontainerfwd.h>
 #include <qcoreapplication.h>
@@ -43,6 +45,7 @@
 #include <qscopeguard.h>
 #include <qsgrendererinterface.h>
 #include <qsize.h>
+#include <qstandardpaths.h>
 #include <qstring.h>
 #include <qtenvironmentvariables.h>
 #include <qtestcase.h>
@@ -112,6 +115,7 @@ void TestSandbox::initTestCase() {
 	        {this->hostDir.filePath("granted"), this->hostDir.filePath("readable/writable"), userData}
 	    )
 	);
+	context->setContextProperty("testFiles", QVariantList());
 	context->setContextProperty("testRelayEnvironment", QVariantMap({{"RELAY", "the shell's"}}));
 	this->engine->load(QUrl::fromLocalFile(QStringLiteral(SANDBOX_TEST_DATA "/host.qml")));
 	QCOMPARE(this->engine->rootObjects().size(), 1);
@@ -136,9 +140,9 @@ void TestSandbox::cleanupTestCase() {
 	this->engine = nullptr;
 }
 
-// These two are started by the tests that use them.
+// These are started by the tests that use them.
 void TestSandbox::cleanup() {
-	for (const auto* name: {"relay", "net"}) {
+	for (const auto* name: {"relay", "net", "fields"}) {
 		this->window->findChild<QObject*>(name)->setProperty("running", false);
 	}
 }
@@ -253,6 +257,103 @@ void TestSandbox::popupGrab() {
 	QTest::mouseClick(this->window, Qt::LeftButton, {}, other);
 	QTRY_VERIFY(popupOf(second) == nullptr);
 	second->setProperty("name", "second");
+}
+
+// The worker's two text fields are one above the other, 20 high each.
+void TestSandbox::copyAndPaste() {
+	auto* fields = this->window->findChild<QObject*>("fields");
+	auto events = Recorder();
+	QCOMPARE(startWorker(fields, events), "");
+	auto* surface = this->window->findChild<QObject*>("fieldsSurface");
+	QTRY_VERIFY(surface->property("mapped").toBool());
+	const auto copied = [&] { return fields->property("copied").toStringList(); };
+
+	// By itself, before it was given any input. This would arrive before the copy below.
+	ask(fields, events, "copy", {{"text", "not asked for"}}, "copied");
+
+	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 130 + 10));
+	QTRY_VERIFY(surface->property("activeFocus").toBool());
+	QTest::keyClick(this->window, Qt::Key_A, Qt::ControlModifier);
+	QTest::keyClick(this->window, Qt::Key_C, Qt::ControlModifier);
+	QTRY_COMPARE(copied(), QStringList("first field"));
+
+	// Into its other field, whether or not the shell put it on the clipboard yet.
+	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 130 + 30));
+	QTest::keyClick(this->window, Qt::Key_V, Qt::ControlModifier);
+	QTRY_COMPARE(events.last("second").value("text").toString(), "first field");
+
+	// A copy button does it on the release of the mouse.
+	ask(fields, events, "copyOnClick", {{"text", "from a button"}}, "ready");
+	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 130 + 50));
+	QTRY_COMPARE(copied(), QStringList({"first field", "from a button"}));
+
+	// Later on, what the user copied elsewhere since comes before the worker's own copy.
+	QGuiApplication::clipboard()->setText("copied elsewhere");
+	const auto clear = qScopeGuard([] { QGuiApplication::clipboard()->clear(); });
+	QTest::qWait(2100);
+	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 130 + 30));
+	QTest::keyClick(this->window, Qt::Key_A, Qt::ControlModifier);
+	QTest::keyClick(this->window, Qt::Key_V, Qt::ControlModifier);
+	QTRY_COMPARE(events.last("second").value("text").toString(), "copied elsewhere");
+}
+
+void TestSandbox::pasteOnlyOnKey() {
+	auto* fields = this->window->findChild<QObject*>("fields");
+	auto events = Recorder();
+	QCOMPARE(startWorker(fields, events), "");
+	QTRY_VERIFY(this->window->findChild<QObject*>("fieldsSurface")->property("mapped").toBool());
+	const auto clear = qScopeGuard([] { QGuiApplication::clipboard()->clear(); });
+
+	const auto seen = [&] {
+		return ask(fields, events, "read", {}, "clipboard").value("text").toString();
+	};
+
+	QGuiApplication::clipboard()->setText("the user's");
+	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 130 + 30));
+	QTest::keyClick(this->window, Qt::Key_V);
+	QTRY_COMPARE(events.last("second").value("text").toString(), "v");
+	QCOMPARE(seen(), "");
+
+	auto text = QStringLiteral("v");
+
+	for (const auto& [key, modifiers]:
+	     {
+	         std::pair(Qt::Key_V, Qt::KeyboardModifiers(Qt::ControlModifier)),
+	         std::pair(Qt::Key_Insert, Qt::KeyboardModifiers(Qt::ShiftModifier)),
+	     })
+	{
+		text += "the user's";
+		QTest::keyClick(this->window, key, modifiers);
+		QTRY_COMPARE(events.last("second").value("text").toString(), text);
+	}
+
+	// Gone a moment later.
+	QTRY_COMPARE_WITH_TIMEOUT(seen(), "", 10000);
+}
+
+void TestSandbox::devices() {
+	const auto restart = [this](const QStringList& devices) {
+		this->sandbox->setProperty("running", false);
+		this->sandbox->setProperty("devicePaths", devices);
+		return startWorker(this->sandbox, this->recorder);
+	};
+
+	const auto restore = qScopeGuard([&] { restart({}); });
+
+	for (const auto* path: {"/dev/null", "/dev/video", "/dev/video0/../mem", "/dev/video0\n"}) {
+		QCOMPARE(restart({path}), QString("not a camera device: ") + path);
+	}
+
+	// No such camera, which one that was unplugged is too.
+	QCOMPARE(restart({"/dev/video9999"}), "");
+
+	const auto cameras = QDir("/dev").entryList({"video*"}, QDir::Files | QDir::System);
+	if (cameras.isEmpty()) QSKIP("No camera here.");
+	const auto camera = "/dev/" + cameras.first();
+	const auto script = QString("ls /dev | grep -c video; : <> %1 && echo opened").arg(camera);
+	QCOMPARE(this->probe(script), "0\n");
+	QCOMPARE(restart({camera}), "");
+	QCOMPARE(this->probe(script), "1\nopened\n");
 }
 
 void TestSandbox::requests() {
@@ -412,7 +513,7 @@ void TestSandbox::confinement() {
 	QCOMPARE(this->probe(self + " --probe-syscalls"), deniedSyscalls(EAFNOSUPPORT));
 
 	// Mounted at /app, and not at their own path.
-	QCOMPARE(this->probe("ls /app"), "net.qml\nrelay.qml\nshell.qml\n");
+	QCOMPARE(this->probe("ls /app"), "fields.qml\nnet.qml\nrelay.qml\nshell.qml\n");
 	QVERIFY(this->probe("ls " SANDBOX_TEST_DATA " 2>&1").contains("No such file"));
 
 	const auto pids = this->probe("ls /proc | grep -c '^[0-9]'").trimmed().toInt();
@@ -767,6 +868,9 @@ void TestSandbox::hostProcesses() {
 	result = run(shell("head -c 3000000 /dev/zero | tr '\\0' x"));
 	QCOMPARE(result.value("stdout").toString().size(), 3000000);
 
+	// Not in the directory that the shell was started in.
+	QCOMPARE(run({"pwd"}).value("stdout").toString(), "/\n");
+
 	// The worker's environment is ignored.
 	result =
 	    run(shell("echo \"$RELAY|$SMUGGLED\""),
@@ -970,7 +1074,9 @@ void TestSandbox::trackedProcesses() {
 	// host.qml gives this one 500 ms.
 	detach("short");
 	QTRY_COMPARE(started().size(), 1);
+	QCOMPARE(relay->property("trackedPrograms").toInt(), 1);
 	QTRY_COMPARE(alive(), 0);
+	QTRY_COMPARE(relay->property("trackedPrograms").toInt(), 0);
 
 	// They count towards the limit on running processes.
 	for (auto i = 0; i < 70; i++) detach("tracked");
@@ -1012,7 +1118,7 @@ void TestSandbox::hostPrograms() {
 	QCOMPARE(relay->property("askedFrom").toString(), "");
 
 	const auto inside =
-	    runProcess(relay, events, shell("cat " + secret + " 2>&1; echo \"[$RELAY]\"; exit 4"));
+	    runProcess(relay, events, shell("head " + secret + " 2>&1; echo \"[$RELAY]\"; exit 4"));
 	QVERIFY(inside.value("stdout").toString().contains("No such file"));
 	QVERIFY(inside.value("stdout").toString().endsWith("[]\n"));
 	QCOMPARE(inside.value("exitCode").toInt(), 4);
@@ -1023,8 +1129,383 @@ void TestSandbox::hostPrograms() {
 	sendTo(relay, "detach", {{"command", shell(script)}});
 	const auto* wait =
 	    "for i in $(seq 100); do [ -s /tmp/detached.txt ] && break; sleep 0.05; done; ";
-	QCOMPARE(output(shell(QString(wait) + "cat /tmp/detached.txt")), "done\n");
+	QCOMPARE(output(shell(QString(wait) + "head /tmp/detached.txt")), "done\n");
 	QVERIFY(!QFile::exists(outside));
+}
+
+// What a script in the sandbox starts by the name of a host program is the shell's to run.
+void TestSandbox::hostProgramsInScripts() {
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	relay->setProperty("hostPrograms", QStringList({"cat", "sh", "not-installed"}));
+	QCOMPARE(startWorker(relay, events), "");
+
+	const auto script = [&](const QString& text) {
+		return runProcess(relay, events, {"bash", "-c", text}).value("stdout").toString();
+	};
+
+	const auto secret = this->hostDir.filePath("secret.txt");
+	QCOMPARE(script("x=$(cat " + secret + "); echo \"<$x>\""), "<host secret>\n");
+	QCOMPARE(script("printf 'a b' | cat | tr a-z A-Z"), "A B");
+	QCOMPARE(script("sh -c 'echo out; echo err >&2; exit 7' 2>/dev/null; echo $?"), "out\n7\n");
+	QCOMPARE(script("command -v cat"), "/dux-programs/cat\n");
+	QCOMPARE(script("command -v not-installed || echo none"), "none\n");
+
+	// Its own files stay its own: what it names is what the shell has there.
+	QVERIFY(script("echo mine > /tmp/own.txt; cat /tmp/own.txt 2>&1").contains("No such file"));
+
+	// Without the script's environment, its terminal session or an input.
+	QCOMPARE(script("env -i PATH=\"$PATH\" setsid -w cat " + secret + " <&-"), "host secret");
+
+	// host.qml gives `cat -` no input, so what is left stays with the script.
+	QCOMPARE(script("printf '1\n2\n' | while read x; do cat -; echo $x; done"), "1\n2\n");
+
+	// One that the shell refuses says so.
+	const auto refused = runProcess(relay, events, {"bash", "-c", "cat refused; echo $?"});
+	QCOMPARE(refused.value("stdout").toString(), "126\n");
+	QCOMPARE(refused.value("stderr").toString(), "not handled\n");
+
+	// The pipes of a call can be anything, and the worker waits for none of them.
+	const auto* call = "cd /run/sandbox/programs; mkdir call.abcdef; "
+	                   "mkfifo call.abcdef/request call.abcdef/in call.abcdef/out; "
+	                   "echo call.abcdef > calls; ";
+	QCOMPARE(script(call + QString("cat ") + secret), "host secret");
+
+	// The program goes when what the script started is stopped, even if it reads no input.
+	for (const auto* signal: {"TERM", "INT", "HUP"}) {
+		const auto pid = this->hostDir.filePath(signal);
+		const auto text = QString("timeout -s %1 1 sh -c 'echo $$ > %2; exec sleep 30' < /dev/zero");
+		script(text.arg(signal, pid));
+		QFile file(pid);
+		QVERIFY(file.open(QFile::ReadOnly));
+		const auto started = file.readAll().trimmed().toInt();
+		QVERIFY(started > 0);
+		QTRY_VERIFY(!isAlive(started));
+	}
+}
+
+// Much more than any pipe or buffer on the way holds, with a slow reader at either end.
+void TestSandbox::hostProgramPipes() {
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	relay->setProperty("hostPrograms", QStringList({"sh"}));
+	QCOMPARE(startWorker(relay, events), "");
+
+	const auto script = [&](const QString& text) {
+		return runProcess(relay, events, {"bash", "-c", text}).value("stdout").toString().trimmed();
+	};
+
+	QCOMPARE(script("sh -c 'head -c 20000000 /dev/zero' | (sleep 3; wc -c)"), "20000000");
+	QCOMPARE(script("head -c 20000000 /dev/zero | sh -c 'sleep 4; wc -c'"), "20000000");
+	QCOMPARE(script("for i in $(seq 100000); do echo; done | sh -c 'wc -l'"), "100000");
+
+	// Nobody reads the rest.
+	QCOMPARE(script("sh -c 'yes | head -c 5000000' | head -c 3"), "y\ny");
+	QCOMPARE(script("yes | sh -c 'exit 3'; echo $?"), "3");
+}
+
+// A recorder that a script turned into is paused, resumed and stopped like the plugin's own.
+void TestSandbox::hostProgramSignals() {
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	relay->setProperty("hostPrograms", QStringList({"sh"}));
+	QCOMPARE(startWorker(relay, events), "");
+
+	const auto path = this->hostDir.filePath("recording");
+	const auto recorded = [&] {
+		QFile file(path);
+		return file.open(QFile::ReadOnly) ? file.readAll() : QByteArray();
+	};
+	const auto grows = [&] {
+		const auto before = recorded().size();
+		QTest::qWait(400);
+		return recorded().size() > before;
+	};
+	const auto signal = [&](int number) {
+		sendTo(relay, "signal", {{"tag", "run"}, {"signal", number}});
+	};
+
+	const auto recorder = QString(
+	                          "exec sh -c 'trap \"echo marked >> %1\" USR2 RTMIN; "
+	                          "trap \"echo end >> %1; exit 3\" INT; "
+	                          "while :; do echo frame >> %1; sleep 0.05; done'"
+	)
+	                          .arg(path);
+	sendTo(relay, "run", {{"tag", "run"}, {"command", QJsonArray({"bash", "-c", recorder})}});
+	QVERIFY(QTest::qWaitFor(grows));
+
+	// NOLINTBEGIN(misc-include-cleaner)
+	signal(SIGSTOP);
+	QTest::qWait(700);
+	QVERIFY(!grows());
+	signal(SIGCONT);
+	QVERIFY(QTest::qWaitFor(grows));
+
+	signal(SIGUSR2);
+	QTRY_COMPARE(recorded().count("marked"), 1);
+	signal(SIGRTMIN);
+	QTRY_COMPARE(recorded().count("marked"), 2);
+
+	signal(SIGINT);
+	QTRY_COMPARE(events.count("exited"), 1);
+	// NOLINTEND(misc-include-cleaner)
+	QCOMPARE(events.last("exited").value("exitCode").toInt(), 3);
+	QVERIFY(recorded().endsWith("end\n"));
+
+	// The same from a script, with what it left running in the background.
+	const auto* script = "sh -c 'trap \"echo saved; exit 4\" INT; while :; do sleep 0.05; done' & "
+	                     "sleep 1; kill -INT $!; wait $!; echo $?";
+	const auto result = runProcess(relay, events, {"bash", "-c", script});
+	QCOMPARE(result.value("stdout").toString(), "saved\n4\n");
+}
+
+// What records a video has to write the end of the file, whichever way it is stopped.
+void TestSandbox::hostProgramFinishes() {
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	relay->setProperty("hostPrograms", QStringList({"sh"}));
+	QCOMPARE(startWorker(relay, events), "");
+
+	const auto dir = this->hostDir.path() + '/';
+	const auto start = [&](const QString& tag, const QString& onStop) {
+		const auto ready = dir + tag + "-ready";
+		const auto script = QString(
+		                        "exec sh -c 'trap \"%1\" TERM; echo $$ > %2; "
+		                        "while :; do echo frame; sleep 0.05; done'"
+		)
+		                        .arg(onStop, ready);
+		sendTo(relay, "run", {{"tag", tag}, {"command", QJsonArray({"bash", "-c", script})}});
+
+		const auto pid = [&] {
+			QFile file(ready);
+			return file.open(QFile::ReadOnly) ? file.readAll().trimmed().toLongLong() : 0;
+		};
+
+		return QTest::qWaitFor([&] { return pid() > 0; }) ? pid() : 0;
+	};
+	const auto saved = [&](const QString& name) { return dir + name + "-saved"; };
+	const auto finish = [&](const QString& name) {
+		return QString("sleep 0.5; echo saving; touch %1; exit").arg(saved(name));
+	};
+
+	QVERIFY(start("dropped", finish("dropped")) > 0);
+	// Kills the program in the sandbox, which can no longer pass anything on.
+	// NOLINTNEXTLINE(misc-include-cleaner)
+	sendTo(relay, "signal", {{"tag", "dropped"}, {"signal", SIGKILL}});
+	QTRY_VERIFY(QFile::exists(saved("dropped")));
+
+	QVERIFY(start("left", finish("left")) > 0);
+	const auto stubborn = start("stubborn", "");
+	QVERIFY(stubborn > 0);
+	relay->setProperty("running", false);
+	QTRY_VERIFY(QFile::exists(saved("left")));
+	QTRY_VERIFY_WITH_TIMEOUT(!isAlive(stubborn), 10000);
+}
+
+// A script that names the file of a host program reaches the shell's as well.
+void TestSandbox::hostProgramPaths() {
+	if (!QFile::exists("/usr/bin/cat")) QSKIP("No programs in /usr/bin here.");
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	// On most systems the second is a link to another shell.
+	relay->setProperty("hostPrograms", QStringList({"cat", "sh"}));
+	QCOMPARE(startWorker(relay, events), "");
+
+	const auto script = [&](const QString& text) {
+		return runProcess(relay, events, {"bash", "-c", text}).value("stdout").toString();
+	};
+
+	const auto secret = this->hostDir.filePath("secret.txt");
+	QCOMPARE(script("/usr/bin/cat " + secret), "host secret");
+	QCOMPARE(script("/bin/cat " + secret), "host secret");
+	QCOMPARE(script("/usr/bin/sh -c 'echo \"[$RELAY]\"'"), "[the shell's]\n");
+
+	// Under its other names the same file is still the sandbox's own program.
+	QCOMPARE(script("$(readlink -f /usr/bin/sh) -c 'echo \"[$RELAY]\"'"), "[]\n");
+}
+
+// Of a program that is named with a first argument, the rest is the sandbox's own.
+void TestSandbox::hostProgramArguments() {
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	relay->setProperty("hostPrograms", QStringList({"printenv RELAY"}));
+	QCOMPARE(startWorker(relay, events), "");
+
+	const auto output = [&](const QJsonArray& command) {
+		return runProcess(relay, events, command).value("stdout").toString();
+	};
+
+	QCOMPARE(output({"printenv", "RELAY"}), "the shell's\n");
+	QCOMPARE(output({"printenv", "XDG_RUNTIME_DIR"}), "/run/sandbox\n");
+	QCOMPARE(output({"bash", "-c", "env -i PATH=\"$PATH\" printenv RELAY"}), "the shell's\n");
+	QCOMPARE(output({"bash", "-c", "env -i PATH=\"$PATH\" OWN=1 printenv OWN"}), "1\n");
+
+	const auto args = QJsonObject({{"command", QJsonArray({"printenv", "HOME"})}});
+	const auto direct = ask(relay, events, "call", {{"name", "process"}, {"args", args}}, "called");
+	QCOMPARE(direct.value("error").toString(), "not a program the shell runs for this worker");
+}
+
+// A program outside the sandbox works on the files the plugin means, not the host's.
+void TestSandbox::workerFiles() {
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	const auto readOnly = this->hostDir.filePath("read only");
+	QVERIFY(QDir().mkpath(readOnly));
+	QFile kept(readOnly + "/kept.txt");
+	QVERIFY(kept.open(QFile::WriteOnly) && kept.write("kept") == 4);
+	kept.close();
+
+	auto* context = this->engine->rootContext();
+	const auto reset = qScopeGuard([&] {
+		relay->setProperty("running", false);
+		relay->setProperty("readPaths", QStringList());
+		relay->setProperty("hostPrograms", QStringList());
+		context->setContextProperty("testFiles", QVariantList());
+	});
+
+	relay->setProperty("hostPrograms", QStringList({"cat", "sh", "dd"}));
+	relay->setProperty("readPaths", QStringList({readOnly}));
+	QCOMPARE(startWorker(relay, events), "");
+
+	const auto inside = [&](const QString& text) {
+		context->setContextProperty("testFiles", QVariantList());
+		const auto result = runProcess(relay, events, {"bash", "-c", text});
+		return result.value("stdout").toString() + result.value("stderr").toString();
+	};
+
+	// What the shell's program says, with the file that one of its arguments names.
+	const auto outside = [&](const QJsonArray& command, const char* mode, int arg, int from = 0) {
+		context->setContextProperty(
+		    "testFiles",
+		    QVariantList({QVariantMap({{"arg", arg}, {"from", from}, {"mode", mode}})})
+		);
+		// From a script, which hears why one is refused.
+		auto line = QJsonArray({"bash", "-c", "\"$@\"", "bash"});
+		for (const auto& part: command) line.append(part);
+		const auto result = runProcess(relay, events, line);
+		return result.value("stdout").toString() + result.value("stderr").toString();
+	};
+
+	// The host has another file at the same path.
+	const auto shared = QStringLiteral("/tmp/%1.txt").arg(QDir(this->hostDir.path()).dirName());
+	const auto removeShared = qScopeGuard([&] { QFile::remove(shared); });
+	QFile hosts(shared);
+	QVERIFY(hosts.open(QFile::WriteOnly) && hosts.write("host") == 4);
+	hosts.close();
+
+	QCOMPARE(inside("echo plugin > " + shared), "");
+	QCOMPARE(outside({"cat", shared}, "read", 1), "plugin\n");
+	// Also from a program that the first one starts, by a path that ends the same.
+	const auto* text = "case $1 in *.txt) $(command -v head) \"$1\"; esac";
+	QCOMPARE(outside({"sh", "-c", text, "sh", shared}, "read", 4), "plugin\n");
+
+	outside({"dd", "if=/etc/hostname", "of=/tmp/made.png"}, "write", 2, 3);
+	QCOMPARE(inside("[ -s /tmp/made.png ] && [ ! -x /tmp/made.png ] && echo made"), "made\n");
+	QVERIFY(!QFile::exists("/tmp/made.png"));
+
+	const auto* write = "echo written > \"$1\"";
+	QCOMPARE(outside({"sh", "-c", write, "sh", shared}, "write", 4), "");
+	QCOMPARE(outside({"sh", "-c", write, "sh", "/tmp/new.txt"}, "path", 4), "");
+	QCOMPARE(inside("head -n 1 /tmp/new.txt " + shared + " | grep -c written"), "2\n");
+
+	// Links that the plugin made lead to nothing it cannot reach itself.
+	const auto secret = this->hostDir.filePath("secret.txt");
+	const auto missing = this->hostDir.filePath("missing.txt");
+	inside(
+	    "ln -s " + secret + " /tmp/link; ln -s " + missing
+	    + " /tmp/new; ln -s /proc/1/root/ /tmp/root"
+	);
+	QVERIFY(outside({"cat", "/tmp/link"}, "read", 1).contains("No such file"));
+	QVERIFY(outside({"cat", "/tmp/root" + secret}, "read", 1).contains("symbolic links"));
+	QVERIFY(outside({"cat", "/tmp/../../.." + secret}, "read", 1).contains("No such file"));
+	QVERIFY(!outside({"sh", "-c", write, "sh", "/tmp/link"}, "write", 4).isEmpty());
+	QVERIFY(!outside({"sh", "-c", write, "sh", "/tmp/new"}, "write", 4).isEmpty());
+	QVERIFY(outside({"sh", "-c", write, "sh", "/tmp/link"}, "path", 4).contains("is a link"));
+	QVERIFY(!QFile::exists(missing));
+	QFile untouched(secret);
+	QVERIFY(untouched.open(QFile::ReadOnly));
+	QCOMPARE(untouched.readAll(), "host secret");
+	QVERIFY(hosts.open(QFile::ReadOnly));
+	QCOMPARE(hosts.readAll(), "host");
+
+	// Neither a pipe, which would never end, nor what the kernel shows of a process.
+	inside("mkfifo /run/sandbox/pipe");
+	QVERIFY(outside({"cat", "/run/sandbox/pipe"}, "read", 1).contains("not a regular file"));
+	QVERIFY(outside({"cat", "/proc/1/environ"}, "read", 1).contains("not a regular file"));
+
+	const auto file = kept.fileName();
+	QCOMPARE(outside({"cat", file}, "read", 1), "kept");
+	QVERIFY(outside({"sh", "-c", write, "sh", file}, "write", 4).contains("Read-only"));
+	QVERIFY(outside({"sh", "-c", write, "sh", readOnly + "/new"}, "write", 4).contains("Read-only"));
+	QVERIFY(outside({"sh", "-c", write, "sh", "/etc/new"}, "write", 4).contains("Read-only"));
+	QVERIFY(kept.open(QFile::ReadOnly));
+	QCOMPARE(kept.readAll(), "kept");
+
+	// A detached one keeps them for as long as it runs, and nothing is left of any.
+	context->setContextProperty(
+	    "testFiles",
+	    QVariantList({QVariantMap({{"arg", 4}, {"mode", "write"}})})
+	);
+	relay->setProperty("askedFrom", QString());
+	const auto* late = "sleep 0.3; echo late > \"$1\"";
+	sendTo(relay, "detach", {{"command", QJsonArray({"sh", "-c", late, "sh", "/tmp/late.txt"})}});
+	QTRY_VERIFY(!relay->property("askedFrom").toString().isEmpty());
+	QTRY_COMPARE(inside("head /tmp/late.txt"), "late\n");
+	const QDir runtime(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation));
+	QTRY_COMPARE(runtime.entryList({"dux-files-*"}).size(), 0);
+}
+
+// A writable directory can be a link, as one that dotfiles are kept with.
+void TestSandbox::linkedWritePath() {
+	const auto real = this->hostDir.filePath("dotfiles/app");
+	const auto config = this->hostDir.filePath("config");
+	QVERIFY(QDir().mkpath(real) && QDir().mkpath(config));
+	QVERIFY(QFile::link(real, config + "/app"));
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	const auto reset = qScopeGuard([&] {
+		relay->setProperty("running", false);
+		relay->setProperty("writePaths", QStringList());
+		relay->setProperty("readPaths", QStringList());
+		relay->setProperty("hostPrograms", QStringList());
+	});
+
+	relay->setProperty("hostPrograms", QStringList({"cat"}));
+	relay->setProperty("writePaths", QStringList({config + "/app"}));
+
+	// Also inside a directory that is shown read only.
+	for (const auto& readPaths: {QStringList(), QStringList({config})}) {
+		auto events = Recorder();
+		relay->setProperty("running", false);
+		relay->setProperty("readPaths", readPaths);
+		QCOMPARE(startWorker(relay, events), "");
+		const auto text =
+		    QString("cd %1/app && echo $$ > file && mv file kept && head kept").arg(config);
+		const auto result = runProcess(relay, events, {"bash", "-c", text});
+		QCOMPARE(result.value("stderr").toString(), "");
+		QFile kept(real + "/kept");
+		QVERIFY(kept.open(QFile::ReadOnly));
+		QCOMPARE(result.value("stdout").toString(), QString::fromUtf8(kept.readAll()));
+	}
+
+	// Where the link leads is another link, which a worker with the directory could have made.
+	QVERIFY(QDir().rename(real, this->hostDir.filePath("elsewhere")));
+	QVERIFY(QFile::link(this->hostDir.filePath("elsewhere"), real));
+	relay->setProperty("running", false);
+	relay->setProperty("readPaths", QStringList());
+	relay->setProperty(
+	    "writePaths",
+	    QStringList({config + "/app", this->hostDir.filePath("dotfiles")})
+	);
+	auto events = Recorder();
+	QVERIFY(startWorker(relay, events).contains("could have made"));
 }
 
 // Its windows turn out to have no render control, and animations keep the rate Qt has.

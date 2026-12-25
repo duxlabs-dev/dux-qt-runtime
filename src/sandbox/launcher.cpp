@@ -1,5 +1,6 @@
 #include "launcher.hpp"
 #include <algorithm>
+#include <memory>
 
 #include <dlfcn.h>
 #include <qbytearray.h>
@@ -13,18 +14,25 @@
 #include <qlist.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
+#include <qmap.h>
+#include <qminmax.h>
 #include <qnamespace.h>
 #include <qprocess.h>
+#include <qregularexpression.h>
 #include <qstandardpaths.h>
 #include <qstring.h>
+#include <qtemporarydir.h>
 #include <qtenvironmentvariables.h>
+#include <qtypes.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
 #include "../core/common.hpp"
 #include "../core/logcat.hpp"
 #include "confine.hpp"
+#include "program.hpp"
 
 // The executable that src/sandbox/program.cpp makes.
 // NOLINTNEXTLINE(hicpp-no-assembler)
@@ -84,6 +92,51 @@ bool hasNoLinks(const QString& inner, const QString& parent) {
 	}
 
 	return true;
+}
+
+// If it names a camera, one that is not plugged in included.
+bool isCamera(const QString& path) {
+	static const auto name = QRegularExpression(QStringLiteral("^/dev/(video|media)[0-9]+\\z"));
+	if (!name.match(path).hasMatch()) return false;
+
+	struct stat node = {};
+	return lstat(QFile::encodeName(path).constData(), &node) == -1 || S_ISCHR(node.st_mode);
+}
+
+// If a link that a worker could have made is on the way to where a path leads. Links outside of
+// what it can write are followed, and those they lead to are looked at as well.
+bool leadsThroughLinkIn(const QList<QString>& writable, const QString& path) {
+	auto rest = path.split('/', Qt::SkipEmptyParts);
+	QString current;
+
+	for (auto links = 0; !rest.isEmpty();) {
+		const auto part = rest.takeFirst();
+		if (part == ".") continue;
+
+		if (part == "..") {
+			current.truncate(qMax<qsizetype>(0, current.lastIndexOf('/')));
+			continue;
+		}
+
+		const auto next = current + '/' + part;
+		const auto info = QFileInfo(next);
+
+		if (!info.isSymLink()) {
+			current = next;
+			continue;
+		}
+
+		const auto made = std::ranges::any_of(writable, [&](const QString& other) {
+			return next != other && isBeneath(next, other);
+		});
+
+		if (made || ++links > 40) return true;
+		const auto target = info.readSymLink();
+		if (target.startsWith('/')) current.clear();
+		rest = target.split('/', Qt::SkipEmptyParts) + rest;
+	}
+
+	return false;
 }
 
 struct Mount {
@@ -157,6 +210,8 @@ QString probe(const QString& bwrap) {
 	        "65536",
 	        "--tmpfs",
 	        "/tmp",
+	        "--remount-ro",
+	        "/tmp",
 	        "--",
 	        "/proc/self/exe",
 	        "--version",
@@ -174,10 +229,100 @@ QString probe(const QString& bwrap) {
 	const auto output = QString::fromLocal8Bit(process.readAll()).trimmed();
 	return QStringLiteral("bubblewrap cannot create a sandbox here: %1").arg(output);
 }
+
+// Where a program is the system's, whatever path it is called by.
+const QList<QString>& systemDirs() {
+	static const QList<QString> dirs = {"/usr/bin/", "/bin/", "/usr/local/bin/"};
+	return dirs;
+}
+
+// The script that is shown in the place of each host program, one for all workers. Empty if
+// there is no place for one that can be executed.
+QString standInScript() {
+	static std::unique_ptr<QTemporaryDir> dir;
+	const auto path = [] { return dir->filePath("host-program"); };
+
+	if (!dir || !QFileInfo::exists(path())) {
+		const auto runtimeDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+		dir = std::make_unique<QTemporaryDir>(runtimeDir + "/dux-sandbox-XXXXXX");
+		QFile file(path());
+		const auto text = QByteArray("#!") + HOST_PROGRAMS_RUN + '\n';
+
+		if (!dir->isValid() || !file.open(QFile::WriteOnly) || file.write(text) != text.size()
+		    || !file.setPermissions(QFile::ReadOwner | QFile::ExeOwner))
+		{
+			dir.reset();
+			return {};
+		}
+	}
+
+	struct statvfs mount = {};
+	if (statvfs(QFile::encodeName(path()).constData(), &mount) != 0) return {};
+	return (mount.f_flag & ST_NOEXEC) == 0 ? path() : QString();
+}
+
+// What puts a stand-in for each host program into the sandbox: on its PATH, and in the place of
+// the program itself where `shown` says that the sandbox has the host's file.
+template <typename Shown>
+QList<QString> standIns(const QList<QString>& programs, const Shown& shown) {
+	static const QRegularExpression simple("^[A-Za-z0-9_-][A-Za-z0-9_.+-]*\\z");
+	// The first arguments of each that are the shell's, none for all of the program.
+	QMap<QString, QList<QString>> names;
+
+	for (const auto& program: programs) {
+		const auto space = program.indexOf(' ');
+		const auto name = program.first(space == -1 ? program.size() : space);
+		const auto argument = space == -1 ? QString() : program.sliced(space + 1);
+
+		if (!simple.match(name).hasMatch()) continue;
+		if (space != -1 && !simple.match(argument).hasMatch()) continue;
+
+		const auto known = names.constFind(name);
+		if (known == names.constEnd() && QStandardPaths::findExecutable(name).isEmpty()) continue;
+
+		if (space == -1) names.insert(name, {});
+		else if (known == names.constEnd() || !known->isEmpty()) names[name].append(argument);
+	}
+
+	if (names.isEmpty()) return {};
+
+	QList<QString> args =
+	    {"--dir", HOST_PROGRAMS_DIR, "--symlink", WORKER_PROGRAM, HOST_PROGRAMS_RUN};
+	const auto script = standInScript();
+	QList<QString> replaced;
+
+	for (auto it = names.constBegin(); it != names.constEnd(); ++it) {
+		const auto& name = it.key();
+		args.append(
+		    {"--symlink", WORKER_PROGRAM, QStringLiteral("%1/%2").arg(HOST_PROGRAMS_DIR, name)}
+		);
+
+		for (const auto& argument: it.value()) {
+			args.append({"--dir", QStringLiteral("%1/%2/%3").arg(HOST_PROGRAMS_ONLY, name, argument)});
+		}
+
+		if (!it->isEmpty() || script.isEmpty()) continue;
+
+		for (const auto& dir: systemDirs()) {
+			// Bubblewrap mounts on no link. The file one leads to can have other names, which
+			// the stand-in tells apart.
+			const auto file = QFileInfo(QFileInfo(dir + name).canonicalFilePath());
+			const auto path = file.filePath();
+			if (!file.isFile() || !file.isExecutable() || replaced.contains(path) || !shown(path))
+				continue;
+
+			replaced.append(path);
+			args.append({"--ro-bind", path, HOST_PROGRAMS_OWN + path});
+			args.append({"--ro-bind", script, path});
+		}
+	}
+
+	return args;
+}
+
 // What a worker can put in memory through files, in bytes.
 constexpr const char* TMP_SIZE = "67108864";
 constexpr const char* RUNTIME_SIZE = "16777216";
-constexpr const char* RUNTIME_DIR = "/run/sandbox";
 constexpr const char* HOME_SIZE = "33554432";
 constexpr const char* SHM_SIZE = "16777216";
 // Processes and threads in one sandbox.
@@ -236,10 +381,15 @@ bool Launcher::isHostProgram(const QList<QString>& programs, const QList<QString
 	if (command.isEmpty()) return false;
 
 	// A file anywhere else is the plugin's own, whatever its name, and runs in the sandbox.
-	static const auto systemDirs = QList<QString> {"", "/usr/bin/", "/bin/", "/usr/local/bin/"};
 	const auto& program = command.first();
-	const auto name = program.lastIndexOf('/') + 1;
-	return systemDirs.contains(program.first(name)) && programs.contains(program.sliced(name));
+	const auto slash = program.lastIndexOf('/') + 1;
+	if (slash != 0 && !systemDirs().contains(program.first(slash))) return false;
+
+	const auto name = program.sliced(slash);
+	// Not a program, but one and its first argument.
+	if (name.contains(' ')) return false;
+	return programs.contains(name)
+	    || (command.size() > 1 && programs.contains(name + ' ' + command.at(1)));
 }
 
 QString Launcher::unavailableReason() {
@@ -304,6 +454,13 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		}
 	}
 
+	for (const auto& path: request.devicePaths) {
+		if (!isCamera(path)) {
+			error = QStringLiteral("not a camera device: %1").arg(path);
+			return false;
+		}
+	}
+
 	if (!request.home.isEmpty() && (!validPath(request.home) || !QFileInfo(request.home).isDir())) {
 		error = QStringLiteral("home is not an existing directory: %1").arg(request.home);
 		return false;
@@ -330,6 +487,11 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	auto hostWritable = writesHome ? QList<QString>() : request.writePaths;
 	if (!request.home.isEmpty()) hostWritable.append(request.home);
 
+	for (const auto& path: QList(hostWritable)) {
+		const auto real = QFileInfo(path).canonicalFilePath();
+		if (!real.isEmpty() && !hostWritable.contains(real)) hostWritable.append(real);
+	}
+
 	// Why `source` cannot be shown at `target`, empty if it can.
 	const auto refusal = [&](const QString& source, const QString& target) {
 		for (const auto& path: hostWritable) {
@@ -342,6 +504,10 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 				)
 				    .arg(source, path);
 			}
+		}
+
+		if (leadsThroughLinkIn(hostWritable, source)) {
+			return QStringLiteral("%1 leads through a link that the worker could have made").arg(source);
 		}
 
 		// Where it goes can be a link as well. A path inside a granted one was looked at above,
@@ -369,6 +535,35 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		error = refusal(mount.source, mount.target);
 		if (!error.isEmpty()) return false;
 	}
+
+	// Bubblewrap mounts on no link. One in a directory that is shown leads to where it does on the
+	// host, so that is where its target goes.
+	const auto placed = [&](const QList<QString>& paths) {
+		QList<QString> places;
+
+		for (const auto& path: paths) {
+			const auto real = QFileInfo(path).canonicalFilePath();
+
+			const auto inside = [&](const QList<QString>& others, const QString& place) {
+				return std::ranges::any_of(others, [&](const QString& other) {
+					return other != path && isBeneath(place, other);
+				});
+			};
+
+			const auto isLink = !real.isEmpty() && real != path;
+			// Writable with the directory it is in.
+			if (isLink && inside(request.writePaths, path) && inside(request.writePaths, real)) continue;
+
+			const auto shown = inside(request.readPaths, path)
+			                || (!entryMounted && isBeneath(path, entry.absolutePath()));
+			places.append(isLink && shown && !inside(request.writePaths, path) ? real : path);
+		}
+
+		return places;
+	};
+
+	const auto readPaths = placed(request.readPaths);
+	const auto writePaths = placed(request.writePaths);
 
 	QList<QString> args = {
 	    "--unshare-user",
@@ -432,6 +627,9 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 			}
 		}
 	}
+
+	// The worker's Landlock rules already let it use whatever there is in its /dev.
+	for (const auto& path: request.devicePaths) args.append({"--dev-bind-try", path, path});
 
 	// The system the worker runs on is the host's, read only. Nothing of /home, /run, /var or
 	// the rest of /etc comes along.
@@ -543,7 +741,7 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	// path it can write is there already, and must not become executable.
 	mounts.mounts.removeIf([&](const Mount& mount) {
 		return !refusal(mount.path, mount.path).isEmpty()
-		    || std::ranges::any_of(request.writePaths, [&](const QString& path) {
+		    || std::ranges::any_of(writePaths, [&](const QString& path) {
 			       return isBeneath(mount.path, path);
 		       });
 	});
@@ -556,8 +754,8 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		granted.append({.path = entryDir, .writable = false});
 	}
 
-	for (const auto& path: request.readPaths) granted.append({.path = path, .writable = false});
-	for (const auto& path: request.writePaths) granted.append({.path = path, .writable = true});
+	for (const auto& path: readPaths) granted.append({.path = path, .writable = false});
+	for (const auto& path: writePaths) granted.append({.path = path, .writable = true});
 
 	std::ranges::stable_sort(granted, [](const Mount& a, const Mount& b) {
 		return a.path.size() < b.path.size();
@@ -610,10 +808,20 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	args.append({QString::number(WORKER_PROGRAM_FD), WORKER_PROGRAM});
 	plan.readPaths.append(WORKER_PROGRAM);
 
+	const auto hostPrograms = standIns(request.hostPrograms, [&](const QString& path) {
+		return (isBeneath(path, "/usr") || isBeneath(path, "/bin")) && mounts.covers(path);
+	});
+
+	args.append(hostPrograms);
+	if (!hostPrograms.isEmpty()) plan.readPaths.append(HOST_PROGRAMS_DIR);
+
+	// What Bubblewrap made the places of the mounts in is not the worker's to write, and so not
+	// for a program that the shell gives one of its files.
+	args.append({"--remount-ro", "/"});
 	plan.writePaths = writable;
 
 	// A right to a directory reaches what is mounted beneath it.
-	auto shared = request.writePaths;
+	auto shared = writePaths;
 	if (!request.home.isEmpty()) shared.append(home);
 
 	for (const auto& path: writable) {
@@ -699,6 +907,13 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	const auto* eglVendor = "__EGL_VENDOR_LIBRARY_FILENAMES";
 	if (!request.renderNode.isEmpty() && host.contains(eglVendor)) {
 		setenv(eglVendor, host.value(eglVendor));
+	}
+
+	if (!hostPrograms.isEmpty()) {
+		setenv(
+		    "PATH",
+		    QStringLiteral("%1:%2").arg(HOST_PROGRAMS_DIR, host.value("PATH", "/usr/bin:/bin"))
+		);
 	}
 
 	setenv("HOME", home);

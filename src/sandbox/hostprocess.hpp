@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 
 #include <qbytearray.h>
 #include <qlist.h>
@@ -19,6 +20,7 @@
 namespace qs::sandbox {
 
 class Channel;
+class WorkerFiles;
 
 // A process the shell runs on a worker's behalf. Its output goes to the worker as it comes,
 // no faster than the worker takes it, and the worker's writes and signals reach it.
@@ -30,12 +32,15 @@ public:
 		QList<QString> command;
 		QVariantMap environment;
 		bool clearEnvironment = false;
+		// The root when empty: the shell's own would be a place to leave files in.
 		QString workingDirectory;
 		// Milliseconds the process gets, 0 for as long as the worker runs.
 		int timeout = 0;
 		bool stdoutWanted = false;
 		bool stderrWanted = false;
 		bool stdinWanted = false;
+		// Files of the worker's that are in the command, if any.
+		std::shared_ptr<WorkerFiles> files;
 	};
 
 	explicit HostProcess(qint64 id, Channel* channel, QObject* parent);
@@ -45,7 +50,12 @@ public:
 	void start(const Options& options);
 	void write(const QByteArray& data);
 	void closeInput();
+	// Stops reading what the process writes while it runs.
+	void pause(bool paused);
 	void signal(qint32 signal);
+	// Asks it to end, with a few seconds to finish what it is at. It is killed after that. The
+	// same goes for one that still runs when this is deleted.
+	void stop();
 
 	// Runs it with no ties to the shell or the worker. False if it could not start.
 	static bool startDetached(const Options& options);
@@ -60,6 +70,7 @@ private slots:
 	void onErrorOccurred(QProcess::ProcessError error);
 	void onTimeout();
 	void onDrained();
+	void onInputTaken();
 
 private:
 	// A pipe the process writes its output to. QProcess would read all there is into the
@@ -82,9 +93,15 @@ private:
 	QPointer<Channel> channel;
 	QProcess* process = nullptr;
 	QTimer timeout;
+	// Until the process is over.
+	std::shared_ptr<WorkerFiles> files;
 	std::array<Output, 2> outputs = {{{.number = 1}, {.number = 2}}};
 	bool stdinWanted = false;
+	// The worker was told that the process does not keep up with its input.
+	bool inputHeld = false;
+	bool paused = false;
 	bool timedOut = false;
+	bool stopping = false;
 	// Set once the process is over, while the last of its output is still on the way.
 	bool exited = false;
 	qint64 unread = 0;

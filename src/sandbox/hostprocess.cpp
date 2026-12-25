@@ -6,6 +6,7 @@
 
 #include <fcntl.h>
 #include <qbytearray.h>
+#include <qcoreapplication.h>
 #include <qjsonobject.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
@@ -15,13 +16,16 @@
 #include <qscopeguard.h>
 #include <qsocketnotifier.h>
 #include <qstring.h>
+#include <qtimer.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include "../core/logcat.hpp"
 #include "../io/processcore.hpp"
 #include "channel.hpp"
+#include "workerfiles.hpp" // NOLINT(misc-include-cleaner)
 
 namespace qs::sandbox {
 
@@ -36,13 +40,32 @@ constexpr qsizetype MAX_QUEUED = static_cast<qsizetype>(1024) * 1024;
 constexpr qint64 MAX_REST = 1024LL * 1024;
 // What a program does not read of a worker's input before it is stopped.
 constexpr qint64 MAX_BACKLOG = 8LL * 1024 * 1024;
+// The worker is told to wait with more from here on.
+constexpr qint64 HOLD_BACKLOG = 1024LL * 1024;
+// Milliseconds for a program that is asked to end, as a recorder that has to finish its file.
+constexpr int STOP_GRACE = 5000;
+
+void askToEnd(QProcess* process) {
+	const auto pid = process->processId();
+	process->terminate();
+	// One that is stopped gets nothing before this.
+	if (pid > 0) kill(static_cast<pid_t>(pid), SIGCONT); // NOLINT(misc-include-cleaner)
+	QTimer::singleShot(STOP_GRACE, process, &QProcess::kill);
+}
 
 void configure(QProcess* process, const HostProcess::Options& options) {
 	qs::io::process::setupProcessEnvironment(process, options.clearEnvironment, options.environment);
 
-	if (!options.workingDirectory.isEmpty()) process->setWorkingDirectory(options.workingDirectory);
+	const auto& cwd = options.workingDirectory;
+	process->setWorkingDirectory(cwd.isEmpty() ? QStringLiteral("/") : cwd);
 	process->setProgram(options.command.first());
 	process->setArguments(options.command.sliced(1));
+
+	if (options.files) {
+		process->setChildProcessModifier([fds = options.files->descriptors()] {
+			for (const auto fd: fds) fcntl(fd, F_SETFD, 0); // NOLINT
+		});
+	}
 }
 } // namespace
 
@@ -55,14 +78,47 @@ HostProcess::HostProcess(qint64 id, Channel* channel, QObject* parent)
 }
 
 HostProcess::~HostProcess() {
-	for (auto& output: this->outputs) HostProcess::closeOutput(output);
-	if (!this->process || this->process->state() == QProcess::NotRunning) return;
+	auto* process = this->process;
 
-	// Deleted once it has ended, without waiting for that here.
-	QObject::disconnect(this->process, nullptr, this, nullptr);
-	QObject::connect(this->process, &QProcess::finished, this->process, &QObject::deleteLater);
-	this->process->setParent(nullptr);
-	this->process->kill();
+	if (!process || process->state() == QProcess::NotRunning) {
+		for (auto& output: this->outputs) HostProcess::closeOutput(output);
+		return;
+	}
+
+	QObject::disconnect(process, nullptr, this, nullptr);
+	// Killed with the application, if it has not ended by then.
+	process->setParent(QCoreApplication::instance());
+
+	// Its files and the pipes it writes to stay until it has ended: with those closed, a line of
+	// its log would be the end of it.
+	for (auto& output: this->outputs) {
+		if (output.fd != -1) output.notifier->setEnabled(false);
+	}
+
+	QObject::connect(
+	    process,
+	    &QProcess::finished,
+	    process,
+	    [process,
+	     files = this->files,
+	     first = this->outputs.at(0).fd,
+	     second = this->outputs.at(1).fd] {
+		    if (first != -1) ::close(first);
+		    if (second != -1) ::close(second);
+		    process->deleteLater();
+	    }
+	);
+
+	if (!process->parent()) process->kill();
+	else if (!this->stopping) askToEnd(process);
+}
+
+void HostProcess::stop() {
+	if (this->stopping || !this->process || this->process->state() == QProcess::NotRunning) return;
+	this->stopping = true;
+	// What it still writes is read and dropped.
+	this->pause(false);
+	askToEnd(this->process);
 }
 
 QString HostProcess::openOutput(Output& output, int& writeEnd) {
@@ -98,6 +154,7 @@ void HostProcess::start(const Options& options) {
 	QObject::connect(this->process, &QProcess::started, this, &HostProcess::onStarted);
 	QObject::connect(this->process, &QProcess::finished, this, &HostProcess::onFinished);
 	QObject::connect(this->process, &QProcess::errorOccurred, this, &HostProcess::onErrorOccurred);
+	QObject::connect(this->process, &QProcess::bytesWritten, this, &HostProcess::onInputTaken);
 	// clang-format on
 
 	std::array<int, 2> writeEnds = {-1, -1};
@@ -126,7 +183,9 @@ void HostProcess::start(const Options& options) {
 	if (!options.stdinWanted) this->process->setStandardInputFile(QProcess::nullDevice());
 
 	if (options.timeout > 0) this->timeout.start(options.timeout);
+	this->files = options.files;
 	this->process->start();
+	if (options.files) options.files->closeDescriptors();
 }
 
 bool HostProcess::startDetached(const Options& options) {
@@ -135,7 +194,30 @@ bool HostProcess::startDetached(const Options& options) {
 	process.setStandardInputFile(QProcess::nullDevice());
 	process.setStandardOutputFile(QProcess::nullDevice());
 	process.setStandardErrorFile(QProcess::nullDevice());
-	return process.startDetached();
+	qint64 pid = 0;
+	if (!process.startDetached(&pid)) return false;
+	if (!options.files) return true;
+	options.files->closeDescriptors();
+	options.files->keep();
+
+	// Without this to tell when it is over, its files stay where it looks for them.
+	const auto fd = static_cast<int>(syscall(SYS_pidfd_open, static_cast<pid_t>(pid), 0)); // NOLINT
+	if (fd == -1) return true;
+	auto* notifier = new QSocketNotifier(fd, QSocketNotifier::Read, QCoreApplication::instance());
+
+	QObject::connect(
+	    notifier,
+	    &QSocketNotifier::activated,
+	    notifier,
+	    [notifier, fd, files = options.files] {
+		    files->remove();
+		    notifier->setEnabled(false);
+		    ::close(fd);
+		    notifier->deleteLater();
+	    }
+	);
+
+	return true;
 }
 
 void HostProcess::write(const QByteArray& data) {
@@ -151,21 +233,48 @@ void HostProcess::write(const QByteArray& data) {
 	}
 
 	this->process->write(data);
+
+	if (this->inputHeld || this->process->bytesToWrite() < HOLD_BACKLOG || !this->channel) return;
+	this->inputHeld = true;
+	this->channel->send({{"t", "proc.input"}, {"id", this->id}, {"wanted", false}});
+}
+
+void HostProcess::onInputTaken() {
+	if (!this->inputHeld || this->process->bytesToWrite() > HOLD_BACKLOG / 2 || !this->channel)
+		return;
+	this->inputHeld = false;
+	this->channel->send({{"t", "proc.input"}, {"id", this->id}, {"wanted", true}});
 }
 
 void HostProcess::closeInput() {
 	if (this->process) this->process->closeWriteChannel();
 }
 
+void HostProcess::pause(bool paused) {
+	this->paused = paused;
+	if (this->exited || this->waitingForDrain) return;
+
+	for (const auto& output: this->outputs) {
+		if (output.fd != -1) output.notifier->setEnabled(!paused);
+	}
+}
+
 void HostProcess::signal(qint32 signal) {
 	if (!this->process || this->process->state() == QProcess::NotRunning) return;
-	if (signal < 1 || signal > 31) return;
+	// The two between are the C library's own.
+	// NOLINTNEXTLINE(misc-include-cleaner)
+	if (signal < 1 || signal > SIGRTMAX || (signal > 31 && signal < SIGRTMIN)) return;
 	const auto pid = this->process->processId();
 	if (pid > 0) kill(static_cast<pid_t>(pid), signal); // NOLINT
 }
 
 void HostProcess::onStarted() {
 	if (!this->channel) return;
+
+	// First, so that a script's input is not read for a program that gets none.
+	if (!this->stdinWanted) {
+		this->channel->send({{"t", "proc.input"}, {"id", this->id}, {"wanted", false}});
+	}
 
 	this->channel->send({
 	    {"t", "proc.started"},
@@ -183,7 +292,7 @@ void HostProcess::read(Output& output) {
 	if (output.fd == -1) return;
 
 	// The rest waits in the pipe, and the program with it.
-	if (this->channel && this->channel->queued() > MAX_QUEUED) {
+	if (!this->stopping && this->channel && this->channel->queued() > MAX_QUEUED) {
 		this->waitForDrain();
 		return;
 	}
@@ -198,12 +307,14 @@ void HostProcess::read(Output& output) {
 		return;
 	}
 
-	this->channel->send({
-	    {"t", "proc.out"},
-	    {"id", this->id},
-	    {"stream", output.number},
-	    {"data", QString::fromLatin1(QByteArray(data.data(), count).toBase64())},
-	});
+	if (!this->stopping) {
+		this->channel->send({
+		    {"t", "proc.out"},
+		    {"id", this->id},
+		    {"stream", output.number},
+		    {"data", QString::fromLatin1(QByteArray(data.data(), count).toBase64())},
+		});
+	}
 
 	if (!this->exited) return;
 	this->unread -= count;
@@ -236,7 +347,7 @@ void HostProcess::onDrained() {
 	}
 
 	for (const auto& output: this->outputs) {
-		if (output.fd != -1) output.notifier->setEnabled(true);
+		if (output.fd != -1) output.notifier->setEnabled(!this->paused);
 	}
 }
 
