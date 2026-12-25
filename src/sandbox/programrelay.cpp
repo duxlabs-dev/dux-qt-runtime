@@ -47,8 +47,6 @@ constexpr qsizetype MAX_UNSENT = static_cast<qsizetype>(8) * 1024 * 1024;
 constexpr int INPUT_WINDOW = 100;
 constexpr qsizetype WINDOW_BYTES = static_cast<qsizetype>(400) * 1024;
 constexpr int WINDOW_MESSAGES = 100;
-// Milliseconds between looks at whether a program that asked was stopped.
-constexpr int STOP_CHECK = 500;
 
 QByteArray frame(char type, const QByteArray& data) {
 	const auto size = static_cast<uint32_t>(data.size());
@@ -90,9 +88,6 @@ ProgramRelay::ProgramRelay(ProcessRelay* relay, QObject* parent): QObject(parent
 	this->inputWindow.setSingleShot(true);
 	this->inputWindow.setInterval(INPUT_WINDOW);
 	QObject::connect(&this->inputWindow, &QTimer::timeout, this, &ProgramRelay::updateInputs);
-
-	this->stopCheck.setInterval(STOP_CHECK);
-	QObject::connect(&this->stopCheck, &QTimer::timeout, this, &ProgramRelay::passStops);
 }
 
 ProgramRelay::~ProgramRelay() {
@@ -133,9 +128,11 @@ void ProgramRelay::signal(const QByteArray& line) {
 	}
 }
 
-void ProgramRelay::passStops() {
-	if (this->calls.isEmpty()) this->stopCheck.stop();
-	for (auto* call: std::as_const(this->calls)) call->passStop();
+void ProgramRelay::passStop(qint32 processId) {
+	for (auto* call: std::as_const(this->calls)) {
+		// NOLINTNEXTLINE(misc-include-cleaner)
+		if (call->pid == processId) call->signal(SIGSTOP);
+	}
 }
 
 void ProgramRelay::open(const QByteArray& name) {
@@ -152,7 +149,6 @@ void ProgramRelay::open(const QByteArray& name) {
 	// Fails for a program that is gone already.
 	const auto output = openFile(dir, "out", O_WRONLY, S_IFIFO);
 
-	// The program takes this as the sign that the pipes are open here.
 	for (const auto* file: {"request", "in", "out"}) unlinkat(dir, file, 0);
 	close(dir);
 	unlinkat(this->dir, name.constData(), AT_REMOVEDIR);
@@ -190,7 +186,7 @@ void ProgramRelay::open(const QByteArray& name) {
 	}
 
 	auto* call = new ProgramCall(this, name, fields.at(2).toInt(), input, output);
-	if (!this->stopCheck.isActive()) this->stopCheck.start();
+	call->send(FRAME_TAKEN, {});
 
 	QList<QString> callers;
 	for (const auto& file: fields.at(0).split('\n')) {
@@ -286,22 +282,7 @@ void ProgramCall::relayInputWanted(bool wanted) {
 }
 
 void ProgramCall::signal(qint32 signal) {
-	// NOLINTNEXTLINE(misc-include-cleaner)
-	if (signal == SIGCONT) this->stopped = false;
 	if (this->handle != 0) this->owner->relay->signal(this->handle, signal);
-}
-
-// Nothing tells of a SIGSTOP. The program passes on the SIGCONT after it like any other signal.
-void ProgramCall::passStop() {
-	if (!this->started) return;
-	QFile file(QStringLiteral("/proc/%1/stat").arg(this->pid));
-	if (!file.open(QFile::ReadOnly)) return;
-
-	// The state comes after the name, which can have anything in it.
-	const auto stat = file.readAll();
-	const auto stopped = stat.sliced(stat.lastIndexOf(')') + 1).startsWith(" T");
-	if (stopped && !this->stopped) this->signal(SIGSTOP); // NOLINT(misc-include-cleaner)
-	this->stopped = stopped;
 }
 
 void ProgramCall::updateInput() {

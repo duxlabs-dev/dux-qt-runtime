@@ -5,6 +5,8 @@ function (qs_test name)
 endfunction()
 
 qs_test(sandbox-channel channel.cpp ../channel.cpp)
+qs_test(sandbox-playbackposition playbackposition.cpp ../playbackposition.cpp ../playbackposition.hpp)
+target_link_libraries(sandbox-playbackposition PRIVATE Qt::Qml)
 
 # e2e needs bubblewrap and user namespaces. layers and dmabuf also need a compositor, which
 # DQR_TEST_WAYLAND_DISPLAY names, so that they never use the one of the session.

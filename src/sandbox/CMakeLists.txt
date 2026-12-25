@@ -80,6 +80,7 @@ qt_add_library(quickshell-sandbox STATIC
 	hostprocess.cpp
 	programrelay.cpp
 	workerfiles.cpp
+	playbackposition.cpp
 	confine.cpp
 	sandbox.cpp
 	surfaceitem.cpp

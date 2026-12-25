@@ -528,9 +528,9 @@ void Sandbox::stop(const QString& error) {
 	// Each process that still runs is asked to end.
 	qDeleteAll(this->processes);
 	this->processes.clear();
+	const auto hadTracked = !this->detachedProcesses.isEmpty();
 	qDeleteAll(this->detachedProcesses);
 	this->detachedProcesses.clear();
-	emit this->trackedProgramsChanged();
 
 	// Both may be in the middle of delivering the event that led here.
 	QObject::disconnect(this->channel, nullptr, this, nullptr);
@@ -546,26 +546,22 @@ void Sandbox::stop(const QString& error) {
 	auto* session = this->mSession;
 	this->mSession = nullptr;
 	QObject::disconnect(session, nullptr, this, nullptr);
-	emit this->sessionChanged();
 	session->deleteLater();
 
+	const auto wasReady = std::exchange(this->mReady, false);
+	const auto wasGpuActive = std::exchange(this->mGpuActive, false);
+	this->targetRunning = false;
+
+	// From here on something may start it again.
 	if (!error.isEmpty()) {
 		qmlWarning(this) << "Sandboxed worker stopped: " << error;
 		this->setError(error);
 	}
 
-	this->targetRunning = false;
-
-	if (this->mReady) {
-		this->mReady = false;
-		emit this->readyChanged();
-	}
-
-	if (this->mGpuActive) {
-		this->mGpuActive = false;
-		emit this->gpuActiveChanged();
-	}
-
+	emit this->sessionChanged();
+	if (hadTracked) emit this->trackedProgramsChanged();
+	if (wasReady) emit this->readyChanged();
+	if (wasGpuActive) emit this->gpuActiveChanged();
 	emit this->runningChanged();
 }
 

@@ -426,7 +426,10 @@ void Process::signal(qint32 signal) {
 
 	this->process->kill();
 #else
-	kill(static_cast<qint32>(this->process->processId()), signal); // NOLINT
+	const auto pid = static_cast<qint32>(this->process->processId());
+	kill(pid, signal); // NOLINT
+	// NOLINTNEXTLINE(misc-include-cleaner)
+	if (auto* relay = ProcessRelay::instance(); relay && signal == SIGSTOP) relay->stoppedHere(pid);
 #endif
 }
 

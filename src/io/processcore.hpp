@@ -110,6 +110,9 @@ public:
 	// Leaves the output with the process, which then waits to write more.
 	virtual void pause(qint64 handle, bool paused) = 0;
 	virtual void signal(qint64 handle, qint32 signal) = 0;
+	// A process that was started here after all was sent a SIGSTOP. It may be one that asked the
+	// relay for another, and cannot pass this signal on by itself.
+	virtual void stoppedHere(qint32 /*processId*/) {}
 	virtual void forget(qint64 handle) = 0;
 	virtual void startDetached(const ProcessContext& context) = 0;
 	// False for a command that is started here after all.

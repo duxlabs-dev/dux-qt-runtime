@@ -56,6 +56,7 @@ public:
 	void closeInput(qint64 handle) override;
 	void pause(qint64 handle, bool paused) override;
 	void signal(qint64 handle, qint32 signal) override;
+	void stoppedHere(qint32 processId) override;
 	void forget(qint64 handle) override;
 	void startDetached(const qs::io::process::ProcessContext& context) override;
 	[[nodiscard]] bool relays(const QList<QString>& command) const override;

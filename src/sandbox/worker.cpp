@@ -413,6 +413,10 @@ void WorkerConnection::signal(qint64 handle, qint32 signal) {
 	this->send({{"t", "proc.signal"}, {"id", handle}, {"signal", signal}});
 }
 
+void WorkerConnection::stoppedHere(qint32 processId) {
+	if (this->programs) this->programs->passStop(processId);
+}
+
 void WorkerConnection::forget(qint64 handle) {
 	const auto it = this->processes.find(handle);
 	if (it == this->processes.end()) return;

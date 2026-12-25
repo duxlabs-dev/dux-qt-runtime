@@ -69,11 +69,13 @@
 #include "../../io/ipchandler.hpp"
 #include "../confine.hpp"
 #include "../launcher.hpp"
+#include "../sandbox.hpp"
 #include "support.hpp"
 
 using qs::sandbox::Launcher;
 using qs::sandbox::LaunchPlan;
 using qs::sandbox::LaunchRequest;
+using qs::sandbox::Sandbox;
 
 QColor TestSandbox::pixel(int x, int y) const {
 	auto image = this->window->grabWindow();
@@ -1074,7 +1076,7 @@ void TestSandbox::trackedProcesses() {
 	// host.qml gives this one 500 ms.
 	detach("short");
 	QTRY_COMPARE(started().size(), 1);
-	QCOMPARE(relay->property("trackedPrograms").toInt(), 1);
+	QTRY_COMPARE(relay->property("trackedPrograms").toInt(), 1);
 	QTRY_COMPARE(alive(), 0);
 	QTRY_COMPARE(relay->property("trackedPrograms").toInt(), 0);
 
@@ -1085,9 +1087,19 @@ void TestSandbox::trackedProcesses() {
 	QCOMPARE(events.count("started"), 0);
 	QCOMPARE(alive(), 64);
 
+	// One that is started again as soon as the last of them is gone.
+	auto* sandbox = qobject_cast<Sandbox*>(relay);
+	QVERIFY(sandbox);
+	const auto again = QObject::connect(sandbox, &Sandbox::trackedProgramsChanged, this, [&] {
+		if (sandbox->trackedPrograms() == 0) relay->setProperty("running", true);
+	});
 	relay->setProperty("running", false);
+	QObject::disconnect(again);
 	QTRY_COMPARE(alive(), 0);
 	QCOMPARE(started().size(), 1 + 64);
+	QTRY_VERIFY(relay->property("ready").toBool());
+	relay->setProperty("running", false);
+	QVERIFY(!relay->property("ready").toBool());
 }
 
 // Only the programs in hostPrograms are the shell's to run.
@@ -1239,7 +1251,7 @@ void TestSandbox::hostProgramSignals() {
 
 	// NOLINTBEGIN(misc-include-cleaner)
 	signal(SIGSTOP);
-	QTest::qWait(700);
+	QTest::qWait(300);
 	QVERIFY(!grows());
 	signal(SIGCONT);
 	QVERIFY(QTest::qWaitFor(grows));

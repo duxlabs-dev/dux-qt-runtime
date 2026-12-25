@@ -103,7 +103,8 @@ void passSignal(int number) {
 	errno = error;
 }
 
-// What the shell's program is to get in this one's place. SIGSTOP the worker sees by itself.
+// What the shell's program is to get in this one's place. SIGSTOP cannot be caught; see
+// ProgramRelay::passStop().
 sigset_t passedSignals() {
 	sigset_t signals;
 	sigemptyset(&signals);
@@ -182,12 +183,11 @@ bool sendCall(int calls, Call& call, int argc, char** argv) {
 	line.at(RELAY_CALL_LENGTH) = '\n';
 
 	while (write(calls, line.data(), line.size()) == -1) {
-		if (errno != EAGAIN && errno != EINTR) {
+		if (errno == EAGAIN) waitFor(calls, POLLOUT);
+		else if (errno != EINTR) {
 			removeCall(call);
 			return false;
 		}
-
-		(void) poll(nullptr, 0, 10);
 	}
 
 	return true;
@@ -222,26 +222,26 @@ int relayProgram(const char* name, int argc, char** argv) {
 	// Input is read once the pipe to the worker has room for a frame of this size, which is when
 	// it is writable at all. So writing never waits, and the output is always seen to end.
 	constexpr size_t inputSize = PIPE_BUF - FRAME_HEAD;
-	// Milliseconds between looks at whether the worker has the call, and seconds it gets.
-	constexpr auto takenCheck = 20;
-	constexpr auto takenLimit = 30;
+	// Milliseconds that the worker gets to take the call.
+	constexpr auto takenLimit = 30000;
 	auto inputWanted = false;
 	auto inputReady = false;
 	auto inputEnded = false;
-	// Once the worker has opened both pipes and removed their names, they end with it.
+	// If the worker has answered at all. The first it sends is FRAME_TAKEN.
 	auto taken = false;
 	timespec started = {};
 	(void) clock_gettime(CLOCK_MONOTONIC, &started);
 
 	while (true) {
+		auto limit = -1;
+
 		if (!taken) {
-			struct stat info = {};
 			timespec now = {};
 			(void) clock_gettime(CLOCK_MONOTONIC, &now);
-			taken = fstat(call.input, &info) == 0 && info.st_nlink == 0;
-
-			if (taken) close(call.hold);
-			else if (now.tv_sec - started.tv_sec > takenLimit) return giveUp();
+			const auto waited =
+			    (now.tv_sec - started.tv_sec) * 1000 + (now.tv_nsec - started.tv_nsec) / 1000000;
+			if (waited >= takenLimit) return giveUp();
+			limit = static_cast<int>(takenLimit - waited);
 		}
 
 		const auto readInput = inputWanted && !inputEnded && !inputReady;
@@ -252,7 +252,7 @@ int relayProgram(const char* name, int argc, char** argv) {
 		    {.fd = taken ? -1 : calls, .events = 0, .revents = 0},
 		}};
 
-		if (poll(waiting.data(), waiting.size(), taken ? -1 : takenCheck) == -1) {
+		if (poll(waiting.data(), waiting.size(), limit) == -1) {
 			if (errno == EINTR) continue;
 			return 126;
 		}
@@ -267,7 +267,11 @@ int relayProgram(const char* name, int argc, char** argv) {
 			for (auto i = 0; i < 4; i++) size |= static_cast<uint32_t>(head.at(i + 1)) << (8 * i);
 			if (size > data.size() || !readAll(call.output, data.data(), size)) return unreachable(name);
 
+			if (!taken) close(call.hold);
+			taken = true;
+
 			const auto type = static_cast<char>(head.at(0));
+			if (type == FRAME_TAKEN) continue;
 			if (type == FRAME_EXIT) return size == 1 ? static_cast<unsigned char>(data.at(0)) : 126;
 
 			if (type == FRAME_INPUT_WANTED) {

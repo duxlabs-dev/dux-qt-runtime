@@ -22,8 +22,12 @@ class ProgramCall;
 // The first directory on the sandbox's PATH has a file for each of Sandbox.hostPrograms, which
 // is the worker's own small program under that name (relayProgram() in program.cpp). It leaves
 // what it was started with in a directory here, says so on a named pipe, and passes on its
-// input, output and exit code over two more, and the signals it gets over the first. What it asks for goes to the shell as the same
-// `process` request a Process of the plugin makes, so the shell decides about it the same way.
+// input, output and exit code over two more, and the signals it gets over the first. What it asks
+// for goes to the shell as the same `process` request a Process of the plugin makes, so the shell
+// decides about it the same way.
+//
+// A SIGSTOP is only passed on if the plugin sent it with Process.signal(): the program does not
+// see it, and nothing tells the worker of one that a script sent.
 class ProgramRelay: public QObject {
 	Q_OBJECT;
 
@@ -35,10 +39,12 @@ public:
 	~ProgramRelay() override;
 	Q_DISABLE_COPY_MOVE(ProgramRelay);
 
+	// A process of the sandbox was stopped, which may be one that asked.
+	void passStop(qint32 processId);
+
 private slots:
 	void onRequests();
 	void updateInputs();
-	void passStops();
 
 private:
 	void open(const QByteArray& name);
@@ -54,8 +60,6 @@ private:
 	QSocketNotifier* notifier = nullptr;
 	QByteArray buffer;
 	QList<ProgramCall*> calls;
-	// Runs while there are any.
-	QTimer stopCheck;
 	// Runs while what was sent since it started counts.
 	QTimer inputWindow;
 	qsizetype windowBytes = 0;
@@ -93,14 +97,12 @@ private:
 	void send(char type, const QByteArray& data);
 	void updateInput();
 	void signal(qint32 signal);
-	void passStop();
 
 	ProgramRelay* owner;
 	// Of the call's directory.
 	QByteArray name;
 	// Of the program that asked, in the sandbox.
 	qint32 pid;
-	bool stopped = false;
 	qint64 handle = 0;
 	int input;
 	int output;

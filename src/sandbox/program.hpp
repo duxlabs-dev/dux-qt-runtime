@@ -34,9 +34,13 @@ constexpr int RELAY_SIGNAL_LENGTH = RELAY_CALL_LENGTH + 2;
 constexpr const char* CALLERS_VARIABLE = "DUX_SANDBOX_CALLERS";
 
 // In a call's directory: `request` holds the callers, the working directory, the program's
-// process id and the command line, each ending in a NUL. The pipe `in` leads to the worker and `out` back. Both carry
-// frames of a type, a length of four bytes with the lowest first, and that many bytes.
+// process id and the command line, each ending in a NUL. The pipe `in` leads to the worker and
+// `out` back. Both carry frames of a type, a length of four bytes with the lowest first, and that
+// many bytes.
 // The program is gone when `in` has no writer left.
+//
+// The worker has opened both pipes and removed their names, and so they end with it.
+constexpr char FRAME_TAKEN = 't';
 constexpr char FRAME_INPUT = 'i';
 constexpr char FRAME_INPUT_END = 'e';
 // The shell's program runs and takes input. Until then the program's own is left alone, as a
