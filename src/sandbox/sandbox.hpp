@@ -340,6 +340,9 @@ class Sandbox // NOLINT(misc-multiple-inheritance)
 	///
 	/// Changes to the other properties apply the next time the worker starts.
 	Q_PROPERTY(bool running READ isRunning WRITE setRunning NOTIFY runningChanged);
+	/// The process id of the worker's bubblewrap, which everything in the sandbox runs under.
+	/// 0 if the worker is not running.
+	Q_PROPERTY(qint64 processId READ processId NOTIFY runningChanged);
 	/// If the worker has confined itself and loaded its entry.
 	Q_PROPERTY(bool ready READ isReady NOTIFY readyChanged);
 	/// Why the worker last failed to start or stopped unexpectedly. Empty if it did not.
@@ -419,6 +422,7 @@ public:
 	void setContext(const QJsonObject& context);
 
 	[[nodiscard]] bool isRunning() const { return this->process != nullptr; }
+	[[nodiscard]] qint64 processId() const { return this->process ? this->process->processId() : 0; }
 	void setRunning(bool running);
 
 	[[nodiscard]] bool isReady() const { return this->mReady; }
