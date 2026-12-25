@@ -100,6 +100,9 @@ jobs:
           qt_runtime_drv=$(nix-store --query --references "$(nix eval --raw "$FLAKE#default.drvPath")" | grep -E -- '-dux-qt-(runtime|base)-[0-9][^/]*\.drv$')
           version=${qt_runtime_drv%.drv}
           version=${version##*-}
+          # dev references out, so pinning it keeps both
+          qt_runtime=$(nix-store --query --binding dev "$qt_runtime_drv")
+          build=$(basename "$qt_runtime" | cut -c1-8)
           pin "$PIN" "$OUT" "$FLAKE#default"
-          # dev references out, so this keeps both
-          pin "$PIN-dux-qt-runtime-$version" "$(nix-store --query --binding dev "$qt_runtime_drv")" "$qt_runtime_drv^dev"
+          # apps lock untagged commits, so one version has several builds
+          pin "dux-qt-runtime-$version-$build" "$qt_runtime" "$qt_runtime_drv^dev"
