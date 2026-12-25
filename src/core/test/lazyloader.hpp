@@ -8,9 +8,9 @@ class TestLazyLoader: public QObject {
 
 private slots:
 	static void waitsForComponent();
-	static void cancelWhileWaiting_data();
+	static void cancelWhileWaiting_data(); // NOLINT(readability-identifier-naming)
 	static void cancelWhileWaiting();
-	static void cancelWhileIncubating_data();
+	static void cancelWhileIncubating_data(); // NOLINT(readability-identifier-naming)
 	static void cancelWhileIncubating();
 	static void cancelFromLoadingChanged();
 	static void activateFromLoadingChanged();

@@ -2,11 +2,12 @@
 #include <memory>
 
 #include <qbytearray.h>
-#include <qcoreapplication.h>
 #include <qcoreevent.h>
 #include <qfile.h>
+#include <qlogging.h>
 #include <qobject.h>
 #include <qpointer.h>
+#include <qqml.h>
 #include <qqmlcomponent.h>
 #include <qqmlengine.h>
 #include <qqmlincubator.h>
@@ -15,7 +16,7 @@
 #include <qtemporarydir.h>
 #include <qtest.h>
 #include <qtestcase.h>
-#include <qtypes.h>
+#include <qtestsupport_core.h>
 #include <qurl.h>
 
 #include "../lazyloader.hpp"
@@ -106,7 +107,7 @@ void TestLazyLoader::waitsForComponent() {
 void TestLazyLoader::cancelWhileWaiting_data() { addCancelRows(); }
 
 void TestLazyLoader::cancelWhileWaiting() {
-	QFETCH(QByteArray, property);
+	QFETCH(const QByteArray, property);
 	Fixture f;
 	auto component = f.loading("a.qml");
 	f.loader.setComponent(component.get());
@@ -125,7 +126,7 @@ void TestLazyLoader::cancelWhileWaiting() {
 void TestLazyLoader::cancelWhileIncubating_data() { addCancelRows(); }
 
 void TestLazyLoader::cancelWhileIncubating() {
-	QFETCH(QByteArray, property);
+	QFETCH(const QByteArray, property);
 	Fixture f;
 	auto component = f.ready("a.qml");
 	f.loader.setComponent(component.get());
@@ -258,7 +259,7 @@ void TestLazyLoader::retryAfterFailure() {
 }
 
 void TestLazyLoader::freesSourceComponent() {
-	Fixture f;
+	const Fixture f;
 	QPointer<QQmlComponent> component;
 	{
 		LazyLoader loader;

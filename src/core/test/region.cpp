@@ -29,7 +29,7 @@ void TestRegion::marginGrowsAllSides_data() {
 }
 
 void TestRegion::marginGrowsAllSides() {
-	QFETCH(qint32, margin);
+	QFETCH(const qint32, margin);
 	PendingRegion region;
 	setGeometry(region, QRect(-4, 7, 40, 30));
 	region.setProperty("radius", 12);

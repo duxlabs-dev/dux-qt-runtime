@@ -37,9 +37,26 @@ void QueryMetadataCommand::exec(qs::ipc::IpcServerConnection* conn) const {
 		auto* registry = IpcHandlerRegistry::forGeneration(generation);
 
 		if (this->target.isEmpty()) {
-			resp << registry->wireTargets();
+			resp << registry->wireTargets() + IpcRemoteTargets::all();
 		} else {
 			auto* handler = registry->findHandler(this->target);
+			const auto* remote = handler ? nullptr : IpcRemoteTargets::find(this->target);
+
+			if (remote) {
+				if (this->name.isEmpty()) {
+					resp << *remote;
+					return;
+				}
+
+				for (const auto& function: remote->functions) {
+					if (function.name != this->name) continue;
+					resp << function;
+					return;
+				}
+
+				resp << EntryNotFound();
+				return;
+			}
 
 			if (handler) {
 				if (this->name.isEmpty()) {
@@ -138,8 +155,30 @@ void StringCallCommand::exec(qs::ipc::IpcServerConnection* conn) const {
 		auto* registry = IpcHandlerRegistry::forGeneration(generation);
 
 		auto* handler = registry->findHandler(this->target);
+
 		if (!handler) {
-			resp << TargetNotFound();
+			const auto* remote = IpcRemoteTargets::find(this->target);
+
+			if (!remote) {
+				resp << TargetNotFound();
+				return;
+			}
+
+			for (const auto& function: remote->functions) {
+				if (function.name != this->function) continue;
+
+				if (function.arguments.length() != this->arguments.length()) {
+					resp << ArgParseFailed {.definition = function, .isCountMismatch = true};
+					return;
+				}
+
+				// The other process checks the arguments and runs it. This does not wait for it.
+				IpcRemoteTargets::call(this->target, this->function, this->arguments);
+				resp << Completed {.isVoid = true, .returnValue = QString()};
+				return;
+			}
+
+			resp << EntryNotFound();
 			return;
 		}
 

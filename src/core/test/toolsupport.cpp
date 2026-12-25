@@ -10,7 +10,6 @@
 #include <qsystemdetection.h>
 #include <qtemporarydir.h>
 #include <qtenvironmentvariables.h>
-#include <qtest.h>
 #include <qtestcase.h>
 #include <qthread.h>
 

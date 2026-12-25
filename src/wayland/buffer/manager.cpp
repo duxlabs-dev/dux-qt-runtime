@@ -4,6 +4,7 @@
 
 #include <drm_fourcc.h>
 #include <qdebug.h>
+#include <qlist.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
 #include <qmatrix4x4.h>
@@ -86,6 +87,20 @@ bool WlBufferManager::initWithoutWindow() {
 	qCDebug(logBuffer) << "Initializing render formats from the platform display";
 	this->p->renderFormatsDone(this->p->dmabuf.initRenderFormatsFromPlatformDisplay());
 	return !this->p->mRenderFormatsFailed;
+}
+
+QList<WlBufferImportFormat> WlBufferManager::importFormats() const {
+	if (!this->p->mRenderFormatsReady || this->p->mRenderFormatsFailed) return {};
+	return this->p->dmabuf.importFormats();
+}
+
+QString WlBufferManager::renderNode() const {
+	if (!this->p->mRenderFormatsReady || this->p->mRenderFormatsFailed) return {};
+	return this->p->dmabuf.renderNodePath();
+}
+
+WlBuffer* WlBufferManager::wrapForeignDmabuf(const ForeignDmabuf& dmabuf, bool hasAlpha) {
+	return dmabuf::LinuxDmabufManager::wrapForeign(dmabuf, hasAlpha);
 }
 
 bool WlBufferManager::isReady() const {

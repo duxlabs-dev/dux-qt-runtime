@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 
@@ -7,6 +8,7 @@
 #include <qlist.h>
 #include <qmatrix4x4.h>
 #include <qobject.h>
+#include <qstring.h>
 #include <qtclasshelpermacros.h>
 #include <qtmetamacros.h>
 #include <qvariant.h>
@@ -78,6 +80,30 @@ struct WlBufferRequest {
 	void reset();
 };
 
+// A dmabuf another process made, as linux-dmabuf describes one. The fds stay the caller's.
+struct ForeignDmabuf {
+	struct Plane {
+		int fd = -1;
+		uint32_t offset = 0;
+		uint32_t stride = 0;
+	};
+
+	uint32_t width = 0;
+	uint32_t height = 0;
+	uint32_t format = 0;
+	uint64_t modifier = 0;
+	int planeCount = 0;
+	std::array<Plane, 4> planes;
+};
+
+// A format the renderer can sample a dmabuf of.
+struct WlBufferImportFormat {
+	uint32_t format = 0;
+	QList<uint64_t> modifiers;
+	// Also usable without naming a modifier.
+	bool implicit = false;
+};
+
 class WlBuffer {
 public:
 	virtual ~WlBuffer() = default;
@@ -141,6 +167,14 @@ public:
 	[[nodiscard]] bool initWithoutWindow();
 	[[nodiscard]] bool isReady() const;
 	[[nodiscard]] WlBuffer* createBuffer(const WlBufferRequest& request);
+
+	// What the renderer can sample. Empty until render formats are known, and if it has none.
+	[[nodiscard]] QList<WlBufferImportFormat> importFormats() const;
+	// Path of the DRM render node the renderer draws with, empty if it has none.
+	[[nodiscard]] QString renderNode() const;
+	// Wraps a dmabuf from a process that is not trusted, for sampling only. Copies the fds.
+	// Its createQsgTexture() returns null instead of aborting when the renderer refuses it.
+	[[nodiscard]] static WlBuffer* wrapForeignDmabuf(const ForeignDmabuf& dmabuf, bool hasAlpha);
 
 signals:
 	void ready();

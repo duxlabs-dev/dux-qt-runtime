@@ -7,7 +7,6 @@
 #include <private/qwaylandintegration_p.h>
 #include <private/qwaylandwindow_p.h>
 #include <qguiapplication.h>
-#include <qnamespace.h>
 #include <qobject.h>
 #include <qpointer.h>
 #include <qstring.h>

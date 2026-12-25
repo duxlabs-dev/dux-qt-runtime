@@ -2,6 +2,7 @@
 #include <csignal> // NOLINT
 #include <utility>
 
+#include <qcontainerfwd.h>
 #include <qdir.h>
 #include <qlist.h>
 #include <qlogging.h>
@@ -20,6 +21,9 @@
 #include "datastream.hpp"
 #include "processcore.hpp"
 
+using qs::io::process::ProcessContext;
+using qs::io::process::ProcessRelay;
+
 Process::Process(QObject* parent): PostReloadHook(parent) {
 	QObject::connect(
 	    QuickshellSettings::instance(),
@@ -30,6 +34,10 @@ Process::Process(QObject* parent): PostReloadHook(parent) {
 }
 
 Process::~Process() {
+	if (this->relayHandle != 0) {
+		if (auto* relay = ProcessRelay::instance()) relay->forget(this->relayHandle);
+	}
+
 	if (this->process != nullptr && this->process->processId() != 0) {
 		// Deleting after the process finishes hides the process destroyed warning in logs
 		QObject::connect(this->process, &QProcess::finished, [p = this->process] { delete p; });
@@ -41,7 +49,7 @@ Process::~Process() {
 
 void Process::onPostReload() { this->startProcessIfReady(); }
 
-bool Process::isRunning() const { return this->process != nullptr; }
+bool Process::isRunning() const { return this->process != nullptr || this->relayHandle != 0; }
 
 void Process::setRunning(bool running) {
 	this->targetRunning = running;
@@ -52,6 +60,11 @@ void Process::setRunning(bool running) {
 
 	if (!this->isRunning()) return;
 
+	if (this->relayHandle != 0) {
+		if (auto* relay = ProcessRelay::instance()) relay->signal(this->relayHandle, SIGTERM);
+		return;
+	}
+
 #ifdef Q_OS_WIN
 	// QProcess::terminate() asks the program's windows to close, which a console program has none of.
 	this->process->kill();
@@ -61,6 +74,7 @@ void Process::setRunning(bool running) {
 }
 
 QVariant Process::processId() const {
+	if (this->relayProcessId != 0) return QVariant::fromValue(this->relayProcessId);
 	if (this->process == nullptr) return QVariant::fromValue(nullptr);
 	return QVariant::fromValue(this->process->processId());
 }
@@ -186,12 +200,15 @@ void Process::setStdinEnabled(bool enabled) {
 		this->process->closeWriteChannel();
 	}
 
+	if (!enabled && this->relayHandle != 0) {
+		if (auto* relay = ProcessRelay::instance()) relay->closeInput(this->relayHandle);
+	}
+
 	emit this->stdinEnabledChanged();
 }
 
 void Process::startProcessIfReady() {
-	if (this->process != nullptr || !this->isPostReload || !this->targetRunning
-	    || this->mCommand.isEmpty())
+	if (this->isRunning() || !this->isPostReload || !this->targetRunning || this->mCommand.isEmpty())
 		return;
 
 	this->targetRunning = false;
@@ -203,6 +220,23 @@ void Process::startProcessIfReady() {
 		cmd = cmd.sliced(7);
 		auto& root = EngineGeneration::findObjectGeneration(this)->rootPath;
 		cmd = root.filePath(cmd.startsWith('/') ? cmd.sliced(1) : cmd);
+	}
+
+	if (auto* relay = ProcessRelay::forCommand(this->mCommand)) {
+		this->stdoutBuffer.clear();
+		this->stderrBuffer.clear();
+
+		this->relayHandle = relay->start(
+		    this,
+		    this->context(),
+		    {
+		        .stdoutWanted = this->mStdoutParser != nullptr,
+		        .stderrWanted = this->mStderrParser != nullptr,
+		        .stdinWanted = this->mStdinEnabled,
+		    }
+		);
+
+		return;
 	}
 
 	auto args = this->mCommand.sliced(1);
@@ -253,6 +287,11 @@ void Process::startDetached() {
 		return;
 	}
 
+	if (auto* relay = ProcessRelay::forCommand(this->mCommand)) {
+		relay->startDetached(this->context());
+		return;
+	}
+
 	auto& cmd = this->mCommand.first();
 	auto args = this->mCommand.sliced(1);
 
@@ -274,7 +313,49 @@ void Process::setupEnvironment(QProcess* process) {
 		process->setWorkingDirectory(this->mWorkingDirectory);
 	}
 
-	qs::io::process::setupProcessEnvironment(process, this->mClearEnvironment, this->mEnvironment);
+	qs::io::process::setupProcessEnvironment(
+	    process,
+	    this->mClearEnvironment,
+	    this->mEnvironment,
+	    this
+	);
+}
+
+ProcessContext Process::context() const {
+	auto context = ProcessContext(this->mCommand);
+	context.setEnvironment(this->mEnvironment);
+	context.setClearEnvironment(this->mClearEnvironment);
+	context.setWorkingDirectory(this->mWorkingDirectory);
+	return context;
+}
+
+void Process::relayStarted(qint64 processId) {
+	this->relayProcessId = processId;
+	this->onStarted();
+}
+
+void Process::relayOutput(bool isStderr, const QByteArray& data) {
+	auto* parser = isStderr ? this->mStderrParser : this->mStdoutParser;
+	if (!parser) return;
+
+	auto incoming = data;
+	parser->parseBytes(incoming, isStderr ? this->stderrBuffer : this->stdoutBuffer);
+}
+
+void Process::relayFinished(qint32 exitCode, bool crashed, const QString& error) {
+	this->relayHandle = 0;
+	this->relayProcessId = 0;
+
+	if (!error.isEmpty()) {
+		// QDebug's operator<< for a list takes the stream by value.
+		// NOLINTNEXTLINE(cppcoreguidelines-slicing)
+		qmlWarning(this) << "Process was not started: " << error << " Command: " << this->mCommand;
+		emit this->runningChanged();
+		this->startProcessIfReady();
+		return;
+	}
+
+	this->processEnded(exitCode, crashed ? QProcess::CrashExit : QProcess::NormalExit);
 }
 
 void Process::onStarted() {
@@ -287,6 +368,10 @@ void Process::onFinished(qint32 exitCode, QProcess::ExitStatus exitStatus) {
 	QObject::disconnect(this->process, nullptr, this, nullptr);
 	this->process->deleteLater();
 	this->process = nullptr;
+	this->processEnded(exitCode, exitStatus);
+}
+
+void Process::processEnded(qint32 exitCode, QProcess::ExitStatus exitStatus) {
 	if (this->mStdoutParser) this->mStdoutParser->streamEnded(this->stdoutBuffer);
 	if (this->mStderrParser) this->mStderrParser->streamEnded(this->stderrBuffer);
 	this->stdoutBuffer.clear();
@@ -323,6 +408,11 @@ void Process::onStderrReadyRead() {
 }
 
 void Process::signal(qint32 signal) {
+	if (this->relayHandle != 0) {
+		if (auto* relay = ProcessRelay::instance()) relay->signal(this->relayHandle, signal);
+		return;
+	}
+
 	if (this->process == nullptr) return;
 
 #ifdef Q_OS_WIN
@@ -336,11 +426,19 @@ void Process::signal(qint32 signal) {
 
 	this->process->kill();
 #else
-	kill(static_cast<qint32>(this->process->processId()), signal); // NOLINT
+	const auto pid = static_cast<qint32>(this->process->processId());
+	kill(pid, signal); // NOLINT
+	// NOLINTNEXTLINE(misc-include-cleaner)
+	if (auto* relay = ProcessRelay::instance(); relay && signal == SIGSTOP) relay->stoppedHere(pid);
 #endif
 }
 
 void Process::write(const QString& data) {
+	if (this->relayHandle != 0) {
+		if (auto* relay = ProcessRelay::instance()) relay->write(this->relayHandle, data.toUtf8());
+		return;
+	}
+
 	if (this->process == nullptr) return;
 	this->process->write(data.toUtf8());
 }

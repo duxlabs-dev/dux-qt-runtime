@@ -1,4 +1,5 @@
 #include "rendercontrol.hpp"
+#include <utility>
 
 #include <qlogging.h>
 #include <qloggingcategory.h>
@@ -18,8 +19,9 @@ QS_LOGGING_CATEGORY(logRenderControl, "quickshell.window.rendercontrol", QtWarni
 WindowRenderControl* (*FACTORY)() = nullptr; // NOLINT
 bool (*USABLE)() = nullptr;                  // NOLINT
 bool ENABLED = false;                        // NOLINT
+bool UNDECIDED = false;                      // NOLINT
 
-bool supported() {
+bool available() {
 	if (!FACTORY || !USABLE) {
 		qCInfo(logRenderControl) << "Render control is unavailable on this platform.";
 		return false;
@@ -31,25 +33,39 @@ bool supported() {
 		return false;
 	}
 
-	if (!USABLE()) {
-		qCWarning(logRenderControl) << "Render control is unavailable: the renderer cannot draw "
-		                               "into dmabufs. Windows use Qt's render loop.";
-		return false;
-	}
-
 	return true;
+}
+
+bool usable() {
+	if (USABLE()) return true;
+	qCWarning(logRenderControl) << "Render control is unavailable: the renderer cannot draw "
+	                               "into dmabufs. Windows use Qt's render loop.";
+	return false;
 }
 } // namespace
 
 // Windows without a render control stay on Qt's render loop, which needs its own animation driver.
 void WindowRenderControl::setEnabled(bool enabled) {
-	ENABLED = enabled && supported();
+	ENABLED = enabled && available() && usable();
 	if (!ENABLED) return;
 	qs::core::FrameAnimationDriver::install();
 	installGlyphCache();
 }
 
-bool WindowRenderControl::enabled() { return ENABLED; }
+void WindowRenderControl::enableWithFirstWindow() {
+	UNDECIDED = available();
+	if (UNDECIDED) qs::core::FrameAnimationDriver::install();
+}
+
+bool WindowRenderControl::enabled() {
+	if (std::exchange(UNDECIDED, false)) {
+		ENABLED = usable();
+		if (ENABLED) installGlyphCache();
+		else qs::core::FrameAnimationDriver::tickUnrequested();
+	}
+
+	return ENABLED;
+}
 
 void WindowRenderControl::setFactory(WindowRenderControl* (*factory)(), bool (*usable)()) {
 	FACTORY = factory;
@@ -57,7 +73,7 @@ void WindowRenderControl::setFactory(WindowRenderControl* (*factory)(), bool (*u
 }
 
 WindowRenderControl* WindowRenderControl::create() {
-	if (!ENABLED) return nullptr;
+	if (!WindowRenderControl::enabled()) return nullptr;
 	return FACTORY();
 }
 

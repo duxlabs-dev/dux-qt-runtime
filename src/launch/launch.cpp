@@ -35,6 +35,10 @@
 #include "../crash/handler.hpp"
 #endif
 
+#ifdef QS_SANDBOX
+#include "../sandbox/worker.hpp"
+#endif
+
 namespace qs::launch {
 
 namespace {
@@ -327,13 +331,24 @@ int launch(const LaunchArgs& args, char** argv) {
 		QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 	}
 
-	if (pragmas.renderControl) qs::window::WindowRenderControl::setEnabled(true);
+	if (pragmas.renderControl) {
+		// A worker may have no windows, and the graphics driver is much of what one weighs.
+		if (args.sandboxWorker) qs::window::WindowRenderControl::enableWithFirstWindow();
+		else qs::window::WindowRenderControl::setEnabled(true);
+	}
 
-	qs::ipc::IpcServer::start();
+	if (!args.sandboxWorker) qs::ipc::IpcServer::start();
+#ifdef QS_SANDBOX
+	if (args.sandboxWorker) qs::sandbox::workerStarted();
+#endif
 	QsPaths::instance()->createLock();
 
 	const auto root = RootWrapper(args.configPath, shellId, diskCache);
 	QGuiApplication::setQuitOnLastWindowClosed(false);
+
+#ifdef QS_SANDBOX
+	if (args.sandboxWorker) qs::sandbox::workerLoaded();
+#endif
 
 	exitDaemon(0);
 

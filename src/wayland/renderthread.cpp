@@ -212,6 +212,7 @@ std::shared_ptr<RenderThread> RenderThread::acquire(QQuickWindow* window) {
 
 void RenderThread::checkGraphicsReset() {
 	if (!this->device || this->device->backend() != QRhi::OpenGLES2) return;
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
 	const auto* handles = static_cast<const QRhiGles2NativeHandles*>(this->device->nativeHandles());
 	auto* context = handles->context;
 	auto* surface = context->surface();

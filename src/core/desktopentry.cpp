@@ -259,6 +259,15 @@ void DesktopEntry::updateActions(const QVector<DesktopActionData>& newActions) {
 }
 
 void DesktopEntry::execute() const {
+	using qs::io::process::ProcessRelay;
+	const auto byId = QList<QString> {"gtk-launch", this->mId};
+
+	// In a sandbox the application is not there to be started, but may be the shell's to start.
+	if (!ProcessRelay::forCommand(this->bCommand.value()) && ProcessRelay::forCommand(byId)) {
+		DesktopEntry::doExec(byId, QString());
+		return;
+	}
+
 	DesktopEntry::doExec(this->bCommand.value(), this->bWorkingDirectory.value());
 }
 

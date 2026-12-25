@@ -80,6 +80,11 @@ else()
 	add_subdirectory(wayland/fallback)
 endif()
 
+# After wayland: reuses its protocol targets.
+if (WAYLAND AND SANDBOX)
+	add_subdirectory(sandbox)
+endif()
+
 if (X11)
 	add_subdirectory(x11)
 endif()
