@@ -68,29 +68,38 @@ jobs:
         run: |
           set -euo pipefail
           out=$(nix eval --raw "$FLAKE#default.outPath")
+          echo "out=$out" >> "$GITHUB_OUTPUT"
           if nix path-info --store "$CACHE_URL" "$out" >/dev/null 2>&1; then
             echo "hit=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build
         if: steps.cached.outputs.hit != 'true'
-        run: nix build "$FLAKE#default" --out-link result -L
+        run: nix build "$FLAKE#default" --no-link -L
 
-      - name: Pin the latest build of the branch
-        if: steps.cached.outputs.hit != 'true'
+      - name: Pin the latest build of the branch and its runtime version
         env:
           NIKS3: ${{ steps.cache.outputs.binary-dir }}/niks3
           TOKEN_SCRIPT: ${{ steps.cache.outputs.auth-token-script }}
           PIN: ${{ github.event.repository.name }}-${{ github.ref_name }}-${{ matrix.system }}${{ matrix.nixpkgs != 'locked' && format('-{0}', matrix.nixpkgs) || '' }}
+          OUT: ${{ steps.cached.outputs.out }}
         run: |
           set -euo pipefail
           case "$GITHUB_REF_NAME" in
             master | stable | stable-*) ;;
             *) echo "not pinning $GITHUB_REF_NAME"; exit 0 ;;
           esac
+          # cached paths are pinned without downloading them
           pin() {
+            if "$NIKS3" pins create --server-url "$CACHE_URL" --auth-token-script "$TOKEN_SCRIPT" "$1" "$2"; then
+              return
+            fi
+            nix build --no-link "$3"
             "$NIKS3" push --server-url "$CACHE_URL" --auth-token-script "$TOKEN_SCRIPT" --pin "$1" "$2"
           }
           qt_runtime_drv=$(nix-store --query --references "$(nix eval --raw "$FLAKE#default.drvPath")" | grep -E -- '-dux-qt-(runtime|base)-[0-9][^/]*\.drv$')
-          pin "$PIN" "$(readlink -f result)"
-          pin "$PIN-dux-qt-runtime" "$(nix build --no-link --print-out-paths "$qt_runtime_drv^out")"
+          version=${qt_runtime_drv%.drv}
+          version=${version##*-}
+          pin "$PIN" "$OUT" "$FLAKE#default"
+          # dev references out, so this keeps both
+          pin "$PIN-dux-qt-runtime-$version" "$(nix-store --query --binding dev "$qt_runtime_drv")" "$qt_runtime_drv^dev"
