@@ -1,0 +1,389 @@
+== start
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> bind 31 PipeWire:Interface:Metadata 3
+generation 1 of 1
+== track([40, 41])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.400|0.400,0.400|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> bind 30 PipeWire:Interface:Device 3
+> bind 40 PipeWire:Interface:Node 3
+> bind 41 PipeWire:Interface:Node 3
+> enumerate 30 #13 0 4294967295
+> enumerate 40 #2 0 4294967295
+> enumerate 41 #2 0 4294967295
+generation 1 of 1
+== volumes(40, [0.5, 0.5])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.500|0.500,0.500|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> set 30 (#13 0 {0x40009 #13 0x3=1 0x1=4 0xa={0x40002 #2 0x10008=[0.1250 0.1250]} 0xd=true})
+generation 1 of 1
+== volumes(40, [0.6, 0.6])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.600|0.600,0.600|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+generation 1 of 1
+== volumes(40, [0.7, 0.7])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.700|0.700,0.700|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+generation 1 of 1
+== the device answers
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.500|0.500,0.500|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 30 #13 0 4294967295
+> set 30 (#13 0 {0x40009 #13 0x3=1 0x1=4 0xa={0x40002 #2 0x10008=[0.3430 0.3430]} 0xd=true})
+generation 1 of 1
+== and again
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.700|0.700,0.700|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 30 #13 0 4294967295
+generation 1 of 1
+== volumes(40, [0.705, 0.7])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.702|0.705,0.700|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+generation 1 of 1
+== mute(40, true)
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  true|0.702|0.705,0.700|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> set 30 (#13 0 {0x40009 #13 0x3=1 0x1=4 0xa={0x40002 #2 0x10004=true} 0xd=true})
+generation 1 of 1
+== muted by the device
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  true|0.700|0.700,0.700|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 30 #13 0 4294967295
+generation 1 of 1
+== volumes of the node, which don't count
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  true|0.700|0.700,0.700|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 40 #2 0 4294967295
+generation 1 of 1
+== another route
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  true|0.700|0.700,0.700|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 30 #13 0 4294967295
+generation 1 of 1
+== volumes(40, [0.3, 0.3])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  true|0.300|0.300,0.300|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> set 40 (#2 0 {0x40002 #2 0x10008=[0.0270 0.0270]})
+generation 1 of 1
+== both routes
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.800|0.800,0.800|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 30 #13 0 4294967295
+generation 1 of 1
+== volumes(40, [0.81, 0.8])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.805|0.810,0.800|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> set 30 (#13 0 {0x40009 #13 0x3=1 0x1=5 0xa={0x40002 #2 0x10008=[0.5314 0.5120]} 0xd=true})
+generation 1 of 1
+== pro audio
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,device.profile.pro=true,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.100|0.100,0.100|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 40 #2 0 4294967295
+generation 1 of 1
+== volumes(40, [0.9, 0.8])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,device.profile.pro=true,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.850|0.900,0.800|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|true|media.class=Audio/Source,node.name=alsa_input,object.serial=123
+  true|0.500|0.500|Mono
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> set 40 (#2 0 {0x40002 #2 0x10008=[0.7290 0.5120]})
+generation 1 of 1
+== track([])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  true|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> release 30
+> release 40
+> release 41
+generation 1 of 1
+== track([40])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|true|card.profile.device=1,device.id=30,device.profile.pro=true,k=é,media.class=Audio/Sink,node.description=Built-in Audio,node.name=alsa_output,node.nick=Speakers,object.serial=123
+  false|0.100|0.100,0.100|Front Left,Front Right
+N 41|alsa_input|||AudioSource|false|false|false|
+  true|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> bind 30 PipeWire:Interface:Device 3
+> bind 40 PipeWire:Interface:Node 3
+> enumerate 30 #13 0 4294967295
+> enumerate 40 #2 0 4294967295
+generation 1 of 1
+== track([])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  true|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> release 30
+> release 40
+generation 1 of 1

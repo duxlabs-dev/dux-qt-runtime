@@ -1,0 +1,240 @@
+== start
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> bind 31 PipeWire:Interface:Metadata 3
+generation 1 of 1
+== sink(42)
+true 40 41 42 null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> metadata 31 (0 "default.configured.audio.sink" "Spa:String:JSON" "{\"name\":\"Firefox\"}")
+generation 1 of 1
+== sink(40)
+true 40 41 40 null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> metadata 31 (0 "default.configured.audio.sink" "Spa:String:JSON" "{\"name\":\"alsa_output\"}")
+generation 1 of 1
+== source(40)
+true 40 41 40 null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+generation 1 of 1
+== source(41)
+true 40 41 40 41
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> metadata 31 (0 "default.configured.audio.source" "Spa:String:JSON" "{\"name\":\"alsa_input\"}")
+generation 1 of 1
+== source(null)
+true 40 41 40 null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> metadata 31 (0 "default.configured.audio.source" "Spa:String:JSON" null)
+generation 1 of 1
+== sink(null)
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> metadata 31 (0 "default.configured.audio.sink" "Spa:String:JSON" null)
+generation 1 of 1
+== the default is replaced by one with its name
+true 60 41 null null
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+N 60|alsa_output|||AudioSink|true|false|false|
+  false|0.000||
+L 50|42|null|unlinked
+L 51|42|null|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|null|unlinked
+generation 1 of 3
+== the default goes
+true null 41 null null
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|null|unlinked
+L 51|42|null|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|null|unlinked
+generation 1 of 4
+== and comes back
+true 61 41 null null
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+N 61|alsa_output|||AudioSink|true|false|false|
+  false|0.000||
+L 50|42|null|unlinked
+L 51|42|null|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|null|unlinked
+generation 1 of 5
+== there is no default
+true null 41 null null
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+N 61|alsa_output|||AudioSink|true|false|false|
+  false|0.000||
+L 50|42|null|unlinked
+L 51|42|null|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|null|unlinked
+generation 1 of 5
+== another default
+true null 41 null null
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+N 61|alsa_output|||AudioSink|true|false|false|
+  false|0.000||
+L 50|42|null|unlinked
+L 51|42|null|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|null|unlinked
+generation 1 of 5
+== which comes
+true 62 41 null null
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+N 61|alsa_output|||AudioSink|true|false|false|
+  false|0.000||
+N 62|nothing|||AudioSink|true|false|false|
+  false|0.000||
+L 50|42|null|unlinked
+L 51|42|null|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|null|unlinked
+generation 1 of 6

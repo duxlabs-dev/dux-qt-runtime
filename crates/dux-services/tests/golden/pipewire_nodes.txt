@@ -1,0 +1,283 @@
+== start
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|false|
+  false|0.000||
+N 43|v4l2_input|||VideoSource|false|false|false|
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> bind 31 PipeWire:Interface:Metadata 3
+generation 1 of 1
+== track([42, 43])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  false|0.800|0.900,0.700|Front Left,Front Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> bind 42 PipeWire:Interface:Node 3
+> bind 43 PipeWire:Interface:Node 3
+> enumerate 42 #2 0 4294967295
+generation 1 of 1
+== volume(42, 0.4)
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  false|0.400|0.450,0.350|Front Left,Front Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> set 42 (#2 0 {0x40002 #2 0x10008=[0.0911 0.0429]})
+generation 1 of 1
+== volumes(42, [0.25, -1])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  false|0.125|0.250,0.000|Front Left,Front Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> set 42 (#2 0 {0x40002 #2 0x10008=[0.0156 0.0000]})
+generation 1 of 1
+== volumes(42, [0.25])
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  false|0.125|0.250,0.000|Front Left,Front Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+generation 1 of 1
+== volume(42, 0)
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  false|0.000|0.000,0.000|Front Left,Front Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> set 42 (#2 0 {0x40002 #2 0x10008=[0.0000 0.0000]})
+generation 1 of 1
+== volume(42, 0.5)
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  false|0.500|0.500,0.500|Front Left,Front Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> set 42 (#2 0 {0x40002 #2 0x10008=[0.1250 0.1250]})
+generation 1 of 1
+== mute(42, true)
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  true|0.500|0.500,0.500|Front Left,Front Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> set 42 (#2 0 {0x40002 #2 0x10004=true})
+generation 1 of 1
+== mute(42, true)
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  true|0.500|0.500,0.500|Front Left,Front Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+generation 1 of 1
+== mute(41, true)
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  true|0.500|0.500,0.500|Front Left,Front Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+generation 1 of 1
+== volume(41, 0.5)
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  true|0.500|0.500,0.500|Front Left,Front Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+generation 1 of 1
+== volumes from elsewhere
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  false|0.200|0.100,0.200,0.300|Front Left,Front Right,Aux 2
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 42 #2 0 4294967295
+generation 1 of 1
+== volumes without channels
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  false|0.100|0.100,0.100,0.100,0.100,0.100,0.100|Front Left,Front Right,Front Center,Low Frequency Effects,Side Left,Side Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 42 #2 0 4294967295
+generation 1 of 1
+== too few channels
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,node.name=Firefox,object.serial=123
+  false|0.100|0.100,0.100,0.100,0.100,0.100,0.100|Front Left,Front Right,Front Center,Low Frequency Effects,Side Left,Side Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 42 #2 0 4294967295
+generation 1 of 1
+== other properties
+true 40 41 null null
+N 40|alsa_output|Built-in Audio|Speakers|AudioSink|true|false|false|
+  false|0.000||
+N 41|alsa_input|||AudioSource|false|false|false|
+  false|0.000||
+N 42|Firefox|||AudioOutStream|true|true|true|media.class=Stream/Output/Audio,media.name=Song,node.name=Firefox,object.serial=123
+  false|0.100|0.100,0.100,0.100,0.100,0.100,0.100|Front Left,Front Right,Front Center,Low Frequency Effects,Side Left,Side Right
+N 43|v4l2_input|||VideoSource|false|false|true|media.class=Video/Source,node.name=v4l2_input,object.serial=123
+N 44|Dummy-Driver|||Untracked|false|false|false|
+N 45|meter|||AudioInStream|false|true|false|
+  false|0.000||
+L 50|42|40|unlinked
+L 51|42|40|unlinked
+L 52|41|45|unlinked
+G 41|45|unlinked
+G 42|40|unlinked
+> enumerate 42 #2 0 4294967295
+generation 1 of 1
