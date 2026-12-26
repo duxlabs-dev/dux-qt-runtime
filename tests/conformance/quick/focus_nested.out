@@ -1,0 +1,21 @@
+start a:true/false b:false/false c:false/false
+a a:true/false b:false/false c:false/false
+b a:false/false b:true/false c:false/false
+unplaced ta:true/false tb:false/false tc:false/false
+ta ta:true/false tb:false/false tc:false/false
+tb ta:false/false tb:true/false tc:false/false
+placed ta:false/false tb:true/false tc:false/false
+ta ta:true/false tb:false/false tc:false/false
+tb ta:false/false tb:true/false tc:false/false
+s1 a:false/false b:true/false c:false/false
+true false
+shown a:false/false b:true/false c:false/false ta:false/false tb:true/false tc:false/false
+off off:true/false b:true/false
+on off:true/false b:true/false
+alone alone:true/false off:false/false
+alone alone:true/false off:false/false
+hidden b:true/false alone:true/false
+a a:true/false b:false/false alone:false/false
+shown a:true/false b:false/false alone:false/false
+t ta:false/false tb:true/false tc:false/false
+t ta:false/false tb:true/false tc:false/false a:true/false alone:false/false

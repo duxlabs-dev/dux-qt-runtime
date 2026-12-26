@@ -1,0 +1,38 @@
+item deep
+deep active true
+inner active true
+outer active true
+--one
+item side
+deep active false
+inner focus false
+inner active false
+side focus true
+side active true
+--two
+item deep
+side focus false
+side active false
+inner focus true
+inner active true
+deep active true
+--three
+far focus true
+item far
+deep active false
+inner active false
+outer focus false
+outer active false
+other focus true
+other active true
+far active true
+item undefined
+far active false
+other active false
+item far
+far active true
+other active true
+--four
+item other
+far focus false
+far active false

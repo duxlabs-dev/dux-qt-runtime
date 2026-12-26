@@ -1,0 +1,70 @@
+HelpContents 1 | F1
+WhatsThis 2 | Shift+F1
+Open 3 | Ctrl+O
+Close 4 | Ctrl+F4
+Save 5 | Ctrl+S
+New 6 | Ctrl+N
+Delete 7 | Del
+Cut 8 | Ctrl+X
+Copy 9 | Ctrl+C
+Paste 10 | Ctrl+V
+Undo 11 | Ctrl+Z
+Redo 12 | Ctrl+Y
+Back 13 | Alt+Left
+Forward 14 | Alt+Right
+Refresh 15 | F5
+ZoomIn 16 | Ctrl++
+ZoomOut 17 | Ctrl+-
+Print 18 | Ctrl+P
+AddTab 19 | Ctrl+T
+NextChild 20 | Ctrl+Tab
+PreviousChild 21 | Ctrl+Shift+Backtab
+Find 22 | Ctrl+F
+FindNext 23 | F3
+FindPrevious 24 | Shift+F3
+Replace 25 | Ctrl+H
+SelectAll 26 | Ctrl+A
+Bold 27 | Ctrl+B
+Italic 28 | Ctrl+I
+Underline 29 | Ctrl+U
+MoveToNextChar 30 | Right
+MoveToPreviousChar 31 | Left
+MoveToNextWord 32 | Ctrl+Right
+MoveToPreviousWord 33 | Ctrl+Left
+MoveToNextLine 34 | Down
+MoveToPreviousLine 35 | Up
+MoveToNextPage 36 | PgDown
+MoveToPreviousPage 37 | PgUp
+MoveToStartOfLine 38 | Home
+MoveToEndOfLine 39 | End
+MoveToStartOfBlock 40 | 
+MoveToEndOfBlock 41 | 
+MoveToStartOfDocument 42 | Ctrl+Home
+MoveToEndOfDocument 43 | Ctrl+End
+SelectNextChar 44 | Shift+Right
+SelectPreviousChar 45 | Shift+Left
+SelectNextWord 46 | Ctrl+Shift+Right
+SelectPreviousWord 47 | Ctrl+Shift+Left
+SelectNextLine 48 | Shift+Down
+SelectPreviousLine 49 | Shift+Up
+SelectNextPage 50 | Shift+PgDown
+SelectPreviousPage 51 | Shift+PgUp
+SelectStartOfLine 52 | Shift+Home
+SelectEndOfLine 53 | Shift+End
+SelectStartOfBlock 54 | 
+SelectEndOfBlock 55 | 
+SelectStartOfDocument 56 | Ctrl+Shift+Home
+SelectEndOfDocument 57 | Ctrl+Shift+End
+DeleteStartOfWord 58 | Ctrl+Backspace
+DeleteEndOfWord 59 | Ctrl+Del
+DeleteEndOfLine 60 | 
+InsertParagraphSeparator 61 | Enter
+InsertLineSeparator 62 | Shift+Enter
+SaveAs 63 | Ctrl+Shift+S
+Preferences 64 | 
+Quit 65 | 
+FullScreen 66 | F11
+Deselect 67 | 
+DeleteCompleteLine 68 | 
+Backspace 69 | 
+Cancel 70 | Esc

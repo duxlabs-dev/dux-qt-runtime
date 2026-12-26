@@ -1,0 +1,35 @@
+override 65 false
+pressed 65 "a" 0 false false
+parent 65 false
+override 16777220 false
+return true
+pressed 16777220 "\r" 0 false false
+parent 16777220 false
+parent released 16777220 false
+override 53 false
+5 5
+parent released 53 false
+override 16777234 false
+left
+parent released 16777234 false
+override 16777248 false
+pressed 16777248 "" 33554432 false false
+parent 16777248 false
+override 66 false
+pressed 66 "b" 33554432 false false
+parent 66 false
+parent released 66 false
+parent released 16777248 false
+override 16777249 false
+pressed 16777249 "" 67108864 false false
+parent 16777249 false
+override 67 false
+pressed 67 "c" 67108864 false false
+parent 67 false
+parent released 67 false
+parent released 16777249 false
+override 16777216 false
+escape
+pressed 16777216 "\u001b" 0 false false
+parent 16777216 false
+parent released 16777216 false

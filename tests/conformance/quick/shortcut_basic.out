@@ -1,0 +1,17 @@
+W file:///conformance/quick/shortcut_basic.qml:17:5: QML Shortcut: Shortcut: Only binding to one of multiple key bindings associated with 15. Use 'sequences: [ <key> ]' to bind to all of them.
+key 16777249 67108864
+save
+key 83 0
+escape
+refresh
+key 16777249 67108864
+chord
+key 16777249 67108864
+key 16777248 33554432
+key 16777249 100663296
+redo or x
+key 16777249 67108864
+key 83 67108864
+escape
+key 16777249 67108864
+key 83 67108864

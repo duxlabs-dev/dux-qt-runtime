@@ -1,0 +1,19 @@
+space
+32 " " 0 0 false false
+enter
+16777221 "\r" 536870912 0 false false
+delete
+16777223 "" 0 0 false false
+16777219 "\b" 0 0 false false
+16777268 "" 0 0 false true
+tab
+16777217 "\t" 0 0 false false
+menu
+16777301 "" 0 0 false false
+asterisk
+42 "*" 0 0 false false
+number
+35 "#" 0 0 false false
+16777238 "" 0 0 false false
+16777249 "" 67108864 0 false false
+90 "z" 67108864 0 true false

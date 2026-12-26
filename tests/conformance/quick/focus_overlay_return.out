@@ -1,0 +1,18 @@
+  -> main
+start active main main true true search false false field false false
+  -> field
+open active field main false false search true true field true true
+  -> ?
+  -> main
+close active main main true true search false false field true false
+  -> field
+open active field main false false search true true field true true
+other shown active field main false false search true true field true true
+  -> ?
+  -> main
+close active main main true true search false false field true false
+  -> none
+later active none main true false search false false field true false
+hidden active none main true false search false false field true false
+  -> main
+end active main main true true search false false field true false

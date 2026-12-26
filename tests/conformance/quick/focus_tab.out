@@ -1,0 +1,12 @@
+item content
+item a
+item b
+item c
+item d
+item c
+stop
+W QQuickItem: Cannot set activeFocusOnTab to false once item is the active focus item.
+item a
+item b
+item c
+b d a a a
