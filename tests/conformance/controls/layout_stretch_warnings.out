@@ -1,0 +1,17 @@
+W file:///conformance/controls/layout_stretch_warnings.qml:25:18: QML Text: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/controls/layout_stretch_warnings.qml:22:9: QML Rectangle: verticalStretchFactor requires fillHeight to also be set to true
+W file:///conformance/controls/layout_stretch_warnings.qml:13:9: QML Rectangle: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/controls/layout_stretch_warnings.qml:14:9: QML Rectangle: verticalStretchFactor requires fillHeight to also be set to true
+W file:///conformance/controls/layout_stretch_warnings.qml:18:9: QML Rectangle: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/controls/layout_stretch_warnings.qml:19:30: QML Rectangle: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/controls/layout_stretch_warnings.qml:19:30: QML Rectangle: verticalStretchFactor requires fillHeight to also be set to true
+W file:///conformance/controls/layout_stretch_warnings.qml:19:30: QML Rectangle: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/controls/layout_stretch_warnings.qml:19:30: QML Rectangle: verticalStretchFactor requires fillHeight to also be set to true
+completed
+width
+implicit
+add
+layout
+W file:///conformance/controls/layout_stretch_warnings.qml:28:41: QML Rectangle: horizontalStretchFactor requires fillWidth to also be set to true
+nowhere
+W file:///conformance/controls/layout_stretch_warnings.qml:28:41: QML Rectangle: horizontalStretchFactor requires fillWidth to also be set to true

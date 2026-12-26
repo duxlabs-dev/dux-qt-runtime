@@ -1,0 +1,30 @@
+ta height 32
+pb height 20
+tc height 32
+td height 32
+te height 32
+te inner 18
+te height 42
+e implicit 47
+td inner 18
+td height 42
+d implicit 47
+tc inner 18
+tc height 42
+c implicit 42
+b implicit 20
+ta inner 18
+ta height 42
+a implicit 42
+e completed 47 47
+d completed 47 47
+c completed 42 42
+pb completed
+pb height 50
+b completed 20 20
+a completed 42 42
+a 42 42 42
+b 20 20 50
+c 42 42 42
+d 47 47 42
+e 47 47 42
