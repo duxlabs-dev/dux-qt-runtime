@@ -1,0 +1,345 @@
+== start
+true|DP-1|1|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|false|false|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|true|true|false|false|DP-1|a1|7
+W 2|2|Normal|2|true|false|false|false|HDMI-1|b2|7
+T a1|One|false|false|1|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+
+== Hyprland.dispatch("exec foot")
+true|DP-1|1|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|false|false|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|true|true|false|false|DP-1|a1|7
+W 2|2|Normal|2|true|false|false|false|HDMI-1|b2|7
+T a1|One|false|false|1|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+
+> dispatch exec foot
+== Hyprland.dispatch("bad")
+true|DP-1|1|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|false|false|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|true|true|false|false|DP-1|a1|7
+W 2|2|Normal|2|true|false|false|false|HDMI-1|b2|7
+T a1|One|false|false|1|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+
+> dispatch bad
+== activate("web")
+true|DP-1|1|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|false|false|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|true|true|false|false|DP-1|a1|7
+W 2|2|Normal|2|true|false|false|false|HDMI-1|b2|7
+T a1|One|false|false|1|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+
+> dispatch hl.dsp.focus({ workspace = "web" })
+== activewindow>>foot,One
+activewindowv2>>a1
+true|DP-1|1|a1
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|false|false|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|true|true|false|false|DP-1|a1|7
+W 2|2|Normal|2|true|false|false|false|HDMI-1|b2|7
+T a1|One|true|false|1|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+activewindow foot;One,activewindowv2 a1;
+== openwindow>>c3,1,foot,Three, the third
+true|DP-1|1|a1
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|false|false|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|true|true|false|false|DP-1|a1,c3|7
+W 2|2|Normal|2|true|false|false|false|HDMI-1|b2|7
+T a1|One|true|false|1|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Three, the third|false|false|1|DP-1|0
+activewindow foot;One,activewindowv2 a1;,openwindow c3;1,foot,Three, the third
+== windowtitlev2>>c3,Now, then
+windowtitlev2>>ffff,Unknown
+true|DP-1|1|a1
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|false|false|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|true|true|false|false|DP-1|a1,c3|7
+W 2|2|Normal|2|true|false|false|false|HDMI-1|b2|7
+T a1|One|true|false|1|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Now, then|false|false|1|DP-1|0
+openwindow c3;1,foot,Three, the third,windowtitlev2 c3;Now, then,windowtitlev2 ffff;Unknown
+== workspacev2>>-1337,web
+true|DP-1|web|a1
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|true|true|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1|a1,c3|7
+W 2|2|Normal|2|true|false|false|false|HDMI-1|b2|7
+T a1|One|true|false|1|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Now, then|false|false|1|DP-1|0
+windowtitlev2 c3;Now, then,windowtitlev2 ffff;Unknown,workspacev2 -1337;web
+== urgent>>c3
+true|DP-1|web|a1
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|true|true|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|true|false|DP-1|a1,c3|7
+W 2|2|Normal|2|true|false|false|false|HDMI-1|b2|7
+T a1|One|true|false|1|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Now, then|false|true|1|DP-1|0
+windowtitlev2 ffff;Unknown,workspacev2 -1337;web,urgent c3;
+== urgent>>b2
+true|DP-1|web|a1
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|true|true|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|true|false|DP-1|a1,c3|7
+W 2|2|Normal|2|true|false|true|false|HDMI-1|b2|7
+T a1|One|true|false|1|DP-1|4
+T b2|Two, too|false|true|2|HDMI-1|4
+T c3|Now, then|false|true|1|DP-1|0
+workspacev2 -1337;web,urgent c3;,urgent b2;
+== activewindowv2>>c3
+true|DP-1|web|c3
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|true|true|false|true|DP-1||7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1|a1,c3|7
+W 2|2|Normal|2|true|false|true|false|HDMI-1|b2|7
+T a1|One|false|false|1|DP-1|4
+T b2|Two, too|false|true|2|HDMI-1|4
+T c3|Now, then|true|false|1|DP-1|0
+urgent c3;,urgent b2;,activewindowv2 c3;
+== movewindowv2>>a1,-1337,-1337
+true|DP-1|web|c3
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|true|true|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1|c3|7
+W 2|2|Normal|2|true|false|true|false|HDMI-1|b2|7
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|true|2|HDMI-1|4
+T c3|Now, then|true|false|1|DP-1|0
+urgent b2;,activewindowv2 c3;,movewindowv2 a1;-1337,-1337
+== urgent>>a1
+true|DP-1|web|c3
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|true|true|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1|c3|7
+W 2|2|Normal|2|true|false|true|false|HDMI-1|b2|7
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|true|2|HDMI-1|4
+T c3|Now, then|true|false|1|DP-1|0
+activewindowv2 c3;,movewindowv2 a1;-1337,-1337,urgent a1;
+== focusedmon>>HDMI-1,2
+true|HDMI-1|2|c3
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|null|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|special:notes|11
+W -1337|-1337|Normal|web|true|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1|c3|7
+W 2|2|Normal|2|true|true|false|false|HDMI-1|b2|7
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Now, then|true|false|1|DP-1|0
+movewindowv2 a1;-1337,-1337,urgent a1;,focusedmon HDMI-1;2
+== activespecialv2>>-98,special:notes,DP-1
+activespecialv2>>,,HDMI-1
+true|HDMI-1|2|c3
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|special:notes|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|null|11
+W -1337|-1337|Normal|web|true|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|DP-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1|c3|7
+W 2|2|Normal|2|true|true|false|false|HDMI-1|b2|7
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Now, then|true|false|1|DP-1|0
+focusedmon HDMI-1;2,activespecialv2 -98;special:notes,DP-1,activespecialv2 ;,HDMI-1
+== moveworkspacev2>>1,1,HDMI-1
+true|HDMI-1|2|c3
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|special:notes|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|null|11
+W -1337|-1337|Normal|web|true|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|DP-1||7
+W 1|1|Normal|1|false|false|false|false|HDMI-1|c3|7
+W 2|2|Normal|2|true|true|false|false|HDMI-1|b2|7
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Now, then|true|false|1|HDMI-1|0
+activespecialv2 -98;special:notes,DP-1,activespecialv2 ;,HDMI-1,moveworkspacev2 1;1,HDMI-1
+== createworkspacev2>>5,5
+true|HDMI-1|2|c3
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|special:notes|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|null|11
+W -1337|-1337|Normal|web|true|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1|c3|7
+W 2|2|Normal|2|true|true|false|false|HDMI-1|b2|7
+W 5|5|Normal|5|false|false|false|false|null||0
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Now, then|true|false|1|DP-1|0
+activespecialv2 ;,HDMI-1,moveworkspacev2 1;1,HDMI-1,createworkspacev2 5;5
+== changeworkspaceid>>5,3
+true|HDMI-1|2|c3
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|special:notes|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|null|11
+W -1337|-1337|Normal|web|true|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1|c3|7
+W 2|2|Normal|2|true|true|false|false|HDMI-1|b2|7
+W 3|3|Normal|3|false|false|false|false|null||0
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Now, then|true|false|1|DP-1|0
+moveworkspacev2 1;1,HDMI-1,createworkspacev2 5;5,changeworkspaceid 5;3
+== renameworkspace>>3,mail
+true|HDMI-1|2|c3
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|special:notes|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|null|11
+W -1337|-1337|Normal|web|true|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1|c3|7
+W 2|2|Normal|2|true|true|false|false|HDMI-1|b2|7
+W 3|3|Normal|mail|false|false|false|false|null||0
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Now, then|true|false|1|DP-1|0
+createworkspacev2 5;5,changeworkspaceid 5;3,renameworkspace 3;mail
+== fullscreen>>1
+true|HDMI-1|2|c3
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|special:notes|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|null|11
+W -1337|-1337|Normal|web|true|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1|c3|7
+W 2|2|Normal|2|true|true|false|true|HDMI-1|b2|7
+W 3|3|Normal|mail|false|false|false|false|HDMI-1||7
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+T c3|Now, then|true|false|1|DP-1|0
+changeworkspaceid 5;3,renameworkspace 3;mail,fullscreen 1;
+== closewindow>>c3
+closewindow>>c3
+true|HDMI-1|2|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|special:notes|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|null|11
+W -1337|-1337|Normal|web|true|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1||7
+W 2|2|Normal|2|true|true|false|true|HDMI-1|b2|7
+W 3|3|Normal|mail|false|false|false|false|HDMI-1||7
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+fullscreen 1;,closewindow c3;,closewindow c3;
+== destroyworkspacev2>>3,mail
+true|HDMI-1|2|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|special:notes|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|null|11
+W -1337|-1337|Normal|web|true|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1||7
+W 2|2|Normal|2|true|true|false|true|HDMI-1|b2|7
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+closewindow c3;,closewindow c3;,destroyworkspacev2 3;mail
+== focusedmon>>eDP-1,?
+true|eDP-1|null|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|web|special:notes|11
+M 1|HDMI-1|Screen HDMI-1, big|1920|0|1920|1080|1.25|2|null|11
+M -1|eDP-1||0|0|0|0|0|null|null|0
+W -1337|-1337|Normal|web|true|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|HDMI-1||7
+W 1|1|Normal|1|false|false|false|false|DP-1||7
+W 2|2|Normal|2|true|false|false|true|HDMI-1|b2|7
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|HDMI-1|4
+closewindow c3;,destroyworkspacev2 3;mail,focusedmon eDP-1;?
+== monitoraddedv2>>2,eDP-1,Built in
+true|eDP-1|6|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 2|eDP-1|Screen eDP-1, big|3840|0|1920|1080|1.25|6|null|11
+W -1337|-1337|Normal|web|false|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|null||7
+W 1|1|Normal|1|true|false|false|false|DP-1||7
+W 2|2|Normal|2|false|false|false|true|null|b2|7
+W 6|6|Normal|6|true|true|false|false|eDP-1||0
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|null|4
+destroyworkspacev2 3;mail,focusedmon eDP-1;?,monitoraddedv2 2;eDP-1,Built in
+== monitorremoved>>HDMI-1
+true|eDP-1|6|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 2|eDP-1|Screen eDP-1, big|3840|0|1920|1080|1.25|6|null|11
+W -1337|-1337|Normal|web|false|false|false|true|DP-1|a1|7
+W -98|-98|Special|special:notes|false|false|false|false|null||7
+W 1|1|Normal|1|true|false|false|false|DP-1||7
+W 2|2|Normal|2|false|false|false|true|null|b2|7
+W 6|6|Normal|6|true|true|false|false|eDP-1||0
+T a1|One|false|false|web|DP-1|4
+T b2|Two, too|false|false|2|null|4
+focusedmon eDP-1;?,monitoraddedv2 2;eDP-1,Built in,monitorremoved HDMI-1;
+== configreloaded>>
+true|eDP-1|6|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 2|eDP-1|Screen eDP-1, big|3840|0|1920|1080|1.25|6|null|11
+W 1|1|Normal|1|true|false|false|false|DP-1||7
+W 6|6|Normal|6|true|true|false|false|eDP-1|d4|7
+T d4|Four|false|false|6|eDP-1|4
+monitoraddedv2 2;eDP-1,Built in,monitorremoved HDMI-1;,configreloaded ;
+== Hyprland.refreshToplevels()
+true|eDP-1|6|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 2|eDP-1|Screen eDP-1, big|3840|0|1920|1080|1.25|6|null|11
+W 1|1|Normal|1|true|false|false|false|DP-1|d4|7
+W 6|6|Normal|6|true|true|false|false|eDP-1||7
+T d4|Moved|false|false|1|DP-1|4
+monitoraddedv2 2;eDP-1,Built in,monitorremoved HDMI-1;,configreloaded ;
+== Hyprland.refreshMonitors()
+true|eDP-1|6|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 2|eDP-1|Screen eDP-1, big|3840|0|1920|1080|1.25|6|null|11
+W 1|1|Normal|1|true|false|false|false|DP-1|d4|7
+W 6|6|Normal|6|true|true|false|false|eDP-1||7
+T d4|Moved|false|false|1|DP-1|4
+monitoraddedv2 2;eDP-1,Built in,monitorremoved HDMI-1;,configreloaded ;
+== Hyprland.refreshWorkspaces()
+true|eDP-1|6|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 2|eDP-1|Screen eDP-1, big|3840|0|1920|1080|1.25|6|null|11
+W 1|1|Normal|1|true|false|false|false|DP-1|d4|7
+W 6|6|Normal|6|true|true|false|false|eDP-1||7
+T d4|Moved|false|false|1|DP-1|4
+monitoraddedv2 2;eDP-1,Built in,monitorremoved HDMI-1;,configreloaded ;
+== something>>else,and,more
+true|eDP-1|6|null
+M 0|DP-1|Screen DP-1, big|0|0|1920|1080|1.25|1|null|11
+M 2|eDP-1|Screen eDP-1, big|3840|0|1920|1080|1.25|6|null|11
+W 1|1|Normal|1|true|false|false|false|DP-1|d4|7
+W 6|6|Normal|6|true|true|false|false|eDP-1||7
+T d4|Moved|false|false|1|DP-1|4
+monitorremoved HDMI-1;,configreloaded ;,something else;and,more
