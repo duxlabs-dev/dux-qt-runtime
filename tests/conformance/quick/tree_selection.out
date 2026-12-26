@@ -1,0 +1,63 @@
+selected [[1:0 1:0 in none]] deselected []
+B | B+ | 1:0
+  [1:0 1:0 in none] | none -1 -1
+selected [[0:0 0:0 in none]] deselected [[1:0 1:0 in none]]
+A | A+ | 0:0
+  [0:0 0:0 in none] | none -1 -1
+selected [[0:0/0:0 0:0/0:0 in 0:0]] deselected [[0:0 0:0 in none]]
+A1 | A1+ | 0:0/0:0
+  [0:0/0:0 0:0/0:0 in 0:0] | none -1 -1
+false true false
+selected [[0:0/1:0 0:0/1:1 in 0:0]] deselected []
+and the row of A2 | A1+ A2+ 4+ | 0:0/0:0 0:0/1:0 0:0/1:1
+  [0:0/0:0 0:0/0:0 in 0:0] [0:0/1:0 0:0/1:1 in 0:0] | none -1 -1
+selected [[0:0 0:0 in none]] deselected []
+and A | A+ A1+ A2+ 4+ | 0:0 0:0/0:0 0:0/1:0 0:0/1:1
+  [0:0/0:0 0:0/0:0 in 0:0] [0:0/1:0 0:0/1:1 in 0:0] [0:0 0:0 in none] | none -1 -1
+false true false true
+selected [] deselected [[0:0/0:0 0:0/0:0 in 0:0]]
+without A1 | A+ A2+ 4+ | 0:0 0:0/1:0 0:0/1:1
+  [0:0/1:0 0:0/1:1 in 0:0] [0:0 0:0 in none] | none -1 -1
+selected [[0:0/0:1 0:0/0:1 in 0:0]] deselected [[0:0 0:0 in none],[0:0/1:0 0:0/1:0 in 0:0]]
+a column below A | 2+ 4+ | 0:0/0:1 0:0/1:1
+  [0:0/0:1 0:0/1:1 in 0:0] | none -1 -1
+false false false true
+false true false true
+[] [0:0/0:1] [0:0/1:1]
+selected [[0:0/1:0 0:0/1:0 in 0:0]] deselected [[0:0/0:1 0:0/0:1 in 0:0]]
+[0:0/1:0] [0:0/1:1] []
+ranges | A2+ 4+ | 0:0/1:0 0:0/1:1
+  [0:0/1:0 0:0/1:1 in 0:0] | none -1 -1
+selected [[1:0 1:0 in none]] deselected [[0:0/1:0 0:0/1:1 in 0:0]]
+current 1:0 was none
+current row 1:0 was none
+current column 1:0 was none
+current B | B+* | 1:0
+  [1:0 1:0 in none] | 1:0 3 0
+selected [[0:0/1:0 0:0/1:0 in 0:0]] deselected [[1:0 1:0 in none]]
+current 0:0/1:0 was 1:0
+current row 0:0/1:0 was 1:0
+current column 0:0/1:0 was 1:0
+current A2 | A2+* | 0:0/1:0
+  [0:0/1:0 0:0/1:0 in 0:0] | 0:0/1:0 2 0
+selected [[0:0/0:0/0:1 0:0/0:0/0:1 in 0:0/0:0]] deselected []
+current 0:0/0:0/0:1 was 0:0/1:0
+current row 0:0/0:0/0:1 was 0:0/1:0
+current column 0:0/0:0/0:1 was 0:0/1:0
+current leaf, not shown | A2+ | 0:0/0:0/0:1 0:0/1:0
+  [0:0/1:0 0:0/1:0 in 0:0] [0:0/0:0/0:1 0:0/0:0/0:1 in 0:0/0:0] | 0:0/0:0/0:1 -1 -1
+A1 open | 3+* A2+ | 0:0/0:0/0:1 0:0/1:0
+  [0:0/1:0 0:0/1:0 in 0:0] [0:0/0:0/0:1 0:0/0:0/0:1 in 0:0/0:0] | 0:0/0:0/0:1 2 1
+A closed |  | 0:0/0:0/0:1 0:0/1:0
+  [0:0/1:0 0:0/1:0 in 0:0] [0:0/0:0/0:1 0:0/0:0/0:1 in 0:0/0:0] | 0:0/0:0/0:1 -1 -1
+current 2:0 was 0:0/0:0/0:1
+current row 2:0 was 0:0/0:0/0:1
+current column 2:0 was 0:0/0:0/0:1
+current C | C* | 0:0/0:0/0:1 0:0/1:0
+  [0:0/1:0 0:0/1:0 in 0:0] [0:0/0:0/0:1 0:0/0:0/0:1 in 0:0/0:0] | 2:0 2 0
+selected [] deselected [[0:0/1:0 0:0/1:0 in 0:0],[0:0/0:0/0:1 0:0/0:0/0:1 in 0:0/0:0]]
+current none was 2:0
+current row none was 2:0
+current column none was 2:0
+nothing |  | 
+   | none -1 -1

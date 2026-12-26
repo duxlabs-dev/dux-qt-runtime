@@ -1,0 +1,11 @@
+[{"n":1},{"n":2}] [5,6] 7 undefined
+[{"n":1},{"n":2}] [5,6] 7 undefined
+[{"n":1},{"n":2}] [5,6] 7 undefined
+[{"n":1},{"n":2}] [5,6] undefined 7
+[{"n":1},{"n":2}] [5,6] undefined 7
+[{"n":1},{"n":2}] [5,6] undefined 7
+[{"n":1},{"n":2}] [5,6] undefined {"n":8}
+[{"n":1},{"n":2}] [5,6] undefined {"n":8}
+[{"n":1},{"n":2}] [5,6] undefined {"n":8}
+1 2
+dm 0

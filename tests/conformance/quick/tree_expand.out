@@ -1,0 +1,31 @@
+2 1
+0 0 false A
+1 0 false B
+expand 0 1
+4 1
+0 0 true A
+1 1 false A1
+2 1 false A2
+3 0 false B
+expand 2 1
+5 1
+0 0 true A
+1 1 false A1
+2 1 true A2
+3 2 false leaf
+4 0 false B
+collapse 0 false
+2 1
+0 0 false A
+1 0 false B
+expand 0 1
+5 1
+0 0 true A
+1 1 false A1
+2 1 true A2
+3 2 false leaf
+4 0 false B
+collapse -1 true
+2 1
+0 0 false A
+1 0 false B

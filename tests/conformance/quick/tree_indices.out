@@ -1,0 +1,11 @@
+2 1 1 true 1 0 0 true A2 A2
+expand 0 2
+5 1
+0 0 true A
+1 1 false A1
+2 1 true A2
+3 2 false leaf
+4 0 false B
+0 1 leaf 3
+1 1
+0 0 false leaf

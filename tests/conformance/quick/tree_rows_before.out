@@ -1,0 +1,17 @@
+expanded 1 1
+expanded 2 1
+current row 3
+B and B1 open | A Bvv -B1vv --leaf+* -B2+ C D+ | 3 3
+rows removed false 0 0
+current row 2
+without A | Bvv -B1vv --leaf+* -B2+ C D+ | 2 3
+rows inserted false 0 0
+current row 3
+one before | first Bvv -B1vv --leaf+* -B2+ C D+ | 3 3
+rows inserted false 2 2
+one after | first Bvv -B1vv --leaf+* -B2+ second C D+ | 3 3
+rows removed false 1 1
+current row -1
+without B | first second C D+ | -1 1
+rows inserted false 1 1
+another B | first B again second C D+ | -1 1

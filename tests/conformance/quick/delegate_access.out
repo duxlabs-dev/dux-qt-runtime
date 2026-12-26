@@ -1,0 +1,19 @@
+0 1 2
+1 a 10 undefined
+1 a 20 undefined
+30 a 30 undefined
+40 a undefined 40
+41 41
+t TypeError: Cannot assign to read-only property "n"
+41 a undefined 41
+u TypeError: Cannot assign to read-only property "n"
+41 41
+60 a undefined 60
+61 61
+10 undefined
+99 undefined
+99 undefined
+undefined 99
+undefined 99
+undefined 99
+10

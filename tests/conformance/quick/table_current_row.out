@@ -1,0 +1,11 @@
+selected 1,0,1,0 deselected 
+B | A B+* C | 1 0
+selected  deselected 
+one more before | new A B+* C | 2 0
+to the top | B+* new A C | 0 0
+one more behind | B+* new A C last | 0 0
+selected  deselected 0,0,0,0
+without it | new* A C last | 0 0
+selected 0,0,0,1 deselected 
+selected 1,0,1,0 deselected 
+selected  deselected 1,0,1,0 0,0,0,0

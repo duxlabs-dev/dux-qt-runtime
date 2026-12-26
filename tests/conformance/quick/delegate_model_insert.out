@@ -1,0 +1,59 @@
+added 0 1
+added 1 2
+2 2 0 1:false:0:items:0 2:false:1:items:1
+-- insert end
+unresolved true 10
+added 2 10
+3 3 0 1:false:0:items:0 2:false:1:items:1 10:true:2:items:-1
+-- insert 0
+unresolved true 11
+added 0 11
+4 4 0 11:true:0:items:-1 1:false:1:items:0 2:false:2:items:1 10:true:3:items:-1
+-- insert g
+unresolved true 12
+added 1 12
+5 5 1 11:true:0:items:-1 12:true:1:items,g:-1 1:false:2:items:0 2:false:3:items:1 10:true:4:items:-1
+-- insert groups
+unresolved true 13
+added 1 13
+6 6 2 11:true:0:items:-1 13:true:1:items,g:-1 12:true:2:items,g:-1 1:false:3:items:0 2:false:4:items:1 10:true:5:items:-1
+-- insert bad
+W file:///conformance/quick/delegate_model_insert.qml:5:5: QML DelegateModel (parent or ancestor of DelegateModelGroup): insert: index out of range
+6 6 2 11:true:0:items:-1 13:true:1:items,g:-1 12:true:2:items,g:-1 1:false:3:items:0 2:false:4:items:1 10:true:5:items:-1
+-- insert no
+6 6 2 11:true:0:items:-1 13:true:1:items,g:-1 12:true:2:items,g:-1 1:false:3:items:0 2:false:4:items:1 10:true:5:items:-1
+-- insert num
+6 6 2 11:true:0:items:-1 13:true:1:items,g:-1 12:true:2:items,g:-1 1:false:3:items:0 2:false:4:items:1 10:true:5:items:-1
+-- create
+unresolved true 14
+added 0 14
+14 true
+7 7 2 14:true:0:items,persistedItems:-1 11:true:1:items:-1 13:true:2:items,g:-1 12:true:3:items,g:-1 1:false:4:items:0 2:false:5:items:1 10:true:6:items:-1
+-- resolve
+W file:///conformance/quick/delegate_model_insert.qml:5:5: QML DelegateModel (parent or ancestor of DelegateModelGroup): resolve: to is not a model item
+7 7 2 14:true:0:items,persistedItems:-1 11:true:1:items:-1 13:true:2:items,g:-1 12:true:3:items,g:-1 1:false:4:items:0 2:false:5:items:1 10:true:6:items:-1
+-- resolve bad
+W file:///conformance/quick/delegate_model_insert.qml:5:5: QML DelegateModel (parent or ancestor of DelegateModelGroup): resolve: to index out of range
+7 7 2 14:true:0:items,persistedItems:-1 11:true:1:items:-1 13:true:2:items,g:-1 12:true:3:items,g:-1 1:false:4:items:0 2:false:5:items:1 10:true:6:items:-1
+-- resolve rev
+W file:///conformance/quick/delegate_model_insert.qml:5:5: QML DelegateModel (parent or ancestor of DelegateModelGroup): resolve: to is not a model item
+7 7 2 14:true:0:items,persistedItems:-1 11:true:1:items:-1 13:true:2:items,g:-1 12:true:3:items,g:-1 1:false:4:items:0 2:false:5:items:1 10:true:6:items:-1
+-- model insert
+added 4 3
+8 8 2 14:true:0:items,persistedItems:-1 11:true:1:items:-1 13:true:2:items,g:-1 12:true:3:items,g:-1 3:false:4:items:0 1:false:5:items:1 2:false:6:items:2 10:true:7:items:-1
+-- model remove
+removed 5
+gone 1
+7 7 2 14:true:0:items,persistedItems:-1 11:true:1:items:-1 13:true:2:items,g:-1 12:true:3:items,g:-1 3:false:4:items:0 2:false:5:items:1 10:true:6:items:-1
+-- remove
+removed 0
+6 6 2 11:true:0:items:-1 13:true:1:items,g:-1 12:true:2:items,g:-1 3:false:3:items:0 2:false:4:items:1 10:true:5:items:-1
+-- item
+11 13 6
+gone 3
+gone 14
+gone 13
+gone 12
+gone 11
+gone 10
+gone 2

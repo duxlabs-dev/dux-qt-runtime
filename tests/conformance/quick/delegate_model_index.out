@@ -1,0 +1,16 @@
+mi QModelIndex(1,0,0x0,QQmlListModel(0xN))
+mi 1
+mi bad QModelIndex()
+mi valid false
+d2 undefined
+p QModelIndex()
+root QModelIndex()
+lm index QModelIndex(1,0,0x0,QQmlListModel(0xN))
+data 2
+data 1
+set root 0
+root QModelIndex(0,0,0x0,QQmlListModel(0xN))
+rowCount 2
+col 1
+hasIndex true
+flags 161
