@@ -1,0 +1,603 @@
+# See record.py.
+
+= typing
+
+t hello world
+k Z ctrl
+k Z ctrl shift
+t !
+k Left
+k Left
+t abc
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl shift
+k Z ctrl shift
+k Return
+t next
+k Return shift
+t x
+k Tab
+t y
+k Escape
+k Z ctrl
+# A new line begins a step of its own, and so does what is typed after it.
+~ "hello worlabc\nnext\nd!" 19 u r | canRedo cursorPosition selectionEnd selectionStart text textEdited
+k Z ctrl
+~ "hello worlabc\nnextd!" 18 u r | cursorPosition selectionEnd selectionStart text textEdited
+
+= erasing
+text: "hello world"
+
+e t.cursorPosition
+k End
+k Backspace
+k Backspace
+k Left
+k Backspace
+k Delete
+k Delete
+e t.undo()
+# Erasing at another place is a step of its own.
+~ "hello wr" 8 u r | canRedo cursorPosition selectionEnd selectionStart text
+e t.undo()
+# Erasing at another place is a step of its own.
+~ "hello wor" 8 u r | text
+e t.undo()
+e t.undo()
+e t.redo()
+
+= replacing a selection
+text: "hello world"
+
+e t.select(0, 5)
+t x
+k Z ctrl
+k Z ctrl
+e t.select(2, 4)
+k Backspace
+k Z ctrl
+e t.select(4, 2)
+k Delete
+k Z ctrl
+e t.cursorPosition = 3
+t yz
+k Backspace
+t q
+k Z ctrl
+k Z ctrl
+k Z ctrl
+
+= words
+text: "foo, bar.baz  qux_a-b \"é日本語 text\"\nnext  line"
+
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl shift
+
+= moving with a selection
+text: "hello world\nline two\n\nthe last one"
+
+k Down
+k Down
+k Down
+k Down
+k Up shift
+k Up
+k End
+k Up
+k Up
+k Up
+k Home shift
+k Right
+k End shift
+k Left
+k End ctrl
+k Home ctrl
+k Right
+k Right
+k Up
+k PageDown
+k PageUp
+k End ctrl shift
+k Up
+k Left shift
+
+= erasing words
+text: "one two  three.four five\nsix seven"
+
+k End ctrl
+k Backspace ctrl
+k Backspace ctrl
+k Backspace ctrl
+k Z ctrl
+k Z ctrl
+k Home ctrl
+k Delete ctrl
+k Delete ctrl
+k Z ctrl
+
+= clipboard
+text: "hello world"
+
+e t.canPaste
+e t.select(0, 5)
+k C ctrl
+e t.canPaste
+k End
+k V ctrl
+k Z ctrl
+e t.select(0, 6)
+k X ctrl
+k Z ctrl
+k A ctrl
+k V ctrl
+e t.paste()
+e t.select(0, 2)
+e t.cut()
+e t.copy()
+
+= setting text
+text: "abc"
+
+t d
+e t.text = "new text"
+e t.undo()
+e t.text = "new text"
+e t.select(1, 3)
+e t.text = "x"
+e t.text = null
+t a
+e t.clear()
+e t.undo()
+e t.text = "two\nlines\tand"
+e t.insert(3, "XY")
+e t.undo()
+e t.insert(99, "XY")
+e t.insert(-1, "XY")
+e t.remove(0, 2)
+e t.remove(3, 1)
+e t.remove(5, 99)
+e t.undo()
+e t.undo()
+e t.select(0, 2)
+e t.insert(1, "in")
+e t.select(3, 5)
+e t.insert(0, "at")
+e t.remove(0, 1)
+e t.remove(3, 3)
+e t.append("more")
+e t.text = ""
+e t.append("one")
+e t.append("two")
+e t.undo()
+# The caret stays: what is undone wasn't at it.
+~ "one" 3 u r | canRedo cursorPosition selectionEnd selectionStart text
+e t.getText(0, 2)
+~ "one" 3 u r |  -> "on"
+e t.getText(2, 0)
+~ "one" 3 u r |  -> "on"
+e t.getText(0, 99)
+~ "one" 3 u r |  -> "one"
+e t.length
+~ "one" 3 u r |  -> 3
+
+= selecting
+text: "hello wide world"
+
+e t.select(2, 5)
+e t.select(5, 2)
+e t.select(-1, 5)
+e t.select(2, 50)
+e t.select(3, 3)
+e t.cursorPosition = 7
+e t.selectWord()
+e t.deselect()
+e t.cursorPosition = 5
+e t.selectWord()
+e t.moveCursorSelection(12)
+e t.moveCursorSelection(1)
+e t.moveCursorSelection(9, TextEdit.SelectWords)
+e t.moveCursorSelection(1, TextEdit.SelectWords)
+e t.cursorPosition = 99
+e t.cursorPosition = -1
+e t.selectAll()
+
+= read only
+readOnly: true; text: "hello"
+
+t x
+k Backspace
+k Right
+k Right shift
+k X ctrl
+k C ctrl
+k V ctrl
+e t.insert(0, "x")
+e t.remove(0, 2)
+e t.undo()
+e t.cut()
+k Return
+k Home
+k A ctrl
+e t.readOnly = false
+t y
+
+= without keys
+selectByKeyboard: false; readOnly: true; text: "hello"
+
+k Right
+k Right shift
+k A ctrl
+
+= the mouse
+text: "hello wide, world\nsecond line"; width: 200; height: 60
+
+click 1 8
+click 40 8
+click 40 8 2
+click 40 8 3
+click 90 8 2
+drag 1 8 40 8
+drag 40 8 40 25
+drag 40 25 1 8
+click 90 8 shift
+drag 40 8 40 25 2
+click 199 8
+click 40 -5
+click 40 55
+click 34 25 3
+e t.positionAt(40, 8)
+e t.positionAt(-10, 25)
+e t.positionAt(500, 25)
+e t.selectByMouse = false
+drag 1 8 40 8
+
+= several lines
+text: "The quick brown fox jumps over the lazy dog"; width: 100; wrapMode: TextEdit.Wrap
+
+k Down
+k Down
+k End
+k Up
+k Home shift
+k Up shift
+k Down
+k Up
+k Up
+click 50 20
+k Down
+click 10 40 2
+
+= surrogates
+text: "a😀é👨‍👩‍👧b"
+
+k Right
+k Right
+k Right
+k Right
+k Right
+k Left
+k Backspace
+k Backspace
+k Home
+k Delete
+k Delete
+e t.cursorPosition = 2
+
+= composing
+text: "ab"
+
+k Right
+ime xy
+ime xyz|1
+commit Q
+ime k
+k Left
+ime k
+e t.text = "new"
+# The user didn't edit it.
+~ "new" 0 | canUndo cursorPosition selectionEnd selectionStart text
+ime k
+focus 0
+# What was being composed stays, where Qt loses it here and leaves it half typed on Wayland.
+~ "knew" 1 u | canUndo cursorPosition editingFinished selectionEnd selectionStart text textEdited
+
+= keeping a selection
+text: "hello"
+
+e t.select(1, 3)
+focus 0
+focus 1
+e t.persistentSelection = true
+e t.select(1, 3)
+focus 0
+
+= overwriting
+overwriteMode: true; text: "hello\nx"
+
+t ab
+k End
+t yz
+k Home
+t o
+k Z ctrl
+# The letter written over comes back; Qt loses it.
+~ "ablloyz\nx" 1 u r | canRedo text textEdited
+
+= composing over a selection
+text: "one two"
+
+k A ctrl
+ime zz|2
+commit done
+k Z ctrl
+k Z ctrl
+k Z ctrl shift
+
+= typing after a selection went
+text: "one two"
+
+k A ctrl
+k Delete
+t ab
+k Z ctrl
+k Z ctrl
+k Z ctrl shift
+k Z ctrl shift
+
+= typing after Backspace took a selection
+text: "one two"
+
+k Home
+k Right
+k Right shift
+k Right shift
+k Right shift
+k Backspace
+t ab
+k Z ctrl
+k Z ctrl
+
+= typing after a cut
+text: "one two"
+
+k Home
+k Right
+k Right shift
+k Right shift
+k Right shift
+e t.cut()
+t ab
+k Z ctrl
+k Z ctrl
+
+= typing after remove()
+text: "one two"
+
+e t.remove(1, 4)
+t ab
+k Z ctrl
+k Z ctrl
+
+= typing elsewhere after a selection went
+text: "one two"
+
+k Home
+k Right
+k Right shift
+k Right shift
+k Right shift
+k Delete
+k Left
+t ab
+k Z ctrl
+k Z ctrl
+
+= composed text after a selection went
+text: "one two"
+
+k A ctrl
+k Delete
+ime k|1
+ime ka|2
+commit xy
+t ab
+k Left
+ime q|1
+ime |0
+k A ctrl
+ime zz|2
+commit done
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+
+= deleting after a selection went
+text: "one two three"
+
+k Home
+k Right
+k Right
+k Right
+k Right
+k Right shift
+k Right shift
+k Right shift
+k Delete
+k Delete
+k Z ctrl
+k Z ctrl
+
+= backspace after a selection went
+text: "one two three"
+
+k Home
+k Right
+k Right
+k Right
+k Right
+k Right shift
+k Right shift
+k Right shift
+k Delete
+k Backspace
+k Backspace
+k Z ctrl
+
+= pastes and typing
+
+t xpastedy
+k Left
+k Left shift
+k Left shift
+k Left shift
+k Left shift
+k Left shift
+k Left shift
+k C ctrl
+k End ctrl
+t n
+k V ctrl
+k V ctrl
+t z
+k Z ctrl
+k Z ctrl
+
+= pastes with a move between
+
+t xpastedy
+k Left
+k Left shift
+k Left shift
+k Left shift
+k C ctrl
+k End ctrl
+t n
+k V ctrl
+k V ctrl
+k End ctrl
+t z
+k Z ctrl
+k Z ctrl
+
+= typing after a paste of lines
+
+t ab
+k Return
+k A ctrl
+k C ctrl
+k End ctrl
+t x
+k V ctrl
+t y
+k Z ctrl
+k Left shift
+k Left shift
+k C ctrl
+k End ctrl
+k V ctrl
+t zz
+k Z ctrl
+k Z ctrl
+
+= typing in front of a paste
+
+t abc
+k Left shift
+k Left shift
+k C ctrl
+k End ctrl
+k V ctrl
+k Left
+t x
+k Z ctrl
+k Z ctrl
+
+= a paste over a selection, then typing
+
+t abcd
+k Left shift
+k Left shift
+k C ctrl
+k V ctrl
+t x
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl shift
+k Z ctrl shift
+
+= words across a line's end
+
+e t.text = "some words heretwo\nlines pasted"
+e t.cursorPosition = 10
+k Right ctrl shift
+k Right ctrl shift
+k Right ctrl shift
+k Right ctrl shift
+k Home ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+
+= words after a double click
+
+e t.text = "some words heretwo\nlines pasted"
+click 60 10 2
+k Right ctrl shift
+k Right ctrl shift
+
+= a word move at the edge with a selection
+
+e t.text = "one two"
+e t.select(3, 0)
+k Left ctrl
+e t.select(4, 7)
+k Right ctrl
+e t.select(4, 7)
+k End
+e t.select(3, 0)
+k Home
+
+= composing between typing
+
+t ab
+ime に
+ime にほ
+commit にほ
+ime 日
+commit 日
+t cd
+commit x
+commit y
+t e
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl

@@ -1,0 +1,167 @@
+# See record.py. `text` is shown without its head and margins of 0.
+
+= typing beside bold
+textFormat: TextEdit.RichText; width: 300
+text: "a <b>bold</b> c"
+
+e t.cursorPosition = 6
+t xy
+e t.cursorPosition = 2
+t z
+k Z ctrl
+k Z ctrl
+k Z ctrl shift
+e t.cursorPosition = 5
+k Return
+t q
+k Z ctrl
+k Z ctrl
+e t.select(4, 8)
+t n
+k Z ctrl
+
+= blocks
+textFormat: TextEdit.RichText; width: 300
+text: "<h2>head</h2><ul><li>a<li>b</ul><p>end</p>"
+
+e t.cursorPosition = 4
+k Return
+e t.cursorRectangle.height
+~ <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style="-qt-paragraph-type:empty; margin-top:16px; margin-bottom:12px; font-size:x-large; font-weight:700;"><br /></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 5 u |  -> 26
+t z
+e t.cursorPosition = 8
+k Return
+t z
+k Return
+k Return
+k Up
+k Left
+k Backspace
+k Return shift
+e t.cursorPosition = 0
+k Return
+k Tab
+
+= leaving a list
+textFormat: TextEdit.RichText; width: 300
+text: "<h2>head</h2><ul><li>a<li>b</ul><p>end</p>"
+
+e t.cursorPosition = 5
+k Backspace
+k Backspace
+k Backspace
+k Z ctrl
+# The caret is where it was before the change.
+k Z ctrl
+~ <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><p style=" margin-top:12px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:1; text-indent:0px;">a</p><ul style="-qt-list-indent: 1;"><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 5 u r | text textEdited
+k Z ctrl
+~ <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 5 r | canUndo text textEdited
+e t.cursorPosition = 7
+k Backspace
+k Backspace
+e t.cursorPosition = 9
+k Backspace
+e t.cursorPosition = 4
+k Delete
+
+= links
+textFormat: TextEdit.RichText; width: 300
+text: "x <a href=u>link</a> y"
+
+e t.cursorPosition = 6
+t q
+e t.cursorPosition = 3
+t q
+e t.linkAt(20, 8)
+
+= tables
+textFormat: TextEdit.RichText; width: 300
+text: "x<table border=1><tr><td>ab<td>cd<tr><td>ef<td>gh</table>yz"
+
+e t.cursorPosition = 2
+k Backspace
+k Down
+# The caret keeps to its column of the table; Qt goes by the left edge.
+k Down
+~ <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 15 | cursorPosition selectionEnd selectionStart
+k Up
+~ <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 8 | cursorPosition selectionEnd selectionStart
+k Up
+~ <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 2 | cursorPosition selectionEnd selectionStart
+k Up
+~ <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 1 | cursorPosition selectionEnd selectionStart
+e t.cursorPosition = 4
+k Delete
+k Right
+k Left
+k Return
+t n
+e t.cursorPosition = 17
+k Backspace
+e t.cursorPosition = 1
+k Delete
+k End
+k Home
+e t.select(3, 6)
+k Delete
+k Z ctrl
+
+= words and lines
+textFormat: TextEdit.RichText; width: 300
+text: "x<table border=1><tr><td>ab<td>cd<tr><td>ef<td>gh</table>yz"
+
+w Right
+w Left
+k End ctrl
+k Left shift
+k Up shift
+k Home ctrl
+k A ctrl
+k Delete
+t new
+
+= copying
+textFormat: TextEdit.RichText; width: 300
+text: "<h2>head</h2><ul><li>a<li>b</ul><p>end</p>"
+
+e t.select(1, 8)
+k C ctrl
+e t.cursorPosition = 9
+k V ctrl
+k Z ctrl
+e t.select(0, 4)
+k X ctrl
+# A heading that is pasted whole stays one.
+k V ctrl
+~ <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 4 u | cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 0
+~ <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 0 u | cursorPosition selectionEnd selectionStart
+k V ctrl
+~ <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">headhead</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 4 u | cursorPosition selectionEnd selectionStart text textEdited
+
+= plain to rich
+textFormat: TextEdit.RichText; width: 300
+text: "<b>bold</b>"
+
+e t.cursorPosition = 2
+commit x
+ime yz
+commit yz
+focus 0
+focus 1
+e t.selectWord()
+k Delete
+t m
+
+= clicking
+textFormat: TextEdit.RichText; width: 300
+text: "one <b>two</b> three<p>four five</p>"
+
+click 40 8
+click 40 8 2
+click 40 8 3
+drag 5 8 60 45
+drag 5 8 40 8 2
+# By letters: the words chosen before are not extended.
+click 5 45 shift
+~ <p style="~">one <span style=" font-weight:700;">two</span> three</p><p style=" margin-top:12px; margin-bottom:12px;">four five</p> 15 [0 15 "one two three f"] | cursorPosition selectedText selectionEnd

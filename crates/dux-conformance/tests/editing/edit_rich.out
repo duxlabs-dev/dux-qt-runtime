@@ -1,0 +1,222 @@
+# Qt 6.12.1, offscreen. Written by record.py
+= typing beside bold
+e t.cursorPosition = 6
+    <p style="~">a <span style=" font-weight:700;">bold</span> c</p> 6 | cursorPosition selectionEnd selectionStart
+t xy
+    <p style="~">a <span style=" font-weight:700;">boldxy</span> c</p> 8 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 2
+    <p style="~">a <span style=" font-weight:700;">boldxy</span> c</p> 2 u | cursorPosition selectionEnd selectionStart
+t z
+    <p style="~">a z<span style=" font-weight:700;">boldxy</span> c</p> 3 u | cursorPosition selectionEnd selectionStart text textEdited
+k Z ctrl
+    <p style="~">a <span style=" font-weight:700;">boldxy</span> c</p> 2 u r | canRedo cursorPosition selectionEnd selectionStart text textEdited
+k Z ctrl
+    <p style="~">a <span style=" font-weight:700;">bold</span> c</p> 6 r | canUndo cursorPosition selectionEnd selectionStart text textEdited
+k Z ctrl shift
+    <p style="~">a <span style=" font-weight:700;">boldxy</span> c</p> 8 u r | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 5
+    <p style="~">a <span style=" font-weight:700;">boldxy</span> c</p> 5 u r | cursorPosition selectionEnd selectionStart
+k Return
+    <p style="~">a <span style=" font-weight:700;">bol</span></p><p style="~"><span style=" font-weight:700;">dxy</span> c</p> 6 u | canRedo cursorPosition selectionEnd selectionStart text textEdited
+t q
+    <p style="~">a <span style=" font-weight:700;">bol</span></p><p style="~"><span style=" font-weight:700;">qdxy</span> c</p> 7 u | cursorPosition selectionEnd selectionStart text textEdited
+k Z ctrl
+    <p style="~">a <span style=" font-weight:700;">bol</span></p><p style="~"><span style=" font-weight:700;">dxy</span> c</p> 6 u r | canRedo cursorPosition selectionEnd selectionStart text textEdited
+k Z ctrl
+    <p style="~">a <span style=" font-weight:700;">boldxy</span> c</p> 5 u r | cursorPosition selectionEnd selectionStart text textEdited
+e t.select(4, 8)
+    <p style="~">a <span style=" font-weight:700;">boldxy</span> c</p> 8 [4 8 "ldxy"] u r | cursorPosition selectedText selectionEnd selectionStart
+t n
+    <p style="~">a <span style=" font-weight:700;">bon</span> c</p> 5 u | canRedo cursorPosition selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    <p style="~">a <span style=" font-weight:700;">boldxy</span> c</p> 8 u r | canRedo cursorPosition selectionEnd selectionStart text textEdited
+= blocks
+e t.cursorPosition = 4
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 4 | cursorPosition selectionEnd selectionStart
+k Return
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style="-qt-paragraph-type:empty; margin-top:16px; margin-bottom:12px; font-size:x-large; font-weight:700;"><br /></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 5 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorRectangle.height
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style="-qt-paragraph-type:empty; margin-top:16px; margin-bottom:12px; font-size:x-large; font-weight:700;"><br /></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 5 u |  -> 26.0
+t z
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 6 u | cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 8
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 8 u | cursorPosition selectionEnd selectionStart
+k Return
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 9 u | cursorPosition selectionEnd selectionStart text textEdited
+t z
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:12px; margin-bottom:0px;">z</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 10 u | cursorPosition selectionEnd selectionStart text textEdited
+k Return
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:12px; margin-bottom:0px;">z</li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 11 u | cursorPosition selectionEnd selectionStart text textEdited
+k Return
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:12px; margin-bottom:0px;">z</li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 12 u | cursorPosition selectionEnd selectionStart text textEdited
+k Up
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:12px; margin-bottom:0px;">z</li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 11 u | cursorPosition selectionEnd selectionStart
+k Left
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:12px; margin-bottom:0px;">z</li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 10 u | cursorPosition selectionEnd selectionStart
+k Backspace
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 9 u | cursorPosition selectionEnd selectionStart text textEdited
+k Return shift
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 10 u | cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 0
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 0 u | cursorPosition selectionEnd selectionStart
+k Return
+    <h2 style="-qt-paragraph-type:empty; margin-top:16px; margin-bottom:12px; font-size:x-large; font-weight:700;"><br /></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 1 u | cursorPosition selectionEnd selectionStart text textEdited
+k Tab
+    <h2 style="-qt-paragraph-type:empty; margin-top:16px; margin-bottom:12px; font-size:x-large; font-weight:700;"><br /></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">	head</span></h2><h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">z</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:0px;"><br /></li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 2 u | cursorPosition selectionEnd selectionStart text textEdited
+= leaving a list
+e t.cursorPosition = 5
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 5 | cursorPosition selectionEnd selectionStart
+k Backspace
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><p style=" margin-top:12px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:1; text-indent:0px;">a</p><ul style="-qt-list-indent: 1;"><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 5 u | canUndo text textEdited
+k Backspace
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><p style=" margin-top:12px; margin-bottom:0px;">a</p><ul style="-qt-list-indent: 1;"><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 5 u | text textEdited
+k Backspace
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span>a</h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 4 u | cursorPosition selectionEnd selectionStart text textEdited
+k Z ctrl
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><p style=" margin-top:12px; margin-bottom:0px;">a</p><ul style="-qt-list-indent: 1;"><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 5 u r | canRedo cursorPosition selectionEnd selectionStart text textEdited
+k Z ctrl
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><p style=" margin-top:12px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:1; text-indent:0px;">a</p><ul style="-qt-list-indent: 1;"><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 7 u r | cursorPosition selectionEnd selectionStart text textEdited
+k Z ctrl
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 9 r | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 7
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 7 r | cursorPosition selectionEnd selectionStart
+k Backspace
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li></ul><p style=" margin-top:0px; margin-bottom:12px; margin-left:0px; margin-right:0px; -qt-block-indent:1; text-indent:0px;">b</p><p style=" margin-top:12px; margin-bottom:12px;">end</p> 7 u | canRedo canUndo text textEdited
+k Backspace
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li></ul><p style=" margin-top:0px; margin-bottom:12px;">b</p><p style=" margin-top:12px; margin-bottom:12px;">end</p> 7 u | text textEdited
+e t.cursorPosition = 9
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li></ul><p style=" margin-top:0px; margin-bottom:12px;">b</p><p style=" margin-top:12px; margin-bottom:12px;">end</p> 9 u | cursorPosition selectionEnd selectionStart
+k Backspace
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li></ul><p style=" margin-top:0px; margin-bottom:12px;">bend</p> 8 u | cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 4
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li></ul><p style=" margin-top:0px; margin-bottom:12px;">bend</p> 4 u | cursorPosition selectionEnd selectionStart
+k Delete
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span>a</h2><p style=" margin-top:0px; margin-bottom:12px;">bend</p> 4 u | text textEdited
+= links
+e t.cursorPosition = 6
+    <p style="~">x <a href="u"><span style=" text-decoration: underline; color:#0000ff;">link</span></a> y</p> 6 | cursorPosition selectionEnd selectionStart
+t q
+    <p style="~">x <a href="u"><span style=" text-decoration: underline; color:#0000ff;">linkq</span></a> y</p> 7 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 3
+    <p style="~">x <a href="u"><span style=" text-decoration: underline; color:#0000ff;">linkq</span></a> y</p> 3 u | cursorPosition selectionEnd selectionStart
+t q
+    <p style="~">x <a href="u"><span style=" text-decoration: underline; color:#0000ff;">lqinkq</span></a> y</p> 4 u | cursorPosition selectionEnd selectionStart text textEdited
+e t.linkAt(20, 8)
+    <p style="~">x <a href="u"><span style=" text-decoration: underline; color:#0000ff;">lqinkq</span></a> y</p> 4 u |  -> "u"
+= tables
+e t.cursorPosition = 2
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 2 | cursorPosition selectionEnd selectionStart
+k Backspace
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 2 | 
+k Down
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 8 | cursorPosition selectionEnd selectionStart
+k Down
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 14 | cursorPosition selectionEnd selectionStart
+k Up
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 11 | cursorPosition selectionEnd selectionStart
+k Up
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 5 | cursorPosition selectionEnd selectionStart
+k Up
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 0 | cursorPosition selectionEnd selectionStart
+e t.cursorPosition = 4
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 4 | cursorPosition selectionEnd selectionStart
+k Delete
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 4 | 
+k Right
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 5 | cursorPosition selectionEnd selectionStart
+k Left
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 4 | cursorPosition selectionEnd selectionStart
+k Return
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="-qt-paragraph-type:empty;~"><br /></p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 5 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+t n
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="~">n</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 6 u | cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 17
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="~">n</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 17 u | cursorPosition selectionEnd selectionStart
+k Backspace
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="~">n</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">z</p> 16 u | cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 1
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="~">n</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">z</p> 1 u | cursorPosition selectionEnd selectionStart
+k Delete
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="~">n</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">z</p> 1 u | 
+k End
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="~">n</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">z</p> 1 u | 
+k Home
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="~">n</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">z</p> 0 u | cursorPosition selectionEnd selectionStart
+e t.select(3, 6)
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="~">n</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">z</p> 6 [3 6 "b n"] u | cursorPosition selectedText selectionEnd selectionStart
+k Delete
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">a</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">z</p> 3 u | cursorPosition selectedText selectionEnd text textEdited
+k Z ctrl
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="~">n</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">z</p> 6 u r | canRedo cursorPosition selectionEnd selectionStart text textEdited
+= words and lines
+w Right
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 16 | cursorPosition selectionEnd selectionStart by 1 2 4 5 7 8 10 11 13 14 16
+w Left
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 0 | cursorPosition selectionEnd selectionStart by 14 13 11 10 8 7 5 4 2 1 0
+k End ctrl
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 16 | cursorPosition selectionEnd selectionStart
+k Left shift
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 15 [15 16 "z"] | cursorPosition selectedText selectionStart
+k Up shift
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 1 [1 16 "﷐ab﷐cd﷐ef﷐gh﷑yz"] | cursorPosition selectedText selectionStart
+k Home ctrl
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 0 | cursorPosition selectedText selectionEnd selectionStart
+k A ctrl
+    <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 16 [0 16 "x﷐ab﷐cd﷐ef﷐gh﷑yz"] | selectedText selectionEnd
+k Delete
+    <p style="-qt-paragraph-type:empty;~"><br /></p> 0 u | canUndo cursorPosition selectedText selectionEnd text textEdited
+t new
+    <p style="~">new</p> 3 u | cursorPosition selectionEnd selectionStart text textEdited
+= copying
+e t.select(1, 8)
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 8 [1 8 "ead a b"] | cursorPosition selectedText selectionEnd selectionStart
+k C ctrl
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 8 [1 8 "ead a b"] | 
+e t.cursorPosition = 9
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 9 | cursorPosition selectedText selectionEnd selectionStart
+k V ctrl
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">ead</span></p><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">bend</li></ul> 16 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+k Z ctrl
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 9 r | canRedo canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.select(0, 4)
+    <h2 style=" margin-top:16px; margin-bottom:12px;"><span style=" font-size:x-large; font-weight:700;">head</span></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 4 [0 4 "head"] r | cursorPosition selectedText selectionEnd selectionStart
+k X ctrl
+    <h2 style="-qt-paragraph-type:empty; margin-top:16px; margin-bottom:12px; font-size:x-large; font-weight:700;"><br /></h2><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 0 u | canRedo canUndo cursorPosition selectedText selectionEnd text textEdited
+k V ctrl
+    <p style="~"><span style=" font-size:x-large; font-weight:700;">head</span></p><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 4 u | cursorPosition selectionEnd selectionStart text textEdited
+e t.cursorPosition = 0
+    <p style="~"><span style=" font-size:x-large; font-weight:700;">head</span></p><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 0 u | cursorPosition selectionEnd selectionStart
+k V ctrl
+    <p style="~"><span style=" font-size:x-large; font-weight:700;">headhead</span></p><ul style="-qt-list-indent: 1;"><li style=" margin-top:12px; margin-bottom:0px;">a</li><li style=" margin-top:0px; margin-bottom:12px;">b</li></ul><p style=" margin-top:12px; margin-bottom:12px;">end</p> 4 u | cursorPosition selectionEnd selectionStart text textEdited
+= plain to rich
+e t.cursorPosition = 2
+    <p style="~"><span style=" font-weight:700;">bold</span></p> 2 | cursorPosition selectionEnd selectionStart
+commit x
+    <p style="~"><span style=" font-weight:700;">boxld</span></p> 3 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+ime yz
+    <p style="~"><span style=" font-weight:700;">boxld</span></p> 3 u | text textEdited
+commit yz
+    <p style="~"><span style=" font-weight:700;">boxyzld</span></p> 5 u | cursorPosition selectionEnd selectionStart text textEdited
+focus 0
+    <p style="~"><span style=" font-weight:700;">boxyzld</span></p> 5 u | editingFinished
+focus 1
+    <p style="~"><span style=" font-weight:700;">boxyzld</span></p> 5 u | 
+e t.selectWord()
+    <p style="~"><span style=" font-weight:700;">boxyzld</span></p> 7 [0 7 "boxyzld"] u | cursorPosition selectedText selectionEnd selectionStart
+k Delete
+    <p style="-qt-paragraph-type:empty;~"><br /></p> 0 u | cursorPosition selectedText selectionEnd text textEdited
+t m
+    <p style="~">m</p> 1 u | cursorPosition selectionEnd selectionStart text textEdited
+= clicking
+click 40 8
+    <p style="~">one <span style=" font-weight:700;">two</span> three</p><p style=" margin-top:12px; margin-bottom:12px;">four five</p> 6 | cursorPosition selectedText selectionEnd selectionStart
+click 40 8 2
+    <p style="~">one <span style=" font-weight:700;">two</span> three</p><p style=" margin-top:12px; margin-bottom:12px;">four five</p> 7 [4 7 "two"] | cursorPosition selectedText selectionEnd selectionStart
+click 40 8 3
+    <p style="~">one <span style=" font-weight:700;">two</span> three</p><p style=" margin-top:12px; margin-bottom:12px;">four five</p> 14 [0 14 "one two three "] | cursorPosition selectedText selectionEnd selectionStart
+drag 5 8 60 45
+    <p style="~">one <span style=" font-weight:700;">two</span> three</p><p style=" margin-top:12px; margin-bottom:12px;">four five</p> 23 [1 23 "ne two three four five"] | cursorPosition selectedText selectionEnd selectionStart
+drag 5 8 40 8 2
+    <p style="~">one <span style=" font-weight:700;">two</span> three</p><p style=" margin-top:12px; margin-bottom:12px;">four five</p> 7 [0 7 "one two"] | cursorPosition selectedText selectionEnd selectionStart
+click 5 45 shift
+    <p style="~">one <span style=" font-weight:700;">two</span> three</p><p style=" margin-top:12px; margin-bottom:12px;">four five</p> 18 [0 18 "one two three four"] | cursorPosition selectedText selectionEnd
