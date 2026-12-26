@@ -8,6 +8,7 @@ use oxc_ast_visit::{Visit, VisitMut, walk, walk_mut};
 use oxc_parser::{ParseOptions, Parser, ParserReturn};
 use oxc_semantic::{AstNodes, Scoping, SemanticBuilder};
 use oxc_span::{GetSpan, SourceType};
+use oxc_syntax::node::NodeId;
 use oxc_syntax::operator::{
     AssignmentOperator, BinaryOperator, LogicalOperator, UnaryOperator, UpdateOperator,
 };
@@ -19,7 +20,7 @@ use crate::DiagnosticKind;
 use crate::bytecode::{
     Arith, CLASS_BASE, CLASS_DERIVED, Capture, DELEGATE_ASYNC, DELEGATE_NO_ARG, FuncProto,
     ITER_DELEGATE, ITER_DESTRUCTURE, ITER_FOR_AWAIT, ITER_FOR_OF, MAX_LOCALS, MAX_NEW_OBJECT_PROPS,
-    Op, PosTable, Program, ProtoMeta, TemplateSite, assign_ic_slots,
+    Op, PosTable, Program, ProtoMeta, SiteTable, TemplateSite, assign_ic_slots,
 };
 use crate::run::CompileError;
 use crate::strings::{Atom, Strings};
@@ -98,6 +99,11 @@ thread_local! {
     static ARENA: std::cell::RefCell<Allocator> = std::cell::RefCell::new(Allocator::default());
 }
 
+/// Makes it before the first compile, which takes the loader's lock.
+pub(crate) fn ready() {
+    ARENA.with(|_| ());
+}
+
 /// Releases the cached thread-local Oxc parser/analysis bump arena (called by `crate::trim_thread_caches`).
 pub(crate) fn trim_arena() {
     let _ = ARENA.try_with(|arena| {
@@ -123,7 +129,15 @@ fn compile_as(
 ) -> R<Program> {
     ARENA.with(|arena| match arena.try_borrow_mut() {
         Ok(mut arena) => {
-            let r = compile_in(&arena, source, typescript, atoms, internal, sync_module);
+            let r = compile_in(
+                &arena,
+                source,
+                typescript,
+                atoms,
+                internal,
+                sync_module,
+                false,
+            );
             match arena.capacity() > ARENA_KEEP_BYTES {
                 true => *arena = Allocator::default(),
                 false => arena.reset(),
@@ -138,8 +152,53 @@ fn compile_as(
             atoms,
             internal,
             sync_module,
+            false,
         ),
     })
+}
+
+pub(crate) fn compile_functions(source: &str, atoms: &mut Strings) -> R<Program> {
+    compile_in(
+        &Allocator::default(),
+        source,
+        false,
+        atoms,
+        false,
+        true,
+        true,
+    )
+}
+
+#[cfg(feature = "test262")]
+pub(crate) fn compile_harness(source: &str, atoms: &mut Strings) -> R<Program> {
+    compile_in(
+        &Allocator::default(),
+        source,
+        false,
+        atoms,
+        false,
+        false,
+        true,
+    )
+}
+
+pub(crate) fn script_names(source: &str) -> Vec<String> {
+    let allocator = Allocator::default();
+    let parsed = parse(&allocator, source, SourceType::script());
+    if parsed.fatal_error {
+        return vec![];
+    }
+    let semantic = SemanticBuilder::new().build(&parsed.program);
+    let scopes = semantic.semantic.scoping();
+    let mut syms: Vec<_> = scopes
+        .get_bindings(scopes.root_scope_id())
+        .values()
+        .copied()
+        .collect();
+    syms.sort();
+    syms.into_iter()
+        .map(|s| scopes.symbol_name(s).to_string())
+        .collect()
 }
 
 fn compile_in(
@@ -149,6 +208,7 @@ fn compile_in(
     atoms: &mut Strings,
     internal: bool,
     sync_module: bool,
+    qml: bool,
 ) -> R<Program> {
     if source.trim().is_empty() {
         return Err(CompileError {
@@ -171,7 +231,7 @@ fn compile_in(
     };
     let renamed: String;
     let mut await_alias = None;
-    let mut parsed = parse(allocator, source, module_st);
+    let mut parsed = parse(allocator, source, if qml { script_st } else { module_st });
     // The reference parses a script that allows top-level `await`: `await` is a plain name there, read as the
     // operator only where an expression starts with it. A program whose first error is naming something `await` is
     // parsed again as a script, unless it also uses `await` as an expression at the top level; then the names are
@@ -301,6 +361,7 @@ fn compile_in(
     c.await_alias = await_alias;
     c.internal = internal;
     c.sync_module = sync_module;
+    c.qml = qml;
     c.max_locals = if sync_module { MAX_LOCALS } else { u32::MAX };
     c.typescript = typescript;
     c.source = program.source_text;
@@ -640,10 +701,6 @@ fn parse_message(reason: &str) -> String {
     // The reference names the class features it refuses.
     if reason == "Unexpected character '@'" {
         return "SyntaxError: Decorators are not supported.".to_owned();
-    }
-    if reason.starts_with("Private field '#") {
-        return "SyntaxError: Private class members (#name) are not supported. Use a regular property instead."
-            .to_owned();
     }
     let dot = if reason.ends_with('.') { "" } else { "." };
     format!("SyntaxError: {reason}{dot} Code must be plain JavaScript written as a program body.")
@@ -1353,6 +1410,9 @@ enum Store {
 #[derive(Clone, Copy)]
 struct SymInfo {
     depth: usize,
+    /// Which compilation of a function declared it: a `finally` block is compiled for each way into it, and so are the
+    /// functions in it, each time with slots of their own.
+    round: usize,
     store: Store,
     tdz: bool,
     is_const: bool,
@@ -1386,6 +1446,8 @@ enum Control<'a> {
 }
 
 struct FnState<'a> {
+    round: usize,
+    sloppy: bool,
     code: Vec<Op>,
     pos: Vec<u32>,
     nlocals: u32,
@@ -1410,10 +1472,12 @@ struct FnState<'a> {
     fields: bool,
     /// A method, which `super.x` may appear in.
     method: bool,
-    /// A derived constructor's `this` binding, unbound until `super()`, and its new target's local.
+    /// A derived constructor's `this` binding, unbound until `super()`.
     this_store: Option<Store>,
     this_upval: Option<u32>,
-    new_target: u32,
+    /// The local that has `new.target`, and the binding its arrows read it through.
+    new_target: Option<u32>,
+    new_target_binding: Option<SymbolId>,
     /// A method whose `super` reads its home object, or an arrow that takes it from its method.
     home: bool,
     /// Conservative lower bound on the source offset in the immediate parent function at which
@@ -1422,11 +1486,14 @@ struct FnState<'a> {
 }
 
 struct Compiler<'a, 's> {
+    qml: bool,
     scoping: &'s Scoping,
     nodes: &'s AstNodes<'a>,
     atoms: &'s mut Strings,
     fns: Vec<FnState<'a>>,
     syms: FxHashMap<SymbolId, SymInfo>,
+    /// How many functions were compiled so far.
+    rounds: usize,
     const_vals: FxHashMap<SymbolId, ConstPrim>,
     captured: FxHashSet<SymbolId>,
     protos: Vec<FuncProto>,
@@ -1453,6 +1520,9 @@ struct Compiler<'a, 's> {
     param_tdz: FxHashSet<SymbolId>,
     /// Function scopes whose `arguments` is read, and whether an arrow inside reads it.
     args_owner: FxHashMap<ScopeId, bool>,
+    new_targets: Vec<NodeId>,
+    /// Function scopes whose `new.target` is read, and whether an arrow inside reads it.
+    new_target_owner: FxHashMap<ScopeId, bool>,
     /// `var`s declared only inside a `with` body, which never runs, so the reference never binds them.
     unbound: FxHashSet<SymbolId>,
     /// The spans of class field initializers, which run in a function of their own (see `compile_class`).
@@ -1461,6 +1531,7 @@ struct Compiler<'a, 's> {
     class_inner: FxHashMap<SymbolId, SymbolId>,
     /// A computed field's key binding, by the field's start.
     field_keys: FxHashMap<u32, SymbolId>,
+    private_keys: Vec<(&'a str, SymbolId)>,
     /// Bindings the compiler makes, numbered after the program's symbols.
     pseudo: usize,
     /// Whether the function compiled last uses its home object (`super`).
@@ -1489,10 +1560,12 @@ enum BindMode {
 impl<'a, 's> Compiler<'a, 's> {
     fn new(scoping: &'s Scoping, nodes: &'s AstNodes<'a>, atoms: &'s mut Strings) -> Self {
         Compiler {
+            qml: false,
             scoping,
             nodes,
             atoms,
             fns: Vec::new(),
+            rounds: 0,
             syms: FxHashMap::default(),
             const_vals: FxHashMap::default(),
             captured: FxHashSet::default(),
@@ -1513,10 +1586,13 @@ impl<'a, 's> Compiler<'a, 's> {
             names_constructor: false,
             param_tdz: FxHashSet::default(),
             args_owner: FxHashMap::default(),
+            new_targets: Vec::new(),
+            new_target_owner: FxHashMap::default(),
             unbound: FxHashSet::default(),
             field_values: Vec::new(),
             class_inner: FxHashMap::default(),
             field_keys: FxHashMap::default(),
+            private_keys: Vec::new(),
             pseudo: 0,
             last_home: false,
             internal: false,
@@ -1540,30 +1616,48 @@ impl<'a, 's> Compiler<'a, 's> {
         }
     }
 
+    /// The nearest function around `scope` that is not an arrow, and whether an arrow is in between.
+    fn this_function(&self, mut scope: ScopeId) -> Option<(ScopeId, bool)> {
+        let mut through_arrow = false;
+        loop {
+            let flags = self.scoping.scope_flags(scope);
+            if flags.is_top() {
+                return None;
+            }
+            if flags.is_function() && !flags.is_arrow() {
+                return Some((scope, through_arrow));
+            }
+            through_arrow |= flags.is_arrow();
+            scope = self.scoping.scope_parent_id(scope)?;
+        }
+    }
+
     /// A binding is captured when any reference to it sits in a different function than its declaration.
     fn compute_captured(&mut self) {
+        if self.qml
+            && let Some(refs) = self.scoping.root_unresolved_references().get("eval")
+        {
+            for rid in refs {
+                let scope = self.scoping.get_reference(*rid).scope_id();
+                for s in self.scoping.scope_ancestors(scope) {
+                    self.captured
+                        .extend(self.scoping.get_bindings(s).values().copied());
+                }
+            }
+        }
         // `arguments` belongs to the nearest enclosing function that is not an arrow.
         if let Some(refs) = self.scoping.root_unresolved_references().get("arguments") {
             for rid in refs {
-                let mut scope = self.scoping.get_reference(*rid).scope_id();
-                let mut through_arrow = false;
-                loop {
-                    let flags = self.scoping.scope_flags(scope);
-                    if flags.is_top() {
-                        break;
-                    }
-                    if flags.is_function() && !flags.is_arrow() {
-                        *self.args_owner.entry(scope).or_insert(false) |= through_arrow;
-                        break;
-                    }
-                    if flags.is_arrow() {
-                        through_arrow = true;
-                    }
-                    match self.scoping.scope_parent_id(scope) {
-                        Some(p) => scope = p,
-                        None => break,
-                    }
+                let scope = self.scoping.get_reference(*rid).scope_id();
+                if let Some((owner, through_arrow)) = self.this_function(scope) {
+                    *self.args_owner.entry(owner).or_insert(false) |= through_arrow;
                 }
+            }
+        }
+        for node in std::mem::take(&mut self.new_targets) {
+            let scope = self.nodes.get_node(node).scope_id();
+            if let Some((owner, through_arrow)) = self.this_function(scope) {
+                *self.new_target_owner.entry(owner).or_insert(false) |= through_arrow;
             }
         }
         let mut memo: FxHashMap<ScopeId, ScopeId> = FxHashMap::default();
@@ -1890,6 +1984,10 @@ impl<'a, 's> Compiler<'a, 's> {
         self.fns.len() - 1
     }
 
+    fn round(&self) -> usize {
+        self.fns.last().map_or(0, |f| f.round)
+    }
+
     // ---------- scopes and bindings ----------
 
     /// Allocates storage for a scope's bindings and returns them in declaration order.
@@ -1899,7 +1997,8 @@ impl<'a, 's> Compiler<'a, 's> {
         let switch_scoped = self.switch_scopes.contains(&scope);
         syms.retain(|s| self.is_bound(*s));
         for s in &syms {
-            if self.syms.contains_key(s) {
+            let round = self.round();
+            if self.syms.get(s).is_some_and(|i| i.round == round) {
                 continue;
             }
             self.declare_symbol(*s, None, switch_scoped)?;
@@ -1932,6 +2031,7 @@ impl<'a, 's> Compiler<'a, 's> {
             s,
             SymInfo {
                 depth: self.depth(),
+                round: self.round(),
                 store,
                 tdz,
                 is_const: flags.contains(SymbolFlags::ConstVariable),
@@ -2664,15 +2764,19 @@ impl<'a, 's> Compiler<'a, 's> {
                 };
                 Ok(())
             }
+            None if self.qml => {
+                let g = self.global_slot(id.name.as_str());
+                let op = if self.f().sloppy {
+                    Op::StoreSloppy(g)
+                } else {
+                    Op::StoreGlobal(g)
+                };
+                self.emit(op);
+                Ok(())
+            }
             None => {
-                let a = self.atom(id.name.as_str());
-                self.emit(Op::Pop);
-                if !is_builtin_global(id.name.as_str()) {
-                    let g = self.global_slot(id.name.as_str());
-                    self.emit(Op::GetGlobal(g));
-                    self.emit(Op::Pop);
-                }
-                self.emit(Op::ThrowConst(a));
+                let g = self.global_slot(id.name.as_str());
+                self.emit(Op::StoreGlobal(g));
                 Ok(())
             }
         }
@@ -3206,6 +3310,11 @@ impl<'a, 's> Compiler<'a, 's> {
 
     fn compile_program(&mut self, program: &'a oxc_ast::ast::Program<'a>) -> R<()> {
         self.fns.push(FnState::new(false));
+        self.f().sloppy = self.qml
+            && !self
+                .scoping
+                .scope_flags(self.scoping.root_scope_id())
+                .is_strict_mode();
         self.f().is_async = !self.sync_module;
         let name = self.atom("");
         let syms = match program.scope_id.get() {
@@ -3249,15 +3358,20 @@ impl<'a, 's> Compiler<'a, 's> {
                 ic: crate::bytecode::Ic::default(),
                 code: std::sync::Arc::from(f.code),
                 meta: std::sync::Arc::new(ProtoMeta {
-                    pos: PosTable::from_dense(f.pos),
+                    sites: SiteTable {
+                        pos: PosTable::from_dense(f.pos),
+                        callees: f.callees.into_boxed_slice(),
+                        members: f.sites.into_boxed_slice(),
+                    }
+                    .into(),
                     captures: Box::new([]),
-                    callees: f.callees.into_boxed_slice(),
-                    sites: f.sites.into_boxed_slice(),
                     text: None,
                     ic_len,
                     length: 0,
                     is_module_entry: self.sync_module,
                     implicit: false,
+                    sloppy: f.sloppy,
+                    new_target: false,
                 }),
                 name,
                 nparams: 0,
@@ -3371,6 +3485,12 @@ impl<'a, 's> Compiler<'a, 's> {
         let saved_chains = std::mem::take(&mut self.chains);
         let implicit = matches!(spec.body, FnBody::DefaultCtor(_));
         self.fns.push(FnState::new(spec.is_arrow));
+        self.rounds += 1;
+        self.f().round = self.rounds;
+        self.f().sloppy = self.qml
+            && spec
+                .scope
+                .is_some_and(|s| !self.scoping.scope_flags(s).is_strict_mode());
         self.f().is_async = spec.is_async;
         self.f().is_generator = spec.is_generator;
         self.f().class = spec.class;
@@ -3397,6 +3517,14 @@ impl<'a, 's> Compiler<'a, 's> {
             && items.iter().all(|p| {
                 p.initializer.is_none() && matches!(p.pattern, BindingPattern::BindingIdentifier(_))
             });
+        let mapped = simple
+            && !spec.is_arrow
+            && self.f().sloppy
+            && spec.scope.is_some_and(|s| self.args_owner.contains_key(&s));
+        let new_target = spec
+            .scope
+            .filter(|_| !spec.is_arrow)
+            .and_then(|s| self.new_target_owner.get(&s).copied());
         // Prologue allocations report a locals overflow at the function's own position; `self.pos` stays untouched so
         // emitted bytecode positions are bit-identical.
         let prologue = (|| -> R<()> {
@@ -3409,14 +3537,28 @@ impl<'a, 's> Compiler<'a, 's> {
                 self.emit(Op::NewCell(c));
                 self.emit(Op::Uninit);
                 self.emit(Op::SetCell(c));
-                self.f().new_target = nt;
+                self.f().new_target = Some(nt);
                 self.f().this_store = Some(Store::Cell(c));
+            } else if new_target.is_some() {
+                self.f().new_target = Some(self.new_local()?);
+            }
+            if new_target == Some(true)
+                && let Some(nt) = self.f().new_target
+            {
+                let (binding, cell) = self.pseudo_binding("new.target", false)?;
+                self.emit(Op::GetLocal(nt));
+                self.emit(Op::NewCell(cell));
+                self.emit(Op::SetCell(cell));
+                self.f().new_target_binding = Some(binding);
             }
             for (i, p) in items.iter().enumerate() {
                 if let BindingPattern::BindingIdentifier(id) = &p.pattern
                     && let Some(s) = id.symbol_id.get()
                 {
                     if simple {
+                        if mapped {
+                            self.captured.insert(s);
+                        }
                         self.declare_symbol(s, Some(i as u32), false)?;
                     } else {
                         self.param_tdz.insert(s);
@@ -3432,7 +3574,26 @@ impl<'a, 's> Compiler<'a, 's> {
                 && let Some(captured) = spec.scope.and_then(|s| self.args_owner.get(&s).copied())
             {
                 self.f().needs_extra = true;
-                self.emit_at(spec.node_pos, Op::Arguments);
+                self.emit_at(
+                    spec.node_pos,
+                    if self.qml {
+                        Op::ScriptArguments(mapped)
+                    } else {
+                        Op::Arguments
+                    },
+                );
+                if mapped {
+                    let mut seen = rustc_hash::FxHashSet::default();
+                    for (i, p) in items.iter().enumerate().rev() {
+                        if let BindingPattern::BindingIdentifier(id) = &p.pattern
+                            && let Some(s) = id.symbol_id.get()
+                            && seen.insert(s)
+                            && let Store::Cell(c) = self.syms[&s].store
+                        {
+                            self.emit(Op::MapArgument(i as u32, c));
+                        }
+                    }
+                }
                 let store = if captured {
                     let c = self.new_cell()?;
                     self.emit(Op::NewCell(c));
@@ -3455,7 +3616,10 @@ impl<'a, 's> Compiler<'a, 's> {
         if let Some(s) = spec.self_sym
             && self.syms.get(&s).is_some_and(|i| i.depth == self.depth())
         {
-            self.readonly.insert(s);
+            // Qt gives a sloppy named expression a writable local for its own name.
+            if !self.f().sloppy {
+                self.readonly.insert(s);
+            }
             self.emit(Op::Callee);
             self.store_symbol(s, BindMode::Init, 0)?;
         }
@@ -3527,8 +3691,20 @@ impl<'a, 's> Compiler<'a, 's> {
             FnBody::Fields(fields, at) => {
                 self.pos = at;
                 self.emit(Op::This);
-                for p in fields {
-                    self.class_field(p)?;
+                for m in fields {
+                    match m {
+                        ClassElement::PropertyDefinition(p) => self.class_field(p)?,
+                        ClassElement::StaticBlock(b) => {
+                            if let Some(scope) = b.scope_id.get() {
+                                let syms = self.declare_scope(scope)?;
+                                self.init_scope(&syms);
+                            }
+                            self.scan_const_decls(&b.body);
+                            self.hoist_functions(&b.body, b.scope_id.get(), b.span)?;
+                            self.stmts(&b.body)?;
+                        }
+                        _ => {}
+                    }
                 }
                 self.pos = at;
                 self.emit(Op::Pop);
@@ -3546,16 +3722,21 @@ impl<'a, 's> Compiler<'a, 's> {
             ic: crate::bytecode::Ic::default(),
             code: std::sync::Arc::from(f.code),
             meta: std::sync::Arc::new(ProtoMeta {
-                pos: PosTable::from_dense(f.pos),
+                sites: SiteTable {
+                    pos: PosTable::from_dense(f.pos),
+                    callees: f.callees.into_boxed_slice(),
+                    members: f.sites.into_boxed_slice(),
+                }
+                .into(),
                 captures: f.captures.into_boxed_slice(),
-                callees: f.callees.into_boxed_slice(),
-                sites: f.sites.into_boxed_slice(),
                 // A prelude built-in's offsets are in its own source, not the program's.
                 text: spec.text.filter(|_| !self.internal),
                 ic_len,
                 length,
                 is_module_entry: false,
                 implicit,
+                sloppy: f.sloppy,
+                new_target: new_target.is_some() && spec.class != CLASS_DERIVED,
             }),
             name,
             nparams,
@@ -4246,7 +4427,7 @@ impl<'a, 's> Compiler<'a, 's> {
         self.emit(Op::SetLocal(exc));
         self.emit(Op::IterCloseQuiet(slot));
         self.emit(Op::GetLocal(exc));
-        self.emit(Op::Throw);
+        self.emit(Op::Rethrow);
         self.patch(end);
         for b in breaks {
             self.patch(b);
@@ -4292,7 +4473,7 @@ impl<'a, 's> Compiler<'a, 's> {
         self.emit(Op::Pop);
         self.patch(rethrow);
         self.emit(Op::GetLocal(exc));
-        self.emit(Op::Throw);
+        self.emit(Op::Rethrow);
         self.patch(exit);
         self.emit(Op::Pop);
         for b in breaks {
@@ -4495,7 +4676,7 @@ impl<'a, 's> Compiler<'a, 's> {
             self.emit(Op::SetLocal(exc));
             self.block(fb)?;
             self.emit(Op::GetLocal(exc));
-            self.emit(Op::Throw);
+            self.emit(Op::Rethrow);
             self.patch(end);
         }
         Ok(())
@@ -4624,7 +4805,7 @@ impl<'a, 's> Compiler<'a, 's> {
         self.emit(Op::SetLocal(exc));
         self.emit(Op::IterCloseQuiet(slot));
         self.emit(Op::GetLocal(exc));
-        self.emit(Op::Throw);
+        self.emit(Op::Rethrow);
         self.patch(end);
         Ok(())
     }
@@ -4759,6 +4940,15 @@ impl<'a, 's> Compiler<'a, 's> {
                 self.emit(Op::Pop);
                 Ok(())
             }
+            Some(UnwrappedTarget::Member(MemberExpression::PrivateFieldExpression(m))) => {
+                self.expr(&m.object)?;
+                self.private_key(&m.field, true)?;
+                self.emit_member(Op::WriteKey, &m.object, None);
+                self.emit(Op::Rot3Back);
+                self.emit_member(Op::SetElem, &m.object, None);
+                self.emit(Op::Pop);
+                Ok(())
+            }
             Some(UnwrappedTarget::Member(MemberExpression::ComputedMemberExpression(m))) => {
                 self.expr(&m.object)?;
                 self.expr(&m.expression)?;
@@ -4837,7 +5027,7 @@ impl<'a, 's> Compiler<'a, 's> {
                     self.push_const_prim(val);
                     return Ok(());
                 }
-                if self.try_emit_linear_op(b) {
+                if self.try_emit_linear_op(b) || self.text_chain(b)? {
                     return Ok(());
                 }
                 let op = binary_op(b.operator);
@@ -4937,6 +5127,17 @@ impl<'a, 's> Compiler<'a, 's> {
             }
             Expression::ComputedMemberExpression(m) => {
                 if !m.optional
+                    && let Expression::NumericLiteral(key) = m.expression.without_parentheses()
+                    && key.value == f64::from(key.value as u32)
+                    && let Expression::Identifier(id) = m.object.without_parentheses()
+                    && let Some(arr) = self.plain_local_read(id)
+                {
+                    self.emit_member(
+                        Op::GetElemLocalInt(arr, key.value as u32),
+                        &m.object,
+                        Some(&m.expression),
+                    );
+                } else if !m.optional
                     && let Some((off, arr_l, idx_l)) =
                         self.local_elem_target(&m.object, &m.expression)
                 {
@@ -5028,12 +5229,19 @@ impl<'a, 's> Compiler<'a, 's> {
                 None => self.import_call(i.span.start, |c| c.expr(&i.source), 4, None)?,
             },
             Expression::ImportMeta(m) => self.throw_syntax("MetaProperty", m.span)?,
-            Expression::NewTarget(m) => self.throw_syntax("MetaProperty", m.span)?,
+            Expression::NewTarget(_) => self.emit_new_target()?,
             Expression::PrivateFieldExpression(p) => {
-                return Err(unsupported("Private fields", p.span));
+                self.expr(&p.object)?;
+                if p.optional {
+                    self.opt_chain();
+                }
+                self.private_key(&p.field, true)?;
+                self.emit(Op::GetElem);
             }
             Expression::PrivateInExpression(p) => {
-                return Err(unsupported("Private fields", p.span));
+                self.private_key(&p.left, false)?;
+                self.expr(&p.right)?;
+                self.emit(Op::In);
             }
             Expression::TSAsExpression(t) if self.typescript => self.expr(&t.expression)?,
             Expression::TSSatisfiesExpression(t) if self.typescript => self.expr(&t.expression)?,
@@ -5060,6 +5268,12 @@ impl<'a, 's> Compiler<'a, 's> {
     }
 
     fn template(&mut self, t: &'a TemplateLiteral<'a>) -> R<()> {
+        // Qt converts as `+` does, by `valueOf` first.
+        let convert = if cfg!(feature = "labels") {
+            Op::ToStr
+        } else {
+            Op::ToAddend
+        };
         let mut parts = 0u32;
         for (i, q) in t.quasis.iter().enumerate() {
             let cooked =
@@ -5072,14 +5286,63 @@ impl<'a, 's> Compiler<'a, 's> {
             }
             if let Some(e) = t.expressions.get(i) {
                 self.expr(e)?;
-                self.emit_at(e.without_parentheses().span().start, Op::ToStr);
+                self.emit_at(e.without_parentheses().span().start, convert);
                 parts += 1;
             }
         }
         if parts != 1 {
-            self.emit(Op::Concat(parts));
+            self.emit_at(t.span.start, Op::Concat(parts));
+        } else if !t.expressions.is_empty() {
+            self.emit(Op::ToStr);
         }
         Ok(())
+    }
+
+    /// A chain of `+` that is text from one of its operands on, `"a" + x + ":" + y`, joined at once. Each operand is
+    /// converted where its addition would do it.
+    fn text_chain(&mut self, b: &'a BinaryExpression<'a>) -> R<bool> {
+        // What is further left is one operand, a chain of its own.
+        const LONGEST: usize = 32;
+        let is_text = |e: &Expression| {
+            matches!(
+                e.without_parentheses(),
+                Expression::StringLiteral(_) | Expression::TemplateLiteral(_)
+            )
+        };
+        // What is left of it is converted before it is evaluated.
+        let is_constant = |e: &Expression| match e.without_parentheses() {
+            Expression::StringLiteral(_) => true,
+            Expression::TemplateLiteral(t) => t.expressions.is_empty(),
+            _ => false,
+        };
+        if cfg!(feature = "labels") || b.operator != BinaryOperator::Addition {
+            return Ok(false);
+        }
+        let mut sums = vec![(&b.left, &b.right)];
+        while sums.len() < LONGEST
+            && let Some((Expression::BinaryExpression(l), _)) = sums.last()
+            && l.operator == BinaryOperator::Addition
+        {
+            sums.push((&l.left, &l.right));
+        }
+        sums.reverse();
+        let from = match sums.iter().position(|(_, r)| is_constant(r)) {
+            _ if is_text(sums[0].0) => 0,
+            Some(i) => i,
+            None => return Ok(false),
+        };
+        let sums = &sums[from..];
+        if sums.len() < 2 {
+            return Ok(false);
+        }
+        for e in std::iter::once(sums[0].0).chain(sums.iter().map(|(_, r)| *r)) {
+            self.expr(e)?;
+            if !is_text(e) && !matches!(e, Expression::NumericLiteral(_)) {
+                self.emit(Op::ToAddend);
+            }
+        }
+        self.emit(Op::Concat(sums.len() as u32 + 1));
+        Ok(true)
     }
 
     /// `tag\`...\``: calls the tag, read like a callee, with the site's strings array and the substitutions.
@@ -5243,7 +5506,11 @@ impl<'a, 's> Compiler<'a, 's> {
                             }
                             let a = self.atom(&k);
                             self.pos = p.span.start;
-                            self.emit(Op::DefineField(a));
+                            if k == "__proto__" && !p.computed && !p.shorthand && !p.method {
+                                self.emit(Op::LiteralProto);
+                            } else {
+                                self.emit(Op::DefineField(a));
+                            }
                         }
                         None => {
                             let Some(e) = p.key.as_expression() else {
@@ -5372,6 +5639,50 @@ impl<'a, 's> Compiler<'a, 's> {
         Ok(())
     }
 
+    fn eval_bindings(&mut self, id: &IdentifierReference) -> R<()> {
+        let Some(r) = id.reference_id.get() else {
+            return Ok(());
+        };
+        let scope = self.scoping.get_reference(r).scope_id();
+        let mut syms = Vec::new();
+        let mut seen = FxHashSet::default();
+        for ancestor in self.scoping.scope_ancestors(scope) {
+            let mut bindings: Vec<_> = self
+                .scoping
+                .get_bindings(ancestor)
+                .values()
+                .copied()
+                .collect();
+            bindings.sort();
+            for s in bindings {
+                if let Some(&info) = self.syms.get(&s)
+                    && seen.insert(info.name)
+                {
+                    syms.push((s, info));
+                }
+            }
+        }
+        for (s, info) in syms {
+            let readonly = info.is_const || self.readonly.contains(&s);
+            let Store::Cell(c) = info.store else { continue };
+            if info.depth == self.depth() {
+                self.emit(if readonly {
+                    Op::EvalConstCell(c, info.name)
+                } else {
+                    Op::EvalCell(c, info.name)
+                });
+            } else if info.depth < self.depth() {
+                let u = self.resolve_upval(self.depth(), s)?;
+                self.emit(if readonly {
+                    Op::EvalConstOuter(u, info.name)
+                } else {
+                    Op::EvalOuter(u, info.name)
+                });
+            }
+        }
+        Ok(())
+    }
+
     fn call(&mut self, c: &'a CallExpression<'a>) -> R<()> {
         if self.internal
             && let Expression::Identifier(id) = &c.callee
@@ -5428,8 +5739,25 @@ impl<'a, 's> Compiler<'a, 's> {
                 if m.optional {
                     self.opt_chain();
                 }
+                if self.qml
+                    && let Expression::StringLiteral(key) = &m.expression
+                {
+                    let a = self.atom(&js_str(&key.value));
+                    self.emit_member(Op::GetMethod(a, 0), &m.object, Some(&m.expression));
+                } else {
+                    self.emit(Op::Dup);
+                    self.elem_key(&m.object, &m.expression)?;
+                    self.emit(Op::Swap);
+                }
+            }
+            Expression::PrivateFieldExpression(m) => {
+                self.expr(&m.object)?;
+                if m.optional {
+                    self.opt_chain();
+                }
                 self.emit(Op::Dup);
-                self.elem_key(&m.object, &m.expression)?;
+                self.private_key(&m.field, true)?;
+                self.emit(Op::GetElem);
                 self.emit(Op::Swap);
             }
             Expression::Super(_) => return self.super_call(c),
@@ -5448,6 +5776,21 @@ impl<'a, 's> Compiler<'a, 's> {
         let argc = self.args(&c.arguments)?;
         self.pos = c.span.start;
         let at = match argc {
+            Some(argc)
+                if self.qml
+                    && !c.optional
+                    && matches!(callee_expr, Expression::Identifier(id) if id.name=="eval" && self.ident_symbol(id).is_none()) =>
+            {
+                if let Expression::Identifier(id) = callee_expr {
+                    self.eval_bindings(id)?;
+                }
+                let sloppy = self.f().sloppy;
+                self.emit(if sloppy {
+                    Op::DirectEval(argc, 0)
+                } else {
+                    Op::StrictEval(argc, 0)
+                })
+            }
             Some(argc) => self.emit(Op::Call(argc)),
             None => self.emit(Op::CallSpread),
         };
@@ -5462,6 +5805,22 @@ impl<'a, 's> Compiler<'a, 's> {
 
     /// Notes how the call or `new` at `at` names its callee in errors, when it can be named.
     fn name_callee(&mut self, at: usize, callee: &Expression) {
+        // A static key remains known for expressions such as ({}).f()
+        // and may itself contain dots in obj["a.b"]().
+        if self.qml {
+            let key = match callee {
+                Expression::StaticMemberExpression(m) => Some(m.property.name.as_str().to_owned()),
+                Expression::ComputedMemberExpression(m) => match &m.expression {
+                    Expression::StringLiteral(s) => Some(js_str(&s.value)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(key) = key {
+                self.f().callees.push((at as u32, format!(".{key}").into()));
+                return;
+            }
+        }
         if let Some(name) = callee_name(callee, &|n| self.real_name(n)) {
             self.f().callees.push((at as u32, name.into()));
         }
@@ -5548,6 +5907,14 @@ impl<'a, 's> Compiler<'a, 's> {
                     self.emit_member(Op::SetProp(at, 0), &m.object, None);
                     Ok(())
                 }
+                Some(UnwrappedTarget::Member(MemberExpression::PrivateFieldExpression(m))) => {
+                    self.expr(&m.object)?;
+                    self.private_key(&m.field, true)?;
+                    self.emit_member(Op::WriteKey, &m.object, None);
+                    self.expr(&a.right)?;
+                    self.emit_member(Op::SetElem, &m.object, None);
+                    Ok(())
+                }
                 Some(UnwrappedTarget::Member(MemberExpression::ComputedMemberExpression(m))) => {
                     self.expr(&m.object)?;
                     self.expr(&m.expression)?;
@@ -5601,6 +5968,29 @@ impl<'a, 's> Compiler<'a, 's> {
                 self.expr(&a.right)?;
                 self.emit(compound_op(op));
                 self.emit_member(Op::SetProp(at, 0), &m.object, None);
+                Ok(())
+            }
+            Some(UnwrappedTarget::Member(MemberExpression::PrivateFieldExpression(m))) => {
+                self.expr(&m.object)?;
+                self.private_key(&m.field, true)?;
+                self.emit_member(Op::WriteKey, &m.object, None);
+                self.emit(Op::Dup2);
+                self.emit_member(Op::GetElem, &m.object, None);
+                if let Some(jop) = logical {
+                    let j = self.emit(jop);
+                    self.expr(&a.right)?;
+                    self.emit_member(Op::SetElem, &m.object, None);
+                    let end = self.emit(Op::Jump(0));
+                    self.patch(j);
+                    self.emit(Op::Rot3);
+                    self.emit(Op::Pop);
+                    self.emit(Op::Pop);
+                    self.patch(end);
+                    return Ok(());
+                }
+                self.expr(&a.right)?;
+                self.emit(compound_op(op));
+                self.emit_member(Op::SetElem, &m.object, None);
                 Ok(())
             }
             Some(UnwrappedTarget::Member(MemberExpression::ComputedMemberExpression(m))) => {
@@ -5670,6 +6060,27 @@ impl<'a, 's> Compiler<'a, 's> {
                 }
                 Ok(())
             }
+            Some(UnwrappedTarget::Member(MemberExpression::PrivateFieldExpression(m))) => {
+                self.expr(&m.object)?;
+                self.private_key(&m.field, true)?;
+                self.emit_member(Op::WriteKey, &m.object, None);
+                self.emit(Op::Dup2);
+                self.emit_member(Op::GetElem, &m.object, None);
+                if u.prefix {
+                    self.emit(step);
+                    self.emit_member(Op::SetElem, &m.object, None);
+                } else {
+                    let t = self.new_local()?;
+                    self.emit(Op::ToNumeric);
+                    self.emit(Op::Dup);
+                    self.emit(Op::SetLocal(t));
+                    self.emit(step);
+                    self.emit_member(Op::SetElem, &m.object, None);
+                    self.emit(Op::Pop);
+                    self.emit(Op::GetLocal(t));
+                }
+                Ok(())
+            }
             Some(UnwrappedTarget::Member(MemberExpression::ComputedMemberExpression(m))) => {
                 self.expr(&m.object)?;
                 self.expr(&m.expression)?;
@@ -5707,7 +6118,7 @@ enum FnBody<'a> {
     /// A class without a constructor of its own: `constructor() {}`, or `constructor(...args) { super(...args) }`.
     DefaultCtor(u32),
     /// A class's field initializer: defines the fields on `this`, in order.
-    Fields(Vec<&'a PropertyDefinition<'a>>, u32),
+    Fields(Vec<&'a ClassElement<'a>>, u32),
 }
 
 struct FnSpec<'a, 'n> {
@@ -5734,6 +6145,8 @@ struct FnSpec<'a, 'n> {
 impl<'a> FnState<'a> {
     fn new(is_arrow: bool) -> Self {
         FnState {
+            round: 0,
+            sloppy: false,
             code: Vec::new(),
             pos: Vec::new(),
             nlocals: 0,
@@ -5754,7 +6167,8 @@ impl<'a> FnState<'a> {
             method: false,
             this_store: None,
             this_upval: None,
-            new_target: 0,
+            new_target: None,
+            new_target_binding: None,
             home: false,
             min_call_pos: 0,
         }
@@ -5812,10 +6226,6 @@ fn pattern_name<'x>(p: &'x BindingPattern) -> Option<&'x str> {
     }
 }
 
-fn is_builtin_global(name: &str) -> bool {
-    crate::host::GLOBAL_NAMES.contains(&name)
-}
-
 fn binary_op(op: BinaryOperator) -> Op {
     match op {
         BinaryOperator::Equality => Op::Eq,
@@ -5871,12 +6281,14 @@ fn supported_member(m: &ClassElement, typescript: bool) -> bool {
     let (key, computed) = match m {
         ClassElement::MethodDefinition(d) => (&d.key, d.computed),
         ClassElement::PropertyDefinition(d) => (&d.key, d.computed),
+        ClassElement::StaticBlock(_) => return true,
         _ => return false,
     };
     computed
         || matches!(
             key,
-            PropertyKey::StaticIdentifier(_)
+            PropertyKey::PrivateIdentifier(_)
+                | PropertyKey::StaticIdentifier(_)
                 | PropertyKey::StringLiteral(_)
                 | PropertyKey::NumericLiteral(_)
                 | PropertyKey::BigIntLiteral(_)
@@ -5927,13 +6339,17 @@ fn is_anonymous_fn(e: &Expression, typescript: bool) -> bool {
 }
 
 impl<'a, 's> Compiler<'a, 's> {
-    /// Notes the class field initializers, whose references come from a function of their own.
+    /// Notes the class field initializers, whose references come from a function of their own, and each `new.target`.
     fn find_field_values(&mut self, program: &oxc_ast::ast::Program) {
         struct Fields {
             spans: Vec<oxc_span::Span>,
+            new_targets: Vec<NodeId>,
             typescript: bool,
         }
         impl<'a> Visit<'a> for Fields {
+            fn visit_new_target(&mut self, it: &NewTarget) {
+                self.new_targets.push(it.node_id.get());
+            }
             fn visit_property_definition(&mut self, it: &PropertyDefinition<'a>) {
                 if self.typescript
                     && (it.declare
@@ -5949,10 +6365,12 @@ impl<'a, 's> Compiler<'a, 's> {
         }
         let mut f = Fields {
             spans: Vec::new(),
+            new_targets: Vec::new(),
             typescript: self.typescript,
         };
         f.visit_program(program);
         self.field_values = f.spans;
+        self.new_targets = f.new_targets;
     }
 
     /// Whether a reference at `at` is in a field initializer that its declaration at `decl` is not in.
@@ -5972,6 +6390,7 @@ impl<'a, 's> Compiler<'a, 's> {
             s,
             SymInfo {
                 depth: self.depth(),
+                round: self.round(),
                 store: Store::Cell(c),
                 tdz,
                 is_const: true,
@@ -5990,7 +6409,12 @@ impl<'a, 's> Compiler<'a, 's> {
             return Ok(());
         };
         let Some(store) = self.fns[d].this_store else {
-            self.emit(Op::This);
+            let op = if self.fns[d].sloppy {
+                Op::SloppyThis
+            } else {
+                Op::This
+            };
+            self.emit(op);
             return Ok(());
         };
         let name = self.atom("this");
@@ -6003,6 +6427,20 @@ impl<'a, 's> Compiler<'a, 's> {
         }
         let u = self.resolve_this_upval(self.depth())?;
         self.emit(Op::GetUpvalChk(u, name));
+        Ok(())
+    }
+
+    fn emit_new_target(&mut self) -> R<()> {
+        let is_arrow = self.f().is_arrow;
+        let Some(owner) = self.fns.iter().rfind(|f| !f.is_arrow) else {
+            self.emit(Op::Undef);
+            return Ok(());
+        };
+        match (is_arrow, owner.new_target, owner.new_target_binding) {
+            (false, Some(local), _) => self.emit(Op::GetLocal(local)),
+            (true, _, Some(binding)) => return self.load_symbol(binding, self.pos),
+            _ => self.emit(Op::Undef),
+        };
         Ok(())
     }
 
@@ -6064,6 +6502,22 @@ impl<'a, 's> Compiler<'a, 's> {
         }
     }
 
+    fn private_key(&mut self, key: &PrivateIdentifier, check: bool) -> R<()> {
+        let Some(&(_, s)) = self
+            .private_keys
+            .iter()
+            .rev()
+            .find(|(name, _)| *name == key.name.as_str())
+        else {
+            return Err(unsupported("Undeclared private name", key.span));
+        };
+        self.load_symbol(s, key.span.start)?;
+        if check {
+            self.emit(Op::CheckBrand);
+        }
+        Ok(())
+    }
+
     /// A class definition, which leaves its constructor on the stack (see `classes.rs`). `name` is an anonymous
     /// class's NamedEvaluation name.
     fn compile_class(&mut self, c: &'a Class<'a>, name: Option<&str>) -> R<()> {
@@ -6074,6 +6528,31 @@ impl<'a, 's> Compiler<'a, 's> {
             .find(|m| !supported_member(m, self.typescript))
         {
             return self.throw_syntax(class_syntax_name(m), m.span());
+        }
+        let private_base = self.private_keys.len();
+        for m in &c.body.body {
+            let key = match m {
+                ClassElement::MethodDefinition(d) => &d.key,
+                ClassElement::PropertyDefinition(p) => &p.key,
+                _ => continue,
+            };
+            if let PropertyKey::PrivateIdentifier(k) = key {
+                let name = k.name.as_str();
+                let ps = if let Some(&(_, ps)) = self.private_keys[private_base..]
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                {
+                    ps
+                } else {
+                    let (ps, cell) = self.pseudo_binding("%private", false)?;
+                    self.emit(Op::NewCell(cell));
+                    self.emit(Op::PrivateKey);
+                    self.emit(Op::SetCell(cell));
+                    self.private_keys.push((name, ps));
+                    ps
+                };
+                self.field_keys.insert(m.span().start, ps);
+            }
         }
         let saved_pos = self.pos;
         self.pos = c.span.start;
@@ -6119,32 +6598,8 @@ impl<'a, 's> Compiler<'a, 's> {
             }
             _ => None,
         });
-        let instance: Vec<&'a PropertyDefinition<'a>> = c
-            .body
-            .body
-            .iter()
-            .filter_map(|m| match m {
-                ClassElement::PropertyDefinition(p)
-                    if !p.r#static && !(ts && is_erased_member(m)) =>
-                {
-                    Some(&**p)
-                }
-                _ => None,
-            })
-            .collect();
-        let statics: Vec<&'a PropertyDefinition<'a>> = c
-            .body
-            .body
-            .iter()
-            .filter_map(|m| match m {
-                ClassElement::PropertyDefinition(p)
-                    if p.r#static && !(ts && is_erased_member(m)) =>
-                {
-                    Some(&**p)
-                }
-                _ => None,
-            })
-            .collect();
+        let instance:Vec<_>=c.body.body.iter().filter(|m|matches!(m,ClassElement::PropertyDefinition(p) if !p.r#static && !(ts && is_erased_member(m)))).collect();
+        let statics:Vec<_>=c.body.body.iter().filter(|m|matches!(m,ClassElement::StaticBlock(_)) || matches!(m,ClassElement::PropertyDefinition(p) if p.r#static && !(ts && is_erased_member(m)))).collect();
         let class_name =
             c.id.as_ref()
                 .map(|id| id.name.as_str())
@@ -6213,7 +6668,11 @@ impl<'a, 's> Compiler<'a, 's> {
                 ClassElement::MethodDefinition(d)
                     if d.kind != MethodDefinitionKind::Constructor =>
                 {
-                    let key = if d.computed {
+                    let private = matches!(d.key, PropertyKey::PrivateIdentifier(_));
+                    let key = if let PropertyKey::PrivateIdentifier(k) = &d.key {
+                        self.private_key(k, false)?;
+                        0
+                    } else if d.computed {
                         let Some(e) = d.key.as_expression() else {
                             continue;
                         };
@@ -6229,7 +6688,8 @@ impl<'a, 's> Compiler<'a, 's> {
                         MethodDefinitionKind::Set => 8,
                         _ => 0,
                     };
-                    let flags = u8::from(d.r#static) | if d.computed { 2 } else { 0 } | kind;
+                    let flags =
+                        u8::from(d.r#static) | if d.computed || private { 2 } else { 0 } | kind;
                     self.pos = d.span.start;
                     // `static` and TypeScript modifiers belong to the class element, not the method, so the text starts after them.
                     let start = match d.r#static || ts {
@@ -6295,6 +6755,7 @@ impl<'a, 's> Compiler<'a, 's> {
             self.emit(Op::InitStatic);
             self.emit(Op::Pop);
         }
+        self.private_keys.truncate(private_base);
         if let Some((s, old)) = restore {
             match old {
                 Some(o) => self.class_inner.insert(s, o),
@@ -6388,7 +6849,7 @@ impl<'a, 's> Compiler<'a, 's> {
     /// defines the instance fields: `[...] -> [instance]`.
     fn super_call_with(&mut self, argc: Option<u32>, at: u32) -> R<()> {
         self.pos = at;
-        let nt = self.f().new_target;
+        let nt = self.f().new_target.unwrap_or(0);
         self.emit(Op::SuperCall(argc.unwrap_or(u32::MAX), nt));
         let Some(Store::Cell(c)) = self.f().this_store else {
             return Ok(());
@@ -7058,7 +7519,8 @@ fn unwrap_simple_target<'a>(
 ) -> Option<UnwrappedTarget<'a>> {
     match s {
         SimpleAssignmentTarget::AssignmentTargetIdentifier(id) => Some(UnwrappedTarget::Ident(id)),
-        SimpleAssignmentTarget::StaticMemberExpression(_)
+        SimpleAssignmentTarget::PrivateFieldExpression(_)
+        | SimpleAssignmentTarget::StaticMemberExpression(_)
         | SimpleAssignmentTarget::ComputedMemberExpression(_) => {
             s.as_member_expression().map(UnwrappedTarget::Member)
         }
@@ -7092,6 +7554,17 @@ fn unwrap_expr_target<'a>(e: &'a Expression<'a>, typescript: bool) -> Option<Unw
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fuses_only_plain_local_integer_reads() {
+        let mut atoms = Strings::new();
+        let source = "function read(x) { return [x[0], x[7], x[0.25], x?.[1], x[4294967296]] }";
+        let prog = compile_module(source, false, &mut atoms).unwrap();
+        let indices: Vec<_> = prog.protos.iter().flat_map(|f| f.code.iter()).filter_map(|op| {
+            if let Op::GetElemLocalInt(_, i) = op { Some(*i) } else { None }
+        }).collect();
+        assert_eq!(indices, [0, 7]);
+    }
 
     #[test]
     fn folds_safe_outer_consts_and_fuses_immediates() {

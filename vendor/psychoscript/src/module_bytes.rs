@@ -19,25 +19,29 @@
 //!   portable session snapshots work identically after decoding.
 //! - Delta `ModuleStrings`: only the strings and interned atoms beyond `builtins::image().atoms`.
 //! - `Program`: `names_constructor`, `consts`, `bigints`, `globals`, `templates`, `protos`.
+//!
+//! A set of functions (`"PSFS"`) has the same header, the name and the text of its source, and per
+//! function the strings and the program: see [`encode_set`].
 
 use std::fmt;
+use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use num_bigint::{BigInt, Sign};
 
 use crate::bytecode::{
     Arith, CLASS_BASE, CLASS_DERIVED, Capture, FuncProto, ITER_DELEGATE, ITER_DESTRUCTURE,
-    ITER_FOR_AWAIT, ITER_FOR_OF, ITER_SPREAD, Ic, LOCAL_OP_ADD, LOCAL_OP_ADD_I, LOCAL_OP_DIV,
+    ITER_FOR_AWAIT, ITER_FOR_OF, ITER_SPREAD, Ic, IcSlots, LOCAL_OP_ADD, LOCAL_OP_ADD_I, LOCAL_OP_DIV,
     LOCAL_OP_DIV_I, LOCAL_OP_GET_ELEM, LOCAL_OP_MUL, LOCAL_OP_MUL_I, LOCAL_OP_SUB, LOCAL_OP_SUB_I,
     LOCAL_OP_SUB_IMM, MAX_LOCALS, MAX_NEW_OBJECT_PROPS, ModuleSource, Op, PROGRAM_SOURCE_TAG,
-    PosTable, Program, ProtoMeta, SourceCode, TemplateSite, assign_ic_slots,
+    PosTable, Program, ProtoMeta, SiteTable, Sites, SourceCode, SourceText, TemplateSite,
 };
 use crate::run::CompiledModule;
 use crate::strings::{Atom, ModuleStrings, SYM_LAST, StrId};
 use crate::value::{Slot, Value};
 
 const MAGIC: [u8; 4] = *b"PSBC";
-const FORMAT_VERSION: u32 = 4;
+const FORMAT_VERSION: u32 = 12;
 /// Header length in bytes: magic (4) + version (4) + format_id (8) + payload_checksum (8).
 const HEADER_LEN: usize = 24;
 /// Maximum upfront `Vec::with_capacity` reservation while decoding untrusted counts.
@@ -54,7 +58,7 @@ pub struct DecodeError {
 }
 
 impl DecodeError {
-    fn new(message: impl Into<String>) -> Self {
+    pub(crate) fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
         }
@@ -211,9 +215,13 @@ fn write_len(out: &mut Vec<u8>, len: usize) {
 }
 
 #[inline]
+fn write_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
+    write_len(out, bytes.len());
+    out.extend_from_slice(bytes);
+}
+
 fn write_str(out: &mut Vec<u8>, s: &str) {
-    write_len(out, s.len());
-    out.extend_from_slice(s.as_bytes());
+    write_bytes(out, s.as_bytes());
 }
 
 #[cold]
@@ -433,10 +441,12 @@ macro_rules! define_op_codec {
             }
         }
 
-        fn decode_op(r: &mut Reader<'_>) -> R<Op> {
+        // Keep the slot counter and the decoded operands in the one loop that uses them.
+        #[inline(always)]
+        fn decode_op(r: &mut Reader<'_>, slots: &mut IcSlots) -> R<Op> {
             match r.read_u8()? {
                 $(
-                    $tag => define_op_codec!(@dec r $variant $shape),
+                    $tag => define_op_codec!(@read r slots $variant $shape),
                 )*
                 t => Err(DecodeError::new(format!(
                     "Invalid module bytes: unknown Op tag {t}."
@@ -508,16 +518,17 @@ macro_rules! define_op_codec {
     (@dec $r:ident $v:ident arith_u32) => { Ok(Op::$v(decode_arith($r)?, $r.read_var_u32()?)) };
     (@dec $r:ident $v:ident arith_u32_u32) => { Ok(Op::$v(decode_arith($r)?, $r.read_var_u32()?, $r.read_var_u32()?)) };
     (@dec $r:ident $v:ident arith_i32_u32) => { Ok(Op::$v(decode_arith($r)?, $r.read_var_i32()?, $r.read_var_u32()?)) };
-    (@dec $r:ident $v:ident u32_ic) => { Ok(Op::$v($r.read_var_u32()?, 0)) };
-    (@dec $r:ident $v:ident local_ic_u32) => {{
+    (@read $r:ident $slots:ident $v:ident u32_ic) => { Ok(Op::$v($r.read_var_u32()?, $slots.take())) };
+    (@read $r:ident $slots:ident $v:ident local_ic_u32) => {{
         let l = $r.read_var_u32()?;
         if l > MAX_LOCALS {
             return Err(DecodeError::new(format!(
                 "Invalid module bytes: local slot {l} out of bounds."
             )));
         }
-        Ok(Op::$v(l, $r.read_var_u32()?))
+        Ok(Op::$v($slots.pack_local(l), $r.read_var_u32()?))
     }};
+    (@read $r:ident $slots:ident $v:ident $shape:ident) => { define_op_codec!(@dec $r $v $shape) };
 }
 
 define_op_codec! {
@@ -696,6 +707,28 @@ define_op_codec! {
     172 => Dot2Locals u32_u32,
     173 => ForLoopLt u32_u32,
     174 => ForLoopLe u32_u32,
+    175 => ScopeGet u32_u32,
+    176 => ScopeSet u32_u32,
+    177 => ScopeTypeof u32_u32,
+    178 => StoreGlobal u32,
+    179 => StoreSloppy u32,
+    180 => SloppyThis unit,
+    181 => PrivateKey unit,
+    182 => CheckBrand unit,
+    183 => LiteralProto unit,
+    185 => ScriptArguments bool,
+    186 => MapArgument u32_u32,
+    187 => EvalCell u32_u32,
+    188 => EvalConstCell u32_u32,
+    189 => EvalOuter u32_u32,
+    190 => EvalConstOuter u32_u32,
+    191 => EvalHost u32_u32,
+    192 => DirectEval u32_u32,
+    193 => StrictEval u32_u32,
+    194 => TypeofUpval u32_u32,
+    195 => ToAddend unit,
+    196 => GetElemLocalInt u32_u32,
+    197 => Rethrow unit,
 }
 
 // ---------- encode ----------
@@ -715,7 +748,7 @@ fn encode_with(module: &CompiledModule, include_source: bool) -> Vec<u8> {
     let source_code = if source_stripped {
         ""
     } else {
-        &*source.source.text
+        source.source.text.kept()
     };
     let positions = if source_stripped {
         None
@@ -772,40 +805,54 @@ fn encode_with(module: &CompiledModule, include_source: bool) -> Vec<u8> {
         }
     }
 
+    write_program(&mut out, program, atoms, source_stripped);
+
+    let checksum = fnv64(&out[HEADER_LEN..]);
+    out[16..HEADER_LEN].copy_from_slice(&checksum.to_le_bytes());
+    out
+}
+
+/// The strings and the tables of a program: all of a module but its header and source.
+fn write_program(
+    out: &mut Vec<u8>,
+    program: &Program,
+    atoms: &ModuleStrings,
+    source_stripped: bool,
+) {
     // Delta Strings (relative to builtins::image().atoms):
     // one contiguous UTF-8 text blob, followed by per-string lengths and delta atom StrIds.
-    write_str(&mut out, atoms.delta_text());
+    write_str(out, atoms.delta_text());
     let delta_ends = atoms.delta_ends();
-    write_len(&mut out, delta_ends.len());
+    write_len(out, delta_ends.len());
     let mut prev_end: u32 = 0;
     for &end in delta_ends {
-        write_var_u32(&mut out, end - prev_end);
+        write_var_u32(out, end - prev_end);
         prev_end = end;
     }
     let delta_atoms = atoms.delta_atom_str();
-    write_len(&mut out, delta_atoms.len());
+    write_len(out, delta_atoms.len());
     for &id in delta_atoms {
-        write_var_u32(&mut out, id);
+        write_var_u32(out, id);
     }
 
     // Program
-    write_bool(&mut out, program.names_constructor);
+    write_bool(out, program.names_constructor);
 
     // Consts
-    write_len(&mut out, program.consts.len());
+    write_len(out, program.consts.len());
     for &s in &program.consts {
         match s.get() {
-            Value::Undef => write_u8(&mut out, 0),
-            Value::Null => write_u8(&mut out, 1),
-            Value::Bool(false) => write_u8(&mut out, 2),
-            Value::Bool(true) => write_u8(&mut out, 3),
+            Value::Undef => write_u8(out, 0),
+            Value::Null => write_u8(out, 1),
+            Value::Bool(false) => write_u8(out, 2),
+            Value::Bool(true) => write_u8(out, 3),
             Value::Num(n) => {
-                write_u8(&mut out, 4);
+                write_u8(out, 4);
                 out.extend_from_slice(&n.to_le_bytes());
             }
             Value::Str(id) => {
-                write_u8(&mut out, 5);
-                write_var_u32(&mut out, id);
+                write_u8(out, 5);
+                write_var_u32(out, id);
             }
             // Program::consts only holds compile-time literals (Str, Num, or Undef BigInt slots).
             _ => unreachable!("non-literal Value in Program::consts"),
@@ -813,61 +860,61 @@ fn encode_with(module: &CompiledModule, include_source: bool) -> Vec<u8> {
     }
 
     // BigInts
-    write_len(&mut out, program.bigints.len());
+    write_len(out, program.bigints.len());
     for (idx, n) in &program.bigints {
-        write_var_u32(&mut out, *idx);
+        write_var_u32(out, *idx);
         let (sign, mag) = n.to_bytes_le();
         match sign {
-            Sign::NoSign => write_u8(&mut out, 0),
+            Sign::NoSign => write_u8(out, 0),
             Sign::Plus => {
-                write_u8(&mut out, 1);
-                write_len(&mut out, mag.len());
+                write_u8(out, 1);
+                write_len(out, mag.len());
                 out.extend_from_slice(&mag);
             }
             Sign::Minus => {
-                write_u8(&mut out, 2);
-                write_len(&mut out, mag.len());
+                write_u8(out, 2);
+                write_len(out, mag.len());
                 out.extend_from_slice(&mag);
             }
         }
     }
 
     // Globals
-    write_len(&mut out, program.globals.len());
+    write_len(out, program.globals.len());
     for &a in &program.globals {
-        write_var_u32(&mut out, a);
+        write_var_u32(out, a);
     }
 
     // Templates
-    write_len(&mut out, program.templates.len());
+    write_len(out, program.templates.len());
     for site in &program.templates {
-        write_len(&mut out, site.cooked.len());
+        write_len(out, site.cooked.len());
         for opt in &site.cooked {
             match opt {
-                None => write_u8(&mut out, 0),
+                None => write_u8(out, 0),
                 Some(Value::Str(id)) => {
-                    write_u8(&mut out, 1);
-                    write_var_u32(&mut out, *id);
+                    write_u8(out, 1);
+                    write_var_u32(out, *id);
                 }
                 Some(_) => unreachable!("non-string Value in TemplateSite::cooked"),
             }
         }
-        write_len(&mut out, site.raw.len());
+        write_len(out, site.raw.len());
         for v in &site.raw {
             match v {
-                Value::Str(id) => write_var_u32(&mut out, *id),
+                Value::Str(id) => write_var_u32(out, *id),
                 _ => unreachable!("non-string Value in TemplateSite::raw"),
             }
         }
     }
 
     // FuncProtos
-    write_len(&mut out, program.protos.len());
+    write_len(out, program.protos.len());
     for p in &program.protos {
-        write_var_u32(&mut out, p.name);
-        write_var_u32(&mut out, p.nparams);
-        write_var_u32(&mut out, p.meta.length);
-        write_var_u32(&mut out, p.nlocals);
+        write_var_u32(out, p.name);
+        write_var_u32(out, p.nparams);
+        write_var_u32(out, p.meta.length);
+        write_var_u32(out, p.nlocals);
         let flags: u8 = u8::from(p.is_async)
             | (u8::from(p.is_generator) << 1)
             | (u8::from(p.is_arrow) << 2)
@@ -876,63 +923,257 @@ fn encode_with(module: &CompiledModule, include_source: bool) -> Vec<u8> {
             | (u8::from(p.home) << 5)
             | (u8::from(p.needs_extra) << 6)
             | (u8::from(p.meta.implicit) << 7);
-        write_u8(&mut out, flags);
-        write_u8(&mut out, p.class);
+        write_u8(out, flags);
+        write_u8(
+            out,
+            p.class | (u8::from(p.meta.new_target) << 6) | (u8::from(p.meta.sloppy) << 7),
+        );
         match p.meta.text.filter(|_| !source_stripped) {
-            None => write_u8(&mut out, 0),
+            None => write_u8(out, 0),
             Some([start, end]) => {
-                write_u8(&mut out, 1);
-                write_var_u32(&mut out, start);
-                write_var_u32(&mut out, end);
+                write_u8(out, 1);
+                write_var_u32(out, start);
+                write_var_u32(out, end);
             }
         }
 
         // Captures
-        write_len(&mut out, p.meta.captures.len());
+        write_len(out, p.meta.captures.len());
         for cap in &p.meta.captures {
             match *cap {
                 Capture::Cell(i) => {
-                    write_u8(&mut out, 0);
-                    write_var_u32(&mut out, i);
+                    write_u8(out, 0);
+                    write_var_u32(out, i);
                 }
                 Capture::Upval(i) => {
-                    write_u8(&mut out, 1);
-                    write_var_u32(&mut out, i);
+                    write_u8(out, 1);
+                    write_var_u32(out, i);
                 }
             }
         }
 
-        // Code + delta-encoded pos (same length)
-        debug_assert_eq!(p.code.len(), p.meta.pos.expanded_len());
-        write_len(&mut out, p.code.len());
+        write_len(out, p.code.len());
         for &op in p.code.iter() {
-            encode_op(&mut out, op);
-        }
-        let mut prev_pos: u32 = 0;
-        for pos in p.meta.pos.iter() {
-            write_var_i32(&mut out, pos.wrapping_sub(prev_pos) as i32);
-            prev_pos = pos;
+            encode_op(out, op);
         }
 
-        // Callees
-        write_len(&mut out, p.meta.callees.len());
-        for (pc, name) in &p.meta.callees {
-            write_var_u32(&mut out, *pc);
-            write_str(&mut out, name);
-        }
-
-        // Member sites
-        write_len(&mut out, p.meta.sites.len());
-        for &(pc, [obj_off, key_off]) in &p.meta.sites {
-            write_var_u32(&mut out, pc);
-            write_var_u32(&mut out, obj_off);
-            write_var_u32(&mut out, key_off);
+        // As bytes, which a function set reads only for an error.
+        match p.meta.sites.unread() {
+            Some(encoded) => write_bytes(out, encoded),
+            None => {
+                let sites = p.meta.sites.get();
+                debug_assert_eq!(p.code.len(), sites.pos.expanded_len());
+                let mut encoded = Vec::with_capacity(p.code.len() * 2);
+                encode_sites(&mut encoded, sites);
+                write_bytes(out, &encoded);
+            }
         }
     }
+}
 
+fn encode_sites(out: &mut Vec<u8>, sites: &SiteTable) {
+    write_len(out, sites.pos.expanded_len());
+    let mut prev_pos: u32 = 0;
+    for pos in sites.pos.iter() {
+        write_var_i32(out, pos.wrapping_sub(prev_pos) as i32);
+        prev_pos = pos;
+    }
+    write_len(out, sites.callees.len());
+    for (pc, name) in &sites.callees {
+        write_var_u32(out, *pc);
+        write_str(out, name);
+    }
+    write_len(out, sites.members.len());
+    for &(pc, [obj_off, key_off]) in &sites.members {
+        write_var_u32(out, pc);
+        write_var_u32(out, obj_off);
+        write_var_u32(out, key_off);
+    }
+}
+
+pub(crate) fn decode_sites(bytes: &[u8]) -> R<SiteTable> {
+    let r = &mut Reader::new(bytes);
+    let code_len = r.read_count(1)?;
+    let mut pos = Vec::with_capacity(code_len.min(MAX_PREALLOC));
+    let mut prev_pos: u32 = 0;
+    for _ in 0..code_len {
+        let delta = r.read_var_i32()?;
+        prev_pos = prev_pos.wrapping_add(delta as u32);
+        pos.push(prev_pos);
+    }
+
+    let callee_count = r.read_count(2)?;
+    let mut callees = Vec::with_capacity(callee_count.min(MAX_PREALLOC));
+    let mut prev_pc: Option<u32> = None;
+    for _ in 0..callee_count {
+        let pc = r.read_var_u32()?;
+        if (pc as usize) >= code_len || prev_pc.is_some_and(|p| pc <= p) {
+            return Err(DecodeError::new(
+                "Invalid module bytes: callee entry pc out of order or bounds.",
+            ));
+        }
+        prev_pc = Some(pc);
+        callees.push((pc, Box::<str>::from(r.read_str()?)));
+    }
+
+    let site_count = r.read_count(3)?;
+    let mut members = Vec::with_capacity(site_count.min(MAX_PREALLOC));
+    let mut prev_site_pc: Option<u32> = None;
+    for _ in 0..site_count {
+        let pc = r.read_var_u32()?;
+        let obj_off = r.read_var_u32()?;
+        let key_off = r.read_var_u32()?;
+        if (pc as usize) >= code_len || prev_site_pc.is_some_and(|p| pc <= p) {
+            return Err(DecodeError::new(
+                "Invalid module bytes: member site pc out of order or bounds.",
+            ));
+        }
+        prev_site_pc = Some(pc);
+        members.push((pc, [obj_off, key_off]));
+    }
+    if r.remaining() != 0 {
+        return Err(err_static("Invalid module bytes: trailing bytes in sites."));
+    }
+    Ok(SiteTable {
+        pos: PosTable::from_dense(pos),
+        callees: callees.into_boxed_slice(),
+        members: members.into_boxed_slice(),
+    })
+}
+
+// ---------- sets of functions ----------
+
+const SET_MAGIC: [u8; 4] = *b"PSFS";
+const PACKED_MAGIC: [u8; 4] = *b"PSFZ";
+const SOURCE_LIMIT: usize = 16 << 20;
+
+/// A package can afford to deflate the diagnostic text offline. Leave all tables
+/// and programs directly addressable, including their original source offsets.
+pub(crate) fn pack_set(bytes: &[u8]) -> R<Option<Vec<u8>>> {
+    let parts = decode_set(bytes, true)?;
+    if parts.inflated.is_some() || !(512..=SOURCE_LIMIT).contains(&parts.source.len()) {
+        return Ok(None);
+    }
+    let compressed = miniz_oxide::deflate::compress_to_vec(&bytes[parts.source.clone()], 1);
+    if compressed.len() + 8 >= parts.source.len() {
+        return Ok(None);
+    }
+    let mut out = Vec::with_capacity(bytes.len() - parts.source.len() + compressed.len() + 8);
+    out.extend_from_slice(&PACKED_MAGIC);
+    out.extend_from_slice(&bytes[4..parts.name.end]);
+    write_len(&mut out, parts.source.len());
+    write_bytes(&mut out, &compressed);
+    out.extend_from_slice(&bytes[parts.source.end..]);
     let checksum = fnv64(&out[HEADER_LEN..]);
     out[16..HEADER_LEN].copy_from_slice(&checksum.to_le_bytes());
-    out
+    Ok(Some(out))
+}
+
+/// A set of functions: the header and the source as of a module, then a table of where the bytes of
+/// each function end, and these: a program of its own for each, so that one can be loaded without
+/// the others. The function is the last of its program, after the closures in it.
+pub(crate) fn encode_set(
+    name: &str,
+    source: &str,
+    functions: impl ExactSizeIterator<Item = Option<(Program, ModuleStrings)>>,
+) -> Option<Vec<u8>> {
+    let mut out =
+        Vec::with_capacity(HEADER_LEN + name.len() + source.len() + functions.len() * 128);
+    out.extend_from_slice(&SET_MAGIC);
+    out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+    out.extend_from_slice(&bytecode_format_id().to_le_bytes());
+    out.extend_from_slice(&0u64.to_le_bytes());
+    write_str(&mut out, name);
+    write_str(&mut out, source);
+    write_len(&mut out, functions.len());
+    let table = out.len();
+    out.resize(table + 4 * functions.len(), 0);
+    let start = out.len();
+    for (i, function) in functions.enumerate() {
+        let (program, atoms) = function?;
+        write_program(&mut out, &program, &atoms, false);
+        let end = u32::try_from(out.len() - start).expect("serialized length exceeds u32::MAX");
+        out[table + 4 * i..][..4].copy_from_slice(&end.to_le_bytes());
+    }
+    let checksum = fnv64(&out[HEADER_LEN..]);
+    out[16..HEADER_LEN].copy_from_slice(&checksum.to_le_bytes());
+    Some(out)
+}
+
+/// The parts of a set of functions, by their place in the bytes.
+pub(crate) struct SetParts {
+    pub(crate) name: Range<usize>,
+    pub(crate) source: Range<usize>,
+    pub(crate) inflated: Option<usize>,
+    pub(crate) table: Range<usize>,
+}
+
+/// Reads the frame of a set, and nothing of the functions. `checksum` is for bytes that nobody else
+/// has checked.
+pub(crate) fn decode_set(bytes: &[u8], checksum: bool) -> R<SetParts> {
+    let mut r = Reader::new(bytes);
+    let magic = r.read_array::<4>()?;
+    if !matches!(magic, SET_MAGIC | PACKED_MAGIC) || r.read_u32_le()? != FORMAT_VERSION {
+        return Err(err_static("Invalid function set header."));
+    }
+    if r.read_u64_le()? != bytecode_format_id() {
+        return Err(err_static(
+            "Incompatible function set: produced by a different build of psychoscript.",
+        ));
+    }
+    let expected = r.read_u64_le()?;
+    if checksum && fnv64(&bytes[HEADER_LEN..]) != expected {
+        return Err(err_static("Invalid function set: checksum mismatch."));
+    }
+    let len = r.read_str()?.len();
+    let name = r.pos - len..r.pos;
+    let (len, inflated) = if magic == PACKED_MAGIC {
+        let size = r.read_var_u32()? as usize;
+        let len = r.read_count(1)?;
+        if !(512..=SOURCE_LIMIT).contains(&size) || len >= size || len == 0 {
+            return Err(err_static("Invalid packed source size."));
+        }
+        r.take_bytes(len)?;
+        (len, Some(size))
+    } else {
+        (r.read_str()?.len(), None)
+    };
+    let source = r.pos - len..r.pos;
+    let count = r.read_count(4)?;
+    let table = r.pos..r.pos + 4 * count;
+    r.take_bytes(4 * count)?;
+    let mut end = 0;
+    for next in bytes[table.clone()].as_chunks().0 {
+        let next = u32::from_le_bytes(*next) as usize;
+        if next <= end || next > r.remaining() {
+            return Err(err_static(
+                "Invalid function set: a function out of bounds.",
+            ));
+        }
+        end = next;
+    }
+    if end != r.remaining() {
+        return Err(err_static("Invalid function set: trailing bytes."));
+    }
+    Ok(SetParts {
+        inflated,
+        name,
+        source,
+        table,
+    })
+}
+
+/// One function of a set, from its bytes.
+pub(crate) fn decode_function(
+    bytes: &crate::SharedBytes,
+    source: &SourceText,
+) -> R<(Program, ModuleStrings)> {
+    let (program, atoms) = read_program(&mut Reader::new(bytes), source, Some(bytes))?;
+    let last = program.protos.last();
+    if !last.is_some_and(|p| p.meta.captures.is_empty() && !p.home && p.class == 0) {
+        return Err(err_static("Invalid function set entry."));
+    }
+    Ok((program, atoms))
 }
 
 // ---------- decode & validate ----------
@@ -1029,6 +1270,25 @@ pub(crate) fn decode(bytes: &[u8]) -> R<CompiledModule> {
         source_stripped,
     });
 
+    let (program, atoms) = read_program(&mut r, &source.source.text, None)?;
+    Ok(CompiledModule::from_parts(source, program, atoms))
+}
+
+/// Like `str::is_char_boundary`, for a source that nobody has read as text yet: each function of a set is decoded by
+/// itself, and validating all of the source for each takes longer than the decoding.
+fn starts_char(code: &[u8], at: u32) -> bool {
+    code.get(at as usize).is_none_or(|b| b & 0xc0 != 0x80)
+}
+
+/// Reads and validates what `write_program` wrote, up to the end of the input. Offsets refer to the original text.
+/// Of a function in a set, `shared` is the input, to read the sites from later. Else the first
+/// function is a module's entry.
+fn read_program(
+    r: &mut Reader,
+    source: &SourceText,
+    shared: Option<&crate::SharedBytes>,
+) -> R<(Program, ModuleStrings)> {
+    let (source_len, text) = source.bounds();
     // Delta Strings (contiguous UTF-8 blob + cumulative end offsets + delta atom StrIds)
     let delta_text_str = r.read_str()?;
     let delta_text_len = u32::try_from(delta_text_str.len())
@@ -1238,6 +1498,9 @@ pub(crate) fn decode(bytes: &[u8]) -> R<CompiledModule> {
         let needs_extra = flags & (1 << 6) != 0;
         let implicit = flags & (1 << 7) != 0;
         let class = r.read_u8()?;
+        let sloppy = class & 0x80 != 0;
+        let new_target = class & 0x40 != 0;
+        let class = class & 0x3f;
         if class != 0 && class != CLASS_BASE && class != CLASS_DERIVED {
             return Err(DecodeError::new(format!(
                 "Invalid module bytes: unknown class kind {class}."
@@ -1248,7 +1511,8 @@ pub(crate) fn decode(bytes: &[u8]) -> R<CompiledModule> {
                 "Invalid module bytes: sync module prototype cannot set is_program.",
             ));
         }
-        if proto_idx == 0 {
+        let is_entry = shared.is_none() && proto_idx == 0;
+        if is_entry {
             if !is_module_entry
                 || is_async
                 || is_generator
@@ -1257,6 +1521,7 @@ pub(crate) fn decode(bytes: &[u8]) -> R<CompiledModule> {
                 || needs_extra
                 || implicit
                 || class != 0
+                || new_target
                 || nparams != 0
                 || length != 0
             {
@@ -1275,9 +1540,8 @@ pub(crate) fn decode(bytes: &[u8]) -> R<CompiledModule> {
                 let start = r.read_var_u32()?;
                 let end = r.read_var_u32()?;
                 if start > end
-                    || (end as usize) > source.source.text.len()
-                    || !source.source.text.is_char_boundary(start as usize)
-                    || !source.source.text.is_char_boundary(end as usize)
+                    || (end as usize) > source_len
+                    || text.is_some_and(|s| !starts_char(s, start) || !starts_char(s, end))
                 {
                     return Err(DecodeError::new(
                         "Invalid module bytes: function source span out of bounds.",
@@ -1293,7 +1557,7 @@ pub(crate) fn decode(bytes: &[u8]) -> R<CompiledModule> {
         };
 
         let cap_count = r.read_count(2)?;
-        if proto_idx == 0 && cap_count != 0 {
+        if is_entry && cap_count != 0 {
             return Err(DecodeError::new(
                 "Invalid module bytes: module entry prototype cannot have captures.",
             ));
@@ -1312,69 +1576,48 @@ pub(crate) fn decode(bytes: &[u8]) -> R<CompiledModule> {
             captures.push(cap);
         }
 
-        // Code + pos (each instruction takes at least 2 bytes: 1 op tag + 1 pos delta).
-        let code_len = r.read_count(2)?;
+        let code_len = r.read_count(1)?;
         if code_len == 0 {
             return Err(DecodeError::new(
                 "Invalid module bytes: function prototype has empty bytecode.",
             ));
         }
         let mut code_ops = Vec::with_capacity(code_len.min(MAX_PREALLOC));
+        let mut slots = IcSlots::default();
         for _ in 0..code_len {
-            code_ops.push(decode_op(&mut r)?);
+            code_ops.push(decode_op(r, &mut slots)?);
         }
-        let mut pos = Vec::with_capacity(code_len.min(MAX_PREALLOC));
-        let mut prev_pos: u32 = 0;
-        for _ in 0..code_len {
-            let delta = r.read_var_i32()?;
-            prev_pos = prev_pos.wrapping_add(delta as u32);
-            pos.push(prev_pos);
-        }
-
-        let callee_count = r.read_count(2)?;
-        let mut callees = Vec::with_capacity(callee_count.min(MAX_PREALLOC));
-        let mut prev_pc: Option<u32> = None;
-        for _ in 0..callee_count {
-            let pc = r.read_var_u32()?;
-            if (pc as usize) >= code_len || prev_pc.is_some_and(|p| pc <= p) {
-                return Err(DecodeError::new(
-                    "Invalid module bytes: callee entry pc out of order or bounds.",
-                ));
+        let len = r.read_count(1)?;
+        let start = r.pos;
+        let encoded = r.take_bytes(len)?;
+        let sites = match shared {
+            Some(bytes) => Sites::encoded(
+                bytes
+                    .part(start..r.pos)
+                    .ok_or_else(|| err_static("Invalid module bytes: sites out of bounds."))?,
+            ),
+            None => {
+                let sites = decode_sites(encoded)?;
+                if sites.pos.expanded_len() != code_len {
+                    return Err(err_static("Invalid module bytes: positions of other code."));
+                }
+                sites.into()
             }
-            prev_pc = Some(pc);
-            callees.push((pc, Box::<str>::from(r.read_str()?)));
-        }
+        };
 
-        let site_count = r.read_count(3)?;
-        let mut sites = Vec::with_capacity(site_count.min(MAX_PREALLOC));
-        let mut prev_site_pc: Option<u32> = None;
-        for _ in 0..site_count {
-            let pc = r.read_var_u32()?;
-            let obj_off = r.read_var_u32()?;
-            let key_off = r.read_var_u32()?;
-            if (pc as usize) >= code_len || prev_site_pc.is_some_and(|p| pc <= p) {
-                return Err(DecodeError::new(
-                    "Invalid module bytes: member site pc out of order or bounds.",
-                ));
-            }
-            prev_site_pc = Some(pc);
-            sites.push((pc, [obj_off, key_off]));
-        }
-
-        let ic_len = assign_ic_slots(&mut code_ops);
         protos.push(Arc::new(FuncProto {
             ic: Ic::default(),
             code: Arc::from(code_ops),
             meta: Arc::new(ProtoMeta {
-                pos: PosTable::from_dense(pos),
+                sites,
                 captures: captures.into_boxed_slice(),
-                callees: callees.into_boxed_slice(),
-                sites: sites.into_boxed_slice(),
                 text,
-                ic_len,
+                ic_len: slots.0,
                 length,
                 is_module_entry,
                 implicit,
+                sloppy,
+                new_target,
             }),
             name,
             nparams,
@@ -1405,9 +1648,9 @@ pub(crate) fn decode(bytes: &[u8]) -> R<CompiledModule> {
         templates,
         names_constructor,
     };
-    validate_program(&program, &atoms, source.source.text.len())?;
+    validate_program(&program, &atoms, source_len)?;
 
-    Ok(CompiledModule::from_parts(source, program, atoms))
+    Ok((program, atoms))
 }
 
 const SLOT_NEW_CELL: u8 = 1;
@@ -1471,7 +1714,7 @@ fn validate_program(program: &Program, atoms: &ModuleStrings, source_code_len: u
         };
         let nlocals = proto.nlocals;
         let nupvals = proto.meta.captures.len() as u32;
-        if !matches!(proto.code.last(), Some(Op::Return | Op::Throw)) {
+        if !matches!(proto.code.last(), Some(Op::Return | Op::Throw | Op::Rethrow)) {
             return Err(DecodeError::new(
                 "Invalid module bytes: function bytecode does not terminate with Return/Throw.",
             ));
@@ -1489,6 +1732,10 @@ fn validate_program(program: &Program, atoms: &ModuleStrings, source_code_len: u
                 )))
             }
         };
+        if proto.meta.new_target {
+            check_local(proto.nparams)?;
+            slot_flags[proto.nparams as usize] |= SLOT_NON_CELL_WRITE;
+        }
         let check_iter_slot = |slot: u32| -> R<()> {
             if slot.checked_add(1).is_some_and(|s| s < nlocals) {
                 Ok(())
@@ -1541,7 +1788,11 @@ fn validate_program(program: &Program, atoms: &ModuleStrings, source_code_len: u
                 | Op::ThrowSyntax(i)
                 | Op::ThrowRange(i)
                 | Op::ThrowReference(i) => check_const(i)?,
-                Op::GetGlobal(i) | Op::TypeofGlobal(i) => check_global(i)?,
+                Op::ScopeGet(..) | Op::ScopeSet(..) | Op::ScopeTypeof(..) => {}
+                Op::StoreGlobal(i)
+                | Op::StoreSloppy(i)
+                | Op::GetGlobal(i)
+                | Op::TypeofGlobal(i) => check_global(i)?,
                 Op::Template(i) => check_template(i)?,
 
                 Op::NewObject(n) => {
@@ -1556,11 +1807,18 @@ fn validate_program(program: &Program, atoms: &ModuleStrings, source_code_len: u
                     check_local(l)?;
                     slot_flags[l as usize] |= SLOT_NEW_CELL;
                 }
+                Op::MapArgument(arg, l) => {
+                    if arg >= proto.nparams {
+                        return Err(DecodeError::new("Invalid mapped argument index"));
+                    }
+                    check_local(l)?;
+                    slot_flags[l as usize] |= SLOT_CELL_USE;
+                }
                 Op::GetCell(l) | Op::SetCell(l) => {
                     check_local(l)?;
                     slot_flags[l as usize] |= SLOT_CELL_USE;
                 }
-                Op::GetCellChk(l, a) => {
+                Op::EvalCell(l, a) | Op::EvalConstCell(l, a) | Op::GetCellChk(l, a) => {
                     check_local(l)?;
                     check_atom(a)?;
                     slot_flags[l as usize] |= SLOT_CELL_USE;
@@ -1576,7 +1834,10 @@ fn validate_program(program: &Program, atoms: &ModuleStrings, source_code_len: u
                     slot_flags[l as usize] |= SLOT_NON_CELL_WRITE;
                 }
 
-                Op::GetLocal(l) | Op::ArithLocalR(_, l) | Op::ArithLocalL(_, l) => check_local(l)?,
+                Op::GetLocal(l)
+                | Op::GetElemLocalInt(l, _)
+                | Op::ArithLocalR(_, l)
+                | Op::ArithLocalL(_, l) => check_local(l)?,
 
                 Op::GetLocal2(a, b) | Op::ArithLocals(_, a, b) => {
                     check_local(a)?;
@@ -1624,7 +1885,16 @@ fn validate_program(program: &Program, atoms: &ModuleStrings, source_code_len: u
                     check_atom(a)?;
                 }
                 Op::GetUpval(u) | Op::SetUpval(u) => check_upval(u)?,
-                Op::GetUpvalChk(u, a) => {
+                Op::EvalHost(_, a) => check_atom(a)?,
+                Op::DirectEval(n, _) | Op::StrictEval(n, _) => {
+                    if n as usize > proto.code.len().saturating_mul(2) {
+                        return Err(DecodeError::new("Invalid eval argument count"));
+                    }
+                }
+                Op::EvalOuter(u, a)
+                | Op::EvalConstOuter(u, a)
+                | Op::TypeofUpval(u, a)
+                | Op::GetUpvalChk(u, a) => {
                     check_upval(u)?;
                     check_atom(a)?;
                 }
@@ -1798,8 +2068,13 @@ fn validate_program(program: &Program, atoms: &ModuleStrings, source_code_len: u
                 | Op::False
                 | Op::Uninit
                 | Op::Int(_)
+                | Op::PrivateKey
+                | Op::CheckBrand
+                | Op::LiteralProto
+                | Op::SloppyThis
                 | Op::This
                 | Op::Callee
+                | Op::ScriptArguments(_)
                 | Op::Arguments
                 | Op::Rest(_)
                 | Op::GetElem
@@ -1862,6 +2137,7 @@ fn validate_program(program: &Program, atoms: &ModuleStrings, source_code_len: u
                 | Op::Inc
                 | Op::Dec
                 | Op::ToStr
+                | Op::ToAddend
                 | Op::Concat(_)
                 | Op::Call(_)
                 | Op::CallSpread
@@ -1871,6 +2147,7 @@ fn validate_program(program: &Program, atoms: &ModuleStrings, source_code_len: u
                 | Op::GeneratorStart
                 | Op::Await
                 | Op::Throw
+                | Op::Rethrow
                 | Op::PopTry
                 | Op::CheckObject => {}
             }
@@ -1897,6 +2174,38 @@ fn validate_program(program: &Program, atoms: &ModuleStrings, source_code_len: u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decoded_property_sites_match_compiled_slots() {
+        let mut code = [
+            Op::GetProp(1, 0),
+            Op::GetPropLocal(42, 2),
+            Op::Nop,
+            Op::GetMethod(3, 0),
+            Op::SetProp(4, 0),
+            Op::GetPropLocal(MAX_LOCALS, 5),
+        ];
+        let count = crate::bytecode::assign_ic_slots(&mut code);
+        let mut bytes = Vec::new();
+        for op in code {
+            encode_op(&mut bytes, op);
+        }
+        let mut r = Reader::new(&bytes);
+        let mut slots = IcSlots::default();
+        for op in code {
+            assert_eq!(decode_op(&mut r, &mut slots).unwrap(), op);
+        }
+        assert_eq!(slots.0, count);
+        assert_eq!(r.remaining(), 0);
+        // A corrupt local must be rejected before packing could truncate it.
+        let mut bad = Vec::new();
+        encode_op(&mut bad, Op::GetPropLocal(0, 0));
+        bad.truncate(1);
+        write_var_u32(&mut bad, MAX_LOCALS + 1);
+        write_var_u32(&mut bad, 0);
+        assert!(decode_op(&mut Reader::new(&bad), &mut slots).is_err());
+        assert_eq!(slots.0, count);
+    }
 
     #[test]
     fn bytecode_format_id_hashes_all_sub_opcode_constants_and_round_trips() {
@@ -1975,8 +2284,8 @@ mod tests {
         assert_eq!(orig_protos.len(), dec_protos.len());
         for (orig, dec) in orig_protos.iter().zip(dec_protos.iter()) {
             assert_eq!(
-                orig.meta.pos.iter().collect::<Vec<_>>(),
-                dec.meta.pos.iter().collect::<Vec<_>>()
+                orig.meta.sites.get().pos.iter().collect::<Vec<_>>(),
+                dec.meta.sites.get().pos.iter().collect::<Vec<_>>()
             );
             assert!(dec.meta.text.is_none());
         }
@@ -2005,7 +2314,7 @@ mod tests {
                 let stack = ctx.get(err, "stack").unwrap();
                 let stack_text = ctx.text(stack).unwrap_or_default();
                 assert!(
-                    stack_text.contains("boom (stripped_mod.js:"),
+                    stack_text.contains("boom@stripped_mod.js:"),
                     "expected module and function name in stack, got: {stack_text}"
                 );
             })

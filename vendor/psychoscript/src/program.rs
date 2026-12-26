@@ -200,6 +200,13 @@ impl crate::host::SuspendWatch for Shared {
 pub struct Suspender(Arc<Shared>);
 
 impl Suspender {
+    /// Whether a suspend waits for the run.
+    #[cfg(feature = "test-clock")]
+    #[doc(hidden)]
+    pub fn is_waiting(&self) -> bool {
+        self.0.requested.load(Ordering::Relaxed)
+    }
+
     /// Saves the run's state and stops it at its next step boundary; the run then returns the same
     /// [`RunOutcome::Suspended`]. It waits for the run to start and to reach that boundary. It fails with a
     /// [`SuspendError`], leaving the run running, while a host call that can't be suspended is in progress (a
@@ -317,6 +324,10 @@ impl Program {
     pub(crate) fn live_session(rt: &Runtime, code: Code<'_>, options: &ProgramOptions) -> Self {
         let mut program = Self::session(rt, code, options);
         if let State::Running(r) = &mut program.state {
+            // Live QML heaps grow to the representation limit unless the embedder sets a budget.
+            r.vm.limits.max_objects.get_or_insert(crate::LIMIT_CEILING);
+            r.vm.limits.max_strings.get_or_insert(crate::LIMIT_CEILING);
+            r.vm.gc.apply_caps(&r.vm.limits);
             r.vm.live = Some(Box::new(crate::live_session::LiveRoots::new()));
         }
         program
@@ -389,7 +400,7 @@ impl Program {
             Some(_) => unreachable!("a session's run is neither suspended nor dropped"),
             None => {
                 r.vm.fatal = Some((crate::DiagnosticKind::ExecutionFailure, CANNOT_WAIT.into()));
-                run::outcome(&mut r.vm, &r.source.text)
+                run::outcome(&mut r.vm, r.source.text.kept())
             }
         };
         // The run now waits for its next call: where a run that waits collects.
@@ -457,7 +468,7 @@ impl Program {
             )));
         }
         let capture = snapshot::Capture {
-            code: &r.source.text,
+            code: r.source.text.kept(),
             typescript: r.typescript,
             active: Duration::ZERO,
             carried: Default::default(),
@@ -796,7 +807,7 @@ impl Program {
             };
             return Poll::Ready(Ok(RunOutcome::Done(run::outcome_for(
                 &mut r.vm,
-                &r.source.text,
+                r.source.text.kept(),
                 !self.session_starting,
             ))));
         }
@@ -843,7 +854,7 @@ impl Program {
         let captured = snapshot::capture(
             &r.vm,
             &snapshot::Capture {
-                code: &r.source.text,
+                code: r.source.text.kept(),
                 typescript: r.typescript,
                 active,
                 carried,
@@ -1047,7 +1058,7 @@ impl Program {
             panic!("not running");
         };
         let c = snapshot::Capture {
-            code: &r.source.text,
+            code: r.source.text.kept(),
             typescript: r.typescript,
             active: Duration::ZERO,
             carried: Default::default(),

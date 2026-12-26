@@ -46,6 +46,21 @@ pub enum Op {
     GetUpval(u32),
     GetUpvalChk(u32, Atom),
     SetUpval(u32),
+    // Eval-site bindings precede DirectEval. Unit-scoped names precede the
+    // terminal return, so a site sees uses that occur later in the function.
+    EvalCell(u32, Atom),
+    EvalConstCell(u32, Atom),
+    EvalOuter(u32, Atom),
+    EvalConstOuter(u32, Atom),
+    EvalHost(u32, Atom),
+    DirectEval(u32, u32),
+    StrictEval(u32, u32),
+    TypeofUpval(u32, Atom),
+    ScopeGet(u32, u32),
+    ScopeSet(u32, u32),
+    ScopeTypeof(u32, u32),
+    StoreGlobal(u32),
+    StoreSloppy(u32),
     GetGlobal(u32),
     TypeofGlobal(u32),
     ThrowConst(Atom),
@@ -60,8 +75,14 @@ pub enum Op {
     /// Throws a `RangeError` with a constant message: a BigInt literal past the size cap.
     ThrowRange(u32),
     This,
+    SloppyThis,
+    LiteralProto,
+    PrivateKey,
+    CheckBrand,
     Callee,
     Arguments,
+    ScriptArguments(bool),
+    MapArgument(u32, u32),
     Rest(u32),
 
     /// Property read: `(atom, ic_slot)` where `ic_slot` indexes `FuncProto::ic`.
@@ -74,6 +95,8 @@ pub enum Op {
     GetElem,
     /// `local_arr[local_idx]` (`off == 0`) or `local_arr[local_idx + off]` (`off >= 1`): `(off, arr, idx)`.
     GetElemLocalOff(u8, u32, u32),
+    /// A literal index of a local receiver: (local, index).
+    GetElemLocalInt(u32, u32),
     SetElem,
     /// Statement-position `SetElem` that discards the assigned value.
     SetElemDrop,
@@ -209,7 +232,11 @@ pub enum Op {
     Inc,
     Dec,
     ToStr,
+    /// The strings on top, joined. Among them may be numbers that `ToAddend` left.
     Concat(u32),
+    /// An operand of a chain of `+` that has a string before it or right after it: what the addition would join. A
+    /// number stays one for `Concat`.
+    ToAddend,
     /// Pushes the strings array of a tagged template site, made once per run.
     Template(u32),
     /// `local += pop()` in statement position, appending in place to a string only this local holds.
@@ -266,6 +293,8 @@ pub enum Op {
     YieldStar(u32),
 
     Throw,
+    /// The end of a `finally` that a throw led to: it goes on from where it was.
+    Rethrow,
     PushCatch(u32),
     PushFinally(u32),
     PopTry,
@@ -328,7 +357,7 @@ pub const DELEGATE_ASYNC: u8 = 4;
 /// The `DelegateCall` flag for `for await`, which calls `next()` without an argument.
 pub const DELEGATE_NO_ARG: u8 = 8;
 /// The reference's orientation to the supported subset, which unsupported syntax reports and suggests.
-pub const SUPPORTED_SYNTAX: &str = "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL. Unsupported: private class members and custom Symbols.";
+pub const SUPPORTED_SYNTAX: &str = "This is a restricted JavaScript-like language. Supported: plain and async functions, data literals, destructuring, standard control flow, await and Promise, and built-ins such as Array, Object, Math, JSON, Date, RegExp, Map, Set, and URL.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Arith {
@@ -383,11 +412,108 @@ pub enum Capture {
 pub const CLASS_BASE: u8 = 1;
 pub const CLASS_DERIVED: u8 = 2;
 
+/// The embedding host may already keep the complete module alive. Only
+/// diagnostics, snapshots and Function.toString need to read its source.
+#[derive(Debug)]
+pub(crate) enum SourceText {
+    Owned(Box<str>),
+    Encoded(crate::SharedBytes),
+    Packed(Box<PackedSource>),
+}
+
+/// Keep the source as it was at compile time, even across edits on disk.
+#[derive(Debug)]
+pub(crate) struct PackedSource {
+    bytes: crate::SharedBytes,
+    len: usize,
+    /// Of whoever reads it now.
+    text: std::sync::Mutex<std::sync::Weak<String>>,
+}
+
+/// The text of a source, for as long as somebody reads it.
+pub(crate) enum ReadText<'a> {
+    Kept(&'a str),
+    Inflated(Arc<String>),
+}
+
+impl std::ops::Deref for ReadText<'_> {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        match self {
+            Self::Kept(text) => text,
+            Self::Inflated(text) => text,
+        }
+    }
+}
+
+impl PackedSource {
+    fn text(&self) -> std::sync::MutexGuard<'_, std::sync::Weak<String>> {
+        self.text.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn inflate(&self) -> Option<String> {
+        let bytes = miniz_oxide::inflate::decompress_to_vec_with_limit(&self.bytes, self.len).ok()?;
+        String::from_utf8(bytes).ok().filter(|text| text.len() == self.len)
+    }
+}
+
+impl SourceText {
+    pub(crate) fn packed(bytes: crate::SharedBytes, len: usize) -> Self {
+        Self::Packed(Box::new(PackedSource { bytes, len, text: Default::default() }))
+    }
+
+    /// A packed one is inflated each time, unless somebody still reads it.
+    pub(crate) fn read(&self) -> ReadText<'_> {
+        let Self::Packed(p) = self else { return ReadText::Kept(self.kept()) };
+        let mut held = p.text();
+        ReadText::Inflated(held.upgrade().unwrap_or_else(|| {
+            let text = Arc::new(p.inflate().unwrap_or_default());
+            *held = Arc::downgrade(&text);
+            text
+        }))
+    }
+
+    /// The text of a program or a module, which only the functions of a set have packed.
+    pub(crate) fn kept(&self) -> &str {
+        match self {
+            Self::Owned(text) => text,
+            Self::Encoded(bytes) => std::str::from_utf8(bytes).expect("validated module source"),
+            Self::Packed(_) => {
+                debug_assert!(false, "read a packed source");
+                ""
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_inflated(&self) -> bool {
+        matches!(self, Self::Packed(p) if p.text().strong_count() > 0)
+    }
+
+    /// How many bytes it takes as it is.
+    pub(crate) fn stored(&self) -> usize {
+        match self {
+            Self::Packed(p) => p.bytes.len(),
+            _ => self.bounds().0,
+        }
+    }
+
+    /// Decoding a function needs the size. A full check also validates UTF-8 boundaries.
+    pub(crate) fn bounds(&self) -> (usize, Option<&[u8]>) {
+        match self {
+            Self::Owned(text) => (text.len(), Some(text.as_bytes())),
+            Self::Encoded(bytes) => (bytes.len(), Some(bytes)),
+            Self::Packed(p) => (p.len, None),
+        }
+    }
+}
+
 /// Source text bundled with its wrapper line offset and optional position map behind one `Arc`,
 /// so `Vm`, `ModuleSource`, `CompiledProgram`, and `Call` share it with a single thin pointer.
 #[derive(Debug)]
 pub(crate) struct SourceCode {
-    pub(crate) text: Box<str>,
+    pub(crate) text: SourceText,
     /// Wrapper lines prepended before the body, subtracted when reporting a position.
     pub(crate) line_offset: u32,
     /// The positions of the source as written, when it was lowered (`CompileOptions::positions`).
@@ -401,7 +527,7 @@ impl SourceCode {
         positions: Option<Arc<crate::PositionMap>>,
     ) -> Arc<Self> {
         Arc::new(Self {
-            text: text.into(),
+            text: SourceText::Owned(text.into()),
             line_offset,
             positions,
         })
@@ -465,23 +591,53 @@ impl CallSite {
     }
 }
 
+/// Where a module's table entries are in the tables it is moved to. None when they don't fit there.
+pub(crate) trait Tables {
+    fn proto(&mut self, i: u32) -> Option<u32>;
+    fn constant(&mut self, i: u32) -> Option<u32>;
+    fn global(&mut self, i: u32) -> Option<u32>;
+    fn template(&mut self, i: u32) -> Option<u32>;
+    fn atom(&mut self, a: Atom) -> Atom;
+}
+
+/// Tables that are appended to others.
+pub(crate) struct Appended<F> {
+    pub(crate) protos: u32,
+    pub(crate) constants: u32,
+    pub(crate) globals: u32,
+    pub(crate) templates: u32,
+    pub(crate) atom: F,
+}
+
+impl<F: FnMut(Atom) -> Atom> Tables for Appended<F> {
+    fn proto(&mut self, i: u32) -> Option<u32> {
+        i.checked_add(self.protos)
+    }
+    fn constant(&mut self, i: u32) -> Option<u32> {
+        i.checked_add(self.constants)
+    }
+    fn global(&mut self, i: u32) -> Option<u32> {
+        i.checked_add(self.globals)
+    }
+    fn template(&mut self, i: u32) -> Option<u32> {
+        i.checked_add(self.templates)
+    }
+    fn atom(&mut self, a: Atom) -> Atom {
+        (self.atom)(a)
+    }
+}
+
 /// Rebases table indices and remaps interned atoms in a single instruction when merging a
-/// precompiled module into a live VM. Returns `false` on `u32` table index overflow.
+/// precompiled module into a live VM, or when taking a part out of one. Returns `false` on `u32`
+/// table index overflow.
 ///
 /// Intentionally exhaustive (no wildcard arm): adding a new [`Op`] variant forces classification
 /// here so proto/const/global/template/atom operands can never be silently corrupted.
-pub(crate) fn rebase_op(
-    op: &mut Op,
-    proto_base: u32,
-    const_base: u32,
-    global_base: u32,
-    template_base: u32,
-    remap_atom: &mut impl FnMut(Atom) -> Atom,
-) -> bool {
+pub(crate) fn rebase_op(op: &mut Op, tables: &mut impl Tables) -> bool {
     match op {
         // Proto index
         Op::Closure(i) => {
-            let Some(next) = i.checked_add(proto_base) else {
+            let Some(next) = tables.proto(*i) else {
                 return false;
             };
             *i = next;
@@ -493,21 +649,21 @@ pub(crate) fn rebase_op(
         | Op::ThrowSyntax(i)
         | Op::ThrowRange(i)
         | Op::ThrowReference(i) => {
-            let Some(next) = i.checked_add(const_base) else {
+            let Some(next) = tables.constant(*i) else {
                 return false;
             };
             *i = next;
         }
         // Global slot index
-        Op::GetGlobal(i) | Op::TypeofGlobal(i) => {
-            let Some(next) = i.checked_add(global_base) else {
+        Op::StoreGlobal(i) | Op::StoreSloppy(i) | Op::GetGlobal(i) | Op::TypeofGlobal(i) => {
+            let Some(next) = tables.global(*i) else {
                 return false;
             };
             *i = next;
         }
         // Tagged template site index
         Op::Template(i) => {
-            let Some(next) = i.checked_add(template_base) else {
+            let Some(next) = tables.template(*i) else {
                 return false;
             };
             *i = next;
@@ -516,6 +672,12 @@ pub(crate) fn rebase_op(
         Op::GetLocalChk(_, a)
         | Op::GetCellChk(_, a)
         | Op::GetUpvalChk(_, a)
+        | Op::EvalCell(_, a)
+        | Op::EvalConstCell(_, a)
+        | Op::EvalOuter(_, a)
+        | Op::EvalConstOuter(_, a)
+        | Op::EvalHost(_, a)
+        | Op::TypeofUpval(_, a)
         | Op::ThrowConst(a)
         | Op::ThrowRef(a)
         | Op::GetProp(a, _)
@@ -530,8 +692,9 @@ pub(crate) fn rebase_op(
         | Op::DefineMethod(a, _)
         | Op::GetSuper(a, _)
         | Op::PutSuper(a, _)
-        | Op::DefineClassField(a, _) => *a = remap_atom(*a),
+        | Op::DefineClassField(a, _) => *a = tables.atom(*a),
         // Instructions carrying no table indices or atoms
+        Op::ScopeGet(..) | Op::ScopeSet(..) | Op::ScopeTypeof(..) => {}
         Op::Nop
         | Op::Pop
         | Op::Dup
@@ -551,14 +714,23 @@ pub(crate) fn rebase_op(
         | Op::NewCell(_)
         | Op::GetCell(_)
         | Op::SetCell(_)
+        | Op::DirectEval(..)
+        | Op::StrictEval(..)
         | Op::GetUpval(_)
         | Op::SetUpval(_)
+        | Op::PrivateKey
+        | Op::CheckBrand
+        | Op::LiteralProto
+        | Op::SloppyThis
         | Op::This
         | Op::Callee
+        | Op::ScriptArguments(_)
+        | Op::MapArgument(..)
         | Op::Arguments
         | Op::Rest(_)
         | Op::GetElem
         | Op::GetElemLocalOff(_, _, _)
+        | Op::GetElemLocalInt(_, _)
         | Op::SetElem
         | Op::SetElemDrop
         | Op::PrepElemLocalOff(_, _, _)
@@ -631,6 +803,7 @@ pub(crate) fn rebase_op(
         | Op::Inc
         | Op::Dec
         | Op::ToStr
+        | Op::ToAddend
         | Op::Concat(_)
         | Op::AddLocal(_)
         | Op::AddLocalI(_, _)
@@ -664,6 +837,7 @@ pub(crate) fn rebase_op(
         | Op::YieldDrop(_)
         | Op::YieldStar(_)
         | Op::Throw
+        | Op::Rethrow
         | Op::PushCatch(_)
         | Op::PushFinally(_)
         | Op::PopTry
@@ -685,33 +859,39 @@ pub(crate) fn rebase_op(
 
 const _: () = assert!(std::mem::size_of::<Op>() == 12);
 
-/// Assigns dense inline-cache slot indices to all property-access instructions (`GetProp`,
-/// `GetPropLocal`, `SetProp`, `GetMethod`) and returns the number of IC slots required (`0` when
-/// the function has no property-access instructions).
-///
-/// For `GetPropLocal(packed, atom)`, the low 16 bits hold the local index (`<= 65_535`) and the
-/// high 16 bits hold the dense IC slot (saturating at `u16::MAX` if a single function exceeds
-/// 65,535 property sites; IC entries are checked hints so sharing the last slot is always sound).
+/// The wire format omits cache hints. Give the compiler and decoder the same
+/// numbering even when a packed local has to share the last 16-bit slot.
+#[derive(Default)]
+pub(crate) struct IcSlots(pub(crate) u32);
+
+impl IcSlots {
+    pub(crate) fn take(&mut self) -> u32 {
+        let slot = self.0.min(u32::MAX - 1);
+        self.0 = self.0.saturating_add(1);
+        slot
+    }
+
+    pub(crate) fn pack_local(&mut self, local: u32) -> u32 {
+        let slot = self.0.min(u16::MAX as u32);
+        if slot == self.0 {
+            self.0 += 1;
+        }
+        (local & 0xffff) | (slot << 16)
+    }
+}
+
 pub(crate) fn assign_ic_slots(code: &mut [Op]) -> u32 {
-    let mut next: u32 = 0;
-    for op in code.iter_mut() {
+    let mut slots = IcSlots::default();
+    for op in code {
         match op {
             Op::GetProp(_, slot) | Op::SetProp(_, slot) | Op::GetMethod(_, slot) => {
-                *slot = next.min(u32::MAX - 1);
-                next = next.saturating_add(1);
+                *slot = slots.take();
             }
-            Op::GetPropLocal(packed, _) => {
-                let local = *packed & 0xffff;
-                let slot = next.min(u16::MAX as u32);
-                *packed = local | (slot << 16);
-                if slot == next {
-                    next += 1;
-                }
-            }
+            Op::GetPropLocal(packed, _) => *packed = slots.pack_local(*packed),
             _ => {}
         }
     }
-    next
+    slots.0
 }
 
 /// One inline-cache word per property-access instruction: where a member instruction last found its
@@ -812,6 +992,21 @@ impl PosTable {
         Self {
             words: words.into_boxed_slice(),
             dense: false,
+        }
+    }
+
+    /// Translate wrapper offsets before encoding. A run may share its new
+    /// position with the next, but its end instruction stays the same.
+    #[cfg(feature = "compiler")]
+    pub(crate) fn translate(&mut self, map: impl Fn(u32) -> u32) {
+        if self.dense {
+            for pos in &mut self.words {
+                *pos = map(*pos);
+            }
+        } else {
+            for [_, pos] in self.words.as_chunks_mut::<2>().0 {
+                *pos = map(*pos);
+            }
         }
     }
 
@@ -937,19 +1132,77 @@ impl std::fmt::Debug for PosTable {
     }
 }
 
-/// Cold, immutable metadata of a compiled [`FuncProto`], shared via [`Arc`] across
-/// [`CompiledModule`](crate::CompiledModule) and all VMs that load it.
+/// What errors say of a function's instructions.
 #[derive(Clone, Debug, Default)]
-pub struct ProtoMeta {
+pub struct SiteTable {
     /// Source offset of each instruction, for diagnostics.
     pub pos: PosTable,
-    pub captures: Box<[Capture]>,
     /// How each call or `new` names its callee in errors (`o.f`, `f(...)`), by the instruction's index, ascending.
     /// A callee that cannot be named is not listed.
     pub callees: Box<[(u32, Box<str>)]>,
     /// The source offsets of the object and the key of each member instruction whose errors may point at them
     /// instead of at the member, by the instruction's index, ascending.
-    pub sites: Box<[(u32, [u32; 2])]>,
+    pub members: Box<[(u32, [u32; 2])]>,
+}
+
+/// A [`SiteTable`] that may still be encoded: few functions ever fail.
+#[derive(Clone, Default)]
+pub struct Sites {
+    table: std::sync::OnceLock<Box<SiteTable>>,
+    encoded: Option<crate::SharedBytes>,
+}
+
+impl Sites {
+    pub(crate) fn encoded(bytes: crate::SharedBytes) -> Self {
+        Self {
+            table: Default::default(),
+            encoded: Some(bytes),
+        }
+    }
+
+    /// The table for a change.
+    pub(crate) fn make_mut(&mut self) -> &mut SiteTable {
+        _ = self.get();
+        self.encoded = None;
+        self.table.get_mut().expect("it was just read")
+    }
+
+    /// The bytes to keep until they are needed, if nothing needed them yet.
+    pub(crate) fn unread(&self) -> Option<&crate::SharedBytes> {
+        self.encoded.as_ref().filter(|_| self.table.get().is_none())
+    }
+
+    /// Reads it if nothing did before. Damaged bytes tell nothing.
+    pub fn get(&self) -> &SiteTable {
+        self.table.get_or_init(|| {
+            let bytes = self.encoded.as_deref();
+            let table = bytes.and_then(|b| crate::module_bytes::decode_sites(b).ok());
+            Box::new(table.unwrap_or_default())
+        })
+    }
+}
+
+impl From<SiteTable> for Sites {
+    fn from(table: SiteTable) -> Self {
+        Self {
+            table: Box::new(table).into(),
+            encoded: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for Sites {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.get().fmt(f)
+    }
+}
+
+/// Cold, immutable metadata of a compiled [`FuncProto`], shared via [`Arc`] across
+/// [`CompiledModule`](crate::CompiledModule) and all VMs that load it.
+#[derive(Clone, Debug, Default)]
+pub struct ProtoMeta {
+    pub sites: Sites,
+    pub captures: Box<[Capture]>,
     /// Where the function's source text starts and ends in the program, as `Function.prototype.toString` returns
     /// it; `None` for built-in or compiler-made code.
     pub text: Option<[u32; 2]>,
@@ -962,6 +1215,10 @@ pub struct ProtoMeta {
     /// A class's implicit constructor, which the program didn't write: its frame never shows in a stack, as in the
     /// reference.
     pub implicit: bool,
+    /// Assignment and delete use the mode of this function, including across cached modules.
+    pub(crate) sloppy: bool,
+    /// Constructing puts `new.target` into the first local after the parameters.
+    pub(crate) new_target: bool,
 }
 
 impl ProtoMeta {
@@ -1014,6 +1271,12 @@ impl FuncProto {
             Op::GetLocalChk(_, a)
             | Op::GetCellChk(_, a)
             | Op::GetUpvalChk(_, a)
+            | Op::EvalCell(_, a)
+            | Op::EvalConstCell(_, a)
+            | Op::EvalOuter(_, a)
+            | Op::EvalConstOuter(_, a)
+            | Op::EvalHost(_, a)
+            | Op::TypeofUpval(_, a)
             | Op::ThrowConst(a)
             | Op::ThrowRef(a)
             | Op::GetProp(a, _)
@@ -1035,26 +1298,24 @@ impl FuncProto {
 
     /// The name of the callee of the call or `new` instruction at `at`.
     pub fn callee(&self, at: usize) -> Option<&str> {
-        let i = self
-            .meta
-            .callees
+        let callees = &self.meta.sites.get().callees;
+        let i = callees
             .binary_search_by_key(&(at as u32), |(pc, _)| *pc)
             .ok()?;
-        Some(&self.meta.callees[i].1)
+        Some(&callees[i].1)
     }
 
     /// Where an error the instruction at `at` raised points, for an error that names the part `site` of its member
     /// expression; `None` when the instruction has no member site.
     pub fn site(&self, at: usize, site: Site) -> Option<u32> {
-        let i = self
-            .meta
-            .sites
+        let members = &self.meta.sites.get().members;
+        let i = members
             .binary_search_by_key(&(at as u32), |(pc, _)| *pc)
             .ok()?;
         match site {
             Site::Instruction => None,
-            Site::Object => Some(self.meta.sites[i].1[0]),
-            Site::Key => Some(self.meta.sites[i].1[1]),
+            Site::Object => Some(members[i].1[0]),
+            Site::Key => Some(members[i].1[1]),
         }
     }
 }
@@ -1141,6 +1402,18 @@ mod tests {
         assert_eq!(iter.collect::<Vec<_>>(), dense);
         assert_eq!(format!("{table:?}"), format!("{dense:?}"));
         assert_eq!(format!("{table:#?}"), format!("{dense:#?}"));
+    }
+
+    #[cfg(feature = "compiler")]
+    #[test]
+    fn translating_offsets_preserves_instruction_ranges() {
+        for positions in [vec![], vec![3, 4, 5, 6], vec![3, 3, 3, 4, 4, 4, 7, 7, 7]] {
+            let mut table = PosTable::from_dense(positions.clone());
+            let to_source = |p: u32| p.saturating_sub(4) + 27;
+            table.translate(to_source);
+            let expected: Vec<_> = positions.into_iter().map(to_source).collect();
+            assert_pos_table_parity(&expected, &table);
+        }
     }
 
     #[test]

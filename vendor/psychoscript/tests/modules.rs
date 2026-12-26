@@ -1648,6 +1648,15 @@ fn psbc_with_checksum(header_prefix: &[u8], payload: &[u8]) -> Vec<u8> {
     buf
 }
 
+/// The places of `op_count` instructions, all 0, and no callees and members.
+fn push_sites(out: &mut Vec<u8>, op_count: u32) {
+    let mut sites = Vec::new();
+    push_var_u32(&mut sites, op_count);
+    sites.resize(sites.len() + op_count as usize + 2, 0);
+    push_var_u32(out, sites.len() as u32);
+    out.extend_from_slice(&sites);
+}
+
 fn push_var_u32(out: &mut Vec<u8>, mut v: u32) {
     while v >= 0x80 {
         out.push((v as u8 & 0x7f) | 0x80);
@@ -1766,9 +1775,7 @@ fn compiled_module_from_bytes_rejects_untrusted_and_corrupted_input() {
         p.push(0); // captures = 0
         push_var_u32(&mut p, op_count);
         p.extend_from_slice(ops_raw);
-        p.extend(std::iter::repeat_n(0u8, op_count as usize));
-        p.push(0); // callees = 0
-        p.push(0); // sites = 0
+        push_sites(&mut p, op_count);
         psbc_with_checksum(header_prefix, &p)
     };
 
@@ -1950,14 +1957,14 @@ fn compiled_module_from_bytes_rejects_untrusted_and_corrupted_input() {
         p.extend_from_slice(&[0, 0, 2, ENTRY_FLAGS, 0, 0, 0]); // nparams=0, len=0, nlocals=2, flags, class=0, text=None, caps=0
         push_var_u32(&mut p, parent_op_count);
         p.extend_from_slice(parent_ops);
-        p.extend(std::iter::repeat_n(0u8, parent_op_count as usize));
-        p.extend_from_slice(&[0, 0]); // callees=0, sites=0
+        push_sites(&mut p, parent_op_count);
         // proto 1 (child)
         push_var_u32(&mut p, 4);
         p.extend_from_slice(&[0, 0, 0, child_flags, 0, 0]); // nparams=0, len=0, nlocals=0, flags, class=0, text=None
         push_var_u32(&mut p, child_cap_count);
         p.extend_from_slice(child_caps);
-        p.extend_from_slice(&[2, 7, 140, 0, 0, 0, 0]); // code_len=2, Undef, Return, pos=[0,0], callees=0, sites=0
+        p.extend_from_slice(&[2, 7, 140]); // code_len=2, Undef, Return
+        push_sites(&mut p, 2);
         psbc_with_checksum(header_prefix, &p)
     };
 
