@@ -1,0 +1,375 @@
+#![cfg(feature = "compiler")]
+use psychoscript::{Args, HostClass, HostCtx, ProgramOptions, PropKey, Runtime, Val};
+use std::{cell::Cell, rc::Rc};
+
+struct Item {
+    width: PropKey,
+    value: Cell<Option<f64>>,
+    index: Cell<f64>,
+    finalized: Rc<Cell<usize>>,
+}
+impl HostClass for Item {
+    fn get<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        _: u64,
+        key: PropKey,
+    ) -> Result<Option<Val<'a>>, Val<'a>> {
+        if key == self.width {
+            return Ok(self.value.get().map(Val::num));
+        }
+        if ctx.prop_name(key).as_deref() == Some("fail") {
+            return Err(ctx.error("read failed"));
+        }
+        Ok(None)
+    }
+    fn set<'a>(
+        &self,
+        _: &mut HostCtx<'a>,
+        _: u64,
+        key: PropKey,
+        value: Val<'a>,
+    ) -> Result<bool, Val<'a>> {
+        if key != self.width {
+            return Ok(false);
+        }
+        self.value.set(value.as_f64());
+        Ok(true)
+    }
+    fn get_index<'a>(
+        &self,
+        _: &mut HostCtx<'a>,
+        _: u64,
+        i: u32,
+    ) -> Result<Option<Val<'a>>, Val<'a>> {
+        Ok((i == 2).then(|| Val::num(self.index.get())))
+    }
+    fn set_index<'a>(
+        &self,
+        _: &mut HostCtx<'a>,
+        _: u64,
+        i: u32,
+        v: Val<'a>,
+    ) -> Result<bool, Val<'a>> {
+        assert_eq!(i, 2);
+        self.index.set(v.as_f64().unwrap());
+        Ok(true)
+    }
+    fn delete<'a>(&self, _: &mut HostCtx<'a>, _: u64, key: PropKey) -> Result<bool, Val<'a>> {
+        if key == self.width {
+            self.value.set(None)
+        }
+        Ok(true)
+    }
+    fn own_keys<'a>(&self, ctx: &mut HostCtx<'a>, _: u64) -> Result<Vec<PropKey>, Val<'a>> {
+        let mut keys = vec![ctx.prop_key("2")];
+        if self.value.get().is_some() {
+            keys.insert(0, self.width)
+        }
+        Ok(keys)
+    }
+    fn methods(&self) -> &'static [&'static str] {
+        &["add", "toString"]
+    }
+    fn call_method<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        key: PropKey,
+        args: Args<'a>,
+    ) -> Result<Val<'a>, Val<'a>> {
+        assert_eq!(handle, u64::MAX);
+        match ctx.prop_name(key).as_deref() {
+            Some("toString") => Ok(ctx.string("item")),
+            Some("add") => Ok(Val::num(
+                args.get(0).as_f64().unwrap() + args.get(1).as_f64().unwrap(),
+            )),
+            _ => unreachable!(),
+        }
+    }
+    fn finalize(&self, _: u64) {
+        self.finalized.set(self.finalized.get() + 1)
+    }
+}
+
+struct Callable(psychoscript::HostClassId);
+impl HostClass for Callable {
+    fn get<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        _: u64,
+        key: PropKey,
+    ) -> Result<Option<Val<'a>>, Val<'a>> {
+        Ok(if ctx.prop_name(key).as_deref() == Some("prototype") {
+            ctx.host_prototype(self.0)
+        } else {
+            None
+        })
+    }
+    fn callable(&self) -> bool {
+        true
+    }
+    fn call<'a>(
+        &self,
+        _: &mut HostCtx<'a>,
+        handle: u64,
+        args: Args<'a>,
+    ) -> Result<Val<'a>, Val<'a>> {
+        Ok(Val::num(handle as f64 + args.get(0).as_f64().unwrap()))
+    }
+}
+fn item(ctx: &mut HostCtx<'_>, finalized: Rc<Cell<usize>>) -> Item {
+    Item {
+        width: ctx.prop_key("width"),
+        value: Cell::new(Some(5.)),
+        index: Cell::new(1.),
+        finalized,
+    }
+}
+
+#[test]
+fn javascript_operations() {
+    const EXPECTED: &str = r#"object|function|50|true|true|3|4|true|true|true|7|7|8|true|true|true|true|true|2/width|2/width|{"2":8,"width":7}|item|item!|5|true|read failed|TypeError|true|false|true"#;
+    const SOURCE: &str = r#"return function(o,same,other,f){
+            let m=new Map(), w=new WeakMap();
+            m.set(o,3); w.set(o,4);
+            let a=[typeof o, typeof f, f(8),o===same,o!==other,m.get(same),w.get(same),o instanceof Object,o instanceof f,f instanceof Function];
+            o.width+=2;
+            o[2]=8;
+            let keys=[];
+            for(let k in o) keys.push(k);
+            a.push(o.width,o["width"],o["2"],"width" in o,2 in o,"add" in o,
+                Object.hasOwn(o,"width"),o.hasOwnProperty("width"),keys.join("/"),
+                Object.keys(o).join("/"),JSON.stringify(o),String(o),o+"!",o.add(2,3),o.add===other.add);
+            try {o.fail;} catch(e) {a.push(e.message);}
+            try {o.bad=1;} catch(e) {a.push(e.name);}
+            a.push(delete o.width, "width" in o, o.width===undefined);
+            return a.join("|");
+        };"#;
+    let rt = Runtime::make();
+    let mut session = rt
+        .live_session("undefined;", &ProgramOptions::new())
+        .unwrap();
+    session
+        .enter(|ctx| {
+            let item = item(ctx, Rc::default());
+            let id = ctx.register_host_class(item).unwrap();
+            let o = ctx.host_object(id, u64::MAX).unwrap();
+            let same = ctx.host_object(id, u64::MAX).unwrap();
+            let other = ctx.host_object(id, 1).unwrap();
+            assert_eq!(ctx.as_host_object(o), Some((id, u64::MAX)));
+            let callable = ctx.register_host_class(Callable(id)).unwrap();
+            let f = ctx.host_object(callable, 42).unwrap();
+            assert_eq!(
+                ctx.call(f, Val::undefined(), &[Val::num(1.)])
+                    .unwrap()
+                    .as_f64(),
+                Some(43.)
+            );
+            let mut keys = Vec::new();
+            ctx.for_each_own(o, |key, _| {
+                keys.push(key.to_owned());
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(keys, ["2", "width"]);
+            let run = ctx.eval_module(SOURCE, "host.js").unwrap();
+            let result = ctx
+                .call(run, Val::undefined(), &[o, same, other, f])
+                .unwrap_or_else(|e| panic!("{}", ctx.format_val(e)));
+            assert_eq!(ctx.text(result).unwrap(), EXPECTED);
+        })
+        .unwrap();
+}
+
+#[test]
+fn weak_identity_and_stable_atoms() {
+    let rt = Runtime::make();
+    let mut session = rt
+        .live_session("undefined;", &ProgramOptions::new())
+        .unwrap();
+    let count = Rc::new(Cell::new(0));
+    let (class, root, key) = session
+        .enter(|ctx| {
+            let item = item(ctx, count.clone());
+            let class = ctx.register_host_class(item).unwrap();
+            let a = ctx.host_object(class, 1).unwrap();
+            ctx.host_object(class, 2).unwrap();
+            (class, ctx.root(a).unwrap(), ctx.prop_key("dynamic_λ_key"))
+        })
+        .unwrap();
+    session.collect_garbage();
+    assert_eq!(count.get(), 1);
+    session
+        .enter(|ctx| {
+            assert_eq!(ctx.prop_name(key).unwrap(), "dynamic_λ_key");
+            assert_eq!(ctx.prop_key("dynamic_λ_key"), key);
+            let a = ctx.host_object(class, 1).unwrap();
+            assert_eq!(ctx.object_id(a), ctx.object_id(ctx.get_root(root).unwrap()));
+            assert_eq!(ctx.get(a, "width").unwrap().as_f64(), Some(5.));
+            ctx.unroot(root);
+        })
+        .unwrap();
+    session.collect_garbage();
+    assert_eq!(count.get(), 2);
+    session
+        .enter(|ctx| {
+            ctx.host_object(class, 1).unwrap();
+        })
+        .unwrap();
+    drop(session);
+    assert_eq!(count.get(), 3);
+    let mut second = rt
+        .live_session("undefined;", &ProgramOptions::new())
+        .unwrap();
+    second
+        .enter(|ctx| assert!(ctx.host_object(class, 1).is_err()))
+        .unwrap();
+}
+
+#[test]
+fn reentrant_getter_and_inherited_keys() {
+    struct Nested {
+        callback: psychoscript::Root,
+    }
+    impl HostClass for Nested {
+        fn get<'a>(
+            &self,
+            ctx: &mut HostCtx<'a>,
+            handle: u64,
+            key: PropKey,
+        ) -> Result<Option<Val<'a>>, Val<'a>> {
+            match ctx.prop_name(key).as_deref() {
+                Some("width") => Ok(Some(Val::num(handle as f64))),
+                Some("nested") => {
+                    let cb = ctx.get_root(self.callback).unwrap();
+                    ctx.call(cb, Val::undefined(), &[]).map(Some)
+                }
+                _ => Ok(None),
+            }
+        }
+        fn own_keys<'a>(&self, ctx: &mut HostCtx<'a>, _: u64) -> Result<Vec<PropKey>, Val<'a>> {
+            Ok(vec![ctx.prop_key("width")])
+        }
+    }
+    let rt = Runtime::make();
+    let mut session = rt
+        .live_session("undefined;", &ProgramOptions::new())
+        .unwrap();
+    session.enter(|ctx|{
+        let f=ctx.eval_module("return () => other.width + 1;","read.js").unwrap();
+        let callback=ctx.root(f).unwrap();
+        let class=ctx.register_host_class(Nested{callback}).unwrap();
+        let proto=ctx.host_prototype(class).unwrap();
+        ctx.set(proto,"width",Val::num(0.)).unwrap();
+        ctx.set(proto,"extra",Val::num(1.)).unwrap();
+        let other=ctx.host_object(class,8).unwrap();
+        ctx.set_global("other",other).unwrap();
+        let obj=ctx.host_object(class,2).unwrap();
+        let run=ctx.eval_module("return o=>{let keys=[]; for(let k in o) keys.push(k); return keys.join(',')+o.nested;};","keys.js").unwrap();
+        let answer=ctx.call(run,Val::undefined(),&[obj]).unwrap();
+        assert_eq!(ctx.text(answer).unwrap(),"width,extra9");
+    }).unwrap();
+}
+
+#[test]
+fn call_targets_follow_the_receiver_and_expire_on_host_access() {
+    struct Method {
+        lookups: Rc<Cell<u32>>,
+        code: [psychoscript::Root; 2],
+        changed: Cell<bool>,
+    }
+
+    impl HostClass for Method {
+        fn callable(&self) -> bool {
+            true
+        }
+
+        fn get<'a>(
+            &self,
+            _: &mut HostCtx<'a>,
+            _: u64,
+            _: PropKey,
+        ) -> Result<Option<Val<'a>>, Val<'a>> {
+            self.changed.set(true);
+            Ok(Some(Val::undefined()))
+        }
+
+        fn call_target<'a>(
+            &self,
+            ctx: &mut HostCtx<'a>,
+            handle: u64,
+            this: Val<'a>,
+        ) -> Result<Option<(Val<'a>, Val<'a>)>, Val<'a>> {
+            self.lookups.set(self.lookups.get() + 1);
+            if handle == 1 {
+                ctx.keep_call_target();
+            }
+            let code = self.code[usize::from(self.changed.get())];
+            Ok(Some((ctx.get_root(code).unwrap(), this)))
+        }
+    }
+
+    let mut session = Runtime::make()
+        .live_session("undefined;", &ProgramOptions::new())
+        .unwrap();
+    session
+        .enter(|ctx| {
+            let code = ["return function(){return this.x}", "return function(){return -this.x}"]
+                .map(|s| {
+                    let f = ctx.eval_module(s, "method.js").unwrap();
+                    ctx.root(f).unwrap()
+                });
+            let lookups = Rc::new(Cell::new(0));
+            let class = ctx.register_host_class(Method {
+                lookups: lookups.clone(),
+                code,
+                changed: Cell::new(false),
+            }).unwrap();
+            let f = ctx.host_object(class, 1).unwrap();
+            let g = ctx.host_object(class, 2).unwrap();
+            let run = ctx.eval_module(
+                "return function(f,g) {
+                    const a = {x:1,f,g}, b = {x:2,f};
+                    const first = [a.f(), a.f(), b.f(), b.f()];
+                    f.change;
+                    return first.concat(b.f(), b.f(), a.g(), a.g()).join();
+                }",
+                "calls.js",
+            ).unwrap();
+            let out = ctx.call(run, Val::undefined(), &[f, g]).unwrap();
+            assert_eq!(ctx.text(out).unwrap(), "1,1,2,2,-2,-2,-1,-1");
+            assert_eq!(lookups.get(), 5);
+            for root in code {
+                ctx.unroot(root);
+            }
+        })
+        .unwrap();
+}
+
+#[test]
+fn closing_an_inner_session_finalizes_its_own_class() {
+    let rt = Runtime::make();
+    let session = || psychoscript::LiveSession::start_boot_only(&rt, &ProgramOptions::new()).unwrap();
+    let mut outer = session();
+    let first = Rc::new(Cell::new(0));
+    let second = Rc::new(Cell::new(0));
+    outer.enter(|ctx| {
+        let class = item(ctx, first.clone());
+        let id = ctx.register_host_class(class).unwrap();
+        let obj = ctx.host_object(id, 1).unwrap();
+        let mut inner = session();
+        inner.enter(|ctx| {
+            let class = item(ctx, second.clone());
+            let id = ctx.register_host_class(class).unwrap();
+            let obj = ctx.host_object(id, 1).unwrap();
+            ctx.set(obj, "width", Val::num(12.)).unwrap();
+            assert_eq!(ctx.get(obj, "width").unwrap().as_f64(), Some(12.));
+        }).unwrap();
+        drop(inner);
+        assert_eq!((first.get(), second.get()), (0, 1));
+        assert_eq!(ctx.get(obj, "width").unwrap().as_f64(), Some(5.));
+    }).unwrap();
+    drop(outer);
+    assert_eq!((first.get(), second.get()), (1, 1));
+}

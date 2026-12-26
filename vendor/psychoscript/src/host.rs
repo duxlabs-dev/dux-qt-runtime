@@ -22,6 +22,13 @@ use crate::{Data, DiagnosticKind};
 
 /// The names bound in every program before its host globals, as the reference's `globalNames` lists them.
 pub const GLOBAL_NAMES: &[&str] = &[
+    "globalThis",
+    "Proxy",
+    "Reflect",
+    "WeakRef",
+    "FinalizationRegistry",
+    #[cfg(feature = "compiler")]
+    "eval",
     "require",
     "undefined",
     "NaN",
@@ -74,6 +81,8 @@ pub const GLOBAL_NAMES: &[&str] = &[
     "encodeURIComponent",
     "decodeURI",
     "decodeURIComponent",
+    "escape",
+    "unescape",
     "atob",
     "btoa",
     "crypto",
@@ -477,6 +486,9 @@ pub(crate) struct Meter {
     /// The steps spent against `Limits::max_steps` since the run, call or entry started: counted on the cold path
     /// (`Vm::budget_out`), so a run without the limit pays nothing for it.
     pub steps: u64,
+    /// Counted by `Vm::long_step`, which looks at the time now and then.
+    pub long_steps: u8,
+    pub looked: Option<crate::time::Instant>,
 }
 
 impl RunHost {
@@ -524,6 +536,8 @@ impl RunHost {
                 bytecode: false,
                 counted: false,
                 steps: 0,
+                long_steps: 0,
+                looked: None,
             },
             providers: None,
             extra: None,
@@ -2042,13 +2056,9 @@ fn to_host(
         Err(e) => return Err(e),
     };
     cx.seen.push(id);
-    match copy(vm, id, depth, cx) {
-        Ok(out) => {
-            cx.seen.pop();
-            Ok(Some(out))
-        }
-        Err(e) => Err(e),
-    }
+    let result = copy(vm, id, depth, cx);
+    cx.seen.pop();
+    result.map(Some)
 }
 
 // `to_host`'s parts, apart so that the frame each level of a value takes stays small (see `tests/value_depth.rs`).

@@ -1,0 +1,613 @@
+//! Single-threaded Rust objects in a live session.
+use crate::{
+    Args, HostCtx, Val,
+    object::{Kind, Obj, SYM_LAST},
+    strings::Atom,
+    value::{Id, Slot, Value},
+    vm::{Res, Vm},
+};
+use rustc_hash::FxHashMap;
+use std::{borrow::Cow, rc::Rc};
+
+/// A string key whose atom number is stable within one live session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PropKey(Atom);
+impl PropKey {
+    pub fn atom(self) -> u32 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct HostClassId {
+    live: u64,
+    index: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Parent {
+    Object,
+    Function,
+    Array,
+}
+
+/// Missing reads fall through to the prototype. Return Some(Val::undefined())
+/// to shadow an inherited property. A rejected write throws TypeError.
+/// Canonical array indices (including strings) use the index hooks.
+#[allow(unused_variables)]
+pub trait HostClass: 'static {
+    fn parent(&self) -> Parent {
+        if self.callable() {
+            Parent::Function
+        } else {
+            Parent::Object
+        }
+    }
+    fn equals(&self, ctx: &mut HostCtx<'_>, a: u64, b: u64) -> bool {
+        a == b
+    }
+    /// What `Object.prototype.toString` calls it.
+    fn tag(&self, handle: u64) -> &'static str {
+        if self.callable() { "Function" } else { "Object" }
+    }
+    /// The name in a function's text.
+    fn name(&self, handle: u64) -> String {
+        String::new()
+    }
+    /// Whether `[].concat(o)` takes its items.
+    fn spreads(&self) -> bool {
+        false
+    }
+    /// Test a value against this host object on the right of instanceof.
+    /// None continues ordinary JS dispatch, including the callable check.
+    fn has_instance<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        value: Val<'a>,
+    ) -> Option<Result<bool, Val<'a>>> {
+        None
+    }
+
+    fn to_primitive<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        hint: crate::PrimitiveHint,
+    ) -> Result<Option<Val<'a>>, Val<'a>> {
+        Ok(None)
+    }
+
+    fn get<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        key: PropKey,
+    ) -> Result<Option<Val<'a>>, Val<'a>> {
+        Ok(None)
+    }
+    fn set<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        key: PropKey,
+        value: Val<'a>,
+    ) -> Result<bool, Val<'a>> {
+        Ok(false)
+    }
+    fn get_index<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        index: u32,
+    ) -> Result<Option<Val<'a>>, Val<'a>> {
+        let k = ctx.prop_key(&index.to_string());
+        self.get(ctx, handle, k)
+    }
+    fn set_index<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        index: u32,
+        value: Val<'a>,
+    ) -> Result<bool, Val<'a>> {
+        let k = ctx.prop_key(&index.to_string());
+        self.set(ctx, handle, k, value)
+    }
+    /// Override to avoid invoking a getter during membership tests.
+    fn has<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, key: PropKey) -> Result<bool, Val<'a>> {
+        if let Some(i) = ctx.vm().atoms.index(key.0) {
+            return Ok(self.get_index(ctx, handle, i)?.is_some());
+        }
+        Ok(self.get(ctx, handle, key)?.is_some())
+    }
+    /// Own enumerable strings in insertion order.
+    fn own_keys<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64) -> Result<Vec<PropKey>, Val<'a>> {
+        Ok(Vec::new())
+    }
+    /// Own strings that are not enumerable: `Object.getOwnPropertyNames` lists them after the others.
+    fn hidden_keys(&self) -> &'static [&'static str] {
+        &[]
+    }
+    fn delete<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        key: PropKey,
+    ) -> Result<bool, Val<'a>> {
+        Ok(!self.has(ctx, handle, key)?)
+    }
+    /// Shared methods installed once on the prototype, including e.g. toString.
+    fn methods(&self) -> &'static [&'static str] {
+        &[]
+    }
+    fn call_method<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        key: PropKey,
+        args: Args<'a>,
+    ) -> Result<Val<'a>, Val<'a>> {
+        Err(ctx.type_error("Unknown host method"))
+    }
+    fn callable(&self) -> bool {
+        false
+    }
+    /// A regular JS closure and receiver to run directly on the VM stack for a
+    /// bytecode call. Leave the host wrapper visible to property reads and JS
+    /// identity checks. None keeps the usual host call, including conversions.
+    fn call_target<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        this: Val<'a>,
+    ) -> Result<Option<(Val<'a>, Val<'a>)>, Val<'a>> {
+        Ok(None)
+    }
+    fn call<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        args: Args<'a>,
+    ) -> Result<Val<'a>, Val<'a>> {
+        Err(ctx.type_error("Host object is not callable"))
+    }
+    /// Once per wrapper, on sweep or session drop.
+    fn finalize(&self, handle: u64) {}
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HostObject {
+    pub class: usize,
+    pub handle: u64,
+    pub callable: bool,
+    pub list: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Registry {
+    pub prototypes: Vec<Id>,
+    wrappers: FxHashMap<(usize, u64), Id>,
+    // GC recycles atom numbers. Root the ones handed to Rust.
+    pinned: Vec<bool>,
+    pub keys: Vec<Atom>,
+    pending: Vec<HostObject>,
+}
+impl Registry {
+    pub fn table_bytes(&self) -> usize {
+        use crate::mem_stats::{hash_table_bytes, vec_bytes};
+        vec_bytes(&self.prototypes)
+            + vec_bytes(&self.pinned)
+            + vec_bytes(&self.keys)
+            + vec_bytes(&self.pending)
+            + hash_table_bytes::<((usize, u64), Id)>(self.wrappers.capacity())
+    }
+
+    pub fn sweep(&mut self, obj: HostObject, id: Id) {
+        let key = (obj.class, obj.handle);
+        if self.wrappers.get(&key) == Some(&id) {
+            self.wrappers.remove(&key);
+            self.pending.push(obj);
+        }
+    }
+    pub fn tighten(&mut self) {
+        self.wrappers.shrink_to_fit()
+    }
+    pub fn finish(&mut self, live: u64) {
+        for obj in self.pending.drain(..) {
+            if let Some(class) = crate::live_session::host_class(live, obj.class) {
+                class.finalize(obj.handle)
+            }
+        }
+    }
+    pub fn close(&mut self, live: u64) {
+        self.finish(live);
+        for ((index, handle), _) in self.wrappers.drain() {
+            if let Some(class) = crate::live_session::host_class(live, index) {
+                class.finalize(handle)
+            }
+        }
+    }
+}
+
+impl crate::live_session::Look<'_> {
+    /// Whether neither the wrapper of a handle nor its prototypes have a property of that name. Without a wrapper it
+    /// is up to the prototypes alone.
+    pub fn absent_host_field(self, class: HostClassId, handle: Option<u64>, name: &str) -> bool {
+        let vm = self.0;
+        let Some(live) = vm.live.as_ref().filter(|l| l.live_id == class.live) else { return false };
+        let wrapper = handle.and_then(|h| live.classes.wrappers.get(&(class.index, h)).copied());
+        let start = wrapper
+            .filter(|id| !vm.gc_is_doomed(Value::Obj(*id)))
+            .or_else(|| live.classes.prototypes.get(class.index).copied());
+        start.is_some_and(|id| crate::session::absent_field(vm, id, name))
+    }
+}
+
+impl<'a> HostCtx<'a> {
+    /// Register once per class, inside a LiveSession.
+    pub fn register_host_class(&mut self, class: impl HostClass) -> Result<HostClassId, Val<'a>> {
+        let Some(live) = self.vm().live.as_ref() else {
+            return Err(self.type_error("Host classes require a LiveSession"));
+        };
+        let id = HostClassId {
+            live: live.live_id,
+            index: live.classes.prototypes.len(),
+        };
+        let class = Rc::new(class);
+        let parent = match class.parent() {
+            Parent::Object => self.vm().realm.object_proto,
+            Parent::Array => self.vm().realm.array_proto,
+            Parent::Function => self.vm().realm.function_proto,
+        };
+        let pid = self.vm_mut().alloc(Obj::new(Some(parent), Kind::Ordinary));
+        for &name in class.methods() {
+            let key = self.prop_key(name);
+            let method = class.clone();
+            let f = self.local_fn(name, move |ctx, args| {
+                let Some((receiver, handle)) = ctx.as_host_object(args.this()) else {
+                    return Err(ctx.type_error("Expected a host receiver"));
+                };
+                if receiver != id {
+                    return Err(ctx.type_error("Incompatible host receiver"));
+                }
+                method.call_method(ctx, handle, key, args)
+            })?;
+            self.vm_mut().define_hidden(pid, key.0, f.v);
+        }
+        crate::live_session::install_host_class(id.live, class);
+        let vm = self.vm_mut();
+        if vm.heap.marking {
+            vm.gc_shade_value(Value::Obj(pid));
+        }
+        vm.live.as_mut().unwrap().classes.prototypes.push(pid);
+        Ok(id)
+    }
+
+    pub fn host_prototype(&self, class: HostClassId) -> Option<Val<'a>> {
+        let live = self.vm().live.as_ref()?;
+        if class.live != live.live_id {
+            return None;
+        }
+        Some(Val::of(Value::Obj(
+            *live.classes.prototypes.get(class.index)?,
+        )))
+    }
+
+    /// The wrapper of a handle, unless it was never made or awaits its finalizer.
+    pub fn live_host_object(&mut self, class: HostClassId, handle: u64) -> Option<Val<'a>> {
+        let vm = self.vm_mut();
+        let live = vm.live.as_ref().filter(|l| l.live_id == class.live)?;
+        let v = Value::Obj(*live.classes.wrappers.get(&(class.index, handle))?);
+        if vm.gc_is_doomed(v) {
+            return None;
+        }
+        if vm.heap.marking {
+            vm.gc_shade_value(v);
+        }
+        Some(Val::of(v))
+    }
+
+    /// Weakly intern a wrapper. Foreign class ids throw TypeError.
+    pub fn host_object(&mut self, class: HostClassId, handle: u64) -> Result<Val<'a>, Val<'a>> {
+        let Some(Val {
+            v: Value::Obj(proto),
+            ..
+        }) = self.host_prototype(class)
+        else {
+            return Err(self.type_error("Foreign host class"));
+        };
+        let vm = self.vm_mut();
+        let key = (class.index, handle);
+        if let Some(&id) = vm.live.as_ref().unwrap().classes.wrappers.get(&key) {
+            let v = Value::Obj(id);
+            if !vm.gc_is_doomed(v) {
+                if vm.heap.marking {
+                    vm.gc_shade_value(v);
+                }
+                return Ok(Val::of(v));
+            }
+            // An unswept white wrapper can no longer be resurrected.
+            vm.live.as_mut().unwrap().classes.wrappers.remove(&key);
+            vm.class(class.index).finalize(handle);
+        }
+        let obj = HostObject {
+            class: class.index,
+            handle,
+            callable: vm.class(class.index).callable(),
+            list: matches!(vm.class(class.index).parent(), Parent::Array),
+        };
+        let id = vm.alloc(Obj::new(Some(proto), Kind::HostObject(obj)));
+        vm.live.as_mut().unwrap().classes.wrappers.insert(key, id);
+        Ok(Val::of(Value::Obj(id)))
+    }
+
+    pub fn as_host_object(&self, value: Val<'a>) -> Option<(HostClassId, u64)> {
+        let vm = self.vm();
+        let id = vm.obj_through(value.v)?;
+        let Kind::HostObject(obj) = vm.heap[id as usize].kind else {
+            return None;
+        };
+        Some((
+            HostClassId {
+                live: vm.live.as_ref()?.live_id,
+                index: obj.class,
+            },
+            obj.handle,
+        ))
+    }
+
+    pub fn prop_key(&mut self, name: &str) -> PropKey {
+        let atom = self.key(name);
+        self.vm_mut().pin_key(atom)
+    }
+
+    pub fn prop_name(&self, key: PropKey) -> Option<Cow<'_, str>> {
+        let s = self.vm().atoms.atom_str_get(key.0)?;
+        if s == crate::strings::NO_ATOM {
+            return None;
+        }
+        self.text(Val::of(Value::Str(s)))
+    }
+}
+
+impl Vm {
+    #[inline]
+    pub(crate) fn class(&self, index: usize) -> Rc<dyn HostClass> {
+        crate::live_session::host_class(self.live.as_ref().unwrap().live_id, index).unwrap()
+    }
+
+    #[inline]
+    fn pin_key(&mut self, atom: Atom) -> PropKey {
+        if let Some(live) = self.live.as_mut() {
+            let reg = &mut live.classes;
+            let i = atom as usize;
+            if i >= reg.pinned.len() {
+                reg.pinned.resize(i + 1, false)
+            }
+            if !reg.pinned[i] {
+                reg.pinned[i] = true;
+                reg.keys.push(atom);
+                self.gc_shade_atom(atom);
+            }
+        }
+        PropKey(atom)
+    }
+
+    #[inline]
+    fn with_class<T>(
+        &mut self,
+        obj: HostObject,
+        f: impl for<'a> FnOnce(&dyn HostClass, &mut HostCtx<'a>) -> Result<T, Val<'a>>,
+    ) -> Result<T, Value> {
+        if self.native_depth >= self.max_native_depth() {
+            return Err(self.range_error("Maximum call stack size exceeded"));
+        }
+        let class = self.class(obj.class);
+        self.native_depth += 1;
+        let outer = std::mem::take(&mut self.op_access);
+        let span = self.host_span();
+        let mut ctx = HostCtx::new(self, span);
+        let r = f(&*class, &mut ctx).map_err(|e| e.v);
+        let (vm, span) = ctx.into_parts();
+        vm.end_host_span(span);
+        vm.op_access = outer;
+        vm.native_depth -= 1;
+        r
+    }
+
+    pub(crate) fn host_call_target(
+        &mut self,
+        id: Id,
+        obj: HostObject,
+        receiver: Slot,
+    ) -> Result<Option<(Id, Slot)>, Value> {
+        if let Some(target) = self.scope_values.target(id, receiver) {
+            return Ok(Some(target));
+        }
+        let this = receiver.get();
+        let round = self.scope_values.round();
+        let target = self.with_class(obj, |class, ctx| {
+            let Some((f, this)) = class.call_target(ctx, obj.handle, Val::of(this))? else {
+                return Ok(None);
+            };
+            let Some(id) = f.v.as_obj() else {
+                return Err(ctx.type_error("Expected a closure"));
+            };
+            Ok(Some((id, Slot::pack(this.v))))
+        });
+        if self.scope_values.resume(round) == crate::functions::Keep::Target
+            && !self.heap.marking
+            && let Ok(Some((callee, this))) = target
+        {
+            self.scope_values.remember_target(id, receiver, callee, this);
+        }
+        target
+    }
+
+    pub(crate) fn host_instance(
+        &mut self,
+        obj: HostObject,
+        value: Value,
+    ) -> Result<Option<bool>, Value> {
+        self.with_class(obj, |c, ctx| {
+            c.has_instance(ctx, obj.handle, Val::of(value)).transpose()
+        })
+    }
+
+    pub(crate) fn host_tag(&mut self, obj: HostObject) -> Result<&'static str, Value> {
+        self.with_class(obj, |c, _| Ok(c.tag(obj.handle)))
+    }
+
+    pub(crate) fn host_name(&mut self, obj: HostObject) -> Result<String, Value> {
+        self.with_class(obj, |c, _| Ok(c.name(obj.handle)))
+    }
+
+    pub(crate) fn host_spreads(&mut self, obj: HostObject) -> Result<bool, Value> {
+        self.with_class(obj, |c, _| Ok(c.spreads()))
+    }
+
+    pub(crate) fn host_primitive(
+        &mut self,
+        obj: HostObject,
+        hint: crate::PrimitiveHint,
+    ) -> Result<Option<Value>, Value> {
+        let v = self.with_class(obj, |c, ctx| {
+            Ok(c.to_primitive(ctx, obj.handle, hint)?.map(|v| v.v))
+        })?;
+        if matches!(v, Some(Value::Obj(_) | Value::Token(_))) {
+            return Err(self.type_error("Expected a primitive value"));
+        }
+        Ok(v)
+    }
+
+    pub(crate) fn equal_values(&mut self, a: &Value, b: &Value) -> bool {
+        if let (Value::Obj(x), Value::Obj(y)) = (*a, *b)
+            && x != y
+            && let Kind::HostObject(left) = self.heap[x as usize].kind
+            && let Kind::HostObject(right) = self.heap[y as usize].kind
+            && left.class == right.class
+        {
+            return self
+                .with_class(left, |c, ctx| Ok(c.equals(ctx, left.handle, right.handle)))
+                .unwrap_or(false);
+        }
+        self.strict_eq(a, b)
+    }
+
+    pub(crate) fn host_index(
+        &mut self,
+        obj: HostObject,
+        index: u32,
+    ) -> Result<Option<Value>, Value> {
+        self.with_class(obj, |c, ctx| {
+            Ok(c.get_index(ctx, obj.handle, index)?.map(|v| v.v))
+        })
+    }
+
+    pub(crate) fn host_set_index(
+        &mut self,
+        obj: HostObject,
+        index: u32,
+        value: Value,
+    ) -> Result<(), Value> {
+        if self.with_class(obj, |c, ctx| {
+            c.set_index(ctx, obj.handle, index, Val::of(value))
+        })? {
+            Ok(())
+        } else {
+            Err(self.type_error("Host index is not writable"))
+        }
+    }
+
+    pub(crate) fn host_get(&mut self, obj: HostObject, key: Atom) -> Result<Option<Value>, Value> {
+        if self.atoms.is_symbol(key) {
+            return Ok(None);
+        }
+        if let Some(i) = self.atoms.index(key) {
+            return self.host_index(obj, i);
+        }
+        if let Some(v) = self.scope_values.member(obj, key) {
+            return Ok(Some(v.get()));
+        }
+        let k = self.pin_key(key);
+        let round = self.scope_values.round();
+        let r = self.with_class(obj, |c, ctx| Ok(c.get(ctx, obj.handle, k)?.map(|v| v.v)));
+        // As in `read_scope`: the collector doesn't look at what is kept.
+        let known = match &r {
+            Ok(Some(v)) if !self.heap.marking => Some(Slot::pack(*v)),
+            _ => None,
+        };
+        self.scope_values.read_member(round, obj, key, known);
+        r
+    }
+
+    pub(crate) fn host_set(&mut self, obj: HostObject, key: Atom, v: Value) -> Result<(), Value> {
+        if let Some(i) = self.atoms.index(key) {
+            return self.host_set_index(obj, i, v);
+        }
+        let k = self.pin_key(key);
+        if self.with_class(obj, |c, ctx| c.set(ctx, obj.handle, k, Val::of(v)))? {
+            Ok(())
+        } else {
+            Err(self.type_error("Host property is not writable"))
+        }
+    }
+
+    pub(crate) fn host_has(&mut self, id: Id, key: Atom) -> Result<bool, Value> {
+        if matches!(self.heap[id as usize].kind, Kind::Proxy(_)) {
+            let k = crate::conversion::key_value(self, key);
+            let d = self.reflect("getOwnPropertyDescriptor", &[Value::Obj(id), k])?;
+            return Ok(!matches!(d, Value::Undef));
+        }
+        if let Kind::HostObject(obj) = self.heap[id as usize].kind
+            && !self.atoms.is_symbol(key)
+        {
+            let k = self.pin_key(key);
+            if self.with_class(obj, |c, ctx| c.has(ctx, obj.handle, k))? {
+                return Ok(true);
+            }
+        }
+        Ok(self.has_own(id, key))
+    }
+
+    pub(crate) fn host_delete(&mut self, obj: HostObject, key: Atom) -> Result<bool, Value> {
+        let k = self.pin_key(key);
+        self.with_class(obj, |c, ctx| c.delete(ctx, obj.handle, k))
+    }
+
+    pub(crate) fn host_keys(&mut self, obj: HostObject) -> Result<Vec<Atom>, Value> {
+        let keys = self.with_class(obj, |c, ctx| c.own_keys(ctx, obj.handle))?;
+        let reg = &self.live.as_ref().unwrap().classes;
+        let mut seen = rustc_hash::FxHashSet::default();
+        let mut out = Vec::with_capacity(keys.len());
+        for PropKey(k) in keys {
+            if k <= SYM_LAST || reg.pinned.get(k as usize) != Some(&true) {
+                return Err(self.type_error("Invalid host property key"));
+            }
+            if seen.insert(k) {
+                out.push(k)
+            }
+        }
+        out.sort_by_key(|&k| self.atoms.index(k).unwrap_or(u32::MAX));
+        Ok(out)
+    }
+}
+
+pub(crate) fn call_host_object(vm: &mut Vm, this: Value, args: &[Value], id: Id) -> Res {
+    let Kind::HostObject(obj) = vm.heap[id as usize].kind else {
+        unreachable!()
+    };
+    let class = vm.class(obj.class);
+    let outer = crate::suspend::enter_call(vm);
+    let span = vm.host_span();
+    let mut ctx = HostCtx::new(vm, span);
+    let r = class
+        .call(&mut ctx, obj.handle, Args::new(this, args))
+        .map(|v| v.v)
+        .map_err(|e| e.v);
+    let (vm, span) = ctx.into_parts();
+    vm.end_host_span(span);
+    crate::suspend::leave_call(vm, outer);
+    r
+}

@@ -261,6 +261,12 @@ pub fn step(vm: &mut Vm, op: NativeOp, sub: u16, base: usize, input: Input) -> R
 pub struct Frame(usize);
 
 impl Frame {
+    /// The frame whose slots start at `base` on the stack.
+    #[inline(always)]
+    pub(crate) fn at(base: usize) -> Frame {
+        Frame(base)
+    }
+
     #[inline]
     pub fn get(self, vm: &Vm, k: usize) -> Value {
         vm.stack[self.0 + k].get()

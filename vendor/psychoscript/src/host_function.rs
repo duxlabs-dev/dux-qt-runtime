@@ -1163,7 +1163,7 @@ impl Call {
     pub fn location(&self) -> Option<(u32, u32)> {
         let (offset, source) = self.site.as_ref()?;
         Some(crate::run::line_col_with_offset(
-            &source.text,
+            &source.text.read(),
             *offset,
             source.line_offset,
             source.positions.as_deref(),
