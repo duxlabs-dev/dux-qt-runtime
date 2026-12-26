@@ -1,0 +1,27 @@
+name accessible-demo
+single multiline=False singleline=False
+editor multiline=False singleline=False
+multi multiline=True singleline=False
+showing button 1
+showing popup 1
+showing button 0
+showing popup 0
+name changed
+single InsertText 1 'aHebc' 5
+single CopyText 'aHebc' 5
+single PasteText 1 'aHaHebc' 7
+single CutText 1 'aHebc' 5
+single DeleteText 1 'Hebc' 4
+single PasteText 1 'HaHebc' 6
+single SetTextContents 1 'aé🤗bc' 6
+single InsertText 1 'aé🤗Xbc' 7
+single DeleteText 1 'aéXbc' 5
+editor InsertText 1 'aHebc\u2029xyz' 0
+editor CopyText 'aHebc\u2029xyz' 0
+editor PasteText 1 'aHaHebc\u2029xyz' 0
+editor CutText 1 'aHebc\u2029xyz' 0
+editor DeleteText 1 'Hebc\u2029xyz' 0
+editor PasteText 1 'HaHebc\u2029xyz' 2
+editor SetTextContents 1 'aé🤗bc' 6
+editor InsertText 1 'aé🤗Xbc' 7
+editor DeleteText 1 'aéXbc' 5
