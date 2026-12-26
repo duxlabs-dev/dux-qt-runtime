@@ -1,0 +1,1060 @@
+# What the C++ program does with each command line: its exit code, then what it prints, or the options it read.
+# See tests/cli.rs for the notation and how to record it.
+$ qs
+  exit 0
+  OK
+$ qs --help
+  exit 0
+
+  qs [OPTIONS] [SUBCOMMAND]
+
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+    -V,     --version           Print quickshell's version and exit.
+    -n,     --no-duplicate      Exit immediately if another instance of the given config is
+                                running.
+    -d,     --daemonize         Detach from the controlling terminal.
+  [Option Group: Config Selection]
+    Quickshell detects configurations as named directories under each XDG config
+    directory as `<xdg dir>/quickshell/<config name>/shell.qml`.
+
+    If `<xdg dir>/quickshell/shell.qml` exists, it will be registered as the
+    'default' configuration, and no subdirectories will be considered. If --config
+    is not passed, 'default' will be assumed.
+
+    Alternatively, a config can be selected by path with --path.
+
+    Examples:
+    - `~/.config/quickshell/shell.qml` can be run with `qs`
+    - `/etc/xdg/quickshell/myconfig/shell.qml` can be run with `qs -c myconfig`
+    - `~/myshell/shell.qml` can be run with `qs -p ~/myshell`
+    - `~/myshell/randomfile.qml` can be run with `qs -p ~/myshell/randomfile.qml`
+
+
+    OPTIONS:
+      -p,     --path TEXT (Env:QS_CONFIG_PATH) Excludes: --config --manifest
+                                  Path to a QML file or config folder.
+      -c,     --config TEXT (Env:QS_CONFIG_NAME) Excludes: --path
+                                  Name of a quickshell configuration to run.
+      -m,     --manifest TEXT (Env:QS_MANIFEST) Excludes: --path
+                                  [DEPRECATED] Path to a quickshell manifest.
+                                  If a manifest is specified, configs named by -c will point to its
+                                  entries.
+                                  Defaults to $XDG_CONFIG_HOME/quickshell/manifest.conf
+  [Option Group: Logging]
+
+    OPTIONS:
+              --no-color          Disables colored logging.
+                                  Colored logging can also be disabled by specifying a non empty
+                                  value for the NO_COLOR environment variable.
+              --log-times         Log timestamps with each message.
+              --log-rules TEXT    Log rules to apply, in the format of QT_LOGGING_RULES.
+      -v,     --verbose           Increases log verbosity.
+                                  -v will show INFO level internal logs.
+                                  -vv will show DEBUG level internal logs.
+  [Option Group: Debugging]
+    Options for QML debugging.
+
+
+    OPTIONS:
+              --debug INT:INT in [0 - 65535] (Env:QS_DEBUG_PORT)
+                                  Open the given port for a QML debugger connection.
+              --waitfordebug Needs: --debug
+                                  Wait for a QML debugger to connect before executing the
+                                  configuration.
+
+  SUBCOMMANDS:
+    log                         Print quickshell logs.
+    list                        List running quickshell instances.
+    kill                        Kill quickshell instances.
+    tooling                     Write the files qmlls and qmllint need for a config without
+                                launching it.
+                                A running instance of the config already keeps them current.
+    ipc                         Communicate with other Quickshell instances.
+    msg                         [DEPRECATED] Moved to `ipc call`.
+$ qs -h
+  exit 0
+
+  qs [OPTIONS] [SUBCOMMAND]
+
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+    -V,     --version           Print quickshell's version and exit.
+    -n,     --no-duplicate      Exit immediately if another instance of the given config is
+                                running.
+    -d,     --daemonize         Detach from the controlling terminal.
+  [Option Group: Config Selection]
+    Quickshell detects configurations as named directories under each XDG config
+    directory as `<xdg dir>/quickshell/<config name>/shell.qml`.
+
+    If `<xdg dir>/quickshell/shell.qml` exists, it will be registered as the
+    'default' configuration, and no subdirectories will be considered. If --config
+    is not passed, 'default' will be assumed.
+
+    Alternatively, a config can be selected by path with --path.
+
+    Examples:
+    - `~/.config/quickshell/shell.qml` can be run with `qs`
+    - `/etc/xdg/quickshell/myconfig/shell.qml` can be run with `qs -c myconfig`
+    - `~/myshell/shell.qml` can be run with `qs -p ~/myshell`
+    - `~/myshell/randomfile.qml` can be run with `qs -p ~/myshell/randomfile.qml`
+
+
+    OPTIONS:
+      -p,     --path TEXT (Env:QS_CONFIG_PATH) Excludes: --config --manifest
+                                  Path to a QML file or config folder.
+      -c,     --config TEXT (Env:QS_CONFIG_NAME) Excludes: --path
+                                  Name of a quickshell configuration to run.
+      -m,     --manifest TEXT (Env:QS_MANIFEST) Excludes: --path
+                                  [DEPRECATED] Path to a quickshell manifest.
+                                  If a manifest is specified, configs named by -c will point to its
+                                  entries.
+                                  Defaults to $XDG_CONFIG_HOME/quickshell/manifest.conf
+  [Option Group: Logging]
+
+    OPTIONS:
+              --no-color          Disables colored logging.
+                                  Colored logging can also be disabled by specifying a non empty
+                                  value for the NO_COLOR environment variable.
+              --log-times         Log timestamps with each message.
+              --log-rules TEXT    Log rules to apply, in the format of QT_LOGGING_RULES.
+      -v,     --verbose           Increases log verbosity.
+                                  -v will show INFO level internal logs.
+                                  -vv will show DEBUG level internal logs.
+  [Option Group: Debugging]
+    Options for QML debugging.
+
+
+    OPTIONS:
+              --debug INT:INT in [0 - 65535] (Env:QS_DEBUG_PORT)
+                                  Open the given port for a QML debugger connection.
+              --waitfordebug Needs: --debug
+                                  Wait for a QML debugger to connect before executing the
+                                  configuration.
+
+  SUBCOMMANDS:
+    log                         Print quickshell logs.
+    list                        List running quickshell instances.
+    kill                        Kill quickshell instances.
+    tooling                     Write the files qmlls and qmllint need for a config without
+                                launching it.
+                                A running instance of the config already keeps them current.
+    ipc                         Communicate with other Quickshell instances.
+    msg                         [DEPRECATED] Moved to `ipc call`.
+$ qs log --help
+  exit 0
+  Print quickshell logs.
+
+
+  qs log [OPTIONS] [file]
+
+
+  POSITIONALS:
+    file TEXT                   Log file to read.
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+    -t,     --tail INT:INT > 0  Maximum number of lines to print, starting from the bottom.
+    -f,     --follow            Keep reading the log until the logging process terminates.
+    -r,     --rules TEXT        Rules to apply to the log being read, in the format of
+                                QT_LOGGING_RULES.
+  [Option Group: Instance Selection]
+
+    OPTIONS:
+      -i,     --id TEXT           The instance id to operate on.
+                                  You may also use a substring the id as long as it is unique, for
+                                  example "abc" will select "abcdefg".
+              --pid INT           The process id of the instance to operate on.
+  [Option Group: Config Selection]
+    Quickshell detects configurations as named directories under each XDG config
+    directory as `<xdg dir>/quickshell/<config name>/shell.qml`.
+
+    If `<xdg dir>/quickshell/shell.qml` exists, it will be registered as the
+    'default' configuration, and no subdirectories will be considered. If --config
+    is not passed, 'default' will be assumed.
+
+    Alternatively, a config can be selected by path with --path.
+
+    Examples:
+    - `~/.config/quickshell/shell.qml` can be run with `qs`
+    - `/etc/xdg/quickshell/myconfig/shell.qml` can be run with `qs -c myconfig`
+    - `~/myshell/shell.qml` can be run with `qs -p ~/myshell`
+    - `~/myshell/randomfile.qml` can be run with `qs -p ~/myshell/randomfile.qml`
+
+
+    OPTIONS:
+      -p,     --path TEXT (Env:QS_CONFIG_PATH) Excludes: --config --manifest
+                                  Path to a QML file or config folder.
+      -c,     --config TEXT (Env:QS_CONFIG_NAME) Excludes: --path
+                                  Name of a quickshell configuration to run.
+      -m,     --manifest TEXT (Env:QS_MANIFEST) Excludes: --path
+                                  [DEPRECATED] Path to a quickshell manifest.
+                                  If a manifest is specified, configs named by -c will point to its
+                                  entries.
+                                  Defaults to $XDG_CONFIG_HOME/quickshell/manifest.conf
+      -n,     --newest            Operate on the most recently launched instance instead of the
+                                  oldest
+              --any-display       If passed, instances will not be filtered by the display
+                                  connection they were launched on.
+  [Option Group: Logging]
+
+    OPTIONS:
+              --no-color          Disables colored logging.
+                                  Colored logging can also be disabled by specifying a non empty
+                                  value for the NO_COLOR environment variable.
+              --log-times         Log timestamps with each message.
+              --log-rules TEXT    Log rules to apply, in the format of QT_LOGGING_RULES.
+      -v,     --verbose           Increases log verbosity.
+                                  -v will show INFO level internal logs.
+                                  -vv will show DEBUG level internal logs.
+$ qs list --help
+  exit 0
+  List running quickshell instances.
+
+
+  qs list [OPTIONS]
+
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+    -a,     --all               List all instances.
+                                If unspecified, only instances ofthe selected config will be
+                                listed.
+    -j,     --json              Output the list as a json.
+            --show-dead         Include dead instances in the list.
+  [Option Group: Config Selection]
+    Quickshell detects configurations as named directories under each XDG config
+    directory as `<xdg dir>/quickshell/<config name>/shell.qml`.
+
+    If `<xdg dir>/quickshell/shell.qml` exists, it will be registered as the
+    'default' configuration, and no subdirectories will be considered. If --config
+    is not passed, 'default' will be assumed.
+
+    Alternatively, a config can be selected by path with --path.
+
+    Examples:
+    - `~/.config/quickshell/shell.qml` can be run with `qs`
+    - `/etc/xdg/quickshell/myconfig/shell.qml` can be run with `qs -c myconfig`
+    - `~/myshell/shell.qml` can be run with `qs -p ~/myshell`
+    - `~/myshell/randomfile.qml` can be run with `qs -p ~/myshell/randomfile.qml`
+
+
+    OPTIONS:
+      -p,     --path TEXT (Env:QS_CONFIG_PATH) Excludes: --config --manifest
+                                  Path to a QML file or config folder.
+      -c,     --config TEXT (Env:QS_CONFIG_NAME) Excludes: --path
+                                  Name of a quickshell configuration to run.
+      -m,     --manifest TEXT (Env:QS_MANIFEST) Excludes: --path
+                                  [DEPRECATED] Path to a quickshell manifest.
+                                  If a manifest is specified, configs named by -c will point to its
+                                  entries.
+                                  Defaults to $XDG_CONFIG_HOME/quickshell/manifest.conf
+      -n,     --newest            Operate on the most recently launched instance instead of the
+                                  oldest
+              --any-display       If passed, instances will not be filtered by the display
+                                  connection they were launched on.
+$ qs kill --help
+  exit 0
+  Kill quickshell instances.
+
+
+  qs kill [OPTIONS]
+
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+  [Option Group: Instance Selection]
+
+    OPTIONS:
+      -i,     --id TEXT           The instance id to operate on.
+                                  You may also use a substring the id as long as it is unique, for
+                                  example "abc" will select "abcdefg".
+              --pid INT           The process id of the instance to operate on.
+  [Option Group: Config Selection]
+    Quickshell detects configurations as named directories under each XDG config
+    directory as `<xdg dir>/quickshell/<config name>/shell.qml`.
+
+    If `<xdg dir>/quickshell/shell.qml` exists, it will be registered as the
+    'default' configuration, and no subdirectories will be considered. If --config
+    is not passed, 'default' will be assumed.
+
+    Alternatively, a config can be selected by path with --path.
+
+    Examples:
+    - `~/.config/quickshell/shell.qml` can be run with `qs`
+    - `/etc/xdg/quickshell/myconfig/shell.qml` can be run with `qs -c myconfig`
+    - `~/myshell/shell.qml` can be run with `qs -p ~/myshell`
+    - `~/myshell/randomfile.qml` can be run with `qs -p ~/myshell/randomfile.qml`
+
+
+    OPTIONS:
+      -p,     --path TEXT (Env:QS_CONFIG_PATH) Excludes: --config --manifest
+                                  Path to a QML file or config folder.
+      -c,     --config TEXT (Env:QS_CONFIG_NAME) Excludes: --path
+                                  Name of a quickshell configuration to run.
+      -m,     --manifest TEXT (Env:QS_MANIFEST) Excludes: --path
+                                  [DEPRECATED] Path to a quickshell manifest.
+                                  If a manifest is specified, configs named by -c will point to its
+                                  entries.
+                                  Defaults to $XDG_CONFIG_HOME/quickshell/manifest.conf
+      -n,     --newest            Operate on the most recently launched instance instead of the
+                                  oldest
+              --any-display       If passed, instances will not be filtered by the display
+                                  connection they were launched on.
+$ qs tooling --help
+  exit 0
+  Write the files qmlls and qmllint need for a config without launching it.
+  A running instance of the config already keeps them current.
+
+
+  qs tooling [OPTIONS]
+
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+  [Option Group: Config Selection]
+    Quickshell detects configurations as named directories under each XDG config
+    directory as `<xdg dir>/quickshell/<config name>/shell.qml`.
+
+    If `<xdg dir>/quickshell/shell.qml` exists, it will be registered as the
+    'default' configuration, and no subdirectories will be considered. If --config
+    is not passed, 'default' will be assumed.
+
+    Alternatively, a config can be selected by path with --path.
+
+    Examples:
+    - `~/.config/quickshell/shell.qml` can be run with `qs`
+    - `/etc/xdg/quickshell/myconfig/shell.qml` can be run with `qs -c myconfig`
+    - `~/myshell/shell.qml` can be run with `qs -p ~/myshell`
+    - `~/myshell/randomfile.qml` can be run with `qs -p ~/myshell/randomfile.qml`
+
+
+    OPTIONS:
+      -p,     --path TEXT (Env:QS_CONFIG_PATH) Excludes: --config --manifest
+                                  Path to a QML file or config folder.
+      -c,     --config TEXT (Env:QS_CONFIG_NAME) Excludes: --path
+                                  Name of a quickshell configuration to run.
+      -m,     --manifest TEXT (Env:QS_MANIFEST) Excludes: --path
+                                  [DEPRECATED] Path to a quickshell manifest.
+                                  If a manifest is specified, configs named by -c will point to its
+                                  entries.
+                                  Defaults to $XDG_CONFIG_HOME/quickshell/manifest.conf
+$ qs ipc --help
+  exit 0
+  Communicate with other Quickshell instances.
+
+
+  qs ipc [OPTIONS] SUBCOMMANDS
+
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+  [Option Group: Instance Selection]
+
+    OPTIONS:
+      -i,     --id TEXT           The instance id to operate on.
+                                  You may also use a substring the id as long as it is unique, for
+                                  example "abc" will select "abcdefg".
+              --pid INT           The process id of the instance to operate on.
+  [Option Group: Config Selection]
+    Quickshell detects configurations as named directories under each XDG config
+    directory as `<xdg dir>/quickshell/<config name>/shell.qml`.
+
+    If `<xdg dir>/quickshell/shell.qml` exists, it will be registered as the
+    'default' configuration, and no subdirectories will be considered. If --config
+    is not passed, 'default' will be assumed.
+
+    Alternatively, a config can be selected by path with --path.
+
+    Examples:
+    - `~/.config/quickshell/shell.qml` can be run with `qs`
+    - `/etc/xdg/quickshell/myconfig/shell.qml` can be run with `qs -c myconfig`
+    - `~/myshell/shell.qml` can be run with `qs -p ~/myshell`
+    - `~/myshell/randomfile.qml` can be run with `qs -p ~/myshell/randomfile.qml`
+
+
+    OPTIONS:
+      -p,     --path TEXT (Env:QS_CONFIG_PATH) Excludes: --config --manifest
+                                  Path to a QML file or config folder.
+      -c,     --config TEXT (Env:QS_CONFIG_NAME) Excludes: --path
+                                  Name of a quickshell configuration to run.
+      -m,     --manifest TEXT (Env:QS_MANIFEST) Excludes: --path
+                                  [DEPRECATED] Path to a quickshell manifest.
+                                  If a manifest is specified, configs named by -c will point to its
+                                  entries.
+                                  Defaults to $XDG_CONFIG_HOME/quickshell/manifest.conf
+      -n,     --newest            Operate on the most recently launched instance instead of the
+                                  oldest
+              --any-display       If passed, instances will not be filtered by the display
+                                  connection they were launched on.
+
+  SUBCOMMANDS:
+    show                        Print information about available IPC targets.
+    call                        Call an IpcHandler function.
+    wait                        Wait for one IpcHandler signal.
+    listen                      Listen for IpcHandler signals.
+    prop                        Manipulate IpcHandler properties.
+$ qs ipc show --help
+  exit 0
+  Print information about available IPC targets.
+
+
+  qs ipc show [OPTIONS]
+
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+$ qs ipc call --help
+  exit 0
+  Call an IpcHandler function.
+
+
+  qs ipc call [OPTIONS] [target] [function] [arguments...]
+
+
+  POSITIONALS:
+    target TEXT                 The target to message.
+    function TEXT               The function to call in the target.
+    arguments TEXT ...          Arguments to the called function.
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+$ qs ipc wait --help
+  exit 0
+  Wait for one IpcHandler signal.
+
+
+  qs ipc wait [OPTIONS] [target] [signal]
+
+
+  POSITIONALS:
+    target TEXT                 The target to listen on.
+    signal TEXT                 The signal to listen for.
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+$ qs ipc listen --help
+  exit 0
+  Listen for IpcHandler signals.
+
+
+  qs ipc listen [OPTIONS] [target] [signal]
+
+
+  POSITIONALS:
+    target TEXT                 The target to listen on.
+    signal TEXT                 The signal to listen for.
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+$ qs ipc prop --help
+  exit 0
+  Manipulate IpcHandler properties.
+
+
+  qs ipc prop [OPTIONS] SUBCOMMANDS
+
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+
+  SUBCOMMANDS:
+    get                         Read the value of a property.
+$ qs ipc prop get --help
+  exit 0
+  Read the value of a property.
+
+
+  qs ipc prop get [OPTIONS] [target] [property]
+
+
+  POSITIONALS:
+    target TEXT                 The target to read the property of.
+    property TEXT               The property to read.
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+$ qs msg --help
+  exit 0
+  [DEPRECATED] Moved to `ipc call`.
+  [At least 1 of the following options are required]
+
+
+  qs msg [OPTIONS] [target] [function] [arguments...]
+
+
+  POSITIONALS:
+    target TEXT                 The target to message.
+    function TEXT               The function to call in the target.
+    arguments TEXT ...          Arguments to the called function.
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+    -s,     --show              Print information about a function or target if given, or all
+                                available targets if not.
+  [Option Group: Instance Selection]
+
+    OPTIONS:
+      -i,     --id TEXT           The instance id to operate on.
+                                  You may also use a substring the id as long as it is unique, for
+                                  example "abc" will select "abcdefg".
+              --pid INT           The process id of the instance to operate on.
+  [Option Group: Config Selection]
+    Quickshell detects configurations as named directories under each XDG config
+    directory as `<xdg dir>/quickshell/<config name>/shell.qml`.
+
+    If `<xdg dir>/quickshell/shell.qml` exists, it will be registered as the
+    'default' configuration, and no subdirectories will be considered. If --config
+    is not passed, 'default' will be assumed.
+
+    Alternatively, a config can be selected by path with --path.
+
+    Examples:
+    - `~/.config/quickshell/shell.qml` can be run with `qs`
+    - `/etc/xdg/quickshell/myconfig/shell.qml` can be run with `qs -c myconfig`
+    - `~/myshell/shell.qml` can be run with `qs -p ~/myshell`
+    - `~/myshell/randomfile.qml` can be run with `qs -p ~/myshell/randomfile.qml`
+
+
+    OPTIONS:
+      -p,     --path TEXT (Env:QS_CONFIG_PATH) Excludes: --config --manifest
+                                  Path to a QML file or config folder.
+      -c,     --config TEXT (Env:QS_CONFIG_NAME) Excludes: --path
+                                  Name of a quickshell configuration to run.
+      -m,     --manifest TEXT (Env:QS_MANIFEST) Excludes: --path
+                                  [DEPRECATED] Path to a quickshell manifest.
+                                  If a manifest is specified, configs named by -c will point to its
+                                  entries.
+                                  Defaults to $XDG_CONFIG_HOME/quickshell/manifest.conf
+      -n,     --newest            Operate on the most recently launched instance instead of the
+                                  oldest
+              --any-display       If passed, instances will not be filtered by the display
+                                  connection they were launched on.
+$ qs --help log
+  exit 0
+  Print quickshell logs.
+
+
+  qs log [OPTIONS] [file]
+
+
+  POSITIONALS:
+    file TEXT                   Log file to read.
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+    -t,     --tail INT:INT > 0  Maximum number of lines to print, starting from the bottom.
+    -f,     --follow            Keep reading the log until the logging process terminates.
+    -r,     --rules TEXT        Rules to apply to the log being read, in the format of
+                                QT_LOGGING_RULES.
+  [Option Group: Instance Selection]
+
+    OPTIONS:
+      -i,     --id TEXT           The instance id to operate on.
+                                  You may also use a substring the id as long as it is unique, for
+                                  example "abc" will select "abcdefg".
+              --pid INT           The process id of the instance to operate on.
+  [Option Group: Config Selection]
+    Quickshell detects configurations as named directories under each XDG config
+    directory as `<xdg dir>/quickshell/<config name>/shell.qml`.
+
+    If `<xdg dir>/quickshell/shell.qml` exists, it will be registered as the
+    'default' configuration, and no subdirectories will be considered. If --config
+    is not passed, 'default' will be assumed.
+
+    Alternatively, a config can be selected by path with --path.
+
+    Examples:
+    - `~/.config/quickshell/shell.qml` can be run with `qs`
+    - `/etc/xdg/quickshell/myconfig/shell.qml` can be run with `qs -c myconfig`
+    - `~/myshell/shell.qml` can be run with `qs -p ~/myshell`
+    - `~/myshell/randomfile.qml` can be run with `qs -p ~/myshell/randomfile.qml`
+
+
+    OPTIONS:
+      -p,     --path TEXT (Env:QS_CONFIG_PATH) Excludes: --config --manifest
+                                  Path to a QML file or config folder.
+      -c,     --config TEXT (Env:QS_CONFIG_NAME) Excludes: --path
+                                  Name of a quickshell configuration to run.
+      -m,     --manifest TEXT (Env:QS_MANIFEST) Excludes: --path
+                                  [DEPRECATED] Path to a quickshell manifest.
+                                  If a manifest is specified, configs named by -c will point to its
+                                  entries.
+                                  Defaults to $XDG_CONFIG_HOME/quickshell/manifest.conf
+      -n,     --newest            Operate on the most recently launched instance instead of the
+                                  oldest
+              --any-display       If passed, instances will not be filtered by the display
+                                  connection they were launched on.
+  [Option Group: Logging]
+
+    OPTIONS:
+              --no-color          Disables colored logging.
+                                  Colored logging can also be disabled by specifying a non empty
+                                  value for the NO_COLOR environment variable.
+              --log-times         Log timestamps with each message.
+              --log-rules TEXT    Log rules to apply, in the format of QT_LOGGING_RULES.
+      -v,     --verbose           Increases log verbosity.
+                                  -v will show INFO level internal logs.
+                                  -vv will show DEBUG level internal logs.
+$ qs --help ipc call
+  exit 0
+  Call an IpcHandler function.
+
+
+  qs ipc call [OPTIONS] [target] [function] [arguments...]
+
+
+  POSITIONALS:
+    target TEXT                 The target to message.
+    function TEXT               The function to call in the target.
+    arguments TEXT ...          Arguments to the called function.
+
+  OPTIONS:
+    -h,     --help              Print this help message and exit
+$ qs -p conf
+  exit 0
+  OK
+  config.path=conf
+$ qs --path conf
+  exit 0
+  OK
+  config.path=conf
+$ qs --path=conf
+  exit 0
+  OK
+  config.path=conf
+$ qs -pconf
+  exit 0
+  OK
+  config.path=conf
+$ qs --path= conf
+  exit 0
+  OK
+  config.path=conf
+$ qs --path
+  exit 114
+  --path: 1 required TEXT missing
+  Run with --help for more information.
+$ qs -c a -p b
+  exit 108
+  --path excludes --config
+  Run with --help for more information.
+$ qs -c a -m b
+  exit 0
+  OK
+  config.manifest=b
+  config.name=a
+$ qs -p a -p b
+  exit 114
+  --path: At most 1 required but received 2
+  Run with --help for more information.
+$ qs --nope
+  exit 109
+  qs: The following argument was not expected: --nope
+  Run with --help for more information.
+$ qs -x
+  exit 109
+  qs: The following argument was not expected: -x
+  Run with --help for more information.
+$ qs -nx
+  exit 109
+  qs: The following argument was not expected: -x
+  Run with --help for more information.
+$ qs nope
+  exit 109
+  qs: The following argument was not expected: nope
+  Run with --help for more information.
+$ qs -- nope
+  exit 109
+  qs: The following arguments were not expected: -- nope
+  Run with --help for more information.
+$ qs -vv --log-times
+  exit 0
+  OK
+  log.timestamp=1
+  log.verbosity=2
+$ qs -v -v -v
+  exit 0
+  OK
+  log.verbosity=3
+$ qs -vvn
+  exit 0
+  OK
+  log.verbosity=2
+  misc.noDuplicate=1
+$ qs --verbose=3
+  exit 0
+  OK
+  log.verbosity=3
+$ qs --verbose=nope
+  exit 0
+  OK
+$ qs --no-color=false
+  exit 0
+  OK
+$ qs --no-color=maybe
+  exit 104
+  Could not convert: --no-color = maybe
+  Run with --help for more information.
+$ qs --debug 80
+  exit 0
+  OK
+  debug.port=80
+$ qs --debug 0x50 --waitfordebug
+  exit 0
+  OK
+  debug.port=80
+  debug.wait=1
+$ qs --debug 65536
+  exit 105
+  --debug: Value 65536 not in range [0 - 65535]
+  Run with --help for more information.
+$ qs --debug x
+  exit 105
+  --debug: Value x not in range [0 - 65535]
+  Run with --help for more information.
+$ qs --waitfordebug
+  exit 107
+  --waitfordebug requires --debug
+  Run with --help for more information.
+$ qs -V
+  exit 0
+  OK
+  misc.printVersion=1
+$ qs -d -n
+  exit 0
+  OK
+  misc.noDuplicate=1
+  misc.daemonize=1
+$ qs --private-check-compat --no-detailed-logs
+  exit 0
+  OK
+  log.sparse=1
+  misc.checkCompat=1
+$ qs log
+  exit 0
+  OK
+  log=1
+$ qs log file.qslog
+  exit 0
+  OK
+  log.file=file.qslog
+  log=1
+$ qs log a b
+  exit 109
+  log: The following argument was not expected: b
+  Run with --help for more information.
+$ qs log -t 5 -f -r a.*=true
+  exit 0
+  OK
+  log.tail=5
+  log.follow=1
+  log.readoutRules=a.*=true
+  log=1
+$ qs log -t 0
+  exit 105
+  --tail: Value 0 not in range [1 - 2147483647]
+  Run with --help for more information.
+$ qs log -t -5
+  exit 105
+  --tail: Value -5 not in range [1 - 2147483647]
+  Run with --help for more information.
+$ qs log -t 5 -t 6
+  exit 114
+  --tail: At most 1 required but received 2
+  Run with --help for more information.
+$ qs log -p x file
+  exit 108
+  [Option Group: Config Selection] excludes file
+  Run with --help for more information.
+$ qs log -i a file
+  exit 108
+  [Option Group: Instance Selection] excludes file
+  Run with --help for more information.
+$ qs log -p x -i a
+  exit 108
+  [Option Group: Instance Selection] excludes [Option Group: Config Selection]
+  Run with --help for more information.
+$ qs log --tail=99999999999
+  exit 105
+  --tail: Value 99999999999 not in range [1 - 2147483647]
+  Run with --help for more information.
+$ qs list
+  exit 0
+  OK
+  list=1
+$ qs list -a
+  exit 0
+  OK
+  instance.all=1
+  list=1
+$ qs list -aj --show-dead
+  exit 0
+  OK
+  instance.all=1
+  instance.includeDead=1
+  output.json=1
+  list=1
+$ qs list -a -p x
+  exit 108
+  [Option Group: Config Selection] excludes --all
+  Run with --help for more information.
+$ qs list --all --newest
+  exit 108
+  [Option Group: Config Selection] excludes --all
+  Run with --help for more information.
+$ qs list extra
+  exit 109
+  list: The following argument was not expected: extra
+  Run with --help for more information.
+$ qs kill
+  exit 0
+  OK
+  kill=1
+$ qs kill -i abc
+  exit 0
+  OK
+  instance.id=abc
+  kill=1
+$ qs kill --pid 12
+  exit 0
+  OK
+  instance.pid=12
+  kill=1
+$ qs kill --pid x
+  exit 104
+  Could not convert: --pid = x
+  Run with --help for more information.
+$ qs kill --pid 1 -i a -p b
+  exit 108
+  [Option Group: Instance Selection] excludes [Option Group: Config Selection]
+  Run with --help for more information.
+$ qs kill --pid -1
+  exit 0
+  OK
+  kill=1
+$ qs tooling -p x
+  exit 0
+  OK
+  config.path=x
+  tooling=1
+$ qs tooling -n
+  exit 109
+  tooling: The following argument was not expected: -n
+  Run with --help for more information.
+$ qs ipc
+  exit 106
+  A subcommand is required
+  Run with --help for more information.
+$ qs ipc show
+  exit 0
+  OK
+  ipc.action=show
+  ipc=1
+$ qs ipc -p x show
+  exit 0
+  OK
+  config.path=x
+  ipc.action=show
+  ipc=1
+$ qs ipc show -p x
+  exit 109
+  show: The following arguments were not expected: -p x
+  Run with --help for more information.
+$ qs -p x ipc show
+  exit 0
+  OK
+  config.path=x
+  ipc.action=show
+  ipc=1
+$ qs ipc call
+  exit 0
+  OK
+  ipc.action=call
+  ipc=1
+$ qs ipc call a b c d
+  exit 0
+  OK
+  ipc.action=call
+  ipc.target=a
+  ipc.name=b
+  ipc.arg=c
+  ipc.arg=d
+  ipc=1
+$ qs ipc call a b -- -c --d
+  exit 0
+  OK
+  ipc.action=call
+  ipc.target=a
+  ipc.name=b
+  ipc.arg=-c
+  ipc.arg=--d
+  ipc=1
+$ qs ipc call a b -5 -.5 -c
+  exit 109
+  call: The following argument was not expected: -c
+  Run with --help for more information.
+$ qs ipc call a b [c,d] [[[ee]]] {}
+  exit 0
+  OK
+  ipc.action=call
+  ipc.target=a
+  ipc.name=b
+  ipc.arg=c
+  ipc.arg=d
+  ipc.arg=[e]
+  ipc.arg={}
+  ipc=1
+$ qs ipc call a b {}
+  exit 0
+  OK
+  ipc.action=call
+  ipc.target=a
+  ipc.name=b
+  ipc.arg={}
+  ipc=1
+$ qs ipc call a b '' hello~world
+  exit 0
+  OK
+  ipc.action=call
+  ipc.target=a
+  ipc.name=b
+  ipc.arg=
+  ipc.arg=hello world
+  ipc=1
+$ qs ipc call show wait
+  exit 0
+  OK
+  ipc.action=show
+  ipc=1
+$ qs ipc call a list
+  exit 0
+  OK
+  ipc.action=call
+  ipc.target=a
+  ipc.name=list
+  ipc=1
+$ qs ipc prop
+  exit 106
+  A subcommand is required
+  Run with --help for more information.
+$ qs ipc prop get a b
+  exit 0
+  OK
+  ipc.action=getprop
+  ipc.target=a
+  ipc.name=b
+  ipc=1
+$ qs ipc prop get a b c
+  exit 109
+  get: The following argument was not expected: c
+  Run with --help for more information.
+$ qs ipc wait a b
+  exit 0
+  OK
+  ipc.action=wait
+  ipc.target=a
+  ipc.name=b
+  ipc=1
+$ qs ipc listen a b
+  exit 0
+  OK
+  ipc.action=listen
+  ipc.target=a
+  ipc.name=b
+  ipc=1
+$ qs ipc nope
+  exit 106
+  A subcommand is required
+  Run with --help for more information.
+$ qs ipc.show
+  exit 0
+  OK
+  ipc.action=show
+  ipc=1
+$ qs ipc.call a b
+  exit 0
+  OK
+  ipc.action=call
+  ipc.target=a
+  ipc.name=b
+  ipc=1
+$ qs --log.tail=3
+  exit 0
+  OK
+  log.tail=3
+$ qs --log.nope=3
+  exit 109
+  qs: The following argument was not expected: --log.nope=3
+  Run with --help for more information.
+$ qs msg
+  exit 106
+  At least 1 option from [target,function,arguments,-s,--show,[Option Group: Instance Selection],[Option Group: Config Selection],[Option Group: ],[Option Group: ]] is required
+  Run with --help for more information.
+$ qs msg a b c
+  exit 0
+  OK
+  ipc.action=call
+  ipc.target=a
+  ipc.name=b
+  ipc.arg=c
+  msg=1
+$ qs msg -s
+  exit 0
+  OK
+  ipc.action=show
+  msg=1
+$ qs msg -s a b
+  exit 0
+  OK
+  ipc.action=show
+  ipc.target=a
+  ipc.name=b
+  msg=1
+$ qs log list
+  exit 0
+  OK
+  log.file=list
+  log=1
+$ qs list list
+  exit 109
+  list: The following argument was not expected: list
+  Run with --help for more information.
+$ NO_COLOR=1 qs
+  exit 0
+  OK
+  log.noColor=1
+$ NO_COLOR=1 qs --no-color=false
+  exit 0
+  OK
+$ QS_CONFIG_PATH=x qs
+  exit 0
+  OK
+  config.path=x
+$ QS_CONFIG_PATH=x qs list
+  exit 0
+  OK
+  config.path=x
+  list=1
+$ QS_CONFIG_PATH=x qs -c y
+  exit 108
+  --path excludes --config
+  Run with --help for more information.
+$ QS_CONFIG_NAME=x QS_MANIFEST=y qs ipc show
+  exit 0
+  OK
+  config.manifest=y
+  config.name=x
+  ipc.action=show
+  ipc=1
+$ QS_DEBUG_PORT=77 qs --waitfordebug
+  exit 0
+  OK
+  debug.port=77
+  debug.wait=1
+$ QS_DEBUG_PORT=x qs --waitfordebug
+  exit 107
+  --waitfordebug requires --debug
+  Run with --help for more information.
