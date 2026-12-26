@@ -1,0 +1,22 @@
+color #ffffff #ff0000 #ffffff 
+color #ffffff #ffffff #ffffff 
+gradient undefined 2 undefined 
+target r b null 
+down false true false 
+editText a q  
+font false true true false false false false true true 
+alignment 0 2 0 
+dragMargin 10 3 10 
+title  tt  
+contentWidth 33 4 33 
+contentHeight 22 5 22 
+margins -1 4 -1 
+parent top r top 
+closePolicy 17 0 17 
+interactive true false true 
+down false true false 
+opacity 1 0.5 0.5 Error: Cannot assign [undefined] to double
+radius 0 4 4 Error: Cannot assign [undefined] to double
+topLeftRadius 4 5 4 
+font false true true false false true false true true 
+padding 6 5 0 

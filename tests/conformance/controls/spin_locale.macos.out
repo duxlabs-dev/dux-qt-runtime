@@ -1,0 +1,25 @@
+function function
+text 1234567
+C 1234567 1234567 1234.50 1234567 1234567 1234 1.234 1234.5 ! QQuickIntValidator(0xN) C -9999999 9999999
+text 1,234,567
+en_US 1,234,567 1,234,567 1,234.50 1,234,567 1234567 1234 1.234 1234.5 ! QQuickIntValidator(0xN) en_US -9999999 9999999
+text 1.234.567
+de_DE 1.234.567 1.234.567 1.234,50 1.234.567 1234567 1.234 1234 1234.5 1234.5 QQuickIntValidator(0xN) de_DE -9999999 9999999
+text 12,34,567
+hi_IN 12,34,567 12,34,567 1,234.50 12,34,567 1234567 1234 1.234 1234.5 ! QQuickIntValidator(0xN) hi_IN -9999999 9999999
+text ١٬٢٣٤٬٥٦٧
+ar_EG ١٬٢٣٤٬٥٦٧ ١٬٢٣٤٬٥٦٧ ١٬٢٣٤٫٥٠ ١٬٢٣٤٬٥٦٧ 1234567 ! ! 1234.5 ! QQuickIntValidator(0xN) ar_EG -9999999 9999999
+text 1 234 567
+fr_FR 1 234 567 1 234 567 1 234,50 1 234 567 1234567 1.234 ! 1234.5 ! QQuickIntValidator(0xN) fr_FR -9999999 9999999
+text 1.234.567
+text 7.654.321
+1234567 7.654.321
+"" NaN
+x Error: Locale: Number.fromLocaleString(): Invalid format
+12x Error: Locale: Number.fromLocaleString(): Invalid format
+" 5" 5
+1.2.3 Error: Locale: Number.fromLocaleString(): Invalid format
+"5,5" 5.5
+7.654.321
+text 1234567fr_FR
+1234567fr_FR

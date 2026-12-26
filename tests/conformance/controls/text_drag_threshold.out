@@ -1,0 +1,67 @@
+-- field [0,8]
+nothing caret as before
+nothing caret as before
+nothing at the press
+-- field [0,9,10]
+nothing caret as before
+nothing caret as before
+nothing caret as before
+nothing at the press
+-- field [0,11]
+nothing caret as before
+selects at the mouse
+selects at the mouse
+-- field [0,12,5]
+nothing caret as before
+selects at the mouse
+selects at the mouse
+selects at the mouse
+-- field [850,8,6,12]
+nothing caret as before
+nothing caret as before
+nothing caret as before
+nothing caret as before
+nothing caret as before
+-- area [0,8]
+nothing caret as before
+nothing caret as before
+nothing at the press
+-- area [0,9,10]
+nothing caret as before
+nothing caret as before
+nothing caret as before
+nothing at the press
+-- area [0,11]
+nothing caret as before
+selects at the mouse
+selects at the mouse
+-- area [0,12,5]
+nothing caret as before
+selects at the mouse
+selects at the mouse
+selects at the mouse
+-- listening [0,8]
+nothing caret as before
+nothing caret as before
+nothing at the press
+-- listening [0,9,10]
+nothing caret as before
+nothing caret as before
+nothing caret as before
+nothing at the press
+-- listening [0,11]
+nothing caret as before
+selects at the mouse
+selects at the mouse
+-- listening [0,12,5]
+nothing caret as before
+selects at the mouse
+selects at the mouse
+selects at the mouse
+-- listening [850,8,6,12]
+nothing caret as before
+held
+nothing caret as before
+nothing caret as before
+nothing caret as before
+nothing caret as before

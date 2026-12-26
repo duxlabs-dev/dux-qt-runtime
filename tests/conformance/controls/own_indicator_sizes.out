@@ -1,0 +1,204 @@
+b1 
+  own 46 40 indicator 28 28 9 6 content 6 6 34 28 34 17
+  tall 36 82 indicator 18 70 0 0 content 6 6 24 70 24 17
+  sized 51 29 indicator 0 0 0 0 content 6 6 39 17 39 17
+  wider 58 29 indicator 0 0 0 0 content 6 6 46 17 46 17
+  none 12 29 indicator 0 0 - - content 6 6 0 17 0 17
+b1 Hello
+  own 76.5 40 indicator 28 28 6 6 content 6 6 64.5 28 64.5 17
+  tall 66.5 82 indicator 18 70 0 0 content 6 6 54.5 70 54.5 17
+  sized 81.5 29 indicator 0 0 0 0 content 6 6 69.5 17 69.5 17
+  wider 88.5 29 indicator 0 0 0 0 content 6 6 76.5 17 76.5 17
+  none 42.5 29 indicator 0 0 - - content 6 6 30.5 17 30.5 17
+b2 
+  own 46 40 indicator 28 28 9 6 content 6 6 34 28 34 17
+  tall 36 82 indicator 18 70 0 0 content 6 6 24 70 24 17
+  sized 51 29 indicator 0 0 0 0 content 6 6 39 17 39 17
+  wider 58 29 indicator 0 0 0 0 content 6 6 46 17 46 17
+  none 12 29 indicator 0 0 - - content 6 6 0 17 0 17
+b2 Hello
+  own 76.5 40 indicator 28 28 6 6 content 6 6 64.5 28 64.5 17
+  tall 66.5 82 indicator 18 70 0 0 content 6 6 54.5 70 54.5 17
+  sized 81.5 29 indicator 0 0 0 0 content 6 6 69.5 17 69.5 17
+  wider 88.5 29 indicator 0 0 0 0 content 6 6 76.5 17 76.5 17
+  none 42.5 29 indicator 0 0 - - content 6 6 30.5 17 30.5 17
+b3 
+  own 74 40 indicator 56 28 9 6 content 6 6 62 28 62 17
+  tall 36 82 indicator 18 70 0 0 content 6 6 24 70 24 17
+  sized 51 29 indicator 0 0 0 0 content 6 6 39 17 39 17
+  wider 58 29 indicator 0 0 0 0 content 6 6 46 17 46 17
+  none 12 29 indicator 0 0 - - content 6 6 0 17 0 17
+b3 Hello
+  own 104.5 40 indicator 56 28 6 6 content 6 6 92.5 28 92.5 17
+  tall 66.5 82 indicator 18 70 0 0 content 6 6 54.5 70 54.5 17
+  sized 81.5 29 indicator 0 0 0 0 content 6 6 69.5 17 69.5 17
+  wider 88.5 29 indicator 0 0 0 0 content 6 6 76.5 17 76.5 17
+  none 42.5 29 indicator 0 0 - - content 6 6 30.5 17 30.5 17
+b4 
+  own 100 52 indicator 28 28 60 12 content 12 12 76 28 40 0
+  tall 100 94 indicator 18 70 0 0 content 12 12 76 70 30 0
+  sized 100 40 indicator 0 0 0 0 content 12 12 76 16 45 0
+  wider 100 40 indicator 0 0 0 0 content 12 12 76 16 52 0
+b4 Hello
+  own 100 52 indicator 28 28 60 12 content 12 12 76 28 70.5 17
+  tall 100 94 indicator 18 70 0 0 content 12 12 76 70 60.5 17
+  sized 100 41 indicator 0 0 0 0 content 12 12 76 17 75.5 17
+  wider 106.5 41 indicator 0 0 0 0 content 12 12 82.5 17 82.5 17
+b5 
+  own 100 52 indicator 28 28 60 12 content 12 12 76 28 40 0
+  tall 100 94 indicator 18 70 0 0 content 12 12 76 70 30 0
+  sized 100 40 indicator 0 0 0 0 content 12 12 76 16 45 0
+  wider 100 40 indicator 0 0 0 0 content 12 12 76 16 52 0
+b5 Hello
+  own 100 52 indicator 28 28 60 12 content 12 12 76 28 70.5 17
+  tall 100 94 indicator 18 70 0 0 content 12 12 76 70 60.5 17
+  sized 100 41 indicator 0 0 0 0 content 12 12 76 17 75.5 17
+  wider 106.5 41 indicator 0 0 0 0 content 12 12 82.5 17 82.5 17
+b6 
+  own 100 52 indicator 56 28 22 12 content 12 12 76 28 68 0
+  tall 100 94 indicator 18 70 0 0 content 12 12 76 70 30 0
+  sized 100 40 indicator 0 0 0 0 content 12 12 76 16 45 0
+  wider 100 40 indicator 0 0 0 0 content 12 12 76 16 52 0
+b6 Hello
+  own 122.5 52 indicator 56 28 54.5 12 content 12 12 98.5 28 98.5 17
+  tall 100 94 indicator 18 70 0 0 content 12 12 76 70 60.5 17
+  sized 100 41 indicator 0 0 0 0 content 12 12 76 17 75.5 17
+  wider 106.5 41 indicator 0 0 0 0 content 12 12 82.5 17 82.5 17
+b7 Hello
+  own 200 40 indicator 28 28 6 6 content 6 6 188 28 64.5 17
+  tall 200 82 indicator 18 70 0 0 content 6 6 188 70 54.5 17
+  sized 200 40 indicator 0 0 0 0 content 6 6 188 28 69.5 17
+  wider 200 40 indicator 0 0 0 0 content 6 6 188 28 76.5 17
+f1 
+  own 32 29 indicator 14 14 9 7.5 content 6 6 20 17 20 17
+  tall 36 82 indicator 18 70 0 0 content 6 6 24 70 24 17
+  sized 51 29 indicator 0 0 0 0 content 6 6 39 17 39 17
+  wider 58 29 indicator 0 0 0 0 content 6 6 46 17 46 17
+  none 12 29 indicator 0 0 - - content 6 6 0 17 0 17
+f1 Hello
+  own 62.5 29 indicator 14 14 6 7.5 content 6 6 50.5 17 50.5 17
+  tall 66.5 82 indicator 18 70 0 0 content 6 6 54.5 70 54.5 17
+  sized 81.5 29 indicator 0 0 0 0 content 6 6 69.5 17 69.5 17
+  wider 88.5 29 indicator 0 0 0 0 content 6 6 76.5 17 76.5 17
+  none 42.5 29 indicator 0 0 - - content 6 6 30.5 17 30.5 17
+f2 
+  own 32 29 indicator 14 14 9 7.5 content 6 6 20 17 20 17
+  tall 36 82 indicator 18 70 0 0 content 6 6 24 70 24 17
+  sized 51 29 indicator 0 0 0 0 content 6 6 39 17 39 17
+  wider 58 29 indicator 0 0 0 0 content 6 6 46 17 46 17
+  none 12 29 indicator 0 0 - - content 6 6 0 17 0 17
+f2 Hello
+  own 62.5 29 indicator 14 14 6 7.5 content 6 6 50.5 17 50.5 17
+  tall 66.5 82 indicator 18 70 0 0 content 6 6 54.5 70 54.5 17
+  sized 81.5 29 indicator 0 0 0 0 content 6 6 69.5 17 69.5 17
+  wider 88.5 29 indicator 0 0 0 0 content 6 6 76.5 17 76.5 17
+  none 42.5 29 indicator 0 0 - - content 6 6 30.5 17 30.5 17
+f3 
+  own 58 29 indicator 40 16 9 6.5 content 6 6 46 17 46 17
+  tall 36 82 indicator 18 70 0 0 content 6 6 24 70 24 17
+  sized 51 29 indicator 0 0 0 0 content 6 6 39 17 39 17
+  wider 58 29 indicator 0 0 0 0 content 6 6 46 17 46 17
+  none 12 29 indicator 0 0 - - content 6 6 0 17 0 17
+f3 Hello
+  own 88.5 29 indicator 40 16 6 6.5 content 6 6 76.5 17 76.5 17
+  tall 66.5 82 indicator 18 70 0 0 content 6 6 54.5 70 54.5 17
+  sized 81.5 29 indicator 0 0 0 0 content 6 6 69.5 17 69.5 17
+  wider 88.5 29 indicator 0 0 0 0 content 6 6 76.5 17 76.5 17
+  none 42.5 29 indicator 0 0 - - content 6 6 30.5 17 30.5 17
+f4 
+  own 100 26 indicator 14 14 80 6 content 6 6 88 14 20 0
+  tall 100 82 indicator 18 70 0 0 content 6 6 88 70 24 0
+  sized 100 20 indicator 0 0 0 0 content 6 6 88 8 39 0
+  wider 100 20 indicator 0 0 0 0 content 6 6 88 8 46 0
+f4 Hello
+  own 100 29 indicator 14 14 80 7.5 content 6 6 88 17 50.5 17
+  tall 100 82 indicator 18 70 0 0 content 6 6 88 70 54.5 17
+  sized 100 29 indicator 0 0 0 0 content 6 6 88 17 69.5 17
+  wider 100 29 indicator 0 0 0 0 content 6 6 88 17 76.5 17
+f5 
+  own 100 26 indicator 14 14 80 6 content 6 6 88 14 20 0
+  tall 100 82 indicator 18 70 0 0 content 6 6 88 70 24 0
+  sized 100 20 indicator 0 0 0 0 content 6 6 88 8 39 0
+  wider 100 20 indicator 0 0 0 0 content 6 6 88 8 46 0
+f5 Hello
+  own 100 29 indicator 14 14 80 7.5 content 6 6 88 17 50.5 17
+  tall 100 82 indicator 18 70 0 0 content 6 6 88 70 54.5 17
+  sized 100 29 indicator 0 0 0 0 content 6 6 88 17 69.5 17
+  wider 100 29 indicator 0 0 0 0 content 6 6 88 17 76.5 17
+f6 
+  own 100 28 indicator 40 16 30 6 content 6 6 88 16 46 0
+  tall 100 82 indicator 18 70 0 0 content 6 6 88 70 24 0
+  sized 100 20 indicator 0 0 0 0 content 6 6 88 8 39 0
+  wider 100 20 indicator 0 0 0 0 content 6 6 88 8 46 0
+f6 Hello
+  own 100 29 indicator 40 16 54 6.5 content 6 6 88 17 76.5 17
+  tall 100 82 indicator 18 70 0 0 content 6 6 88 70 54.5 17
+  sized 100 29 indicator 0 0 0 0 content 6 6 88 17 69.5 17
+  wider 100 29 indicator 0 0 0 0 content 6 6 88 17 76.5 17
+m1 
+  own 42 48 indicator 18 18 12 15 content 8 15 26 18 26 17
+  tall 42 100 indicator 18 70 0 0 content 8 15 26 70 26 17
+  sized 57 47 indicator 0 0 0 0 content 8 15 41 17 41 17
+  wider 64 47 indicator 0 0 0 0 content 8 15 48 17 48 17
+  none 16 47 indicator 0 0 - - content 8 15 0 17 0 17
+m1 Hello
+  own 72.5 48 indicator 18 18 8 15 content 8 15 56.5 18 56.5 17
+  tall 72.5 100 indicator 18 70 0 0 content 8 15 56.5 70 56.5 17
+  sized 87.5 47 indicator 0 0 0 0 content 8 15 71.5 17 71.5 17
+  wider 94.5 47 indicator 0 0 0 0 content 8 15 78.5 17 78.5 17
+  none 46.5 47 indicator 0 0 - - content 8 15 30.5 17 30.5 17
+m2 
+  own 44 48 indicator 20 20 12 14 content 8 14 28 20 28 17
+  tall 42 98 indicator 18 70 0 0 content 8 14 26 70 26 17
+  sized 57 45 indicator 0 0 0 0 content 8 14 41 17 41 17
+  wider 64 45 indicator 0 0 0 0 content 8 14 48 17 48 17
+  none 16 45 indicator 0 0 - - content 8 14 0 17 0 17
+m2 Hello
+  own 74.5 48 indicator 20 20 8 14 content 8 14 58.5 20 58.5 17
+  tall 72.5 98 indicator 18 70 0 0 content 8 14 56.5 70 56.5 17
+  sized 87.5 45 indicator 0 0 0 0 content 8 14 71.5 17 71.5 17
+  wider 94.5 45 indicator 0 0 0 0 content 8 14 78.5 17 78.5 17
+  none 46.5 45 indicator 0 0 - - content 8 14 30.5 17 30.5 17
+m3 
+  own 76 33 indicator 0 0 12 0.5 content 8 8 60 17 60 17
+  tall 42 86 indicator 18 70 0 0 content 8 8 26 70 26 17
+  sized 57 33 indicator 0 0 0 0 content 8 8 41 17 41 17
+  wider 64 33 indicator 0 0 0 0 content 8 8 48 17 48 17
+  none 16 33 indicator 0 0 - - content 8 8 0 17 0 17
+m3 Hello
+  own 106.5 33 indicator 0 0 8 0.5 content 8 8 90.5 17 90.5 17
+  tall 72.5 86 indicator 18 70 0 0 content 8 8 56.5 70 56.5 17
+  sized 87.5 33 indicator 0 0 0 0 content 8 8 71.5 17 71.5 17
+  wider 94.5 33 indicator 0 0 0 0 content 8 8 78.5 17 78.5 17
+  none 46.5 33 indicator 0 0 - - content 8 8 30.5 17 30.5 17
+m4 
+  own 66 48 indicator 18 18 24 15 content 16 8 34 32 34 0
+  tall 66 86 indicator 18 70 0 0 content 16 8 34 70 34 0
+  sized 81 48 indicator 0 0 0 0 content 16 8 49 32 49 0
+  wider 88 48 indicator 0 0 0 0 content 16 8 56 32 56 0
+m4 Hello
+  own 96.5 48 indicator 18 18 62.5 15 content 16 8 64.5 32 64.5 17
+  tall 96.5 86 indicator 18 70 0 0 content 16 8 64.5 70 64.5 17
+  sized 111.5 48 indicator 0 0 0 0 content 16 8 79.5 32 79.5 17
+  wider 118.5 48 indicator 0 0 0 0 content 16 8 86.5 32 86.5 17
+m5 
+  own 68 48 indicator 20 20 24 14 content 16 8 36 32 36 0
+  tall 66 86 indicator 18 70 0 0 content 16 8 34 70 34 0
+  sized 81 48 indicator 0 0 0 0 content 16 8 49 32 49 0
+  wider 88 48 indicator 0 0 0 0 content 16 8 56 32 56 0
+m5 Hello
+  own 98.5 48 indicator 20 20 62.5 14 content 16 8 66.5 32 66.5 17
+  tall 96.5 86 indicator 18 70 0 0 content 16 8 64.5 70 64.5 17
+  sized 111.5 48 indicator 0 0 0 0 content 16 8 79.5 32 79.5 17
+  wider 118.5 48 indicator 0 0 0 0 content 16 8 86.5 32 86.5 17
+m6 
+  own 100 48 indicator 0 0 24 8 content 16 8 68 32 68 0
+  tall 66 86 indicator 18 70 0 0 content 16 8 34 70 34 0
+  sized 81 48 indicator 0 0 0 0 content 16 8 49 32 49 0
+  wider 88 48 indicator 0 0 0 0 content 16 8 56 32 56 0
+m6 Hello
+  own 130.5 48 indicator 0 0 62.5 8 content 16 8 98.5 32 98.5 17
+  tall 96.5 86 indicator 18 70 0 0 content 16 8 64.5 70 64.5 17
+  sized 111.5 48 indicator 0 0 0 0 content 16 8 79.5 32 79.5 17
+  wider 118.5 48 indicator 0 0 0 0 content 16 8 86.5 32 86.5 17
+  written 64.5 26 indicator 18 18 4 4 content 4 4 56.5 18 56.5 17

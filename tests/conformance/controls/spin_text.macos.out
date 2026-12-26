@@ -1,0 +1,33 @@
+h text 5.555
+g text 3
+g text <33>
+f asked 100
+f text <100>
+d text 100
+d value 100 100
+c asked 5 en_US
+c text <5>
+a text 0
+0
+h done 5.555
+5.555
+h text !5556
+!5556
+W file:///conformance/controls/spin_text.qml:12:2: QML SpinBox: textFromValue must be a callable function
+!5556
+h text !5557
+!5557
+h text !9999
+!9999
+h text !7
+!7
+!7
+g done <33>
+g text <44>
+<44>
+f done
+e done
+d done
+c done
+b done
+a done

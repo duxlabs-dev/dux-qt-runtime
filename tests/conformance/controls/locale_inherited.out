@@ -1,0 +1,48 @@
+own fr_FR
+C C C C fr_FR C C C 1234
+window
+b de_DE
+s text 1.234
+s de_DE 1.234
+p de_DE
+out de_DE
+po de_DE
+pb de_DE
+w de_DE
+de_DE de_DE de_DE de_DE fr_FR de_DE de_DE de_DE 1.234
+pane
+b ja_JP
+s text 1,234
+s ja_JP 1,234
+p ja_JP
+de_DE ja_JP ja_JP ja_JP fr_FR de_DE de_DE de_DE 1,234
+reset
+b de_DE
+s text 1.234
+s de_DE 1.234
+p de_DE
+de_DE de_DE de_DE de_DE fr_FR de_DE de_DE de_DE 1.234
+same
+de_DE de_DE de_DE de_DE fr_FR de_DE de_DE de_DE 1.234
+window 2
+out en_US
+po en_US
+pb en_US
+w en_US
+en_US de_DE de_DE de_DE fr_FR en_US en_US en_US 1.234
+move
+out de_DE
+en_US de_DE de_DE de_DE fr_FR en_US en_US de_DE 1.234
+own reset
+own de_DE
+en_US de_DE de_DE de_DE de_DE en_US en_US de_DE 1.234
+popup
+po it_IT
+pb it_IT
+en_US de_DE de_DE de_DE de_DE it_IT it_IT de_DE 1.234
+po C
+pb C
+en_US de_DE de_DE de_DE de_DE C C de_DE 1.234
+w C
+C de_DE de_DE de_DE de_DE C C de_DE 1.234
+12,5 1.234 1234

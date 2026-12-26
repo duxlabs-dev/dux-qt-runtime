@@ -1,0 +1,29 @@
+filled 5 0 a0 0 a0,b1
+remove the current first 4 0 b0 0 b0,c1
+insert before the first 5 1 b1 0 b1,c2,f0
+filled 5 2 c2 0 b1,c2,d3
+remove before the current 4 1 c1 0 b0,c1,d2
+insert before the current 5 2 c2 0 b1,c2,d3
+insert after the current 6 2 c2 0 b1,c2,h3
+remove the current 5 2 h2 0 b1,d3,h2
+move the current 5 0 h0 0 g1,h0
+move past the current 5 1 h1 0 b0,g2,h1
+append 6 1 h1 0 b0,g2,h1
+remove the last 5 1 h1 0 b0,g2,h1
+choose the last 5 4 e4 0 d3,e4
+remove the current last 4 3 d3 0 d3,g2
+wrapped
+filled 5 0 a0 0 
+remove the current first 4 0 b0 0 
+insert before the first 5 1 b1 0 
+filled 5 2 c2 0 
+remove before the current 4 1 c1 0 
+insert before the current 5 2 c2 0 
+insert after the current 6 2 c2 0 
+remove the current 5 2 h2 0 
+move the current 5 0 h0 0 
+move past the current 5 1 h1 0 
+append 6 1 h1 0 
+remove the last 5 1 h1 0 
+choose the last 5 4 e4 0 
+remove the current last 4 3 d3 0 

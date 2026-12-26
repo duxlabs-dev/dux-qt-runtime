@@ -1,0 +1,26 @@
+null null
+null null a,b,c
+move -1 1 a,b,c
+move 99 1 a,b,c
+move 0 -1 b,c,a
+move 0 99 c,a,b
+move 1 1 c,a,b
+move 2 0 b,c,a
+b,c,a,x
+b,c,a,x,y
+null null
+null null a,b,c
+move -1 1 a,b,c
+move 99 1 a,b,c
+move 0 -1 b,c,a
+move 0 99 c,a,b
+move 1 1 c,a,b
+move 2 0 b,c,a
+b,c,a,x
+b,c,a,x,y
+null null b,c,a,x,y
+b,c,a,x,y,z
+null null 2
+a b x
+null a b x
+null null

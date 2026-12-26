@@ -1,0 +1,8 @@
+made 10 5 10 5 10 5
+grown 50 5 50 5 50 5
+added 80 9 80 9 80 9
+added has grown 90 9 90 9 90 9
+removed 50 5 50 5 50 5
+removed has grown 50 5 50 5 50 5
+wide 50 5 200 5 200 5
+wide and higher 50 30 200 30 200 30

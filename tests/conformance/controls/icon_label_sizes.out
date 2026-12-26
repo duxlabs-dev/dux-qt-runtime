@@ -1,0 +1,12 @@
+plain 20 10 0/0/20/10
+narrow 8 4 0/0/8/4
+low 40 20 0/0/40/20
+square 40 40 0/0/40/40
+padded 23 17 1/3/20/10
+textOnly 0 0 no image
+unknown 20 10 0/0/20/10
+none 0 0 no image
+20 10 10 5
+width set 10 5 0/0/10/5
+width taken back 20 10 0/0/20/10
+source taken back 0 0 no image
