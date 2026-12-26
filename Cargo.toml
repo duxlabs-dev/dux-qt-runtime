@@ -5,6 +5,7 @@ members = [
     "vendor/psychoscript",
     "crates/dux-qml",
     "crates/dux-engine",
+    "crates/dux-services",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -53,6 +54,7 @@ xxhash-rust = { version = "0.8", default-features = false, features = ["xxh3"] }
 smallvec = { version = "1", features = ["union", "const_generics"] }
 dux-scene = { path = "crates/dux-scene" }
 dux-qml = { path = "crates/dux-qml" }
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
 objc2-foundation = { version = "0.3", default-features = false }
 
 [patch.crates-io]
