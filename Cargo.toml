@@ -1,0 +1,61 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/dux-scene",
+]
+exclude = ["vendor/regress", "vendor/rune-a11y"]
+
+[workspace.package]
+version = "0.4.93"
+edition = "2024"
+rust-version = "1.99.1"
+license = "LGPL-3.0-only"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+unused_lifetimes = "warn"
+
+[workspace.lints.clippy]
+# Matters of taste.
+enum_variant_names = "allow"
+type_complexity = "allow"
+# Mistakes.
+dbg_macro = "warn"
+fn_to_numeric_cast_any = "warn"
+infinite_loop = "warn"
+iter_over_hash_type = "warn"
+lossy_float_literal = "warn"
+mem_forget = "warn"
+multiple_unsafe_ops_per_block = "warn"
+path_buf_push_overwrite = "warn"
+rc_mutex = "warn"
+read_zero_byte_vec = "warn"
+set_contains_or_insert = "warn"
+significant_drop_in_scrutinee = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unimplemented = "warn"
+unused_result_ok = "warn"
+while_float = "warn"
+
+[workspace.dependencies]
+memmap2 = "0.9"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+debug = 0
+codegen-units = 16
+
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
