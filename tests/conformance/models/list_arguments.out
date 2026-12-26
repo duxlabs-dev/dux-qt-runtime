@@ -1,0 +1,36 @@
+count 1
+count 2
+insert undefined
+W file:///conformance/models/list_arguments.qml:6:5: QML ListModel: insert: value is not an object
+insert 1 undefined
+W file:///conformance/models/list_arguments.qml:6:5: QML ListModel: append: value is not an object
+append undefined
+W file:///conformance/models/list_arguments.qml:6:5: QML ListModel: append: value is not an object
+append null undefined
+set Error: Insufficient arguments
+set 1 Error: Insufficient arguments
+setProperty 1 Error: Insufficient arguments
+setProperty 2 Error: Insufficient arguments
+W file:///conformance/models/list_arguments.qml:6:5: QML ListModel: remove: incorrect number of arguments
+remove undefined
+W file:///conformance/models/list_arguments.qml:6:5: QML ListModel: remove: incorrect number of arguments
+remove 3 undefined
+W file:///conformance/models/list_arguments.qml:6:5: QML ListModel: remove: indices [0 - 0] out of range [0 - 2]
+remove 0 undefined
+move Error: Insufficient arguments
+move 2 Error: Insufficient arguments
+get Error: Insufficient arguments
+W file:///conformance/models/list_arguments.qml:6:5: QML ListModel: unable to enable dynamic roles as this model is not empty
+on false
+count 0
+W file:///conformance/models/list_arguments.qml:6:5: QML ListModel: unable to enable dynamic roles as this model is not empty
+on, empty false
+object get Error: Insufficient arguments
+object get 9 null
+object insert Error: Insufficient arguments
+object remove Error: Unable to determine callable overload.  Candidates are:
+    remove(int)
+    remove(int,int)
+object move Error: Unable to determine callable overload.  Candidates are:
+    move(int,int)
+    move(int,int,int)

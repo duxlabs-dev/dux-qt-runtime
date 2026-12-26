@@ -1,0 +1,3 @@
+W file:///conformance/models/list_sync.qml:4:5: QML ListModel: List sync() can only be called from a WorkerScript
+synced
+[a:1,b:2,c:3]

@@ -1,0 +1,2 @@
+W file:///conformance/models/list_invalid_remove.qml:4:5: QML ListModel: remove: indices [2 - 5] out of range [0 - 3]
+[a:1,b:2,c:3]

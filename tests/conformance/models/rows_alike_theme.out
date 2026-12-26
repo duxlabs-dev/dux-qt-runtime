@@ -1,0 +1,31 @@
+light0 line #4682b4
+light0 #4682b4 #102030 #4682b4 #102030 0.25
+light1 line #4682b4
+light1 #4682b4 #102030 #4682b4 #102030 0.25
+light2 line #4682b4
+light2 #4682b4 #102030 #4682b4 #102030 0.25
+light3 line #4682b4
+light3 #4682b4 #102030 #4682b4 #102030 0.25
+light4 line #4682b4
+light4 #4682b4 #102030 #4682b4 #102030 0.25
+light5 line #4682b4
+light5 #4682b4 #102030 #4682b4 #102030 0.25
+dark0 line #f0e0d0
+dark0 #4682b4 #f0e0d0 #f0e0d0 #f0e0d0 0.75
+dark1 line #f0e0d0
+dark1 #4682b4 #f0e0d0 #f0e0d0 #f0e0d0 0.75
+red0 line #f0e0d0
+red0 #dc143c #f0e0d0 #f0e0d0 #f0e0d0 0.75
+red1 line #f0e0d0
+red1 #dc143c #f0e0d0 #f0e0d0 #f0e0d0 0.75
+red2 line #f0e0d0
+red2 #dc143c #f0e0d0 #f0e0d0 #f0e0d0 0.75
+dark0 line #dc143c
+dark1 line #dc143c
+red0 line #dc143c
+red1 line #dc143c
+red2 line #dc143c
+again0 line #dc143c
+again0 #dc143c #102030 #dc143c #102030 0.25
+again1 line #dc143c
+again1 #dc143c #102030 #dc143c #102030 0.25

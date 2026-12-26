@@ -1,0 +1,280 @@
+same array path log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+same array delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+same array list log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+same array rep log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+same array inst log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+same array, field changed path log +0,+1,-0,-1 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+same array, field changed delegates log +0,+1,--1,--1,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+same array, field changed list log +0,+1,-0,-1,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+same array, field changed rep log +0,+1,-0,-1,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+same array, field changed inst log +0,+1,-0,-1,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+same array, pushed path log +0,+1,+2,-0,-1 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+same array, pushed delegates log +0,+1,+2,--1,--1,m0,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+same array, pushed list log +0,+1,+2,-0,-1,m0,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+same array, pushed rep log +0,+1,+2,-0,-1,m0,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+same array, pushed inst log +0,+1,+2,-0,-1,m0,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+same array, entry replaced path log +0,+1,-0,-1 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":7}|{"a":7} same true
+same array, entry replaced delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":7}|{"a":7} same true
+same array, entry replaced list log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":7}|{"a":7} same true
+same array, entry replaced rep log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":7}|{"a":7} same true
+same array, entry replaced inst log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":7}|{"a":7} same true
+copy unchanged path log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy unchanged delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy unchanged list log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy unchanged rep log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy unchanged inst log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field changed path log +0,+1,-0,-1 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field changed delegates log +0,+1,--1,--1,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field changed list log +0,+1,-0,-1,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field changed rep log +0,+1,-0,-1,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field changed inst log +0,+1,-0,-1,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, last changed path log +0,+1,-0,-1 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":9,"n":{"x":2}}|{"a":9,"n":{"x":2}} same true
+copy, last changed delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":9,"n":{"x":2}}|{"a":9,"n":{"x":2}} same true
+copy, last changed list log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":9,"n":{"x":2}}|{"a":9,"n":{"x":2}} same true
+copy, last changed rep log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":9,"n":{"x":2}}|{"a":9,"n":{"x":2}} same true
+copy, last changed inst log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":9,"n":{"x":2}}|{"a":9,"n":{"x":2}} same true
+copy, set to same value path log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, set to same value delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, set to same value list log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, set to same value rep log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, set to same value inst log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, changed and back path log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, changed and back delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, changed and back list log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, changed and back rep log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, changed and back inst log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field added path log +0,+1,-0,-1 now {"a":1,"b":1,"n":{"x":1}}|{"a":1,"b":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field added delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"b":1,"n":{"x":1}}|{"a":1,"b":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field added list log +0,+1,-0,-1,m0,m0 now {"a":1,"b":1,"n":{"x":1}}|{"a":1,"b":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field added rep log +0,+1,-0,-1,m0,m0 now {"a":1,"b":1,"n":{"x":1}}|{"a":1,"b":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field added inst log +0,+1,-0,-1,m0,m0 now {"a":1,"b":1,"n":{"x":1}}|{"a":1,"b":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field added undefined path log +0,+1,-0,-1 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field added undefined delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field added undefined list log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field added undefined rep log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field added undefined inst log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field deleted path log +0,+1,-0,-1 now {"n":{"x":1}}|{"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field deleted delegates log +0,+1,--1,--1,m0,m0 now {"n":{"x":1}}|{"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field deleted list log +0,+1,-0,-1,m0,m0 now {"n":{"x":1}}|{"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field deleted rep log +0,+1,-0,-1,m0,m0 now {"n":{"x":1}}|{"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field deleted inst log +0,+1,-0,-1,m0,m0 now {"n":{"x":1}}|{"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field order path log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field order delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field order list log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field order rep log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, field order inst log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, nested changed path log +0,+1,-0,-1 now {"a":1,"n":{"x":9}}|{"a":1,"n":{"x":9}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, nested changed delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":9}}|{"a":1,"n":{"x":9}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, nested changed list log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":9}}|{"a":1,"n":{"x":9}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, nested changed rep log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":9}}|{"a":1,"n":{"x":9}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, nested changed inst log +0,+1,-0,-1,m0,m0 now {"a":1,"n":{"x":9}}|{"a":1,"n":{"x":9}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, nested replaced equal path log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, nested replaced equal delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, nested replaced equal list log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, nested replaced equal rep log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, nested replaced equal inst log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+equal new objects path log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+equal new objects delegates log +0,+1,--1,--1,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+equal new objects list log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+equal new objects rep log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+equal new objects inst log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, number to string path log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, number to string delegates log +0,+1,--1,--1,m0,m0 now {"a":"1","n":{"x":1}}|{"a":"1","n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, number to string list log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, number to string rep log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, number to string inst log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, 1 to true path log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, 1 to true delegates log +0,+1,--1,--1,m0,m0 now {"a":true,"n":{"x":1}}|{"a":true,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, 1 to true list log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, 1 to true rep log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, 1 to true inst log  now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} same true
+copy, other order path log +0,+1,-0,-1 now {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} same true
+copy, other order delegates log +0,+1,--1,--1,m0,m0 now {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} same true
+copy, other order list log +0,+1,-0,-1,m0,m0 now {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} same true
+copy, other order rep log +0,+1,-0,-1,m0,m0 now {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} same true
+copy, other order inst log +0,+1,-0,-1,m0,m0 now {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} same true
+copy, one more path log +0,+1,+2,-0,-1 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+copy, one more delegates log +0,+1,+2,--1,--1,m0,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+copy, one more list log +0,+1,+2,-0,-1,m0,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+copy, one more rep log +0,+1,+2,-0,-1,m0,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+copy, one more inst log +0,+1,+2,-0,-1,m0,m0,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+copy, one more and changed path log +0,+1,+2,-0,-1 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+copy, one more and changed delegates log +0,+1,+2,--1,--1,m0,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+copy, one more and changed list log +0,+1,+2,-0,-1,m0,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+copy, one more and changed rep log +0,+1,+2,-0,-1,m0,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+copy, one more and changed inst log +0,+1,+2,-0,-1,m0,m0,m0 now {"a":9,"n":{"x":1}}|{"a":9,"n":{"x":1}} {"a":2,"n":{"x":2}}|{"a":2,"n":{"x":2}} {"a":3}|{"a":3} same true
+copy, one less path log +0,-0,-1 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} same true
+copy, one less delegates log +0,--1,--1,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} same true
+copy, one less list log +0,-0,-1,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} same true
+copy, one less rep log +0,-0,-1,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} same true
+copy, one less inst log +0,-0,-1,m0 now {"a":1,"n":{"x":1}}|{"a":1,"n":{"x":1}} same true
+numbers path log  now 1|1 2|2 same true
+numbers delegates log +0,+1,--1,--1,m0,m0 now 1|1 2|2 same true
+numbers list log  now 1|1 2|2 same true
+numbers rep log  now 1|1 2|2 same true
+numbers inst log  now 1|1 2|2 same true
+numbers and strings path log  now 1|1 2|2 same true
+numbers and strings delegates log +0,+1,--1,--1,m0,m0 now "1"|"1" 2|2 same true
+numbers and strings list log  now 1|1 2|2 same true
+numbers and strings rep log  now 1|1 2|2 same true
+numbers and strings inst log  now 1|1 2|2 same true
+int and real path log +0,+1,-0,-1 now 1|1 2.5|2.5 same true
+int and real delegates log +0,+1,--1,--1,m0,m0 now 1|1 2.5|2.5 same true
+int and real list log +0,+1,-0,-1,m0,m0 now 1|1 2.5|2.5 same true
+int and real rep log +0,+1,-0,-1,m0,m0 now 1|1 2.5|2.5 same true
+int and real inst log +0,+1,-0,-1,m0,m0 now 1|1 2.5|2.5 same true
+strings path log  now "a"|"a" "b"|"b" same true
+strings delegates log +0,+1,--1,--1,m0,m0 now "a"|"a" "b"|"b" same true
+strings list log  now "a"|"a" "b"|"b" same true
+strings rep log  now "a"|"a" "b"|"b" same true
+strings inst log  now "a"|"a" "b"|"b" same true
+strings changed path log +0,+1,-0,-1 now "a"|"a" "c"|"c" same true
+strings changed delegates log +0,+1,--1,--1,m0,m0 now "a"|"a" "c"|"c" same true
+strings changed list log +0,+1,-0,-1,m0,m0 now "a"|"a" "c"|"c" same true
+strings changed rep log +0,+1,-0,-1,m0,m0 now "a"|"a" "c"|"c" same true
+strings changed inst log +0,+1,-0,-1,m0,m0 now "a"|"a" "c"|"c" same true
+arrays path log +0,+1,-0,-1 now [1,2,5]|[1,2,5] [3]|[3] same true
+arrays delegates log +0,+1,--1,--1,m0,m0 now [1,2,5]|[1,2,5] [3]|[3] same true
+arrays list log +0,+1,-0,-1,m0,m0 now [1,2,5]|[1,2,5] [3]|[3] same true
+arrays rep log +0,+1,-0,-1,m0,m0 now [1,2,5]|[1,2,5] [3]|[3] same true
+arrays inst log +0,+1,-0,-1,m0,m0 now [1,2,5]|[1,2,5] [3]|[3] same true
+arrays unchanged path log  now [1,2]|[1,2] [3]|[3] same true
+arrays unchanged delegates log +0,+1,--1,--1,m0,m0 now [1,2]|[1,2] [3]|[3] same true
+arrays unchanged list log  now [1,2]|[1,2] [3]|[3] same true
+arrays unchanged rep log  now [1,2]|[1,2] [3]|[3] same true
+arrays unchanged inst log  now [1,2]|[1,2] [3]|[3] same true
+dates path log +0,+1,-0,-1 now "1970-01-01T00:00:00.077Z"|"1970-01-01T00:00:00.077Z" "1970-01-01T00:00:00.006Z"|"1970-01-01T00:00:00.006Z" same true
+dates delegates log +0,+1,--1,--1,m0,m0 now "1970-01-01T00:00:00.077Z"|"1970-01-01T00:00:00.077Z" "1970-01-01T00:00:00.006Z"|"1970-01-01T00:00:00.006Z" same true
+dates list log +0,+1,-0,-1,m0,m0 now "1970-01-01T00:00:00.077Z"|"1970-01-01T00:00:00.077Z" "1970-01-01T00:00:00.006Z"|"1970-01-01T00:00:00.006Z" same true
+dates rep log +0,+1,-0,-1,m0,m0 now "1970-01-01T00:00:00.077Z"|"1970-01-01T00:00:00.077Z" "1970-01-01T00:00:00.006Z"|"1970-01-01T00:00:00.006Z" same true
+dates inst log +0,+1,-0,-1,m0,m0 now "1970-01-01T00:00:00.077Z"|"1970-01-01T00:00:00.077Z" "1970-01-01T00:00:00.006Z"|"1970-01-01T00:00:00.006Z" same true
+dates unchanged path log  now "1970-01-01T00:00:00.005Z"|"1970-01-01T00:00:00.005Z" "1970-01-01T00:00:00.006Z"|"1970-01-01T00:00:00.006Z" same true
+dates unchanged delegates log +0,+1,--1,--1,m0,m0 now "1970-01-01T00:00:00.005Z"|"1970-01-01T00:00:00.005Z" "1970-01-01T00:00:00.006Z"|"1970-01-01T00:00:00.006Z" same true
+dates unchanged list log  now "1970-01-01T00:00:00.005Z"|"1970-01-01T00:00:00.005Z" "1970-01-01T00:00:00.006Z"|"1970-01-01T00:00:00.006Z" same true
+dates unchanged rep log  now "1970-01-01T00:00:00.005Z"|"1970-01-01T00:00:00.005Z" "1970-01-01T00:00:00.006Z"|"1970-01-01T00:00:00.006Z" same true
+dates unchanged inst log  now "1970-01-01T00:00:00.005Z"|"1970-01-01T00:00:00.005Z" "1970-01-01T00:00:00.006Z"|"1970-01-01T00:00:00.006Z" same true
+nan path log +0,-0 now {"a":null}|{"a":null} same true
+nan delegates log +0,--1,m0 now {"a":null}|{"a":null} same true
+nan list log +0,-0,m0 now {"a":null}|{"a":null} same true
+nan rep log +0,-0,m0 now {"a":null}|{"a":null} same true
+nan inst log +0,-0,m0 now {"a":null}|{"a":null} same true
+nan alone path log +0,-0 now null|null same true
+nan alone delegates log +0,--1,m0 now null|null same true
+nan alone list log +0,-0,m0 now null|null same true
+nan alone rep log +0,-0,m0 now null|null same true
+nan alone inst log +0,-0,m0 now null|null same true
+function field path log +0,-0 now {"a":1}|{"a":1} same true
+function field delegates log +0,--1,m0 now {"a":1}|{"a":1} same true
+function field list log +0,-0,m0 now {"a":1}|{"a":1} same true
+function field rep log +0,-0,m0 now {"a":1}|{"a":1} same true
+function field inst log +0,-0,m0 now {"a":1}|{"a":1} same true
+function field changed path log +0,-0 now {"a":2}|{"a":2} same true
+function field changed delegates log +0,--1,m0 now {"a":2}|{"a":2} same true
+function field changed list log +0,-0,m0 now {"a":2}|{"a":2} same true
+function field changed rep log +0,-0,m0 now {"a":2}|{"a":2} same true
+function field changed inst log +0,-0,m0 now {"a":2}|{"a":2} same true
+function field replaced path log +0,-0 now {"a":1}|{"a":1} same true
+function field replaced delegates log +0,--1,m0 now {"a":1}|{"a":1} same true
+function field replaced list log +0,-0,m0 now {"a":1}|{"a":1} same true
+function field replaced rep log +0,-0,m0 now {"a":1}|{"a":1} same true
+function field replaced inst log +0,-0,m0 now {"a":1}|{"a":1} same true
+undefined null path log  now undefined|undefined null|null same true
+undefined null delegates log +0,+1,--1,--1,m0 now undefined|undefined null|null same true
+undefined null list log  now undefined|undefined null|null same true
+undefined null rep log  now undefined|undefined null|null same true
+undefined null inst log  now undefined|undefined null|null same true
+null to undefined path log +0,-0 now undefined|undefined same true
+null to undefined delegates log +0,--1 now undefined|undefined same true
+null to undefined list log +0,-0 now undefined|undefined same true
+null to undefined rep log +0,-0 now undefined|undefined same true
+null to undefined inst log +0,-0 now undefined|undefined same true
+cyclic path log  now {"a":1,"me":{}}|{"a":1,"me":{}} same true
+cyclic delegates log +0,--1,m0 now {"a":1,"me":{}}|{"a":1,"me":{}} same true
+cyclic list log  now {"a":1,"me":{}}|{"a":1,"me":{}} same true
+cyclic rep log  now {"a":1,"me":{}}|{"a":1,"me":{}} same true
+cyclic inst log  now {"a":1,"me":{}}|{"a":1,"me":{}} same true
+map path log  now {}|{} same true
+map delegates log +0,--1,m0 now {}|{} same true
+map list log  now {}|{} same true
+map rep log  now {}|{} same true
+map inst log  now {}|{} same true
+class path log  now {"a":1}|{"a":1} same true
+class delegates log +0,--1,m0 now {"a":1}|{"a":1} same true
+class list log  now {"a":1}|{"a":1} same true
+class rep log  now {"a":1}|{"a":1} same true
+class inst log  now {"a":1}|{"a":1} same true
+class changed path log +0,-0 now {"a":4}|{"a":4} same true
+class changed delegates log +0,--1,m0 now {"a":4}|{"a":4} same true
+class changed list log +0,-0,m0 now {"a":4}|{"a":4} same true
+class changed rep log +0,-0,m0 now {"a":4}|{"a":4} same true
+class changed inst log +0,-0,m0 now {"a":4}|{"a":4} same true
+proto changed path log  now {}|{} same true
+proto changed delegates log +0,--1,m0 now {}|{} same true
+proto changed list log  now {}|{} same true
+proto changed rep log  now {}|{} same true
+proto changed inst log  now {}|{} same true
+hidden field path log  now {"a":1}|{"a":1} same true
+hidden field delegates log +0,--1,m0 now {"a":1}|{"a":1} same true
+hidden field list log  now {"a":1}|{"a":1} same true
+hidden field rep log  now {"a":1}|{"a":1} same true
+hidden field inst log  now {"a":1}|{"a":1} same true
+symbol field path log  now {"a":1}|{"a":1} same true
+symbol field delegates log +0,--1,m0 now {"a":1}|{"a":1} same true
+symbol field list log  now {"a":1}|{"a":1} same true
+symbol field rep log  now {"a":1}|{"a":1} same true
+symbol field inst log  now {"a":1}|{"a":1} same true
+qobjects path log  now {"objectName":"","a":1,"in_":{"x":1}}|{"objectName":"","a":1,"in_":{"x":1}} {"objectName":"","a":2}|{"objectName":"","a":2} same true
+qobjects delegates log +0,+1,--1,--1,m0,m0 now {"objectName":"","a":1,"in_":{"x":1}}|{"objectName":"","a":1,"in_":{"x":1}} {"objectName":"","a":2}|{"objectName":"","a":2} same true
+qobjects list log  now {"objectName":"","a":1,"in_":{"x":1}}|{"objectName":"","a":1,"in_":{"x":1}} {"objectName":"","a":2}|{"objectName":"","a":2} same true
+qobjects rep log  now {"objectName":"","a":1,"in_":{"x":1}}|{"objectName":"","a":1,"in_":{"x":1}} {"objectName":"","a":2}|{"objectName":"","a":2} same true
+qobjects inst log  now {"objectName":"","a":1,"in_":{"x":1}}|{"objectName":"","a":1,"in_":{"x":1}} {"objectName":"","a":2}|{"objectName":"","a":2} same true
+qobject changed path log  now {"objectName":"","a":2,"in_":{"x":1}}|{"objectName":"","a":2,"in_":{"x":1}} {"objectName":"","a":2}|{"objectName":"","a":2} same true
+qobject changed delegates log +0,+1,--1,--1,m0,m0 now {"objectName":"","a":3,"in_":{"x":1}}|{"objectName":"","a":3,"in_":{"x":1}} {"objectName":"","a":2}|{"objectName":"","a":2} same true
+qobject changed list log  now {"objectName":"","a":4,"in_":{"x":1}}|{"objectName":"","a":4,"in_":{"x":1}} {"objectName":"","a":2}|{"objectName":"","a":2} same true
+qobject changed rep log  now {"objectName":"","a":5,"in_":{"x":1}}|{"objectName":"","a":5,"in_":{"x":1}} {"objectName":"","a":2}|{"objectName":"","a":2} same true
+qobject changed inst log  now {"objectName":"","a":6,"in_":{"x":1}}|{"objectName":"","a":6,"in_":{"x":1}} {"objectName":"","a":2}|{"objectName":"","a":2} same true
+qobjects swapped path log +0,+1,-0,-1 now {"objectName":"","a":2}|{"objectName":"","a":2} {"objectName":"","a":6,"in_":{"x":1}}|{"objectName":"","a":6,"in_":{"x":1}} same true
+qobjects swapped delegates log +0,+1,--1,--1,m0,m0 now {"objectName":"","a":2}|{"objectName":"","a":2} {"objectName":"","a":6,"in_":{"x":1}}|{"objectName":"","a":6,"in_":{"x":1}} same true
+qobjects swapped list log +0,+1,-0,-1,m0,m0 now {"objectName":"","a":2}|{"objectName":"","a":2} {"objectName":"","a":6,"in_":{"x":1}}|{"objectName":"","a":6,"in_":{"x":1}} same true
+qobjects swapped rep log +0,+1,-0,-1,m0,m0 now {"objectName":"","a":2}|{"objectName":"","a":2} {"objectName":"","a":6,"in_":{"x":1}}|{"objectName":"","a":6,"in_":{"x":1}} same true
+qobjects swapped inst log +0,+1,-0,-1,m0,m0 now {"objectName":"","a":2}|{"objectName":"","a":2} {"objectName":"","a":6,"in_":{"x":1}}|{"objectName":"","a":6,"in_":{"x":1}} same true
+qobject in object path log  now {"q":{"objectName":"","a":7,"in_":{"x":1}}}|{"q":{"objectName":"","a":7,"in_":{"x":1}}} same true
+qobject in object delegates log +0,--1,m0 now {"q":{"objectName":"","a":8,"in_":{"x":1}}}|{"q":{"objectName":"","a":8,"in_":{"x":1}}} same true
+qobject in object list log  now {"q":{"objectName":"","a":9,"in_":{"x":1}}}|{"q":{"objectName":"","a":9,"in_":{"x":1}}} same true
+qobject in object rep log  now {"q":{"objectName":"","a":10,"in_":{"x":1}}}|{"q":{"objectName":"","a":10,"in_":{"x":1}}} same true
+qobject in object inst log  now {"q":{"objectName":"","a":11,"in_":{"x":1}}}|{"q":{"objectName":"","a":11,"in_":{"x":1}}} same true
+qobject var field path log  now {"objectName":"","a":11,"in_":{"x":2}}|{"objectName":"","a":11,"in_":{"x":1}} same true
+qobject var field delegates log +0,--1,m0 now {"objectName":"","a":11,"in_":{"x":3}}|{"objectName":"","a":11,"in_":{"x":3}} same true
+qobject var field list log  now {"objectName":"","a":11,"in_":{"x":4}}|{"objectName":"","a":11,"in_":{"x":3}} same true
+qobject var field rep log  now {"objectName":"","a":11,"in_":{"x":5}}|{"objectName":"","a":11,"in_":{"x":4}} same true
+qobject var field inst log  now {"objectName":"","a":11,"in_":{"x":6}}|{"objectName":"","a":11,"in_":{"x":5}} same true
+points path log  now {"x":1,"y":2}|{"x":1,"y":2} same true
+points delegates log +0,--1,m0 now {"x":1,"y":2}|{"x":1,"y":2} same true
+points list log  now {"x":1,"y":2}|{"x":1,"y":2} same true
+points rep log  now {"x":1,"y":2}|{"x":1,"y":2} same true
+points inst log  now {"x":1,"y":2}|{"x":1,"y":2} same true
+point in object path log +0,-0 now {"p":{"x":4,"y":2}}|{"p":{"x":4,"y":2}} same true
+point in object delegates log +0,--1,m0 now {"p":{"x":4,"y":2}}|{"p":{"x":4,"y":2}} same true
+point in object list log +0,-0,m0 now {"p":{"x":4,"y":2}}|{"p":{"x":4,"y":2}} same true
+point in object rep log +0,-0,m0 now {"p":{"x":4,"y":2}}|{"p":{"x":4,"y":2}} same true
+point in object inst log +0,-0,m0 now {"p":{"x":4,"y":2}}|{"p":{"x":4,"y":2}} same true
+url path log  now {"p":"a:b"}|{"p":"a:b"} same true
+url delegates log +0,--1,m0 now {"p":"a:b"}|{"p":"a:b"} same true
+url list log  now {"p":"a:b"}|{"p":"a:b"} same true
+url rep log  now {"p":"a:b"}|{"p":"a:b"} same true
+url inst log  now {"p":"a:b"}|{"p":"a:b"} same true
+empty path log  now  same true
+empty delegates log  now  same true
+empty list log  now  same true
+empty rep log  now  same true
+empty inst log  now  same true
+array then number path log +0,+1,-0,-1 now 0|0 1|1 same false
+array then number delegates log +0,+1,--1,--1,m0,m0 now 0|0 1|1 same false
+array then number list log +0,+1,-0,-1,m0,m0 now 0|0 1|1 same false
+array then number rep log +0,+1,-0,-1,m0,m0 now 0|0 1|1 same false
+array then number inst log +0,+1,-0,-1,m0,m0 now 0|0 1|1 same false
+number same path log  now 0|0 1|1 same true
+number same delegates log  now 0|0 1|1 same true
+number same list log  now 0|0 1|1 same true
+number same rep log  now 0|0 1|1 same true
+number same inst log  now 0|0 1|1 same true

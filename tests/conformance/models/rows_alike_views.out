@@ -1,0 +1,50 @@
+twice 2
+plain outer1 false 2
+twice 2
+plain outer1 false 2
+twice 2
+plain outer1 false 2
+twice 2
+plain outer1 false 2
+twice 2
+plain outer1 false 2
+twice 2
+plain outer1 false 2
+named inner00 false 0
+twice 2
+named inner11 false 2
+twice 4
+named inner22 true 4
+twice 6
+named inner33 true 6
+twice 8
+named inner44 true 8
+twice 10
+named inner55 true 10
+twice 2
+plain outer1 false 2
+twice 2
+plain outer1 false 2
+twice 2
+plain outer1 false 2
+twice 2
+plain outer1 false 2
+twice 2
+plain outer1 false 2
+twice 2
+plain outer1 false 2
+twice 10
+twice 10
+twice 10
+twice 10
+twice 10
+twice 10
+twice 10
+twice 10
+twice 10
+twice 10
+twice 10
+twice 10
+twice 10
+plain outer5 true 10
+twice 18

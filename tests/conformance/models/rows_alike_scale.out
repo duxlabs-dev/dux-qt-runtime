@@ -1,0 +1,44 @@
+one0 height 8
+one0 height 28
+one0 20 28 4 16 20 1 12
+one1 height 8
+one1 height 28
+one1 20 28 4 16 20 1 12
+one2 height 8
+one2 height 28
+one2 20 28 4 16 20 1 12
+one3 height 8
+one3 height 28
+one3 20 28 4 16 20 1 12
+one4 height 8
+one4 height 28
+one4 20 28 4 16 20 1 12
+one5 height 8
+one5 height 28
+one5 20 28 4 16 20 1 12
+scaled0 height 12
+scaled0 height 42
+scaled0 30 42 6 24 30 1 18
+scaled1 height 12
+scaled1 height 42
+scaled1 30 42 6 24 30 1 18
+zoomed0 height 12
+zoomed0 height 42
+zoomed0 60 42 6 54 30 2 18
+zoomed1 height 12
+zoomed1 height 42
+zoomed1 60 42 6 54 30 2 18
+scaled0 height 32
+scaled1 height 32
+zoomed0 height 32
+zoomed1 height 32
+scaled0 height 28
+scaled1 height 28
+zoomed0 height 28
+zoomed1 height 28
+back0 height 8
+back0 height 28
+back0 20 28 4 16 20 1 12
+back1 height 8
+back1 height 28
+back1 20 28 4 16 20 1 12

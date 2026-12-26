@@ -1,0 +1,63 @@
+t a
++ 0 a
+t b
+i b 1
++ 1 b
+t c
+i c 2
++ 2 c
+done
+ins false 3 4 5
+t d
+i d 3
++ 3 d
+t e
+i e 4
++ 4 e
+count 5
+ins false 0 0 6
+i a 1
+i b 2
+i c 3
+i d 4
+i e 5
+t z
++ 0 z
+count 6
+mov 0 1 5
+moved 0 1 5
+i z 3
+i a 4
+i b 0
+i c 1
+i d 2
+mov 4 4 1
+moved 4 4 1
+i c 2
+i d 3
+i z 4
+i a 1
+data 1 1 [0,1]
+t B
+data 2 2 [1]
+rem 1 2 4
+i B -1
+i c -1
+i d 1
+i z 2
+i e 3
+- 1 B
+- 1 c
+count 4
+data 0 0 [0]
+t got
+rem 0 3 0
+i got -1
+i d -1
+i z -1
+i e -1
+- 0 got
+- 0 d
+- 0 z
+- 0 e
+count 0

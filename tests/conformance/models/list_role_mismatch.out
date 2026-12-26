@@ -1,0 +1,5 @@
+W <Unknown File>: Can't assign to existing role 'amount' of different type [String -> Number]
+W <Unknown File>: Can't assign to existing role 'title' of different type [Number -> String]
+W <Unknown File>: Can't assign to existing role 'amount' of different type [Bool -> Number]
+count 4
+[a:1,b:0,c:3,:0]
