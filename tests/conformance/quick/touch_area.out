@@ -1,0 +1,18 @@
+one x 10
+one true
+pressed 0 10 10 10 10 10 true true false 1 QRectF(10, 10, 0, 0) false
+touch 0 10 10 10 10 10 true true false 1 QRectF(10, 10, 0, 0) false
+one x 20
+updated 0 20 10 10 10 20 true true false 1 QRectF(20, 10, 0, 0) true
+touch 0 20 10 10 10 20 true true false 1 QRectF(20, 10, 0, 0) true
+updated 0 20 10 10 10 20 true true false 1 QRectF(20, 10, 0, 0) true
+pressed 1 50 50 50 50 50 true false true 1 QRectF(50, 50, 0, 0) false
+touch 0 20 10 10 10 20 true true false 1 QRectF(20, 10, 0, 0) true | 1 50 50 50 50 50 true false true 1 QRectF(50, 50, 0, 0) false
+updated 0 20 10 10 10 20 true true false 1 QRectF(20, 10, 0, 0) true | 1 60 50 50 50 60 true false true 1 QRectF(60, 50, 0, 0) true
+touch 0 20 10 10 10 20 true true false 1 QRectF(20, 10, 0, 0) true | 1 60 50 50 50 60 true false true 1 QRectF(60, 50, 0, 0) true
+one false
+released 0 20 10 10 10 20 false true false 0 QRectF(20, 10, 0, 0) true
+updated 1 60 50 50 50 60 true false true 1 QRectF(60, 50, 0, 0) true
+touch 1 60 50 50 50 60 true false true 1 QRectF(60, 50, 0, 0) true
+released 1 60 50 50 50 60 false false true 0 QRectF(60, 50, 0, 0) true
+touch 

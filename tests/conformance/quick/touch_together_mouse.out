@@ -1,0 +1,12 @@
+A pressed 20 20
+A moved 40 40
+A moved 50 60
+A released
+centroid QPointF(50, 20)
+centroid QPointF(60, 30)
+centroid QPointF(80, 40)
+active true
+centroid QPointF(90, 40)
+tr QVector2D(40, 20)
+active false
+centroid QPointF(0, 0)

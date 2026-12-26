@@ -1,0 +1,11 @@
+one x 80
+one true
+pressed 0 80 80 80 80 80 true true false 1 QRectF(80, 80, 0, 0) false
+touch 0 80 80 80 80 80 true true false 1 QRectF(80, 80, 0, 0) false
+gesture 1 10
+updated 0 80 60 80 80 80 true true false 1 QRectF(80, 60, 0, 0) false
+touch 0 80 60 80 80 80 true true false 1 QRectF(80, 60, 0, 0) false
+flick
+one false
+canceled 0 80 60 80 80 80 false true false 1 QRectF(80, 60, 0, 0) false
+touch 

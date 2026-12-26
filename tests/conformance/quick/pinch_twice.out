@@ -1,0 +1,32 @@
+active true 73.57,107.56 100,100 1 0,0
+translation 0,0 10
+updated 1
+now true box 1 0 10,0 scale 1 1 1 1 rot 0 0 tr 0,0 0,0 0,0 0
+scale 1.7 1
+rotation 11.31
+translation 20,10 10
+updated 1.7
+now true box 1.7 11.31 53.33,30 scale 1.7 1.7 1.7 1.7 rot 11.31 11.31 tr 20,10 20,10 20,10 20
+scale 1.39 1.7
+rotation -3.18
+translation 20,0 53.33
+updated 2.36
+now true box 2.36 8.13 100,36.67 scale 2.36 2.36 2.36 2.36 rot 8.13 8.13 tr 40,10 40,10 40,10 40
+active false  1 0,0
+now false box 2.36 8.13 100,36.67 scale 2.36 1 2.36 1 rot 0 8.13 tr 0,0 0,0 40,10 0
+active true 42.6,88.2 100,100 1 0,0
+translation 0,0 100
+updated 2.36
+now true box 2.36 8.13 100,36.67 scale 2.36 1 2.36 1 rot 0 8.13 tr 0,0 0,0 40,10 0
+scale 1.7 2.36
+rotation 11.31
+translation 20,10 100
+updated 4.01
+now true box 4.01 19.44 191.11,121.11 scale 4.01 1.7 4.01 1.7 rot 11.31 19.44 tr 20,10 20,10 60,20 20
+scale 1.39 4.01
+rotation -3.18
+translation 20,0 191.11
+updated 5.56
+now true box 5.56 16.26 297.78,152.22 scale 5.56 2.36 5.56 2.36 rot 8.13 16.26 tr 40,10 40,10 80,20 40
+active false  1 0,0
+now false box 5.56 16.26 297.78,152.22 scale 5.56 1 5.56 1 rot 0 16.26 tr 0,0 0,0 80,20 0

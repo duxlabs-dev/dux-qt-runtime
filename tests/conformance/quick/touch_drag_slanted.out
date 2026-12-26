@@ -1,0 +1,15 @@
+-- [-10,-9]
+inner true
+inner false
+-- [-9,-10]
+list true
+list false
+-- [-10,-2]
+inner true
+inner false
+-- [-3,-3]
+inner true
+inner false
+-- [-30,-26]
+inner true
+inner false

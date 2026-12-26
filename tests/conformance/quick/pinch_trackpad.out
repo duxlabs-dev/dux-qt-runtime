@@ -1,0 +1,25 @@
+active true 66.01,81.13 0,0 1 0,0
+now true box 1.5 30 10,0 scale 1 1 1 1 rot 0 0 tr 0,0 0,0 0,0 0
+scale 1.1 1.5
+translation 0,0 10
+updated 1.1
+now true box 1.1 0 13,5 scale 1.1 1.1 1.1 1.1 rot 0 0 tr 0,0 0,0 0,0 0
+scale 1.2 1.1
+translation 10,0 13
+updated 1.32
+now true box 1.32 0 29.6,16 scale 1.32 1.32 1.32 1.32 rot 0 0 tr 10,0 10,0 10,0 10
+rotation -30
+translation 0,0 29.6
+updated 1.32
+now true box 1.32 -30 57.29,-12.64 scale 1.32 1.32 1.32 1.32 rot -30 -30 tr 10,0 10,0 10,0 10
+active false  1 0,0
+updated 1.32
+now false box 1.32 -30 57.29,-12.64 scale 1.32 1 1.32 1 rot 0 -30 tr 0,0 0,0 10,0 0
+active true 34.42,20.71 0,0 1 0,0
+scale 0.5 1.32
+translation 0,0 57.29
+updated 0.66
+now true box 0.66 -30 -6.35,-36.32 scale 0.66 0.5 0.66 0.5 rot 0 -30 tr 0,0 0,0 10,0 0
+active false  1 0,0
+updated 0.66
+now false box 0.66 -30 -6.35,-36.32 scale 0.66 1 0.66 1 rot 0 -30 tr 0,0 0,0 10,0 0

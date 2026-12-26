@@ -1,0 +1,23 @@
+pressed 0:20,20 1:80,20
+touchUpdated 0:20,20 1:80,20
+step
+gesture 0:30,40 1:90,40
+updated 0:30,40 1:90,40
+touchUpdated 0:30,40 1:90,40
+step
+gesture 0:60,90 1:95,90
+updated 0:60,90 1:95,90
+touchUpdated 0:60,90 1:95,90
+released 0:60,90 1:95,90
+touchUpdated 
+tapgrab 1 true
+tap true
+centroid QPointF(50, 20)
+centroid QPointF(52.5, 30)
+tap false
+centroid QPointF(57.5, 40)
+active true
+pinch 1.000 0.0 QPointF(7.5, 20)
+active false
+centroid QPointF(0, 0)
+tapgrab 2 true

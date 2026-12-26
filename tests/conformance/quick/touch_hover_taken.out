@@ -1,0 +1,16 @@
+-- tap
+pressed
+released
+tip false hovered false
+-- taken by the handler, lifted within
+pressed
+canceled
+dragged true
+dragged false
+tip false hovered false
+-- taken by the handler, lifted outside
+pressed
+canceled
+dragged true
+dragged false
+tip false hovered false

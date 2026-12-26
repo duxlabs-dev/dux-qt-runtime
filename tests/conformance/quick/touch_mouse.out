@@ -1,0 +1,7 @@
+pressed 10 1 1 2
+position 20
+position 20
+position 20
+released 20
+clicked
+tapped QPointF(10, 10) 0

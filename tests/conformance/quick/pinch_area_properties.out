@@ -1,0 +1,37 @@
+objectName 
+target null
+minimumScale 1
+maximumScale 1
+minimumRotation 0
+maximumRotation 0
+dragAxis 0
+minimumX -3.4028234663852886e+38
+maximumX 3.4028234663852886e+38
+minimumY -3.4028234663852886e+38
+maximumY 3.4028234663852886e+38
+active false
+fn objectNameChanged
+fn targetChanged
+fn minimumScaleChanged
+fn maximumScaleChanged
+fn minimumRotationChanged
+fn maximumRotationChanged
+fn dragAxisChanged
+fn minimumXChanged
+fn maximumXChanged
+fn minimumYChanged
+fn maximumYChanged
+fn activeChanged
+target
+minScale
+maxX
+axis
+target
+null
+enabledChanged false
+false 0 1 2 3 3
+QQuickPinch(0xN) true QRectF(0, 0, 0, 0)
+TypeError: Cannot assign to read-only property "pinch"
+TypeError: Cannot assign to read-only property "active"
+axis
+7

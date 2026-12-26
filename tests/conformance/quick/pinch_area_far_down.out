@@ -1,0 +1,5 @@
+started 2 c 140,100 140,100 140,100 s 1 1 a -5.711 -5.711 0 p 90,95 190,105 90,95 190,95 true active false t 50 60 1 0
+activeChanged true
+updated 2 c 140,100.5 140,100 140,100 s 1.001 1 a -6.277 -5.711 0.567 p 90,95 190,106 90,95 190,95 true active true t 50 60 1 0
+finished 0 c 140,100.5 140,100 140,100.5 s 1.001 1.001 a -6.277 -6.277 0.567 p 90,95 190,106 90,95 190,95 true active true t 50 60.5 1.001 0.567
+activeChanged false

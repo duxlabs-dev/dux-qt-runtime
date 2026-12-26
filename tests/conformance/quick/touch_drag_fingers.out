@@ -1,0 +1,44 @@
+-- both at once
+false false
+false false
+false false
+false false
+-- one after the other
+false false
+false false
+false false
+false false
+drag true
+true false
+true false
+drag false
+false false
+-- another while it drags
+false false
+drag true
+true false
+true false
+drag false
+false false
+false false
+false false
+false false
+false false
+false false
+-- another beside it
+false false
+drag true
+true false
+true false
+drag false
+false false
+-- both on a pinch, and a third
+false false
+pinch true
+false true
+scale 1.25
+false true
+pinch false
+false false
+false false
+false false

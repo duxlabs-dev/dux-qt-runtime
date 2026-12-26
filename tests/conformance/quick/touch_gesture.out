@@ -1,0 +1,29 @@
+pressed [0 10] 0
+updated [0 15]
+gesture [30 true]
+updated [0 30]
+gesture [40 true]
+updated [0 40]
+gesture [40 true,60 true]
+updated [0 40]
+pressed [1 60] 0
+gesture [40 true,60 true]
+updated [0 40,1 60]
+gesture [60 true]
+released [0]
+updated [1 60]
+released [1]
+pressed [0 10] 0
+gesture [50 true]
+updated [0 50]
+updated [0 60]
+updated [0 60]
+pressed [1 60] 0
+updated [0 60,1 60]
+released [1]
+updated [0 60]
+released [0]
+pressed [0 10] 0
+gesture [50 true]
+updated [0 50]
+released [0]

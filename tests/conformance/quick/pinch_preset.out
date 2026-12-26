@@ -1,0 +1,17 @@
+translation 0,0 10
+active true 60,90 100,100 1 0,0
+translation 0,0 10
+updated 2
+now true box 2 10 10,0 scale 2 1 2 1 rot 0 10 tr 0,0 0,0 3,4 0
+scale 1.7 2
+rotation 11.31
+translation 20,10 10
+updated 3.4
+now true box 3.4 21.31 53.33,30 scale 3.4 1.7 3.4 1.7 rot 11.31 21.31 tr 20,10 20,10 23,14 20
+scale 1.39 3.4
+rotation -3.18
+translation 20,0 53.33
+updated 4.71
+now true box 4.71 18.13 100,36.67 scale 4.71 2.36 4.71 2.36 rot 8.13 18.13 tr 40,10 40,10 43,14 40
+active false  1 0,0
+now false box 4.71 18.13 100,36.67 scale 4.71 1 4.71 1 rot 0 18.13 tr 0,0 0,0 43,14 0

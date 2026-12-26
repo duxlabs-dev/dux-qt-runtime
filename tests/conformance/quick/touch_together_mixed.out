@@ -1,0 +1,13 @@
+pressed 0:20,20
+touchUpdated 0:20,20
+updated 0:40,40
+pressed 1:80,20
+touchUpdated 0:40,40 1:80,20
+released 0:40,40
+updated 1:90,30
+touchUpdated 1:90,30
+updated 1:90,60
+pressed 0:20,20
+touchUpdated 0:20,20 1:90,60
+released 0:20,20 1:90,60
+touchUpdated 

@@ -1,0 +1,10 @@
+one x 10
+one true
+pressed 0 10 10 10 10 10 true true false 1 QRectF(10, 10, 0, 0) false
+touch 0 10 10 10 10 10 true true false 1 QRectF(10, 10, 0, 0) false
+one x 20
+updated 0 20 10 10 10 20 true true false 1 QRectF(20, 10, 0, 0) true
+touch 0 20 10 10 10 20 true true false 1 QRectF(20, 10, 0, 0) true
+one false
+canceled 0 20 10 10 10 20 false true false 1 QRectF(20, 10, 0, 0) true
+touch 

@@ -1,0 +1,6 @@
+left pressed true QPointF(10, 10)
+right pressed true QPointF(10, 10)
+right tapped QPointF(10, 10)
+right pressed false QPointF(10, 10)
+left tapped QPointF(20, 20)
+left pressed false QPointF(20, 20)

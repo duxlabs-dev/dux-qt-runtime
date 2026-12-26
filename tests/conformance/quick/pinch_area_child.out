@@ -1,0 +1,10 @@
+child pressed 90 95
+child moved 100 105
+child released
+child clicked
+child pressed 90 95
+child moved 110 115
+child canceled
+started 2 c 140,95 140,95 140,95 s 1 1 a 0 0 0 p 70,95 210,95 90,95 190,95 true active false t 0 0 1 0
+updated 2 c 140,95 140,95 140,95 s 1.286 1 a 0 0 0 p 50,95 230,95 90,95 190,95 true active false t 0 0 1 0
+finished 0 c 140,95 140,95 140,95 s 1.286 1.286 a 0 0 0 p 50,95 230,95 90,95 190,95 true active false t 0 0 1 0

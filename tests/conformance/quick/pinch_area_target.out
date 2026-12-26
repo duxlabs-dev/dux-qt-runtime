@@ -1,0 +1,27 @@
+started 2 c 140,95 140,95 140,95 s 1 1 a 0 0 0 p 80,95 200,95 90,95 190,95 true active false t 50 60 1.2 10
+activeChanged true
+updated 2 c 150,100 140,95 140,95 s 1.336 1 a -3.576 0 3.576 p 70,95 230,105 90,95 190,95 true active true t 50 60 1.2 10
+scale 1.603
+x 60
+y 65
+rotation 13.576
+updated 2 c 155,105 140,95 150,100 s 1.945 1.336 a -9.866 -3.576 9.866 p 40,85 270,125 90,95 190,95 true active true t 60 65 1.603 13.576
+scale 1.8
+x 65
+y 70
+rotation 19.866
+updated 2 c 155,235 140,95 155,105 s 2.434 1.945 a -38.047 -9.866 38.047 p 40,145 270,325 90,95 190,95 true active true t 65 70 1.8 19.866
+y 100
+rotation 45
+updated 2 c 40,240 140,95 155,235 s 2.417 2.434 a 90 -38.047 -90 p 40,385 40,95 90,95 190,95 true active true t 65 100 1.8 45
+x 0
+rotation -20
+finished 0 c 40,240 140,95 40,240 s 2.417 2.417 a 90 90 -90 p 40,385 40,95 90,95 190,95 true active true t 0 100 1.8 -20
+activeChanged false
+started 2 c 140,95 140,95 140,95 s 1 1 a 0 0 0 p 80,95 200,95 90,95 190,95 true active false t 0 100 1.8 -20
+activeChanged true
+updated 2 c 150,100 140,95 140,95 s 1.336 1 a -3.576 0 3.576 p 70,95 230,105 90,95 190,95 true active true t 0 100 1.8 -20
+x 10
+rotation -16.424
+finished 0 c 150,100 140,95 150,100 s 1.336 1.336 a -3.576 -3.576 3.576 p 70,95 230,105 90,95 190,95 true active true t 10 100 1.8 -16.424
+activeChanged false

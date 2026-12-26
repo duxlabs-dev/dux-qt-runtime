@@ -1,0 +1,11 @@
+0: 0,11  active 
+0: 0,10  no 
+0: 11,0  active 
+0: 0,30  no 
+0: -9,0 then 1: 9,0  no no 
+0: 0,9 then 1: 0,11  no no 
+0: 10,0 then 1: 19,0  no no 
+0: 10,0 then 1: 21,0  no active 
+0: 10,0 then 1: 5,11  no active 
+0: 0,20 then 1: 0,11  no active 
+0: 10,10  no 
