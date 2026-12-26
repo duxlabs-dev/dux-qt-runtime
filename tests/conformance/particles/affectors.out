@@ -1,0 +1,6 @@
+true 0 0 true false false true false false false
+-10 -10 90 0 0 0 0 0 1
+W file:///conformance/particles/affectors.qml:6:5: QML Gravity: The acceleration property is deprecated. Please use magnitude instead.
+12 12 0 true 0 0 0 1 1
+10  false  false false
+0 1 2 0 1 2 0 1 2 3 4
