@@ -1,0 +1,20 @@
+zz 10
+zz 5
+made 5
+zz 10
+gone 10
+zz 20
+base 20
+zz 77
+target i 77 200
+zz 20
+target j 20 77
+zz 30
+base 3 30 77
+value 30 78
+assigned 4
+value 79
+prop 300 79
+when 300 0
+none 79
+undef 79

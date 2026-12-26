@@ -1,0 +1,6 @@
+both inner:a/1 own:a/1 one:bb/2,bb/2+bb
+inner inner:bb/2 own:bb/2 one:ccc/3,ccc/3+ccc
+more inner:ccc/3 own:ccc/3 one:dddd/4,dddd/4+dddd more:dddd!
+again e? inner:dddd/4 own:dddd/4 one:e/1,e/1+e more:e! js:e/1
+fewer inner:e/1 own:e/1 more:ff! js:ff/2
+told own:ff/2 more:ff! js:ff/2

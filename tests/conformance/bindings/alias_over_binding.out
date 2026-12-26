@@ -1,0 +1,12 @@
+first #ffffff 20 given 7
+first #ffff00 5 n5 5
+first #008000 11 inner 1 10
+first #ffc0cb 30 inner 1 10
+first #ffc0cb 31 inner 1 10
+first #ffa500 #008000
+after #ffffff 20 given 7
+after #0000ff 6 n6 6
+after #000000 13 inner 3 30
+after #ffc0cb 30 inner 3 30
+after #ffc0cb 31 inner 1 10
+after #ffa500 #008000

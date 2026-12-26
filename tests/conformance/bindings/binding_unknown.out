@@ -1,0 +1,5 @@
+W file:///conformance/bindings/binding_unknown.qml:12:5: QML Binding: Unknown name "nobody.width". The binding is ignored.
+W file:///conformance/bindings/binding_unknown.qml:11:5: QML Binding: Property 'childrenRect' on Item is read-only.
+W file:///conformance/bindings/binding_unknown.qml:10:5: QML Binding: Property 'width.deep' does not exist on Item.
+W file:///conformance/bindings/binding_unknown.qml:6:5: QML Binding: Property 'nope' does not exist on Item.
+7 3 [1]

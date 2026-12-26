@@ -1,0 +1,23 @@
+eval 0
+w 0
+p 0
+done 0 0 4
+eval 3
+w 3
+eval 4
+w 4
+now 0 4 8
+p 4
+later 4 4
+p 1
+off 1 0 8
+off later 1 0 8
+eval 9
+w 9
+p 9
+on 9 9
+eval 0
+w 0
+h 4
+p 0
+on later 0
