@@ -1,0 +1,10 @@
+enabled false
+root
+value 2
+enable
+enabled true
+duration 0
+animation
+value 3
+end 3
+behavior

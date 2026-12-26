@@ -1,0 +1,6 @@
+initial 6 3 1
+state "active" 6 3
+active 16 3 1
+state "" 16 3
+restored 30 3 1
+resize 20

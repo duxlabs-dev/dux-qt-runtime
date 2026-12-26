@@ -1,0 +1,26 @@
+state a 0 0
+same name a
+W file:///conformance/animation/state_write_refused.qml:30:5: QML StateGroup: Can't apply a state change as part of a state definition.
+written from a property a
+entered a 1 0
+state  1 0
+left 0 0
+state a 0 0
+same name a
+W file:///conformance/animation/state_write_refused.qml:30:5: QML StateGroup: Can't apply a state change as part of a state definition.
+written from a script a
+entered a 1 0
+state  1 0
+left 0 0
+state a 0 0
+same name a
+W file:///conformance/animation/state_write_refused.qml:30:5: QML StateGroup: Can't apply a state change as part of a state definition.
+written from the state a
+entered a 1 0
+state  1 0
+left 0 0
+state d 0 0
+W file:///conformance/animation/state_write_refused.qml:30:5: QML StateGroup: Can't apply a state change as part of a state definition.
+by when d 0
+state b 0 0
+after b 0 1

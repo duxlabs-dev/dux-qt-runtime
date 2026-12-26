@@ -1,0 +1,7 @@
+initial 6 3 1
+state "active" 6 3
+W file:///conformance/animation/state_reset.qml:8:40: QML Item: Unable to assign [undefined] to "x"
+active 6 3 1
+state "" 6 3
+restored 6 3 1
+resize 20

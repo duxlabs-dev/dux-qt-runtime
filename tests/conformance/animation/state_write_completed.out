@@ -1,0 +1,6 @@
+state a 0 0
+completed a 1
+state b 1 0
+completed b 0 1
+written b 0 1
+end b 0 1
