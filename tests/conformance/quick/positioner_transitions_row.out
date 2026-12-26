@@ -1,0 +1,103 @@
+populate 0 a 0 7 [0,1,2] a+b+c
+p true
+populate 1 b 25 7 [0,1,2] a+b+c
+populate 2 c 50 7 [0,1,2] a+b+c
+complete a@100,100 b@100,100 c@100,100 70 10 | true false false
+start a@100,100 b@100,100 c@100,100 70 10 | true false false
+p false
+then a@0,7 b@25,7 c@50,7 70 10 | false false false
+step 0
+add 3 d 75 7 [3] d
+a true
+complete a@0,7 b@25,7 c@50,7 d@200,7 95 10 | false true false
+a false
+then a@0,7 b@25,7 c@50,7 d@75,7 95 10 | false false false
+step 1
+add 0 e 0 7 [0] e
+a true
+move 1 a 25 7 [0] e
+mv true
+move 2 b 50 7 [0] e
+move 3 c 75 7 [0] e
+move 4 d 100 7 [0] e
+complete e@200,7 a@0,7 b@25,7 c@50,7 d@75,7 120 10 | false true true
+a false
+mv false
+then e@0,7 a@25,7 b@50,7 c@75,7 d@100,7 120 10 | false false false
+step 2
+move 1 b 25 7 [] 
+mv true
+move 2 c 50 7 [] 
+move 3 d 75 7 [] 
+complete e@0,7 b@50,7 c@75,7 d@100,7 95 10 | false false true
+mv false
+then e@0,7 b@25,7 c@50,7 d@75,7 95 10 | false false false
+step 3
+move 0 b 0 7 [] 
+mv true
+move 1 c 25 7 [] 
+move 2 e 50 7 [] 
+complete b@25,7 c@50,7 e@0,7 d@75,7 95 10 | false false true
+mv false
+then b@0,7 c@25,7 e@50,7 d@75,7 95 10 | false false false
+step 4
+move 1 e 25 7 [] 
+mv true
+move 2 d 50 7 [] 
+complete b@0,7 c@25,7 e@50,7 d@75,7 70 10 | false false true
+mv false
+then b@0,7 c@25,7 e@25,7 d@50,7 70 10 | false false false
+step 5
+add 1 c 25 7 [1] c
+a true
+move 2 e 50 7 [1] c
+mv true
+move 3 d 75 7 [1] c
+complete b@0,7 c@200,7 e@25,7 d@50,7 95 10 | false true true
+a false
+mv false
+then b@0,7 c@25,7 e@50,7 d@75,7 95 10 | false false false
+step 6
+move 1 c 27 7 [] 
+mv true
+move 2 e 54 7 [] 
+move 3 d 81 7 [] 
+complete b@0,7 c@25,7 e@50,7 d@75,7 101 10 | false false true
+mv false
+then b@0,7 c@27,7 e@54,7 d@81,7 101 10 | false false false
+step 7
+move 1 c 37 7 [] 
+mv true
+move 2 e 64 7 [] 
+move 3 d 91 7 [] 
+complete b@0,7 c@27,7 e@54,7 d@81,7 111 10 | false false true
+mv false
+then b@0,7 c@37,7 e@64,7 d@91,7 111 10 | false false false
+step 8
+then b@0,7 c@37,7 e@64,7 d@91,7 111 10 | false false false
+step 9
+move 1 c 30 7 [] 
+mv true
+move 2 e 50 7 [] 
+move 3 d 70 7 [] 
+complete b@0,7 c@37,7 e@64,7 d@91,7 90 10 | false false true
+forced
+mv false
+then b@0,7 c@30,7 e@50,7 d@70,7 90 10 | false false false
+step 10
+move 0 b 3 7 [] 
+mv true
+move 1 c 33 7 [] 
+move 2 e 53 7 [] 
+move 3 d 73 7 [] 
+complete b@0,7 c@30,7 e@50,7 d@70,7 93 10 | false false true
+mv false
+then b@3,7 c@33,7 e@53,7 d@73,7 93 10 | false false false
+step 11
+then b@3,7 c@33,7 e@53,7 d@73,7 93 10 | false false false
+step 12
+complete b@3,7 c@33,7 e@53,7 d@73,7 f@93,7 113 10 | false false false
+then b@3,7 c@33,7 e@53,7 d@73,7 f@93,7 113 10 | false false false
+step 13
+complete g@3,7 b@23,7 c@53,7 e@73,7 d@93,7 f@113,7 133 10 | false false false
+then g@3,7 b@23,7 c@53,7 e@73,7 d@93,7 f@113,7 133 10 | false false false

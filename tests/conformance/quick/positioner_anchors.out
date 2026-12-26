@@ -1,0 +1,86 @@
+W file:///conformance/quick/made:1:17: QML Row: Cannot specify left, right, horizontalCenter, fill or centerIn anchors for items inside Row. Row will not function.
+Row anchors.left: parent.left
+0 0 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Row: Cannot specify left, right, horizontalCenter, fill or centerIn anchors for items inside Row. Row will not function.
+Row anchors.right: parent.right
+80 0 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Row: Cannot specify left, right, horizontalCenter, fill or centerIn anchors for items inside Row. Row will not function.
+Row anchors.horizontalCenter: parent.horizontalCenter
+40 0 0 0 0 0
+Row anchors.top: parent.top
+0 0 10 0 15 10
+Row anchors.bottom: parent.bottom
+0 30 10 0 15 10
+Row anchors.verticalCenter: parent.verticalCenter
+0 15 10 0 15 10
+Row anchors.baseline: parent.baseline
+0 0 10 0 15 10
+W file:///conformance/quick/made:1:17: QML Row: Cannot specify left, right, horizontalCenter, fill or centerIn anchors for items inside Row. Row will not function.
+Row anchors.fill: parent
+0 0 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Row: Cannot specify left, right, horizontalCenter, fill or centerIn anchors for items inside Row. Row will not function.
+Row anchors.centerIn: parent
+40 15 0 0 0 0
+Row anchors.leftMargin: 3
+0 0 10 0 15 10
+Row visible: false; anchors.fill: parent
+0 0 0 0 5 5
+Column anchors.left: parent.left
+0 0 0 10 10 15
+Column anchors.right: parent.right
+80 0 0 10 10 15
+Column anchors.horizontalCenter: parent.horizontalCenter
+40 0 0 10 10 15
+W file:///conformance/quick/made:1:17: QML Column: Cannot specify top, bottom, verticalCenter, fill or centerIn anchors for items inside Column. Column will not function.
+Column anchors.top: parent.top
+0 0 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Column: Cannot specify top, bottom, verticalCenter, fill or centerIn anchors for items inside Column. Column will not function.
+Column anchors.bottom: parent.bottom
+0 30 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Column: Cannot specify top, bottom, verticalCenter, fill or centerIn anchors for items inside Column. Column will not function.
+Column anchors.verticalCenter: parent.verticalCenter
+0 15 0 0 0 0
+Column anchors.baseline: parent.baseline
+0 0 0 10 10 15
+W file:///conformance/quick/made:1:17: QML Column: Cannot specify top, bottom, verticalCenter, fill or centerIn anchors for items inside Column. Column will not function.
+Column anchors.fill: parent
+0 0 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Column: Cannot specify top, bottom, verticalCenter, fill or centerIn anchors for items inside Column. Column will not function.
+Column anchors.centerIn: parent
+40 15 0 0 0 0
+Column anchors.leftMargin: 3
+0 0 0 10 10 15
+Column visible: false; anchors.fill: parent
+0 0 0 0 5 5
+W file:///conformance/quick/made:1:17: QML Flow: Cannot specify anchors for items inside Flow. Flow will not function.
+Flow anchors.left: parent.left
+0 0 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Flow: Cannot specify anchors for items inside Flow. Flow will not function.
+Flow anchors.verticalCenter: parent.verticalCenter
+0 15 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Flow: Cannot specify anchors for items inside Flow. Flow will not function.
+Flow anchors.fill: parent
+0 0 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Flow: Cannot specify anchors for items inside Flow. Flow will not function.
+Flow anchors.centerIn: parent
+40 15 0 0 0 0
+Flow anchors.leftMargin: 3
+0 0 10 0 15 10
+Flow visible: false; anchors.fill: parent
+0 0 0 0 5 5
+W file:///conformance/quick/made:1:17: QML Grid: Cannot specify anchors for items inside Grid. Grid will not function.
+Grid anchors.right: parent.right
+80 0 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Grid: Cannot specify anchors for items inside Grid. Grid will not function.
+Grid anchors.top: parent.top
+0 0 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Grid: Cannot specify anchors for items inside Grid. Grid will not function.
+Grid anchors.fill: parent
+0 0 0 0 0 0
+W file:///conformance/quick/made:1:17: QML Grid: Cannot specify anchors for items inside Grid. Grid will not function.
+Grid anchors.centerIn: parent
+40 15 0 0 0 0
+Grid anchors.leftMargin: 3
+0 0 10 0 15 10
+Grid visible: false; anchors.fill: parent
+0 0 0 0 5 5

@@ -1,0 +1,25 @@
+row 1 1
+row effective 1
+flow 1 1
+flow effective 1
+grid 1 1 1 2
+grid effective 1 2
+align effective 2
+align 4 4
+align effective 4
+grid 0 0 4 4
+grid effective 0 4
+align effective 4
+align 2 2
+align effective 2
+grid 1 1 2 1
+grid effective 1 1
+align effective 1
+right 2 1
+align 1 2
+align effective 2
+align 2 1
+align effective 1
+grid 0 0 2 2
+grid effective 0 2
+align effective 2

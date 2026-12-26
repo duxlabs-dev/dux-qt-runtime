@@ -1,0 +1,36 @@
+height ltr QQuickRow  7 0
+height ltr QQuickColumn  7 0
+height ltr QQuickGrid 0 7 0
+height ltr QQuickGrid 1 7 0
+height ltr QQuickFlow 0 0 0
+height ltr QQuickFlow 1 0 0
+height rtl QQuickRow  80 0
+height rtl QQuickColumn  7 0
+height rtl QQuickGrid 0 80 0
+height rtl QQuickGrid 1 80 0
+height rtl QQuickFlow 0 80 0
+height rtl QQuickFlow 1 80 0
+width ltr QQuickRow  7 0
+width ltr QQuickColumn  7 0
+width ltr QQuickGrid 0 7 0
+width ltr QQuickGrid 1 7 0
+width ltr QQuickFlow 0 0 0
+width ltr QQuickFlow 1 0 0
+width rtl QQuickRow  70 0
+width rtl QQuickColumn  7 0
+width rtl QQuickGrid 0 70 0
+width rtl QQuickGrid 1 70 0
+width rtl QQuickFlow 0 70 0
+width rtl QQuickFlow 1 70 0
+x ltr QQuickRow  7 0
+x ltr QQuickColumn  7 0
+x ltr QQuickGrid 0 7 0
+x ltr QQuickGrid 1 7 0
+x ltr QQuickFlow 0 7 0
+x ltr QQuickFlow 1 7 0
+x rtl QQuickRow  7 0
+x rtl QQuickColumn  7 0
+x rtl QQuickGrid 0 7 0
+x rtl QQuickGrid 1 7 0
+x rtl QQuickFlow 0 7 0
+x rtl QQuickFlow 1 7 0

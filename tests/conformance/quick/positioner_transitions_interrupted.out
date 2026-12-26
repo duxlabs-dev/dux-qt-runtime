@@ -1,0 +1,69 @@
+populate 0 a 0 0 [0,1,2] a+b+c
+populate 1 b 25 0 [0,1,2] a+b+c
+populate 2 c 50 0 [0,1,2] a+b+c
+complete 70 true false
+start 70 true false
+then 70 true false
+step 0
+add 3 d 0 15 [3] d
+complete 70 true false
+then 70 true false
+step 1
+add 0 e 0 0 [0] e
+move 1 a 25 0 [0] e
+mv true
+move 2 b 50 0 [0] e
+move 3 c 0 15 [0] e
+move 4 d 25 15 [0] e
+complete 70 false true
+then 70 false true
+step 2
+add 0 f 0 0 [0] f
+move 1 e 25 0 [0] f
+move 2 a 50 0 [0] f
+move 3 b 0 15 [0] f
+move 4 c 25 15 [0] f
+move 5 d 50 15 [0] f
+complete 70 false true
+then 70 false true
+step 3
+move 1 e 29 0 [] 
+move 2 a 58 0 [] 
+move 3 b 0 19 [] 
+move 4 c 29 19 [] 
+move 5 d 58 19 [] 
+complete 78 false true
+then 78 false true
+step 4
+move 0 e 0 0 [] 
+move 1 a 29 0 [] 
+move 2 b 58 0 [] 
+move 3 c 0 19 [] 
+move 4 d 29 19 [] 
+complete 78 false true
+then 78 false true
+step 5
+move 0 a 0 0 [] 
+move 1 b 29 0 [] 
+move 2 c 58 0 [] 
+move 3 d 0 19 [] 
+complete 78 false true
+then 78 false true
+step 6
+add 0 e 0 0 [0] e
+move 1 a 29 0 [0] e
+move 2 b 58 0 [0] e
+move 3 c 0 19 [0] e
+move 4 d 29 19 [0] e
+complete 78 false true
+then 78 false true
+step 7
+then 78 false true
+step 8
+then 78 false true
+step 9
+mv false
+then 78 false false
+step 10
+complete 0 false false
+then 0 false false
