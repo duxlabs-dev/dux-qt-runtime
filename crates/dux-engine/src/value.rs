@@ -1,0 +1,597 @@
+//! Values as properties hold them.
+
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::fmt;
+use std::rc::Rc;
+
+use dux_scene::{Color, FontSpec, Point, Rect, Size};
+
+use crate::atom::Atom;
+use crate::js::JsRef;
+use crate::link::Doc;
+use crate::object::{Obj, WeakObj};
+use crate::types::{EnumValues, Type};
+
+#[derive(Clone, Default)]
+pub enum Value {
+    #[default]
+    Undefined,
+    Null,
+    Bool(bool),
+    Number(f64),
+    String(Rc<str>),
+    Url(Rc<str>),
+    Color(Color),
+    Point(Point),
+    Size(Size),
+    /// Of whole numbers, as Qt has for pixels: `QPoint` and `QSize`.
+    IntPoint(Point),
+    IntSize(Size),
+    /// Apart, as the only value of more than two words: there are many more places for a value than rectangles.
+    Rect(Rc<Rect>),
+    Vec2([f32; 2]),
+    Vec3([f32; 3]),
+    Vec4([f32; 4]),
+    /// Scalar first, as `Qt.quaternion`.
+    Quat([f32; 4]),
+    /// Row major, as `Qt.matrix4x4`.
+    Matrix(Rc<[f32; 16]>),
+    Font(Rc<crate::Font>),
+    /// Milliseconds since the epoch, UTC. NaN for an invalid date.
+    Date(f64),
+    Easing(Rc<Easing>),
+    Object(Obj),
+    /// A numbered line of an object: `item.left`, for anchors.
+    Edge(WeakObj, u8),
+    List(ObjList),
+    /// A native sequence, such as `list<string>` or a `QStringList`. JavaScript gets a copy.
+    Array(Rc<Vec<Value>>),
+    /// A type name or an import's alias, as an expression: `Text` in `Text.AlignRight`.
+    Type(Rc<TypeValue>),
+    /// Anything that lives in the JS heap: plain objects, arrays, functions.
+    Js(JsRef),
+    /// A colour, a list or the like that compiled code got from a property and keeps. Only there: whatever takes a
+    /// value from it takes [`Value::settled`].
+    Live(Rc<crate::js::Boxed>),
+}
+
+// An object has a place for the value of each property, set or not.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<Value>() == 24);
+
+pub enum TypeValue {
+    /// With the object whose attached properties the name reaches.
+    Type {
+        ty: Rc<Type>,
+        on: WeakObj,
+    },
+    Namespace {
+        doc: Doc,
+        alias: Atom,
+        on: WeakObj,
+    },
+    /// `Text.HAlignment`, which says nothing of its names but gives the value of each.
+    Enum {
+        ty: Rc<Type>,
+        name: Atom,
+    },
+}
+
+impl TypeValue {
+    /// A type with attached properties stands for those of its object.
+    fn same(&self, o: &Self) -> bool {
+        match (self, o) {
+            (Self::Type { ty: a, on: x }, Self::Type { ty: b, on: y }) => {
+                Rc::ptr_eq(a, b) && (a.class.attached.is_none() || x.upgrade() == y.upgrade())
+            }
+            (Self::Namespace { doc: x, alias: a, .. }, Self::Namespace { doc: y, alias: b, .. }) => a == b && x == y,
+            _ => false,
+        }
+    }
+
+    /// The attached properties the type has for the object the code belongs to.
+    pub(crate) fn attached(&self) -> Option<Obj> {
+        let Self::Type { ty, on } = self else { return None };
+        Some(on.upgrade()?.attached(ty.class.attached?))
+    }
+
+    /// `Text.AlignRight`, `Layout.fillWidth` for the object the code belongs to, `Q.Item`.
+    pub fn get(&self, name: Atom) -> Option<Value> {
+        match self {
+            Self::Type { ty, .. } => {
+                if let Some(n) = ty.enums_by_name().enum_values.get(&name) {
+                    return Some(Value::from(*n));
+                }
+                if ty.enums_by_name().enums.contains_key(&name) {
+                    return Some(Value::Type(Rc::new(Self::Enum { ty: ty.clone(), name })));
+                }
+                let a = self.attached()?;
+                a.member(name)
+                    .or_else(|| a.ty().any_member(name))
+                    .and_then(|m| crate::context::member_value(&a, m).ok())
+            }
+            Self::Namespace { doc, alias, on } => {
+                let loc = doc.find_type(Some(*alias), name)?;
+                let ty = doc.resolve(loc).ok()?;
+                if ty.singleton {
+                    // Code that outlives its object still finds it.
+                    return doc.engine().ok()?.singleton(&ty).ok().map(Value::Object);
+                }
+                Some(Value::Type(Rc::new(Self::Type { ty, on: on.clone() })))
+            }
+            Self::Enum { .. } => self.enum_values()?.get(name).map(Value::from),
+        }
+    }
+
+    pub fn enum_values(&self) -> Option<&EnumValues> {
+        let Self::Enum { ty, name } = self else { return None };
+        ty.enums_by_name().enums.get(name)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Easing {
+    /// `Easing.Type` by number.
+    pub kind: u32,
+    pub amplitude: f64,
+    pub overshoot: f64,
+    pub period: f64,
+    /// Six numbers a segment, as `bezierCurve`.
+    pub bezier: Vec<f64>,
+}
+
+impl Default for Easing {
+    fn default() -> Self {
+        Self { kind: 0, amplitude: 1.0, overshoot: 1.70158, period: 0.3, bezier: Vec::new() }
+    }
+}
+
+impl Value {
+    pub fn rect(r: Rect) -> Self {
+        Self::Rect(Rc::new(r))
+    }
+
+    pub fn str(s: impl AsRef<str>) -> Self {
+        Self::String(Rc::from(s.as_ref()))
+    }
+
+    pub fn object(o: Option<Obj>) -> Self {
+        o.map_or(Self::Null, Self::Object)
+    }
+
+    /// What a property or a native method gets of it.
+    #[inline]
+    pub(crate) fn settled(self) -> Self {
+        if let Self::Live(b) = &self { b.now() } else { self }
+    }
+
+    /// What a typed function gets of it, or gives. It copies all but lists.
+    pub(crate) fn passed(self) -> Self {
+        match &self {
+            Self::Live(b) if b.list_of().is_none() => b.now(),
+            _ => self,
+        }
+    }
+
+    pub fn is_nullish(&self) -> bool {
+        matches!(self, Self::Undefined | Self::Null)
+    }
+
+    /// JavaScript's `ToBoolean`.
+    pub fn truthy(&self) -> bool {
+        match self {
+            Self::Undefined | Self::Null => false,
+            Self::Bool(b) => *b,
+            Self::Number(n) => *n != 0.0 && !n.is_nan(),
+            Self::String(s) => !s.is_empty(),
+            Self::Object(o) => !o.is_destroyed(),
+            _ => true,
+        }
+    }
+
+    /// JavaScript's `ToNumber`, for the values that have one without running code.
+    pub fn number(&self) -> f64 {
+        match self {
+            Self::Null => 0.0,
+            Self::Bool(b) => f64::from(u8::from(*b)),
+            Self::Number(n) | Self::Date(n) => *n,
+            Self::String(s) | Self::Url(s) => string_to_number(s),
+            // By its text, as JavaScript has it.
+            Self::Array(a) => match &a[..] {
+                [] => 0.0,
+                [Self::Bool(_) | Self::Date(_)] => f64::NAN,
+                [one] if !one.is_nullish() => one.number(),
+                [_] => 0.0,
+                _ => f64::NAN,
+            },
+            Self::Live(b) => b.now().number(),
+            _ => f64::NAN,
+        }
+    }
+
+    pub fn as_number(&self) -> Option<f64> {
+        if let Self::Number(n) = self { Some(*n) } else { None }
+    }
+
+    pub fn as_object(&self) -> Option<Obj> {
+        if let Self::Object(o) = self
+            && !o.is_destroyed()
+        {
+            Some(o.clone())
+        } else {
+            None
+        }
+    }
+
+    pub fn as_str(&self) -> Option<&Rc<str>> {
+        match self {
+            Self::String(s) | Self::Url(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn as_color(&self) -> Option<Color> {
+        match self {
+            Self::Color(c) => Some(*c),
+            Self::String(s) => crate::color::parse(s),
+            _ => None,
+        }
+    }
+
+    pub fn as_font(&self) -> Option<Rc<FontSpec>> {
+        if let Self::Font(f) = self { Some(f.spec.clone()) } else { None }
+    }
+
+    /// The text JavaScript's string conversion gives, for everything but JS objects.
+    pub fn text(&self) -> Rc<str> {
+        match self {
+            Self::String(s) => s.clone(),
+            Self::Url(s) => match crate::url_text::shown(s) {
+                Cow::Borrowed(whole) if whole.len() == s.len() => s.clone(),
+                text => Rc::from(text),
+            },
+            other => Rc::from(other.to_string()),
+        }
+    }
+
+    /// Whether a property holding `self` counts as unchanged by a write of `o`.
+    pub fn same(&self, o: &Self) -> bool {
+        match (self, o) {
+            (Self::Undefined, Self::Undefined) | (Self::Null, Self::Null) => true,
+            (Self::Bool(a), Self::Bool(b)) => a == b,
+            // As in Qt, a NaN is always news.
+            (Self::Number(a), Self::Number(b)) => a == b,
+            (Self::Date(a), Self::Date(b)) => a == b || (a.is_nan() && b.is_nan()),
+            (Self::String(a), Self::String(b)) => Rc::ptr_eq(a, b) || a == b,
+            // `a b.png` and `a%20b.png` are one.
+            (Self::Url(a), Self::Url(b)) => {
+                Rc::ptr_eq(a, b) || a == b || {
+                    let shown = crate::url_text::shown(a);
+                    !shown.is_empty() && shown == crate::url_text::shown(b)
+                }
+            }
+            (Self::Color(a), Self::Color(b)) => a == b,
+            (Self::Point(a) | Self::IntPoint(a), Self::Point(b) | Self::IntPoint(b)) => {
+                near(a.x, b.x) && near(a.y, b.y)
+            }
+            (Self::Size(a) | Self::IntSize(a), Self::Size(b) | Self::IntSize(b)) => near(a.w, b.w) && near(a.h, b.h),
+            (Self::Rect(a), Self::Rect(b)) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h),
+            (Self::Vec2(a), Self::Vec2(b)) => a == b,
+            (Self::Vec3(a), Self::Vec3(b)) => a == b,
+            (Self::Vec4(a), Self::Vec4(b)) | (Self::Quat(a), Self::Quat(b)) => a == b,
+            (Self::Matrix(a), Self::Matrix(b)) => a == b,
+            (Self::Font(a), Self::Font(b)) => Rc::ptr_eq(a, b) || a == b,
+            (Self::Easing(a), Self::Easing(b)) => a == b,
+            (Self::Object(a), Self::Object(b)) => a == b,
+            (Self::Edge(a, x), Self::Edge(b, y)) => x == y && a.same(b),
+            (Self::List(a), Self::List(b)) => a.same(b),
+            (Self::Array(a), Self::Array(b)) => {
+                Rc::ptr_eq(a, b) || (a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.same(y)))
+            }
+            (Self::Js(a), Self::Js(b)) => a == b,
+            (Self::Live(a), b) => a.now().same(b),
+            (a, Self::Live(b)) => a.same(&b.now()),
+            (Self::Type(a), Self::Type(b)) => a.same(b),
+            _ => false,
+        }
+    }
+}
+
+/// How Qt compares the numbers of a point, size or rectangle: an infinite one equals only its opposite.
+fn near(a: f64, b: f64) -> bool {
+    let far = (a - b).abs();
+    if a == 0.0 || b == 0.0 { far <= 1e-12 } else { far * 1e12 <= a.abs().min(b.abs()) }
+}
+
+impl fmt::Display for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let reals = |f: &mut fmt::Formatter<'_>, name: &str, v: &[f64]| {
+            write!(f, "{name}(")?;
+            for (i, n) in v.iter().enumerate() {
+                write!(f, "{}{}", if i > 0 { ", " } else { "" }, crate::strings::six_digits(*n))?;
+            }
+            f.write_str(")")
+        };
+        let list = |f: &mut fmt::Formatter<'_>, name: &str, v: &[f32]| {
+            reals(f, name, &v.iter().map(|n| f64::from(*n)).collect::<Vec<_>>())
+        };
+        match self {
+            Self::Live(b) => write!(f, "{}", b.now()),
+            Self::Undefined => f.write_str("undefined"),
+            Self::Null => f.write_str("null"),
+            Self::Bool(b) => write!(f, "{b}"),
+            Self::Number(n) => f.write_str(&number_to_string(*n)),
+            Self::String(s) => f.write_str(s),
+            Self::Url(s) => f.write_str(&crate::url_text::shown(s)),
+            Self::Color(c) => f.write_str(&crate::color::name(*c)),
+            Self::Point(p) => reals(f, "QPointF", &[p.x, p.y]),
+            Self::Size(s) => reals(f, "QSizeF", &[s.w, s.h]),
+            Self::IntPoint(p) => write!(f, "QPoint({}, {})", p.x, p.y),
+            Self::IntSize(s) => write!(f, "QSize({}, {})", s.w, s.h),
+            Self::Rect(r) => reals(f, "QRectF", &[r.x, r.y, r.w, r.h]),
+            Self::Vec2(v) => list(f, "QVector2D", v),
+            Self::Vec3(v) => list(f, "QVector3D", v),
+            Self::Vec4(v) => list(f, "QVector4D", v),
+            Self::Quat(v) => list(f, "QQuaternion", v),
+            Self::Matrix(m) => list(f, "QMatrix4x4", &**m),
+            Self::Font(font) => f.write_str(&crate::font_string::display(font)),
+            Self::Date(ms) => write!(f, "{}", number_to_string(*ms)),
+            Self::Easing(e) => f.write_str(&crate::font_string::easing(e)),
+            Self::Edge(..) => f.write_str("QQuickAnchorLine()"),
+            Self::Object(o) => write!(f, "{o}"),
+            Self::List(_) => f.write_str("[object Object]"),
+            Self::Array(a) => {
+                for (i, v) in a.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(",")?;
+                    }
+                    if !v.is_nullish() {
+                        write!(f, "{v}")?;
+                    }
+                }
+                Ok(())
+            }
+            Self::Type(t) => match &**t {
+                TypeValue::Type { ty, on } => match (ty.class.attached, on.upgrade()) {
+                    (Some(class), Some(on)) => write!(f, "{}", Value::Object(on.attached(class))),
+                    (None, Some(on)) if ty.object.is_none() => f.write_str(&on.engine().qualified(ty.class)),
+                    _ => write!(f, "{}", ty.name),
+                },
+                TypeValue::Namespace { .. } => f.write_str("Unknown Type"),
+                TypeValue::Enum { .. } => f.write_str("[object Object]"),
+            },
+            Self::Js(_) => f.write_str("[object Object]"),
+        }
+    }
+}
+
+impl fmt::Debug for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::String(s) => write!(f, "{s:?}"),
+            Self::Url(s) => write!(f, "url({s:?})"),
+            other => write!(f, "{other}"),
+        }
+    }
+}
+
+macro_rules! from {
+    ($($t:ty => |$v:ident| $e:expr),* $(,)?) => {
+        $(impl From<$t> for Value { fn from($v: $t) -> Self { $e } })*
+    };
+}
+
+from! {
+    bool => |v| Self::Bool(v),
+    f64 => |v| Self::Number(v),
+    f32 => |v| Self::Number(f64::from(v)),
+    i32 => |v| Self::Number(f64::from(v)),
+    u32 => |v| Self::Number(f64::from(v)),
+    i64 => |v| Self::Number(v as f64),
+    u64 => |v| Self::Number(v as f64),
+    usize => |v| Self::Number(v as f64),
+    &str => |v| Self::str(v),
+    String => |v| Self::String(Rc::from(v)),
+    Rc<str> => |v| Self::String(v),
+    Color => |v| Self::Color(v),
+    Point => |v| Self::Point(v),
+    Size => |v| Self::Size(v),
+    Rect => |v| Self::rect(v),
+    Obj => |v| Self::Object(v),
+    Option<Obj> => |v| Self::object(v),
+    FontSpec => |v| Self::Font(Rc::new(v.into())),
+    Vec<Self> => |v| Self::Array(Rc::new(v)),
+}
+
+impl Value {
+    /// A size, whichever numbers it has.
+    pub fn as_size(&self) -> Option<Size> {
+        if let Self::Size(s) | Self::IntSize(s) = self { Some(*s) } else { None }
+    }
+}
+
+/// JavaScript's `Number::toString` in base ten.
+pub fn number_to_string(n: f64) -> String {
+    ryu_js::Buffer::new().format(n).to_owned()
+}
+
+/// JavaScript's `StringToNumber`.
+pub fn string_to_number(s: &str) -> f64 {
+    let t = s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if t.is_empty() {
+        return 0.0;
+    }
+    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0o", 8), ("0O", 8), ("0b", 2), ("0B", 2)] {
+        if let Some(digits) = t.strip_prefix(prefix) {
+            return if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+                f64::NAN
+            } else {
+                digits.chars().fold(0.0, |n, c| n * f64::from(radix) + f64::from(c.to_digit(radix).unwrap_or(0)))
+            };
+        }
+    }
+    match t {
+        "Infinity" | "+Infinity" => f64::INFINITY,
+        "-Infinity" => f64::NEG_INFINITY,
+        _ if t.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-')) => {
+            t.parse().unwrap_or(f64::NAN)
+        }
+        _ => f64::NAN,
+    }
+}
+
+/// The live contents of a list property.
+#[derive(Clone)]
+pub struct ObjList(Rc<ListInner>);
+
+struct ComponentEntry {
+    at: usize,
+    ctx: crate::context::Ctx,
+    id: Option<u32>,
+    body: u32,
+    object: u32,
+}
+
+#[derive(Clone)]
+pub(crate) struct WeakList(std::rc::Weak<ListInner>);
+impl WeakList {
+    pub fn materialize(&self) {
+        if let Some(list) = self.0.upgrade() {
+            ObjList(list).materialize();
+        }
+    }
+}
+
+struct ListInner {
+    pending: std::cell::Cell<Option<Box<smallvec::SmallVec<[ComponentEntry; 1]>>>>,
+    owner: WeakObj,
+    slot: u32,
+    items: RefCell<Items>,
+}
+
+/// Most lists of a row's objects have one or two.
+pub type Items = smallvec::SmallVec<[Obj; 2]>;
+
+impl ObjList {
+    pub fn new(owner: &Obj, slot: usize) -> Self {
+        Self(Rc::new(ListInner {
+            pending: Default::default(),
+            owner: owner.downgrade(),
+            slot: slot as u32,
+            items: RefCell::default(),
+        }))
+    }
+
+    /// A list of its own, for results of native methods.
+    pub fn detached(items: Vec<Obj>) -> Self {
+        Self(Rc::new(ListInner {
+            pending: Default::default(),
+            owner: WeakObj::default(),
+            slot: 0,
+            items: RefCell::new(items.into()),
+        }))
+    }
+
+    pub fn owner(&self) -> Option<Obj> {
+        self.0.owner.upgrade()
+    }
+
+    pub fn slot(&self) -> usize {
+        self.0.slot as usize
+    }
+
+    pub(crate) fn reserve_component(&self, ctx: &crate::context::Ctx, id: Option<u32>, body: u32, object: u32) {
+        let mut pending = self.0.pending.take().unwrap_or_default();
+        let at = self.0.items.borrow().len() + pending.len();
+        pending.push(ComponentEntry { at, ctx: ctx.clone(), id, body, object });
+        self.0.pending.set(Some(pending));
+        if let Some(i) = id {
+            ctx.reserve_id(i, WeakList(Rc::downgrade(&self.0)));
+        }
+    }
+
+    // Id lookup and list inspection share the same identities. Preserve the
+    // positions between resources that did need eager construction.
+    fn materialize(&self) {
+        let Some(pending) = self.0.pending.take() else { return };
+        let Some(owner) = self.owner() else { return };
+        for r in *pending {
+            let recipe = crate::Recipe::Object { doc: r.ctx.doc().clone(), object: r.body, ctx: r.ctx.clone() };
+            let o = crate::builtin::component_in(owner.engine(), recipe, Some(&owner), Some(&r.ctx));
+            o.set_written(r.object);
+            if let Some(id) = r.id {
+                r.ctx.set_id(id, &o);
+            }
+            self.0.items.borrow_mut().insert(r.at, o);
+        }
+    }
+
+    /// Append without inspecting earlier entries.
+    pub fn push(&self, obj: Obj) {
+        self.0.items.borrow_mut().push(obj);
+    }
+
+    pub fn len(&self) -> usize {
+        self.materialize();
+        self.0.items.borrow().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn get(&self, i: usize) -> Option<Obj> {
+        self.materialize();
+        self.0.items.borrow().get(i).cloned()
+    }
+
+    pub fn to_vec(&self) -> Vec<Obj> {
+        self.materialize();
+        self.0.items.borrow().to_vec()
+    }
+
+    /// Changes the contents without telling anyone: callers follow with [`Obj::list_changed`].
+    pub fn edit<R>(&self, f: impl FnOnce(&mut Items) -> R) -> R {
+        self.materialize();
+        f(&mut self.0.items.borrow_mut())
+    }
+
+    pub fn same(&self, o: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &o.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_print_as_in_javascript() {
+        for (n, s) in [
+            (0.1, "0.1"),
+            (-1.5, "-1.5"),
+            (1e21, "1e+21"),
+            (123456789012345680000.0, "123456789012345680000"),
+            (1.0 / 3.0, "0.3333333333333333"),
+            (1e-7, "1e-7"),
+            (0.000001, "0.000001"),
+            (1.5e-9, "1.5e-9"),
+            (5e-324, "5e-324"),
+            (-0.0, "0"),
+            (1e15, "1000000000000000"),
+        ] {
+            assert_eq!(number_to_string(n), s);
+        }
+    }
+
+    #[test]
+    fn strings_read_as_in_javascript() {
+        for (s, n) in [("", 0.0), (" 12 ", 12.0), ("0x1F", 31.0), ("1e3", 1000.0), (".5", 0.5), ("5.", 5.0)] {
+            assert_eq!(string_to_number(s), n, "{s:?}");
+        }
+        for s in ["1px", "0x", "inf", "nan", "--1", "0b12", "1 2"] {
+            assert!(string_to_number(s).is_nan(), "{s:?}");
+        }
+    }
+}
