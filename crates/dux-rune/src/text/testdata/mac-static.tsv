@@ -1,0 +1,23 @@
+# Qt 6.12.1 cocoa, macOS, CoreText. Written by record.py static
+F	google-sans-flex/GoogleSansFlex-100.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-200.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-300.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-500.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-600.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-700.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-800.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-900.ttf	Google Sans Flex
+T	family:Google Sans Flex;size:20;weight:100		Hamburgefonstiv	151.359375 26 151.359375 26 19.3125 1	0 151.359375
+T	family:Google Sans Flex;size:20;weight:200		Hamburgefonstiv	151.359375 26 151.359375 26 19.3125 1	0 151.359375
+T	family:Google Sans Flex;size:20;weight:300		Hamburgefonstiv	153.28125 26 153.28125 26 19.3125 1	0 153.28125
+T	family:Google Sans Flex;size:20;weight:400		Hamburgefonstiv	153.28125 26 153.28125 26 19.3125 1	0 153.28125
+T	family:Google Sans Flex;size:20;weight:500		Hamburgefonstiv	162.078125 26 162.078125 26 19.3125 1	0 162.078125
+T	family:Google Sans Flex;size:20;weight:600		Hamburgefonstiv	167.078125 26 167.078125 26 19.3125 1	0 167.078125
+T	family:Google Sans Flex;size:20;weight:700		Hamburgefonstiv	172.15625 26 172.15625 26 19.3125 1	0 172.15625
+T	family:Google Sans Flex;size:20;weight:800		Hamburgefonstiv	172.15625 26 172.15625 26 19.3125 1	0 172.15625
+T	family:Google Sans Flex;size:20;weight:900		Hamburgefonstiv	176.96875 26 176.96875 26 19.3125 1	0 176.96875
+T	family:Google Sans Flex;size:20;axes:wght=700		Hamburgefonstiv	153.28125 26 153.28125 26 19.3125 1	0 153.28125
+T	family:Google Sans Flex;size:20;axes:wght=100		Hamburgefonstiv	153.28125 26 153.28125 26 19.3125 1	0 153.28125
+T	family:Google Sans Flex;size:20;axes:wdth=50		Hamburgefonstiv	153.28125 26 153.28125 26 19.3125 1	0 153.28125
+T	family:Google Sans Flex;size:20;axes:opsz=100		Hamburgefonstiv	153.28125 26 153.28125 26 19.3125 1	0 153.28125
+T	family:Google Sans Flex;size:20;axes:wght=650,wdth=120,ROND=100		Hamburgefonstiv	153.28125 26 153.28125 26 19.3125 1	0 153.28125

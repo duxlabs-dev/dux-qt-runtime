@@ -1,0 +1,187 @@
+# Qt 6.12.1 cocoa, macOS, CoreText. Written by record.py pixels
+F	google-sans-flex/GoogleSansFlex.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-100.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-200.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-300.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-500.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-600.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-700.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-800.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-900.ttf	Google Sans Flex
+F	material-design-icons/variablefont/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf	DCommon Material Symbols Rounded
+F	nerd-fonts/FiraCodeNerdFont-Regular.ttf	FiraCode Nerd Font
+F	notable/Notable-Regular.ttf	Notable
+F	gochi-hand/GochiHand-Regular.ttf	Gochi Hand
+F	dm-serif-display/DMSerifDisplay-Regular.ttf	DM Serif Display
+G	family:Google Sans Flex;size:10	Qt	HI	1	0 2 9 10	22.17
+G	family:Google Sans Flex;size:10	Native	HI	1	1 2 10 10	33.75
+G	family:Google Sans Flex;size:10	Qt	Hamburg 28	1	0 2 61 12	127.51
+G	family:Google Sans Flex;size:10	Native	Hamburg 28	1	1 2 61 13	200.8
+G	family:Google Sans Flex;size:13	Qt	HI	1	0 3 12 13	34.58
+G	family:Google Sans Flex;size:13	Native	HI	1	1 3 12 13	53.6
+G	family:Google Sans Flex;size:13	Qt	Hamburg 28	1	0 3 76 15	196.82
+G	family:Google Sans Flex;size:13	Native	Hamburg 28	1	1 3 76 16	314.02
+G	family:Google Sans Flex;size:14;weight:500	Qt	HI	1	1 3 13 14	55.61
+G	family:Google Sans Flex;size:14;weight:500	Native	HI	1	1 3 13 14	69.72
+G	family:Google Sans Flex;size:14;weight:500	Qt	Hamburg 28	1	1 3 79 17	309.32
+G	family:Google Sans Flex;size:14;weight:500	Native	Hamburg 28	1	1 3 79 17	401.79
+G	family:Google Sans Flex;size:20	Qt	HI	1	1 5 17 19	72.17
+G	family:Google Sans Flex;size:20	Native	HI	1	1 4 17 19	116.62
+G	family:Google Sans Flex;size:20	Qt	Hamburg 28	1	1 5 110 23	413.28
+G	family:Google Sans Flex;size:20	Native	Hamburg 28	1	1 4 110 24	691.38
+G	family:Google Sans Flex;size:24;weight:700	Qt	HI	1	2 6 24 23	217.65
+G	family:Google Sans Flex;size:24;weight:700	Native	HI	1	1 5 24 23	259.47
+G	family:Google Sans Flex;size:24;weight:700	Qt	Hamburg 28	1	2 5 144 29	1139.53
+G	family:Google Sans Flex;size:24;weight:700	Native	Hamburg 28	1	1 5 144 29	1386.16
+G	family:.AppleSystemUIFont;size:13	Qt	HI	1	1 3 12 13	40.5
+G	family:.AppleSystemUIFont;size:13	Native	HI	1	1 3 12 13	50.56
+G	family:.AppleSystemUIFont;size:13	Qt	Hamburg 28	1	1 3 74 15	216.78
+G	family:.AppleSystemUIFont;size:13	Native	Hamburg 28	1	1 3 74 16	288.2
+G	family:.AppleSystemUIFont;size:13;weight:600	Qt	HI	1	1 3 13 13	55.54
+G	family:.AppleSystemUIFont;size:13;weight:600	Native	HI	1	1 3 13 13	65.1
+G	family:.AppleSystemUIFont;size:13;weight:600	Qt	Hamburg 28	1	1 3 77 15	288.87
+G	family:.AppleSystemUIFont;size:13;weight:600	Native	Hamburg 28	1	1 3 77 16	354.82
+G	family:.AppleSystemUIFont;size:20	Qt	HI	1	1 5 17 20	86.42
+G	family:.AppleSystemUIFont;size:20	Native	HI	1	1 4 18 19	118.83
+G	family:.AppleSystemUIFont;size:20	Qt	Hamburg 28	1	1 5 105 23	466.64
+G	family:.AppleSystemUIFont;size:20	Native	Hamburg 28	1	1 4 105 23	683.56
+G	family:FiraCode Nerd Font;size:13	Qt	HI	1	1 3 15 12	45.87
+G	family:FiraCode Nerd Font;size:13	Native	HI	1	1 3 15 12	56.72
+G	family:FiraCode Nerd Font;size:13	Qt	Hamburg 28	1	1 2 79 15	215.33
+G	family:FiraCode Nerd Font;size:13	Native	Hamburg 28	1	1 2 80 15	274.55
+G	family:Notable;size:16	Qt	HI	1	0 7 21 18	183.6
+G	family:Notable;size:16	Native	HI	1	0 7 21 18	197.58
+G	family:Notable;size:16	Qt	Hamburg 28	1	0 7 130 19	927.74
+G	family:Notable;size:16	Native	Hamburg 28	1	0 7 130 18	1032.44
+G	family:Google Sans Flex;size:13;italic:1	Qt	Hamburg 28	1	0 3 76 15	197.22
+G	family:Google Sans Flex;size:13;italic:1	Native	Hamburg 28	1	0 3 77 16	318.27
+G	family:Google Sans Flex;size:20;weight:700;italic:1	Qt	Hamburg 28	1	0 5 120 23	829.31
+G	family:Google Sans Flex;size:20;weight:700;italic:1	Native	Hamburg 28	1	0 3 120 24	1012.64
+G	family:DCommon Material Symbols Rounded;size:16	Qt	settings	1	1 3 15 16	62.21
+G	family:DCommon Material Symbols Rounded;size:16	Native	settings	1	2 3 14 17	86.91
+G	family:DCommon Material Symbols Rounded;size:24	Qt	settings	1	2 4 22 25	138.04
+G	family:DCommon Material Symbols Rounded;size:24	Native	settings	1	2 3 22 24	215.45
+G	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24	Qt	settings	1	1 4 23 25	266.09
+G	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24	Native	settings	1	1 2 23 25	332.58
+G	family:DCommon Material Symbols Rounded;size:18;axes:FILL=0,GRAD=-25,opsz=24,wght=400	Qt	settings	1	2 3 16 18	74.1
+G	family:DCommon Material Symbols Rounded;size:18;axes:FILL=0,GRAD=-25,opsz=24,wght=400	Native	settings	1	1 3 16 19	114.68
+G	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native		1	1 3 21 22	171.09
+G	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native		1	2 4 20 22	153.26
+G	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native	mail	1	2 6 20 20	213.9
+G	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native	home	1	3 5 19 21	183.09
+L	family:Google Sans Flex;size:10	Native	HI	1	1 2 10 10	28.42
+L	family:Google Sans Flex;size:10	Native	Hamburg 28	1	1 2 61 13	168.41
+L	family:Google Sans Flex;size:13	Native	HI	1	1 3 12 13	45
+L	family:Google Sans Flex;size:13	Native	Hamburg 28	1	1 3 76 16	259.98
+L	family:Google Sans Flex;size:14;weight:500	Native	HI	1	1 4 13 14	59.74
+L	family:Google Sans Flex;size:14;weight:500	Native	Hamburg 28	1	1 3 79 17	341.87
+L	family:Google Sans Flex;size:20	Native	HI	1	1 4 17 19	97.2
+L	family:Google Sans Flex;size:20	Native	Hamburg 28	1	1 4 109 24	564.72
+L	family:Google Sans Flex;size:24;weight:700	Native	HI	1	1 5 23 23	238.47
+L	family:Google Sans Flex;size:24;weight:700	Native	Hamburg 28	1	1 5 144 29	1258.22
+L	family:.AppleSystemUIFont;size:13	Native	HI	1	1 3 12 13	41.77
+L	family:.AppleSystemUIFont;size:13	Native	Hamburg 28	1	1 3 74 16	234.68
+L	family:.AppleSystemUIFont;size:13;weight:600	Native	HI	1	1 3 13 13	56.16
+L	family:.AppleSystemUIFont;size:13;weight:600	Native	Hamburg 28	1	1 3 77 16	302.63
+L	family:.AppleSystemUIFont;size:20	Native	HI	1	1 4 17 19	98.96
+L	family:.AppleSystemUIFont;size:20	Native	Hamburg 28	1	1 4 105 23	556.99
+L	family:FiraCode Nerd Font;size:13	Native	HI	1	1 3 15 12	47.6
+L	family:FiraCode Nerd Font;size:13	Native	Hamburg 28	1	1 2 79 15	225.09
+L	family:Notable;size:16	Native	HI	1	0 6 21 18	193.83
+L	family:Notable;size:16	Native	Hamburg 28	1	0 6 130 18	990.35
+L	family:Google Sans Flex;size:13;italic:1	Native	Hamburg 28	1	0 3 77 16	261.28
+L	family:Google Sans Flex;size:20;weight:700;italic:1	Native	Hamburg 28	1	0 4 120 24	884.32
+L	family:DCommon Material Symbols Rounded;size:16	Native	settings	1	2 3 14 17	75.6
+L	family:DCommon Material Symbols Rounded;size:24	Native	settings	1	2 3 22 24	192.45
+L	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24	Native	settings	1	1 3 23 25	312.19
+L	family:DCommon Material Symbols Rounded;size:18;axes:FILL=0,GRAD=-25,opsz=24,wght=400	Native	settings	1	2 3 16 19	98.65
+L	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native		1	2 3 20 22	162.08
+L	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native		1	2 4 20 22	149.68
+L	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native	mail	1	2 6 20 20	217.57
+L	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native	home	1	4 5 18 21	170.5
+G	family:Google Sans Flex;size:10	Qt	HI	2	1 5 18 20	72.3
+G	family:Google Sans Flex;size:10	Native	HI	2	1 4 20 19	132.65
+G	family:Google Sans Flex;size:10	Qt	Hamburg 28	2	1 5 121 23	413.27
+G	family:Google Sans Flex;size:10	Native	Hamburg 28	2	1 3 122 24	788.43
+G	family:Google Sans Flex;size:13	Qt	HI	2	1 6 23 25	122.32
+G	family:Google Sans Flex;size:13	Native	HI	2	2 6 24 25	201.2
+G	family:Google Sans Flex;size:13	Qt	Hamburg 28	2	1 6 152 30	707.34
+G	family:Google Sans Flex;size:13	Native	Hamburg 28	2	2 5 152 31	1182.27
+G	family:Google Sans Flex;size:14;weight:500	Qt	HI	2	2 7 26 27	209.93
+G	family:Google Sans Flex;size:14;weight:500	Native	HI	2	2 6 26 27	256.81
+G	family:Google Sans Flex;size:14;weight:500	Qt	Hamburg 28	2	2 6 158 34	1157.5
+G	family:Google Sans Flex;size:14;weight:500	Native	Hamburg 28	2	2 6 158 34	1443.13
+G	family:Google Sans Flex;size:20	Qt	HI	2	2 10 33 39	290.57
+G	family:Google Sans Flex;size:20	Native	HI	2	3 10 34 39	403.08
+G	family:Google Sans Flex;size:20	Qt	Hamburg 28	2	2 9 220 47	1677.45
+G	family:Google Sans Flex;size:20	Native	Hamburg 28	2	3 9 219 48	2349.37
+G	family:Google Sans Flex;size:24;weight:700	Qt	HI	2	3 12 47 47	873.69
+G	family:Google Sans Flex;size:24;weight:700	Native	HI	2	3 11 47 46	959.39
+G	family:Google Sans Flex;size:24;weight:700	Qt	Hamburg 28	2	3 11 287 58	4568.89
+G	family:Google Sans Flex;size:24;weight:700	Native	Hamburg 28	2	3 10 286 57	5074.24
+G	family:.AppleSystemUIFont;size:13	Qt	HI	2	2 7 23 25	144.07
+G	family:.AppleSystemUIFont;size:13	Native	HI	2	2 6 24 25	188.31
+G	family:.AppleSystemUIFont;size:13	Qt	Hamburg 28	2	2 6 147 30	785.55
+G	family:.AppleSystemUIFont;size:13	Native	Hamburg 28	2	2 5 147 30	1082.62
+G	family:.AppleSystemUIFont;size:13;weight:600	Qt	HI	2	1 7 25 25	201.45
+G	family:.AppleSystemUIFont;size:13;weight:600	Native	HI	2	2 6 26 25	246.8
+G	family:.AppleSystemUIFont;size:13;weight:600	Qt	Hamburg 28	2	1 6 153 30	1067.11
+G	family:.AppleSystemUIFont;size:13;weight:600	Native	Hamburg 28	2	2 5 154 30	1369.03
+G	family:.AppleSystemUIFont;size:20	Qt	HI	2	2 10 34 39	343.16
+G	family:.AppleSystemUIFont;size:20	Native	HI	2	3 10 34 39	410.65
+G	family:.AppleSystemUIFont;size:20	Qt	Hamburg 28	2	2 10 209 46	1868.13
+G	family:.AppleSystemUIFont;size:20	Native	Hamburg 28	2	3 9 209 47	2344.53
+G	family:FiraCode Nerd Font;size:13	Qt	HI	2	2 5 30 24	168.98
+G	family:FiraCode Nerd Font;size:13	Native	HI	2	2 5 30 24	221.04
+G	family:FiraCode Nerd Font;size:13	Qt	Hamburg 28	2	2 4 158 30	790.37
+G	family:FiraCode Nerd Font;size:13	Native	Hamburg 28	2	2 3 159 30	1070.42
+G	family:Notable;size:16	Qt	HI	2	1 14 42 37	735.87
+G	family:Notable;size:16	Native	HI	2	0 14 42 37	798.8
+G	family:Notable;size:16	Qt	Hamburg 28	2	1 14 260 37	3719.36
+G	family:Notable;size:16	Native	Hamburg 28	2	0 14 261 37	4122.16
+G	family:Google Sans Flex;size:13;italic:1	Qt	Hamburg 28	2	0 6 152 30	708.54
+G	family:Google Sans Flex;size:13;italic:1	Native	Hamburg 28	2	1 5 153 31	1202.8
+G	family:Google Sans Flex;size:20;weight:700;italic:1	Qt	Hamburg 28	2	0 9 240 47	3332.38
+G	family:Google Sans Flex;size:20;weight:700;italic:1	Native	Hamburg 28	2	1 9 240 49	3624.22
+G	family:DCommon Material Symbols Rounded;size:16	Qt	settings	2	3 6 29 33	246.41
+G	family:DCommon Material Symbols Rounded;size:16	Native	settings	2	4 5 28 32	330.15
+G	family:DCommon Material Symbols Rounded;size:24	Qt	settings	2	4 9 44 49	554.82
+G	family:DCommon Material Symbols Rounded;size:24	Native	settings	2	4 8 44 49	777.15
+G	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24	Qt	settings	2	3 7 45 50	1081.8
+G	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24	Native	settings	2	2 6 46 51	1260.7
+G	family:DCommon Material Symbols Rounded;size:18;axes:FILL=0,GRAD=-25,opsz=24,wght=400	Qt	settings	2	3 7 33 37	297.83
+G	family:DCommon Material Symbols Rounded;size:18;axes:FILL=0,GRAD=-25,opsz=24,wght=400	Native	settings	2	3 6 33 37	426.7
+G	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native		2	3 7 41 44	655.57
+G	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native		2	4 8 40 44	601.45
+G	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native	mail	2	4 12 40 40	870.33
+G	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native	home	2	8 10 36 42	690.16
+L	family:Google Sans Flex;size:10	Native	HI	2	2 4 19 19	112.54
+L	family:Google Sans Flex;size:10	Native	Hamburg 28	2	2 4 121 24	658.49
+L	family:Google Sans Flex;size:13	Native	HI	2	2 6 24 25	180.6
+L	family:Google Sans Flex;size:13	Native	Hamburg 28	2	2 5 152 31	1045.66
+L	family:Google Sans Flex;size:14;weight:500	Native	HI	2	2 6 26 27	236.53
+L	family:Google Sans Flex;size:14;weight:500	Native	Hamburg 28	2	2 6 158 34	1312.23
+L	family:Google Sans Flex;size:20	Native	HI	2	3 10 34 39	388.78
+L	family:Google Sans Flex;size:20	Native	Hamburg 28	2	3 9 219 48	2254.71
+L	family:Google Sans Flex;size:24;weight:700	Native	HI	2	3 11 47 46	953.45
+L	family:Google Sans Flex;size:24;weight:700	Native	Hamburg 28	2	3 10 286 57	5039.19
+L	family:.AppleSystemUIFont;size:13	Native	HI	2	2 6 24 25	167.29
+L	family:.AppleSystemUIFont;size:13	Native	Hamburg 28	2	2 5 147 30	947.38
+L	family:.AppleSystemUIFont;size:13;weight:600	Native	HI	2	2 6 25 25	225.64
+L	family:.AppleSystemUIFont;size:13;weight:600	Native	Hamburg 28	2	2 5 154 30	1234.66
+L	family:.AppleSystemUIFont;size:20	Native	HI	2	3 10 34 39	396.13
+L	family:.AppleSystemUIFont;size:20	Native	Hamburg 28	2	3 9 209 47	2250.05
+L	family:FiraCode Nerd Font;size:13	Native	HI	2	2 5 30 24	196.43
+L	family:FiraCode Nerd Font;size:13	Native	Hamburg 28	2	2 4 159 30	932.72
+L	family:Notable;size:16	Native	HI	2	0 14 42 37	775.13
+L	family:Notable;size:16	Native	Hamburg 28	2	0 14 260 37	3970.02
+L	family:Google Sans Flex;size:13;italic:1	Native	Hamburg 28	2	1 5 152 31	1059.02
+L	family:Google Sans Flex;size:20;weight:700;italic:1	Native	Hamburg 28	2	1 9 240 49	3527.88
+L	family:DCommon Material Symbols Rounded;size:16	Native	settings	2	4 6 28 32	309.83
+L	family:DCommon Material Symbols Rounded;size:24	Native	settings	2	4 8 44 49	770.92
+L	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24	Native	settings	2	2 6 46 51	1255.23
+L	family:DCommon Material Symbols Rounded;size:18;axes:FILL=0,GRAD=-25,opsz=24,wght=400	Native	settings	2	4 7 32 37	407.14
+L	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native		2	3 7 41 44	650.91
+L	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native		2	4 8 40 44	600.25
+L	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native	mail	2	4 12 40 40	872.38
+L	family:DCommon Material Symbols Rounded;size:22;axes:FILL=1	Native	home	2	8 10 36 42	683.71
