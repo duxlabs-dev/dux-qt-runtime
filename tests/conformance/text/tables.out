@@ -1,0 +1,111 @@
+<table><tr><td>a</td><td>bb b</td></tr><tr><td>ccc</td><td>d</td></tr></table>
+  free 55.0 40.0 55.0 40.0 12.5 1
+  wrapped 55.0 40.0 100.0 40.0 12.5 1
+  anywhere 55.0 40.0 60.0 40.0 12.5 1
+  whole 55.0 40.0 100.0 40.0 12.5 1
+  wide 55.0 40.0 400.0 40.0 12.5 1
+<table border=1><tr><td>a</td><td>some words that go on for a while</td></tr></table>
+  free 223.0 25.0 223.0 25.0 12.5 1
+  wrapped 223.0 59.0 100.0 59.0 12.5 1
+  anywhere 223.0 110.0 60.0 110.0 12.5 1
+  whole 223.0 25.0 223.0 25.0 12.5 1
+  wide 223.0 25.0 400.0 25.0 12.5 1
+<table border=3 cellspacing=5 cellpadding=7><tr><td>a</td><td>some words that go on for a while</td></tr></table>
+  free 272.0 53.0 272.0 53.0 12.5 1
+  wrapped 272.0 138.0 107.0 138.0 12.5 1
+  anywhere 272.0 427.0 81.0 427.0 12.5 1
+  whole 272.0 53.0 272.0 53.0 12.5 1
+  wide 272.0 53.0 400.0 53.0 12.5 1
+<table width=100%><tr><td>a</td><td>bb b</td></tr></table>
+  free 41.0 21.0 41.0 21.0 12.5 1
+  wrapped 41.0 21.0 100.0 21.0 12.5 1
+  anywhere 41.0 21.0 60.0 21.0 12.5 1
+  whole 41.0 21.0 100.0 21.0 12.5 1
+  wide 41.0 21.0 400.0 21.0 12.5 1
+<table width=300><tr><td width=50>a</td><td>bb b</td></tr></table>
+  free 300.0 21.0 300.0 21.0 12.5 1
+  wrapped 300.0 21.0 300.0 21.0 12.5 1
+  anywhere 300.0 21.0 300.0 21.0 12.5 1
+  whole 300.0 21.0 300.0 21.0 12.5 1
+  wide 300.0 21.0 400.0 21.0 12.5 1
+<table width="100%"><tr><td width="30%">a</td><td>some words that go on for a while</td><td>c</td></tr></table>
+  free 227.0 21.0 227.0 21.0 12.5 1
+  wrapped 227.0 55.0 100.0 55.0 12.5 1
+  anywhere 227.0 157.0 60.0 157.0 12.5 1
+  whole 227.0 21.0 227.0 21.0 12.5 1
+  wide 227.0 21.0 400.0 21.0 12.5 1
+<table><tr><th>head</th><td align=right>b</td></tr><tr><td colspan=2>some words that go on for a while</td></tr></table>
+  free 209.0 40.0 209.0 40.0 12.5 1
+  wrapped 209.0 74.0 100.0 74.0 12.5 1
+  anywhere 209.0 125.0 60.0 125.0 12.5 1
+  whole 209.0 40.0 209.0 40.0 12.5 1
+  wide 209.0 40.0 400.0 40.0 12.5 1
+<table border=1><tr><td rowspan=2 valign=middle>a<br>a<br>a</td><td>b<br>b</td></tr><tr><td>c</td></tr></table>
+  free 29.0 63.0 29.0 63.0 12.5 1
+  wrapped 29.0 63.0 100.0 63.0 12.5 1
+  anywhere 29.0 63.0 60.0 63.0 12.5 1
+  whole 29.0 63.0 100.0 63.0 12.5 1
+  wide 29.0 63.0 400.0 63.0 12.5 1
+x<table><tr><td>some words that go on for a while</td><td>some words that go on for a while</td></tr></table>y
+  free 412.0 55.0 412.0 55.0 12.5 1
+  wrapped 412.0 123.0 100.0 123.0 12.5 1
+  anywhere 412.0 225.0 60.0 225.0 12.5 1
+  whole 412.0 55.0 412.0 55.0 12.5 1
+  wide 412.0 72.0 400.0 72.0 12.5 1
+<p>before</p><table><tr><td><p>in p</p><p>two</p></td></tr></table><p>after</p>
+  free 40.1 96.0 40.1 96.0 12.5 1
+  wrapped 40.1 96.0 100.0 96.0 12.5 1
+  anywhere 40.1 96.0 60.0 96.0 12.5 1
+  whole 40.1 96.0 100.0 96.0 12.5 1
+  wide 40.1 96.0 400.0 96.0 12.5 1
+<table border=1 style="border-collapse:collapse"><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>
+  free 23.0 40.0 23.0 40.0 12.5 1
+  wrapped 23.0 40.0 100.0 40.0 12.5 1
+  anywhere 23.0 40.0 60.0 40.0 12.5 1
+  whole 23.0 40.0 100.0 40.0 12.5 1
+  wide 23.0 40.0 400.0 40.0 12.5 1
+<table><tr><td>a<table border=1><tr><td>in</td></tr></table></td><td>b</td></tr></table>
+  free 34.0 46.0 34.0 46.0 12.5 1
+  wrapped 34.0 46.0 100.0 46.0 12.5 1
+  anywhere 34.0 46.0 60.0 46.0 12.5 1
+  whole 34.0 46.0 100.0 46.0 12.5 1
+  wide 34.0 46.0 400.0 46.0 12.5 1
+<table height=90 align=center><tr><td>a</td></tr></table>
+  free 12.0 90.0 12.0 90.0 12.5 1
+  wrapped 12.0 90.0 100.0 90.0 12.5 1
+  anywhere 12.0 90.0 60.0 90.0 12.5 1
+  whole 12.0 90.0 100.0 90.0 12.5 1
+  wide 12.0 90.0 400.0 90.0 12.5 1
+<blockquote><table><tr><td>a</td></tr></table></blockquote>
+  free 92.0 33.0 92.0 33.0 12.5 1
+  wrapped 92.0 33.0 100.0 33.0 12.5 1
+  anywhere 92.0 33.0 92.0 33.0 12.5 1
+  whole 92.0 33.0 100.0 33.0 12.5 1
+  wide 92.0 33.0 400.0 33.0 12.5 1
+<ul><li><table><tr><td>a</td></tr></table></li></ul>
+  free 52.0 33.0 52.0 33.0 12.5 1
+  wrapped 52.0 33.0 100.0 33.0 12.5 1
+  anywhere 52.0 33.0 60.0 33.0 12.5 1
+  whole 52.0 33.0 100.0 33.0 12.5 1
+  wide 52.0 33.0 400.0 33.0 12.5 1
+|a|b|
+|-|:-:|
+|1|2 2|
+
+  free 47.0 56.0 47.0 56.0 12.5 1
+  wrapped 47.0 56.0 100.0 56.0 12.5 1
+  anywhere 47.0 56.0 60.0 56.0 12.5 1
+  whole 47.0 56.0 100.0 56.0 12.5 1
+  wide 47.0 56.0 400.0 56.0 12.5 1
+before
+
+|a|b|
+|-|-|
+|1|some words that go on for a while|
+
+after
+  free 233.0 90.0 233.0 90.0 12.5 1
+  wrapped 233.0 141.0 100.0 141.0 12.5 1
+  anywhere 233.0 243.0 60.0 243.0 12.5 1
+  whole 233.0 90.0 233.0 90.0 12.5 1
+  wide 233.0 90.0 400.0 90.0 12.5 1

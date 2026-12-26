@@ -1,0 +1,29 @@
+hoveredLink "1"
+hovered "1" "1"
+hoveredLink ""
+hovered "" ""
+below true
+below pressed 35 8
+below clicked 35 8
+hoveredLink "1"
+hovered "1" "1"
+activated 1 1
+hoveredLink "3"
+hovered "3" "3"
+hoveredLink ""
+hovered "" ""
+below false
+activated only 1
+below true
+below pressed 35 48
+below clicked 35 48
+below pressed 5 88
+below clicked 5 88
+rich hovered "1"
+below false
+rich activated 1
+below true
+below pressed 40 128
+below clicked 40 128
+rich hovered ""
+below false

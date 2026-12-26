@@ -1,0 +1,14 @@
+given 40 68
+"a\n\nb" 40 48 26 40
+"- a\n- b" 34 50 24 40
+"a  \nb" 34 50 24 40
+"# a\n\nb" 50 70 35 56
+"> a\n\n> b" 34 50 24 40
+"a\n\n---\n\nb" 51 79 38 63
+"```\na\nb\n```\nc" 49 67 34 55
+"p\n\n    a\n\nq" 50 77 38 62
+"1. a\n   - b\n\nc" 51 79 38 63
+another text 34
+another size 52
+again 52
+from plain 40
