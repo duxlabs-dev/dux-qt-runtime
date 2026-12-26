@@ -1,0 +1,43 @@
+implicitWidth 0
+text 
+length 0
+color #000000
+selectionColor #000080
+selectedTextColor #ffffff
+horizontalAlignment 1
+effectiveHorizontalAlignment 1
+verticalAlignment 32
+wrapMode 0
+readOnly false
+cursorVisible false
+cursorPosition 0
+cursorDelegate null
+overwriteMode false
+selectionStart 0
+selectionEnd 0
+selectedText 
+maximumLength 32767
+validator null
+inputMask 
+inputMethodHints 0
+acceptableInput true
+echoMode 0
+activeFocusOnPress true
+passwordCharacter ●
+passwordMaskDelay 0
+displayText 
+preeditText 
+autoScroll true
+selectByMouse true
+mouseSelectionMode 0
+persistentSelection false
+canUndo false
+canRedo false
+inputMethodComposing false
+contentWidth 0
+renderType 0
+padding 0
+topPadding 0
+leftPadding 0
+rightPadding 0
+bottomPadding 0

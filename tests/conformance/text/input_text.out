@@ -1,0 +1,46 @@
+implicitWidth 29
+insert
+textEdited
+text hello yo
+implicitWidth 47
+displayText hello yo
+cursorPosition 8
+select
+selectedText el
+cursorPosition 3
+remove
+textEdited
+text llo yo
+implicitWidth 32
+displayText llo yo
+selectedText l
+cursorPosition 1
+cut
+textEdited
+text lo yo
+implicitWidth 29
+displayText lo yo
+selectedText 
+cursorPosition 0
+password
+implicitWidth 26
+displayText •••••
+echoMode 2
+text
+text other
+cursorPosition 5
+clear
+text 
+implicitWidth 0
+displayText 
+cursorPosition 0
+visible
+cursorVisible true
+readOnly true
+cursorVisible false
+readOnly false
+text 12
+implicitWidth 11
+displayText ••
+cursorPosition 2
+2 12

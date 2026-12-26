@@ -1,0 +1,41 @@
+implicitWidth 0
+text 
+color #000000
+selectionColor #000080
+selectedTextColor #ffffff
+horizontalAlignment 1
+effectiveHorizontalAlignment 1
+verticalAlignment 32
+wrapMode 0
+lineCount 1
+length 0
+contentWidth 0
+paintedWidth 0
+textFormat 0
+readOnly false
+cursorVisible false
+cursorPosition 0
+cursorDelegate null
+overwriteMode false
+selectionStart 0
+selectionEnd 0
+selectedText 
+activeFocusOnPress true
+persistentSelection false
+textMargin 0
+inputMethodHints 0
+selectByKeyboard true
+selectByMouse true
+mouseSelectionMode 0
+canUndo false
+canRedo false
+inputMethodComposing false
+renderType 0
+hoveredLink 
+padding 0
+topPadding 0
+leftPadding 0
+rightPadding 0
+bottomPadding 0
+preeditText 
+tabStopDistance 80
