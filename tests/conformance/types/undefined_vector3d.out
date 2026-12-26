@@ -1,0 +1,2 @@
+Error: Cannot assign [undefined] to QVector3D
+object QVector3D(1, 2, 3)

@@ -1,0 +1,2 @@
+Error: Cannot assign [undefined] to QVector4D
+object QVector4D(1, 2, 3, 4)

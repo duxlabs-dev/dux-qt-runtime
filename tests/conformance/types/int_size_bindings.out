@@ -1,0 +1,7 @@
+d QSize(5, 0)
+c QSize(0, 0)
+b QSize(0, 3)
+a QSize(0, 0)
+W file:///conformance/types/int_size_bindings.qml:4:14: Unable to assign double to int
+W file:///conformance/types/int_size_bindings.qml:5:30: Unable to assign [undefined] to int
+W file:///conformance/types/int_size_bindings.qml:6:30: Unable to assign double to int

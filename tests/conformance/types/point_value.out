@@ -1,0 +1,3 @@
+object QPointF(1, 2)
+true true true true
+QPointF(1, 7) QPointF(1, 2) false

@@ -1,0 +1,2 @@
+Error: Cannot assign [undefined] to QVector2D
+object QVector2D(1, 2)

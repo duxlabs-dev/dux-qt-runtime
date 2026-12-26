@@ -1,0 +1,23 @@
+whole QSize(5, 5)
+var [QSize(10, 5),QSize(5, 5)]
+back QSize(10, 5)
+real QSizeF(10, 5)
+member int QSize(7, 5)
+member real QSize(8, 5)
+member real 2 QSize(8, 7)
+member str QSize(8, 8)
+eq true
+undefined QSize(0, 0)
+keys [width,height]
+str QSize(7, 8)
+3
+QSize(0, 0)
+p QSize(7, 8) 7 8 object
+QSize(10, 11)
+o QSize(7, 8) 7 8 object
+n QSize(5, 6) 5 6 object
+m QSize(-2, -3) -2 -3 object
+l QSize(3, 4) 3 4 object
+k QSize(3, 4) 3 4 object
+j QSize(7, 8) 7 8 object
+i QSize(2, 3) 2 3 object

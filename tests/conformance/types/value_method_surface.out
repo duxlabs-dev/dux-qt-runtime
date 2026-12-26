@@ -1,0 +1,7 @@
+["plus,minus,times,dotProduct,length,normalized,fuzzyEquals,toVector3d,toVector4d"]
+["plus,minus,times,dotProduct,crossProduct,length,normalized,fuzzyEquals,toVector2d,toVector4d"]
+["plus,minus,times,dotProduct,length,normalized,fuzzyEquals,toVector2d,toVector3d"]
+["plus,minus,times,dotProduct,length,normalized,fuzzyEquals,toVector4d,inverted,conjugated,toEulerAngles"]
+["plus,minus,times,fuzzyEquals,translate,rotate,scale,lookAt,transposed,inverted,determinant,row,column,map,mapRect"]
+["alpha,lighter,darker,tint"]
+[""]

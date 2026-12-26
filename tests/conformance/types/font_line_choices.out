@@ -1,0 +1,20 @@
+QFont(Google Sans Flex,-1,20,5,400,0,0,0,0,0,0,0,0,0,0,16385,,0,0) true false true
+QFont(Google Sans Flex,-1,20,5,400,0,0,0,0,0,0,0,0,0,0,8193,,0,0) false true true
+QFont(DM Serif Display,-1,20,5,400,0,0,0,0,0,0,0,0,0,0,16385,,0,0) true false true
+QFont(DM Serif Display,-1,20,5,400,0,0,0,0,0,0,0,0,0,0,16385,,0,0) true false true
+QFont(Google Sans Flex,-1,9,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) false false true
+inherited true true
+52 52 56 28 27.40625 0
+a QFont(Google Sans Flex,-1,20,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+heard false
+b QFont(Google Sans Flex,-1,20,5,400,0,0,0,0,0,0,0,0,0,0,24577,,0,0)
+b QFont(Google Sans Flex,-1,20,5,400,0,0,0,0,0,0,0,0,0,0,28673,,0,0)
+same false
+b QFont(Google Sans Flex,-1,20,5,400,0,0,0,0,0,0,0,0,0,0,12289,,0,0)
+b QFont(Google Sans Flex,-1,20,5,400,0,0,0,0,0,0,0,0,0,0,4097,,0,0)
+b QFont(Google Sans Flex,-1,20,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+same true
+true {"family":"Google Sans Flex","styleName":"","bold":false,"weight":400,"italic":false,"underline":false,"overline":false,"strikeout":false,"pointSize":6.75,"pixelSize":9,"capitalization":0,"letterSpacing":0,"wordSpacing":0,"hintingPreference":0,"kerning":true,"preferShaping":true,"features":{},"variableAxes":{},"contextFontMerging":true,"preferTypoLineMetrics":false}
+false true [family,styleName,bold,weight,italic,underline,overline,strikeout,pointSize,pixelSize,capitalization,letterSpacing,wordSpacing,hintingPreference,kerning,preferShaping,features,variableAxes,contextFontMerging,preferTypoLineMetrics]
+true
+false

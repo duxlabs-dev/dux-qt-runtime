@@ -1,0 +1,37 @@
+-- file:///a/b%20c.png
+-- file:///a/b c.png
+-- FILE:///a/b c.png
+-- file:///a/%62 c.png
+-- file:///a/b/../b c.png
+changed file:///a/b/../b c.png
+-- file:///a/b%2Fc.png
+changed file:///a/b%2Fc.png
+-- file:///a/b/c.png
+changed file:///a/b/c.png
+-- http://Host.org/x
+changed http://host.org/x
+-- http://host.org/x
+-- http://host.org/x/
+changed http://host.org/x/
+-- http://host.org/%41
+changed http://host.org/A
+-- http://host.org/A
+-- http://host.org/%7e
+changed http://host.org/~
+-- http://host.org/~
+-- http://host.org/%c3%a9
+changed http://host.org/é
+-- http://host.org/é
+-- http://host.org/%C3%A9
+-- http://host.org/?a=%26
+changed http://host.org/?a=%26
+-- http://host.org/?a=&
+changed http://host.org/?a=&
+-- http://host.org/%
+changed http://host.org/%25
+-- http://host.org/%25
+-- 
+changed 
+-- x\y
+changed x%5Cy
+-- x%5Cy

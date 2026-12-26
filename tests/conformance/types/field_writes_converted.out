@@ -1,0 +1,63 @@
+family number 5
+x number 5
+family nan nan
+x nan NaN
+family minusZero 0
+x minusZero 0
+family big 1e+21
+x big 1e+21
+family fraction 1.5
+x fraction 1.5
+family yes true
+x yes 1
+family object ! Error: Cannot assign QJSValue to QString
+x object NaN
+family undef 
+x undef NaN
+family nul 
+x nul 0
+family list a
+x list NaN
+family url a
+x url ! Error: Cannot assign QUrl to double
+family date Thu Jan 1 00:00:00 1970 GMT
+x date 3
+family item ! Error: Cannot assign QObject* to QString
+x item NaN
+family text 7
+x text 7
+family bad x
+x bad NaN
+bold minusZero false
+bold url ! Error: Cannot assign QUrl to bool
+function ! Cannot assign JavaScript function to value-type property
+function ! Cannot assign JavaScript function to value-type property
+function NaN
+url ! Error: Cannot assign QUrl to double
+after QPointF(1, 2)
+W QFont::setPointSize: Point size <= 0 (0), must be greater than 0
+font false
+font ! Error: Qt.font(): Invalid argument: no valid font subproperties specified
+W QString::arg: Argument missing: "a", 18446744073709551615
+-1
+W QString::arg: Argument missing: "a", 18446744073709551611
+-5
+W QString::arg: Argument missing: "a", 5
+5
+W QString::arg: Argument missing: "a", 1.5
+1.5
+W QString::arg: Argument missing: "a", -1.5
+-1.5
+W QString::arg: Argument missing: "a", 1e+10
+1e+10
+W QString::arg: Argument missing: "a", 2147483647
+2147483647
+W QString::arg: Argument missing: "a", 18446744071562067969
+-2147483647
+W QString::arg: Argument missing: "a", nan
+nan
+arg ! Error: String.arg(): Invalid arguments
+arg ! Error: String.arg(): Invalid arguments
+radix ! Error: Number.prototype.toString: 1 is not a valid radix
+radix ! Error: Number.prototype.toString: 0 is not a valid radix
+delete true

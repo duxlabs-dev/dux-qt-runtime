@@ -1,0 +1,2 @@
+Error: Cannot assign [undefined] to QPointF
+object QPointF(1, 2)

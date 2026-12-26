@@ -1,0 +1,4 @@
+changed QRectF(2, 3, 4, 5)
+changed QRectF(7, 3, 4, 5)
+changed QRectF(7, 3, 4, 8)
+7 11 3 11

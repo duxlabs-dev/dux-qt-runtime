@@ -1,0 +1,50 @@
+#add8e6
+"light blue"
+ written #add8e6
+ Qt.color #add8e6
+ Qt.colorEqual true
+"light\tblue"
+ written #add8e6
+ Qt.color #add8e6
+ Qt.colorEqual true
+" lightblue "
+ written #add8e6
+ Qt.color #add8e6
+ Qt.colorEqual true
+"Light Goldenrod Yellow"
+ written #fafad2
+ Qt.color #fafad2
+ Qt.colorEqual false
+"trans parent"
+ written #00000000
+ Qt.color #00000000
+ Qt.colorEqual false
+"light\nblue"
+ written #000000
+ Qt.color Error: "light
+blue" is not a valid color name
+ Qt.colorEqual Error: Qt.colorEqual(): Invalid color name
+"light blue"
+ written #000000
+ Qt.color Error: "light blue" is not a valid color name
+ Qt.colorEqual Error: Qt.colorEqual(): Invalid color name
+"#8abc"
+ written #000000
+ Qt.color Error: "#8abc" is not a valid color name
+ Qt.colorEqual Error: Qt.colorEqual(): Invalid color name
+"# abc"
+ written #000000
+ Qt.color Error: "# abc" is not a valid color name
+ Qt.colorEqual Error: Qt.colorEqual(): Invalid color name
+"#ff 0000"
+ written #000000
+ Qt.color Error: "#ff 0000" is not a valid color name
+ Qt.colorEqual Error: Qt.colorEqual(): Invalid color name
+"#80aabbcc"
+ written #80aabbcc
+ Qt.color #80aabbcc
+ Qt.colorEqual false
+"rebeccapurple"
+ written #000000
+ Qt.color Error: "rebeccapurple" is not a valid color name
+ Qt.colorEqual Error: Qt.colorEqual(): Invalid color name

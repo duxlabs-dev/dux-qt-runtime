@@ -1,0 +1,2 @@
+Error: Cannot assign QString to QEasingCurve
+object QEasingCurve(InQuad, 1, 1.70158, 0.3, )

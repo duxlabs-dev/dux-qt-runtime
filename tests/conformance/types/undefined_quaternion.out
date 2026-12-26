@@ -1,0 +1,2 @@
+Error: Cannot assign [undefined] to QQuaternion
+object QQuaternion(1, 2, 3, 4)

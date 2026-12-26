@@ -1,0 +1,2 @@
+Error: Cannot assign [undefined] to QSizeF
+object QSizeF(2, 3)

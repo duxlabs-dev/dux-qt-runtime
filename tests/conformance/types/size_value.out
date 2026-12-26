@@ -1,0 +1,3 @@
+object QSizeF(2, 3)
+true true true true
+QSizeF(2, 4) QSizeF(2, 3) false

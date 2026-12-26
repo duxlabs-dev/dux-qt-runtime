@@ -1,0 +1,18 @@
+QSizeF(0.333333, 1e+12) QPointF(0, 1e-07) QPointF(inf, -inf) QRectF(123457, 1.23457e+06, 0.3, 1e+21) QVector3D(0.333333, nan, 1e+12) QVector2D(0.1, 1e-09) QSizeF(0.333333, nan) [QSizeF(0.333333, nan)] QQuaternion(0.333333, 0, 0, nan)
+fs 12
+fnull 12
+f 12
+q QRectF(nan, 0, 0, 0)
+vs QVector3D(nan, 0, 0)
+v QVector3D(nan, 0, 0)
+arr QSizeF(3, -1)
+bool QSizeF(1, -1)
+null QSizeF(0, -1)
+num QSizeF(4, -1)
+str QSizeF(nan, -1)
+undef QSizeF(-1, -1)
+nan QSizeF(nan, -1)
+W file:///conformance/types/value_field_bindings.qml:5:6: Unable to assign [undefined] to double
+W file:///conformance/types/value_field_bindings.qml:14:6: Unable to assign double to int
+W file:///conformance/types/value_field_bindings.qml:15:6: Unable to assign null to int
+W file:///conformance/types/value_field_bindings.qml:16:6: Unable to assign QString to int

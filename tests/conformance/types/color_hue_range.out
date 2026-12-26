@@ -1,0 +1,15 @@
+W QColor::fromHslF: HSL parameters out of range
+W QColor::fromHsvF: HSV parameters out of range
+-2 #ff0000 #800000 #808080 #000000 #808080 #000000 #000000 #000000
+-1 #808080 #808080 #808080 #000000 #808080 #000000 #808080 #808080
+W QColor::fromHslF: HSL parameters out of range
+W QColor::fromHsvF: HSV parameters out of range
+-0.5 #ff0000 #800000 #808080 #000000 #808080 #000000 #000000 #000000
+W QColor::fromHslF: HSL parameters out of range
+W QColor::fromHsvF: HSV parameters out of range
+-0.0001 #ff0000 #800000 #808080 #000000 #808080 #000000 #000000 #000000
+0 #ff0000 #800000 #808080 #000000 #808080 #000000 #ff0000 #800000
+1 #ff0000 #800000 #00ffff #ffffff #008080 #00ffff #ff0000 #800000
+W QColor::fromHslF: HSL parameters out of range
+W QColor::fromHsvF: HSV parameters out of range
+1.5 #ff0000 #800000 #00ffff #ffffff #008080 #00ffff #000000 #000000

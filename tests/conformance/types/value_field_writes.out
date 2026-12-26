@@ -1,0 +1,19 @@
+nan QSizeF(nan, -1)
+undef QSizeF(nan, -1)
+null QSizeF(0, -1)
+str QSizeF(nan, -1)
+obj QSizeF(nan, -1)
+arr QSizeF(3, -1)
+rect QRectF(0, 0, nan, 0)
+p QPointF(nan, 0)
+v QVector3D(nan, 0, 0)
+font Cannot assign QString to int
+fontn Cannot assign double to int
+bold true
+fam 
+no QSizeF(3, -1)
+whole QSizeF(-1, -1)
+whole0 QSizeF(-1, -1)
+whole1 QSizeF(3, -1)
+whole2 Cannot assign [undefined] to QSizeF
+whole3 Cannot assign QString to QSizeF

@@ -1,0 +1,228 @@
+W QColor::setAlphaF: invalid value -1
+a -1 #00ff0000 0 1
+W QColor::setAlphaF: invalid value -0.001
+a -0.001 #00ff0000 0 1
+W QColor::setAlphaF: invalid value 1.001
+a 1.001 #ff0000 1 1
+W QColor::setAlphaF: invalid value 2
+a 2 #ff0000 1 1
+W QColor::setAlphaF: invalid value nan
+a NaN #00ff0000 0 1
+W QColor::setAlphaF: invalid value 1
+a 1.0000001 #ff0000 1 1
+W QColor::setAlphaF: invalid value nan
+a undefined #00ff0000 0 1
+W QColor::setAlphaF: invalid value nan
+a x #00ff0000 0 1
+W QColor::setAlphaF: invalid value nan
+a [object Object] #00ff0000 0 1
+hsvHue -1 #80ffffff 0.501960813999176 1
+W QColor::setHsvF: HSV parameters out of range
+hsvHue -0.001 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvHue 1.001 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvHue 2 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvHue NaN #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvHue 1.0000001 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvHue undefined #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvHue x #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvHue [object Object] #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvSaturation -1 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvSaturation -0.001 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvSaturation 1.001 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvSaturation 2 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvSaturation NaN #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvSaturation 1.0000001 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvSaturation undefined #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvSaturation x #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvSaturation [object Object] #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvValue -1 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvValue -0.001 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvValue 1.001 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvValue 2 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvValue NaN #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvValue 1.0000001 #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvValue undefined #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvValue x #000000 1 0
+W QColor::setHsvF: HSV parameters out of range
+hsvValue [object Object] #000000 1 0
+hslHue -1 #80808080 0.501960813999176 0.5000076293945312
+W QColor::setHslF: HSL parameters out of range
+hslHue -0.001 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslHue 1.001 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslHue 2 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslHue NaN #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslHue 1.0000001 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslHue undefined #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslHue x #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslHue [object Object] #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslSaturation -1 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslSaturation -0.001 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslSaturation 1.001 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslSaturation 2 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslSaturation NaN #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslSaturation 1.0000001 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslSaturation undefined #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslSaturation x #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslSaturation [object Object] #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslLightness -1 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslLightness -0.001 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslLightness 1.001 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslLightness 2 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslLightness NaN #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslLightness 1.0000001 #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslLightness undefined #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslLightness x #000000 1 0
+W QColor::setHslF: HSL parameters out of range
+hslLightness [object Object] #000000 1 0
+rgba #000000
+rgba #00ff0000
+hsla #808080
+hsla #808080
+hsla #0000ffff
+hsva #808080
+hsva #000000
+hsva #0000ffff
+W QColor::setAlphaF: invalid value -1
+alpha #00ff0000
+lighter #ff0000
+darker #ff0000
+Color #000000
+Color #000000
+W QColor::setAlphaF: invalid value -1
+Color #00ff0000
+Color #ff0000
+Color #ff0000
+Color #ff0000
+W QColor::setAlphaF: invalid value -1
+m #00000000
+m #000000
+m #000000
+rgba #ff0000
+rgba #ff0000
+hsla #ff0000
+hsla #00ffff
+hsla #00ffff
+hsva #800000
+hsva #00ffff
+hsva #00ffff
+W QColor::setAlphaF: invalid value 2
+alpha #ff0000
+lighter #ffffff
+darker #7f0000
+Color #ff0000
+W QColor::fromHslF: HSL parameters out of range
+Color #000000
+W QColor::setAlphaF: invalid value 2
+Color #ff0000
+Color #ffffff
+Color #7f0000
+Color #0000ff
+W QColor::setAlphaF: invalid value 2
+m #000000
+m #000000
+m #000000
+rgba #000000
+rgba #00ff0000
+hsla #ff0000
+hsla #808080
+hsla #0000ffff
+hsva #800000
+hsva #000000
+hsva #0000ffff
+W QColor::setAlphaF: invalid value nan
+alpha #00ff0000
+W NaN given as argument to color.lighter()
+lighter #000000
+W NaN given as argument to color.darker()
+darker #000000
+W QColor::fromRgbF: RGB parameters out of range
+Color #000000
+W QColor::fromHslF: HSL parameters out of range
+Color #000000
+W QColor::setAlphaF: invalid value nan
+Color #00ff0000
+W NaN given as argument to color.lighter()
+Color #000000
+W NaN given as argument to color.darker()
+Color #000000
+W NaN given as argument to Color.blend()
+Color #000000
+W QColor::setAlphaF: invalid value nan
+m #00000000
+W NaN given as argument to color.lighter()
+m #000000
+W NaN given as argument to color.darker()
+m #000000
+rgba #ff0000
+rgba #ff0000
+hsla #ff0000
+hsla #00ffff
+hsla #00ffff
+hsva #800000
+hsva #00ffff
+hsva #00ffff
+W QColor::setAlphaF: invalid value inf
+alpha #ff0000
+lighter #ffffff
+darker #000000
+Color #ff0000
+W QColor::fromHslF: HSL parameters out of range
+Color #000000
+W QColor::setAlphaF: invalid value inf
+Color #ff0000
+Color #ffffff
+Color #000000
+Color #0000ff
+W QColor::setAlphaF: invalid value inf
+m #000000
+m #000000
+m #000000
+escape a&lt;b&gt;&amp;&quot;'

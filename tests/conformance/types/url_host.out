@@ -1,0 +1,16 @@
+image://theme/Icon
+HTTP://EXAMPLE.ORG/X?Y=1#Z http://example.org/X?Y=1#Z http://example.org/X?Y=1#Z
+http://User:Pw@EXAMPLE.org:8080/A http://User:Pw@example.org:8080/A http://User:Pw@example.org:8080/A
+http://ExÄmple.org/Ä http://exämple.org/Ä http://exämple.org/Ä
+http://[::AB]/X http://[::ab]/X http://[::ab]/X
+file://Server/Home/X file://server/Home/X file://server/Home/X
+FILE:///Home/X file:///Home/X file:///Home/X
+qrc:/Main.QML qrc:/Main.QML qrc:/Main.QML
+image://Icon image://icon image://icon
+data:Image/PNG,AB data:Image/PNG,AB data:Image/PNG,AB
+mailto:Me@EXAMPLE.org mailto:Me@EXAMPLE.org mailto:Me@EXAMPLE.org
+http://A.B?Q=A http://a.b?Q=A http://a.b?Q=A
+http://A.B#F http://a.b#F http://a.b#F
+//HOST/x //host/x //host/x
+Rel/Path Rel/Path Rel/Path
+string http://a.b/C

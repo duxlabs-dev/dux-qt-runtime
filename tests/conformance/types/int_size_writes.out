@@ -1,0 +1,24 @@
+eq false
+eq2 [true,true,true]
+json {"width":3,"height":4}
+half QSize(1, 1) QSize(2, 2) QSize(3, 3) QSize(-1, -1) QSize(-2, -2) QSize(-3, -3) QSize(2, 2)
+obj QSize(6, 6)
+obj1 QSize(5, -1)
+point QSize(-1, -1)
+null QSize(-1, -1)
+z QSizeF(-1, -1)
+u objectQSize(-1, -1)
+str QSize(8, 8)
+str bad Cannot assign QString to QSize
+res QSize(4, 2)
+m bool QSize(1, 8)
+m null Cannot assign std::nullptr_t to int
+m str Cannot assign QString to int
+m undef QSize(0, 8)
+m big QSize(-727379968, 8)
+instance QSize(-727379968, 8)
+in true
+QSize(-1, -1) QSize(3, 3)
+QSizeF(1, 1) QSize(1, 1) QRectF(0, 0, 0, 0)
+QSize(4, 2)
+QSize(-727379968, 8)

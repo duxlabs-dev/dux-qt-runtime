@@ -1,0 +1,88 @@
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QList<int>, QList(3, 1, 2))
+i = li ! Error: Cannot assign QList<int> to int
+d = li NaN
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QList<int>, QList(3, 1, 2))
+p = li ! Error: Cannot assign QList<int> to QPointF
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QList<int>, QList(3, 1, 2))
+q = li ! Error: Cannot assign QList<int> to QRectF
+W Could not find any constructor for value type QQuickColorValueType to call with value QVariant(QList<int>, QList(3, 1, 2))
+c = li ! Error: Cannot assign QList<int> to QColor
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(QList<int>, QList(3, 1, 2))
+w = li ! Error: Cannot assign QList<int> to QVector3D
+u = li ! Error: Cannot assign QList<int> to QUrl
+dt = li ! Error: Cannot assign QList<int> to QDateTime
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QList<int>, QList(3, 1, 2))
+f = li ! Error: Cannot assign QList<int> to QFont
+o = li ! Error: Cannot assign QList<int> to QObject*
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QList<int>, QList(3, 1, 2))
+sz = li ! Error: Cannot assign QList<int> to QSizeF
+i = ls ! Error: Cannot assign QStringList to int
+d = ls NaN
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QStringList, QList(x, y))
+p = ls ! Error: Cannot assign QStringList to QPointF
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QStringList, QList(x, y))
+q = ls ! Error: Cannot assign QStringList to QRectF
+W Could not find any constructor for value type QQuickColorValueType to call with value QVariant(QStringList, QList(x, y))
+c = ls ! Error: Cannot assign QStringList to QColor
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(QStringList, QList(x, y))
+w = ls ! Error: Cannot assign QStringList to QVector3D
+u = ls ! Error: Cannot assign QStringList to QUrl
+dt = ls ! Error: Cannot assign QStringList to QDateTime
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QStringList, QList(x, y))
+f = ls ! Error: Cannot assign QStringList to QFont
+o = ls ! Error: Cannot assign QStringList to QObject*
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QStringList, QList(x, y))
+sz = ls ! Error: Cannot assign QStringList to QSizeF
+i = lr ! Error: Cannot assign QList<double> to int
+d = lr NaN
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QList<double>, QList(0.5, 1))
+p = lr ! Error: Cannot assign QList<double> to QPointF
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QList<double>, QList(0.5, 1))
+q = lr ! Error: Cannot assign QList<double> to QRectF
+W Could not find any constructor for value type QQuickColorValueType to call with value QVariant(QList<double>, QList(0.5, 1))
+c = lr ! Error: Cannot assign QList<double> to QColor
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(QList<double>, QList(0.5, 1))
+w = lr ! Error: Cannot assign QList<double> to QVector3D
+u = lr ! Error: Cannot assign QList<double> to QUrl
+dt = lr ! Error: Cannot assign QList<double> to QDateTime
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QList<double>, QList(0.5, 1))
+f = lr ! Error: Cannot assign QList<double> to QFont
+o = lr ! Error: Cannot assign QList<double> to QObject*
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QList<double>, QList(0.5, 1))
+sz = lr ! Error: Cannot assign QList<double> to QSizeF
+i = lb ! Error: Cannot assign QList<bool> to int
+d = lb NaN
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QList<bool>, QList(true))
+p = lb ! Error: Cannot assign QList<bool> to QPointF
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QList<bool>, QList(true))
+q = lb ! Error: Cannot assign QList<bool> to QRectF
+W Could not find any constructor for value type QQuickColorValueType to call with value QVariant(QList<bool>, QList(true))
+c = lb ! Error: Cannot assign QList<bool> to QColor
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(QList<bool>, QList(true))
+w = lb ! Error: Cannot assign QList<bool> to QVector3D
+u = lb ! Error: Cannot assign QList<bool> to QUrl
+dt = lb ! Error: Cannot assign QList<bool> to QDateTime
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QList<bool>, QList(true))
+f = lb ! Error: Cannot assign QList<bool> to QFont
+o = lb ! Error: Cannot assign QList<bool> to QObject*
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QList<bool>, QList(true))
+sz = lb ! Error: Cannot assign QList<bool> to QSizeF
+i = v ! Error: Cannot assign QJSValue to int
+d = v NaN
+p = v QPointF(0, 0)
+q = v QRectF(0, 0, 0, 0)
+c = v #000000
+w = v QVector3D(0, 0, 0)
+u = v ! Error: Cannot assign QJSValue to QUrl
+dt = v ! Error: Cannot assign QJSValue to QDateTime
+f = v set
+o = v ! Error: Cannot assign QJSValue to QObject*
+sz = v QSizeF(-1, -1)
+family li 3
+family ls 2
+binding undefined
+binding undefined
+W file:///conformance/types/typed_list_writes.qml:15: Unable to assign [undefined] to QPointF
+W file:///conformance/types/typed_list_writes.qml:15: Unable to assign QList<int> to QDateTime
+W file:///conformance/types/typed_list_writes.qml:10:2: Unable to assign QStringList to QUrl
+W file:///conformance/types/typed_list_writes.qml:9:2: Unable to assign QList<int> to QPointF

@@ -1,0 +1,85 @@
+{"features":{"liga":0,"kern":1}} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,2,kern=1,liga=0,0)
+{"variableAxes":{"wght":3,"wdth":2.5}} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,2,wdth=2.5,wght=3)
+{"kerning":false} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"preferShaping":false} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,4097,,0,0)
+{"overline":true} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"stretch":50} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"letterSpacing":2.5} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,1,2.5,0,0,1,,0,0)
+W The tag name must be exactly 4 characters long!
+W Invalid font feature "a" ignored
+{"styleName":"x","features":{"a":1}} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,x,0,0)
+{"hintingPreference":2} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+W The tag name must be exactly 4 characters long!
+W Invalid font feature "toolong" ignored
+{"features":{"toolong":1}} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"family":""} QFont(,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"pointSize":9.7} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"capitalization":3,"italic":true} QFont(Sans Serif,9,-1,5,400,1,0,0,0,0,3,0,0,0,0,1,,0,0)
+W The tag name must be exactly 4 characters long!
+W Invalid variable axis "wghtx" ignored
+{"variableAxes":{"wghtx":3}} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"features":3} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"stretch":5000} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"stretch":-4} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+W QFont::setWeight: Weight must be between 1 and 1000, attempted to set  0
+{"weight":0} QFont(Sans Serif,9,-1,5,1,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+W QFont::setPixelSize: Pixel size <= 0 (0)
+{"pixelSize":null} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"letterSpacing":null} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,1,0,0,0,1,,0,0)
+{"bold":true,"weight":300} QFont(Sans Serif,9,-1,5,300,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"wordSpacing":3} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,3,0,1,,0,0)
+{} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"family":"a"} QFont(a,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"family":3} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"family":null} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"pixelSize":"12"} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"pixelSize":"a"} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+W QFont::setPixelSize: Pixel size <= 0 (0)
+{"pixelSize":0} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"pixelSize":3.7} QFont(Sans Serif,-1,3,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"pointSize":"a"} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+W QFont::setPointSize: Point size <= 0 (0), must be greater than 0
+{"pointSize":0} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+W QFont::setPointSize: Point size <= 0 (-1), must be greater than 0
+{"pointSize":-1,"bold":true} QFont(Sans Serif,9,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"bold":1} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"bold":"yes"} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"weight":"Bold"} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"weight":700} QFont(Sans Serif,9,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+W QFont::setWeight: Weight must be between 1 and 1000, attempted to set  2000
+{"weight":2000} QFont(Sans Serif,9,-1,5,1000,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"foo":1} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"pixelSize":5,"pointSize":9} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"letterSpacing":"2"} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"hintingPreference":9} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+[1] threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+"Arial,12" threw Error: Qt.font(): Invalid arguments
+null threw Error: Qt.font(): Invalid arguments
+5 threw Error: Qt.font(): Invalid arguments
+{"family":"a","foo":2} QFont(a,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+{"underline":true,"strikeout":true,"wordSpacing":2,"kerning":false,"preferShaping":false,"overline":true} QFont(Sans Serif,9,-1,5,400,0,1,1,0,0,0,0,0,2,0,4097,,0,0)
+{"families":["a"]} threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+{"styleName":"Bold"} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Bold,0,0)
+{"variableAxes":{"wght":3}} QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,1,wght=3)
+text QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+label Sans Serif
+ti Sans Serif
+app QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+eq true
+set QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+set QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+W QFont::setWeight: Weight must be between 1 and 1000, attempted to set  3000
+set QFont(Sans Serif,9,-1,5,1000,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+set QFont(Sans Serif,9,-1,5,1000,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+set QFont(Sans Serif,-1,7,5,1000,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+W Both point size and pixel size set. Using pixel size.
+set QFont(Sans Serif,-1,7,5,1000,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+set QFont(,-1,7,5,1000,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+set threw Error: Cannot assign QString to int
+set QFont(,-1,7,5,700,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+set QFont(3,-1,7,5,700,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+set QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+W QFont::setPointSizeF: Point size <= 0 (0.000000), must be greater than 0
+set QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+set QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)

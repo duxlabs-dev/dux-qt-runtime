@@ -1,0 +1,2 @@
+Error: Cannot assign [undefined] to QRectF
+object QRectF(1, 2, 3, 4)

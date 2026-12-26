@@ -1,0 +1,3 @@
+object QQuaternion(1, 2, 3, 4)
+true true true true
+QQuaternion(0, 2, 3, 4) QQuaternion(1, 2, 3, 4) false
