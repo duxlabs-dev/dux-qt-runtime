@@ -1,0 +1,21 @@
+[package]
+name = "dux-qsb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+dux-scene.workspace = true
+naga = { version = "31", features = ["spv-in", "wgsl-out", "glsl-in", "wgsl-in"] }
+flate2 = "1"
+sha2 = "0.10"
+spirv = "0.4"
+
+[dev-dependencies]
+wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "wgsl"] }
+pollster = "0.4"
+
+[lints]
+workspace = true

@@ -6,6 +6,7 @@ members = [
     "crates/dux-qml",
     "crates/dux-engine",
     "crates/dux-services",
+    "crates/dux-qsb",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
