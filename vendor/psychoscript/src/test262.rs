@@ -57,7 +57,7 @@ fn run_here(code: &str, timeout_ms: u64) -> Run {
     let probe = 0u8;
     DONE.with(|d| *d.borrow_mut() = None);
     let mut atoms = Strings::fresh();
-    let program = match compiler::compile(code, false, &mut atoms) {
+    let program = match compiler::compile_harness(code, &mut atoms) {
         Ok(p) => p,
         Err(e) => {
             return Run {
@@ -81,6 +81,7 @@ fn run_here(code: &str, timeout_ms: u64) -> Run {
     let main = Value::Obj(vm.alloc(Obj::new(
         Some(fp),
         Kind::Closure(Box::new(Closure {
+            scope: 0,
             proto,
             upvals: vm.no_upvals.clone(),
             this: Slot::UNDEF,

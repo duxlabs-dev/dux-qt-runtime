@@ -1091,3 +1091,12 @@ fn a_mapped_std_module_without_its_global_is_still_missing() {
         "{message}"
     );
 }
+
+/// Runs that begin right after each other have nothing in common, not even the first number.
+#[test]
+fn the_default_randomness_does_not_follow_the_time() {
+    let firsts: Vec<_> =
+        (0..40).map(|_| run(&Runtime::make(), "return Math.random()").as_f64().unwrap()).collect();
+    let (low, high) = firsts.iter().fold((1f64, 0f64), |(low, high), &v| (low.min(v), high.max(v)));
+    assert!(high - low > 0.2, "{firsts:?}");
+}

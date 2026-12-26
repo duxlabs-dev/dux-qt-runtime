@@ -615,7 +615,7 @@ fn global_names_lists_every_builtin_as_immutable_and_excludes_unbound_names() {
     assert!(names.contains(&"BigInt"));
     assert!(names.contains(&"require"));
     assert!(names.contains(&"undefined"));
-    assert!(!names.contains(&"globalThis"));
+    assert!(names.contains(&"globalThis"));
 
     let rt = Runtime::make();
     for &name in names {
@@ -636,11 +636,11 @@ fn global_names_lists_every_builtin_as_immutable_and_excludes_unbound_names() {
 
     assert_eq!(
         failure(&rt, "globalThis = 1"),
-        "ReferenceError: Unknown identifier 'globalThis'.\n    at <program>:1:1"
+        "TypeError: Cannot assign to constant 'globalThis'.\n    at <program>:1:1"
     );
     assert_eq!(
         failure(&rt, "typeof globalThis; globalThis = 1"),
-        "ReferenceError: Unknown identifier 'globalThis'.\n    at <program>:1:20"
+        "TypeError: Cannot assign to constant 'globalThis'.\n    at <program>:1:20"
     );
 
     let host_rt = Runtime::make().globals(|_| {
@@ -659,9 +659,13 @@ fn global_names_lists_every_builtin_as_immutable_and_excludes_unbound_names() {
     );
 }
 
-/// The reference's `globalObject` option isn't ported yet: asking for it fails at once rather than running without it.
 #[test]
-#[should_panic(expected = "globalObject isn't supported by the Rust engine yet.")]
-fn a_global_object_is_refused() {
-    let _ = Runtime::make().global_object(GlobalObject::new("globalThis"));
+fn global_object_fallback() {
+    let mut g = GlobalObject::new("world");
+    g.undeclared_assignment = psychoscript::UndeclaredAssignment::Create;
+    let rt = Runtime::make().global_object(g);
+    assert_eq!(
+        value(&rt, "world.a=3; b=a+4;return [a,b,world.b]"),
+        json!([3, 7, 7])
+    );
 }

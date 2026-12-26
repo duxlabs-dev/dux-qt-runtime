@@ -263,32 +263,16 @@ fn syntax_errors_name_the_token_and_show_the_source() {
 }
 
 #[test]
-fn unsupported_syntax_has_a_location() {
+fn static_block_throw_has_a_location() {
     let d = run(
         &Runtime::make(),
-        "const a = 1\nconst B = class { static {} }",
+        "const a=1\nclass B { static { throw new Error('bad') } }",
     )
     .result
     .unwrap_err();
-    assert_eq!(d.kind, DiagnosticKind::UnsupportedSyntax);
-    assert_eq!(d.location, Some((2, 19)));
-    // As the reference reports it, with the orientation it also suggests (the streaming recording checks the
-    // message, not the suggestions).
-    assert_eq!(d.suggestions.len(), 1);
-    assert_eq!(
-        d.message,
-        "SyntaxError: Class static blocks are not supported. Assign static fields instead.\n    at <program>:2:19"
-    );
-    // Rethrown, it keeps them.
-    let again = run(
-        &Runtime::make(),
-        "let e; try { class A { static {} } } catch (x) { e = x }\nthrow e",
-    )
-    .result
-    .unwrap_err();
-    assert_eq!(again.kind, DiagnosticKind::UnsupportedSyntax);
-    assert_eq!(again.location, Some((1, 24)));
-    assert_eq!(again.suggestions, d.suggestions);
+    assert_eq!(d.kind, DiagnosticKind::ExecutionFailure);
+    assert_eq!(d.location.unwrap().0, 2);
+    assert!(d.message_lossy().contains("bad"));
 }
 
 #[test]
@@ -414,6 +398,20 @@ fn string_building_does_not_alias() {
         run(&Runtime::make(), code).result.unwrap(),
         json!(["0", "01", "012"])
     );
+}
+
+#[test]
+fn from_code_point_preserves_surrogates() {
+    let code = r#"
+        const text = "a👍🏽🔥b";
+        const units = text.split("").map(c => c.codePointAt(0));
+        return [
+            units.map(u => String.fromCodePoint(u)).join("") === text,
+            String.fromCodePoint(...units) === text,
+            String.fromCodePoint(0xd800, 0x10ffff, 0xdc00) === "\ud800\u{10ffff}\udc00"
+        ];
+    "#;
+    assert_eq!(run(&Runtime::make(), code).result.unwrap(), json!([true, true, true]));
 }
 
 /// Rust text can't hold a lone surrogate, so where the reference hands the host and the outcome the surrogate
