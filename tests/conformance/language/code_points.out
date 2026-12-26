@@ -1,0 +1,19 @@
+0 1 0
+55295 1 55295
+55296 1 55296
+56319 1 56319
+56320 1 56320
+57343 1 57343
+57344 1 57344
+65535 1 65535
+65536 2 65536
+1114111 2 1114111
+-1 RangeError
+0.5 RangeError
+1114112 RangeError
+NaN RangeError
+Infinity RangeError
+fire true true
+🔥 true true
+👍🏽 true true
+a👩🏿‍🚒b true true

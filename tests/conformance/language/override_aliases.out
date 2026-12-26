@@ -1,0 +1,4 @@
+W Member implicitWidth of the object A overrides a member of the base object. Consider renaming it or adding final or override specifier
+W Member implicitHeight of the object A overrides a member of the base object. Consider renaming it or adding final or override specifier
+G 3
+done

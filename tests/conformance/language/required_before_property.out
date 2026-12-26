@@ -1,0 +1,7 @@
+A 4 1
+B 4 x 0
+W file:///conformance/language/required_before_property.qml:11:18: Required property height was not initialized
+null
+A 4 3
+B 4 k 5
+A 1 2

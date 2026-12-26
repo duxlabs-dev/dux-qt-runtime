@@ -1,0 +1,42 @@
+0 1 true 0 0 0 false "" true
+#000000 Invalid Date QPointF(0, 0) QSizeF(-1, -1) QRectF(0, 0, 0, 0) undefined null null null 0 0 0
+#000000 1 0 0 3 1000 false
+color: null | [2:20 Invalid property assignment: color expected]
+property color p: null | #000000
+property list<color> p: null | [2:37 Cannot assign primitives to lists]
+property list<int> p: 5 | [2:35 Cannot assign primitives to lists]
+property list<var> p: null | [2:35 Cannot assign primitives to lists]
+property date p: null | [2:30 Invalid property assignment: datetime expected]
+property int p: null | [2:29 Invalid property assignment: int expected]
+W file:///conformance/language/undefined_literals.qml:30:5: Unable to assign [undefined] to QQmlListProperty<QObject>
+W file:///conformance/language/undefined_literals.qml:29:5: Unable to assign [undefined] to QStringList
+W file:///conformance/language/undefined_literals.qml:28:5: Unable to assign [undefined] to QList<int>
+W file:///conformance/language/undefined_literals.qml:27:5: Unable to assign [undefined] to QQmlComponent*
+W file:///conformance/language/undefined_literals.qml:26:5: Unable to assign [undefined] to QObject*
+W file:///conformance/language/undefined_literals.qml:25:5: Unable to assign [undefined] to QQuickItem*
+W file:///conformance/language/undefined_literals.qml:23:5: Unable to assign [undefined] to QRectF
+W file:///conformance/language/undefined_literals.qml:22:5: Unable to assign [undefined] to QSizeF
+W file:///conformance/language/undefined_literals.qml:21:5: Unable to assign [undefined] to QPointF
+W file:///conformance/language/undefined_literals.qml:20:5: Unable to assign [undefined] to QDateTime
+W file:///conformance/language/undefined_literals.qml:19:5: Unable to assign [undefined] to QColor
+W file:///conformance/language/undefined_literals.qml:18:5: Unable to assign [undefined] to QUrl
+W file:///conformance/language/undefined_literals.qml:17:5: Unable to assign [undefined] to QString
+W file:///conformance/language/undefined_literals.qml:16:5: Unable to assign [undefined] to bool
+W file:///conformance/language/undefined_literals.qml:15:5: Unable to assign [undefined] to double
+W file:///conformance/language/undefined_literals.qml:14:5: Unable to assign [undefined] to int
+W file:///conformance/language/undefined_literals.qml:13:5: Unable to assign [undefined] to QString
+W file:///conformance/language/undefined_literals.qml:12:5: Unable to assign [undefined] to double
+W file:///conformance/language/undefined_literals.qml:9:5: Unable to assign [undefined] to QQuickItem*
+W file:///conformance/language/undefined_literals.qml:8:5: Unable to assign [undefined] to bool
+W file:///conformance/language/undefined_literals.qml:7:5: Unable to assign [undefined] to double
+W file:///conformance/language/undefined_literals.qml:33:76: Unable to assign [undefined] to double
+W file:///conformance/language/undefined_literals.qml:33:51: Unable to assign [undefined] to QColor
+W file:///conformance/language/undefined_literals.qml:33:26: Unable to assign [undefined] to double
+W file:///conformance/language/undefined_literals.qml:34:109: Unable to assign [undefined] to QQuickText::TextElideMode
+W file:///conformance/language/undefined_literals.qml:34:88: Unable to assign [undefined] to QQuickText::WrapMode
+W file:///conformance/language/undefined_literals.qml:34:23: Unable to assign [undefined] to QString
+W file:///conformance/language/undefined_literals.qml:34:40: Unable to assign [undefined] to int
+W file:///conformance/language/undefined_literals.qml:35:45: Unable to assign [undefined] to bool
+W file:///conformance/language/undefined_literals.qml:35:24: Unable to assign [undefined] to int
+W file:///conformance/language/undefined_literals.qml:36:52: Unable to assign [undefined] to QFlags<Qt::MouseButton>
+W file:///conformance/language/undefined_literals.qml:11:5: Unable to assign [undefined] to double

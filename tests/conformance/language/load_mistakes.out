@@ -1,0 +1,254 @@
+onWidthChanged: 5
+    3 5 Cannot assign a value to a signal (expecting a script to be run)
+signal s(); onS: "x"
+    3 17 Cannot assign a value to a signal (expecting a script to be run)
+Text { onLinkActivated: 5 }
+    3 12 Cannot assign a value to a signal (expecting a script to be run)
+width: Item {}
+    3 5 Cannot assign value of type "Item" to property "width", expecting "double"
+fine: width: [1, 2]
+data: 5
+    3 11 Cannot assign primitives to lists
+fine: data: [5]
+resources: "x"
+    3 16 Cannot assign primitives to lists
+fine: property list<int> k: [1, "x"]
+property list<int> k: 1
+    3 27 Cannot assign primitives to lists
+fine: property list<Item> k: [1]
+property list<Item> k: 1
+    3 28 Cannot assign primitives to lists
+fine: property var a: Item {}
+Behavior on nope {}
+    3 17 Cannot assign to non-existent property "nope"
+Item on width {}
+    3 5 "Item" cannot operate on "width"
+NumberAnimation on nope {}
+    3 24 Cannot assign to non-existent property "nope"
+parent: 5
+    3 13 Invalid property assignment: unsupported type "QQuickItem*"
+children: Item {} width: "x"
+    3 30 Invalid property assignment: number expected
+visible: 5
+    3 14 Invalid property assignment: boolean expected
+visible: "true"
+    3 14 Invalid property assignment: boolean expected
+Text { text: 5 }
+    3 18 Invalid property assignment: string expected
+fine: Text { font: "x" }
+Text { horizontalAlignment: "Foo" }
+    3 33 Invalid property assignment: unknown enumeration
+fine: Text { horizontalAlignment: "AlignRight" }
+Text { horizontalAlignment: 1.5 }
+    3 33 Invalid property assignment: unknown enumeration
+Image { source: 5 }
+    3 21 Invalid property assignment: url expected
+transformOrigin: 5
+    3 22 Invalid property assignment: unknown enumeration
+Rectangle { color: 5 }
+    3 24 Invalid property assignment: color expected
+fine: Rectangle { gradient: 5 }
+W file:///conformance/language/Body.qml:3:5: QML Rectangle: No such gradient preset 'x'
+fine: Rectangle { gradient: "x" }
+Rectangle { border: 5 }
+    3 25 Invalid property assignment: "border" is a read-only property
+Rectangle { border.foo: 5 }
+    3 24 Cannot assign to non-existent property "foo"
+Rectangle { border.width.x: 5 }
+    3 24 Invalid grouped property access: Property "width" with primitive type "double".
+x.y: 5
+    3 5 Invalid grouped property access: Property "x" with primitive type "double".
+ListModel { foo: 5 }
+    3 17 ListModel: undefined property 'foo'
+Loader { sourceComponent: 5 }
+    3 31 Invalid property assignment: unsupported type "QQmlComponent*"
+Loader { sourceComponent: "x" }
+    3 31 Invalid property assignment: unsupported type "QQmlComponent*"
+Item { visible: null; width: null }
+    3 34 Invalid property assignment: number expected
+Text { text: null }
+    3 18 Invalid property assignment: string expected
+property int i: null
+    3 21 Invalid property assignment: int expected
+property string i: null
+    3 24 Invalid property assignment: string expected
+fine: property var i: null
+property bool i: "x"
+    3 22 Invalid property assignment: boolean expected
+property url i: 5
+    3 21 Invalid property assignment: url expected
+property color i: 5
+    3 23 Invalid property assignment: color expected
+property date i: 5
+    3 22 Invalid property assignment: datetime expected
+property size i: "4"
+    3 22 Invalid property assignment: size expected
+property rect i: "4"
+    3 22 Invalid property assignment: point expected
+fine: property font i: "4"
+property real i: "4"
+    3 22 Invalid property assignment: number expected
+property double i: "4"
+    3 24 Invalid property assignment: number expected
+property bool i: 4
+    3 22 Invalid property assignment: boolean expected
+fine: property Item i: null
+property Item i: 4
+    3 22 Invalid property assignment: unsupported type "QQuickItem*"
+property Component i: "4"
+    3 27 Invalid property assignment: unsupported type "QQmlComponent*"
+fine: width: undefined
+rotation: true
+    3 15 Invalid property assignment: number expected
+x: "a" + 4; y: true
+    3 20 Invalid property assignment: number expected
+states: 5
+    3 13 Cannot assign primitives to lists
+transitions: "x"
+    3 18 Cannot assign primitives to lists
+layer.effect: 5
+    3 19 Invalid property assignment: unsupported type "QQmlComponent*"
+layer.enabled: 5
+    3 20 Invalid property assignment: boolean expected
+Component.foo: 5
+    3 15 Cannot assign to non-existent property "foo"
+Component.onFoo: 5
+    3 15 Cannot assign to non-existent property "onFoo"
+Component.onCompleted: 5
+    3 15 Cannot assign a value to a signal (expecting a script to be run)
+property int i: Item {}
+    3 18 Cannot assign value of type "Item" to property "i", expecting "int"
+property Rectangle r: Item {}
+    3 27 Cannot assign object of type "Item" to property of type "QQuickRectangle*" as the former is neither the same as the latter nor a sub-class of it.
+property string s: Item {}
+    3 24 Cannot assign to property of unknown type "QString".
+Text { text: Item {} }
+    3 18 Cannot assign to property of unknown type "QString".
+states: Item {}
+    3 13 Cannot assign object of type "QQuickItem" to list property "states"; expected "QQuickState"
+anchors: Item {}
+    3 14 Invalid property assignment: "anchors" is a read-only property
+transformOrigin: 1
+    3 22 Invalid property assignment: unknown enumeration
+transformOrigin: 4
+    3 22 Invalid property assignment: unknown enumeration
+transformOrigin: 0
+    3 22 Invalid property assignment: unknown enumeration
+transformOrigin: "Nope"
+    3 22 Invalid property assignment: unknown enumeration
+transformOrigin: true
+    3 22 Invalid property assignment: unknown enumeration
+transformOrigin: null
+    3 22 Invalid property assignment: unknown enumeration
+Text { horizontalAlignment: 4 }
+    3 33 Invalid property assignment: unknown enumeration
+Text { horizontalAlignment: 3 }
+    3 33 Invalid property assignment: unknown enumeration
+Text { textFormat: 1 }
+    3 24 Invalid property assignment: unknown enumeration
+data: null
+    3 11 Cannot assign primitives to lists
+states: true
+    3 13 Cannot assign primitives to lists
+Keys.forwardTo: 5
+    3 21 Cannot assign primitives to lists
+Keys.forwardTo: "x"
+    3 21 Cannot assign primitives to lists
+focus: "x"; enabled: 1
+    3 26 Invalid property assignment: boolean expected
+Rectangle { border.color: 5 }
+    3 31 Invalid property assignment: color expected
+Rectangle { border { width: "x" } }
+    3 33 Invalid property assignment: number expected
+Text { font.pixelSize: "x" }
+    3 28 Invalid property assignment: int expected
+Text { font.nope: 5 }
+    3 17 Cannot assign to non-existent property "nope"
+Text { font { nope: 5 } }
+    3 19 Cannot assign to non-existent property "nope"
+Text { font.weight: "x" }
+    3 25 Invalid property assignment: int expected
+Text { font.capitalization: 77 }
+    3 33 Invalid property assignment: unknown enumeration
+anchors.fill: "x"
+    3 19 Invalid property assignment: unsupported type "QQuickItem*"
+anchors { nope: 5 }
+    3 15 Cannot assign to non-existent property "nope"
+anchors.nope: Item {}
+    3 13 Cannot assign to non-existent property "nope"
+nope: Item {}
+    3 5 Cannot assign to non-existent property "nope"
+nope: parent
+    3 5 Cannot assign to non-existent property "nope"
+nope.x: 5
+    3 5 Cannot assign to non-existent property "nope"
+nope { x: 5 }
+    3 5 Cannot assign to non-existent property "nope"
+Keys.nope: 5
+    3 10 Cannot assign to non-existent property "nope"
+Nope.x: 5
+    3 5 Non-existent attached object
+Nope { x: 5 }
+    3 5 Nope is not a type
+Nope.Foo.x: 5
+    3 5 Non-existent attached object
+Item { width: "a" } height: "b"
+    3 33 Invalid property assignment: number expected
+height: "b"; Item { width: "a" }
+    3 13 Invalid property assignment: number expected
+states: State { name: 5 } height: "b"
+    3 39 Invalid property assignment: number expected
+height: "b"; states: State { name: 5 }
+    3 40 Invalid property assignment: string expected
+property Item a: Item { x: "b" } property Item b: Item { y: "b" }
+    3 65 Invalid property assignment: number expected
+transitions: [ Transition { from: 5 }, Transition { to: 5 } ]
+    3 39 Invalid property assignment: string expected
+readonly property int i: 5; i: 7
+    3 33 Property value set multiple times
+property int i: 5; property int i: 7
+    3 37 Duplicate property name
+width: 5; width: 7
+    3 15 Property value set multiple times
+width: 5; Item { x: 5; x: 6 }
+    3 28 Property value set multiple times
+MouseArea { acceptedButtons: 3 }
+    3 34 Invalid property assignment: unknown enumeration
+MouseArea { acceptedButtons: 1.5 }
+    3 34 Invalid property assignment: unknown enumeration
+MouseArea { cursorShape: 13 }
+    3 30 Invalid property assignment: unknown enumeration
+fine: MouseArea { cursorShape: "PointingHandCursor" }
+Flickable { boundsBehavior: 0 }
+    3 33 Invalid property assignment: unknown enumeration
+Image { fillMode: 2 }
+    3 23 Invalid property assignment: unknown enumeration
+NumberAnimation { easing.type: 5 }
+    3 36 Invalid property assignment: unknown enumeration
+fine: NumberAnimation { easing.type: "OutCubic" }
+NumberAnimation { easing.type: "Nope" }
+    3 36 Invalid property assignment: unknown enumeration
+Loader { asynchronous: 1 }
+    3 28 Invalid property assignment: boolean expected
+enum E { A, B } property int e: "A"
+    3 37 Invalid property assignment: int expected
+Text { style: 1; elide: 1 }
+    3 29 Invalid property assignment: unknown enumeration
+Behavior on x { NumberAnimation { easing.type: 5.5 } }
+    3 52 Invalid property assignment: unknown enumeration
+MouseArea { drag.axis: 1 }
+    3 28 Invalid property assignment: unknown enumeration
+MouseArea { drag.axis: "x" }
+    3 28 Invalid property assignment: unknown enumeration
+MouseArea { drag.target: 1 }
+    3 30 Invalid property assignment: unsupported type "QQuickItem*"
+layer.samples: "x"
+    3 20 Invalid property assignment: int expected
+Canvas { renderTarget: 1 }
+    3 28 Invalid property assignment: unknown enumeration
+ListView { orientation: 1 }
+    3 29 Invalid property assignment: unknown enumeration
+ListView { model: 5; delegate: 5 }
+    3 36 Invalid property assignment: unsupported type "QQmlComponent*"
+Repeater { delegate: "x" }
+    3 26 Invalid property assignment: unsupported type "QQmlComponent*"
