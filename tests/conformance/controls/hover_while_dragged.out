@@ -1,0 +1,14 @@
+area true
+close hovered true
+close pressed true
+close pressed false
+close canceled
+drag true
+other hovered true
+area false
+close hovered false
+tab false close false area false other true
+drag false
+tab false close false area false other true
+tab false close false area false other true
+other hovered false

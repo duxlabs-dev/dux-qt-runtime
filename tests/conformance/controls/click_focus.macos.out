@@ -1,0 +1,17 @@
+pressed false
+clicked false
+button false false true false
+tab false false true false
+focus click
+click true false false true
+focus wheel
+wheel true false false true
+none false false true false
+off false false true false
+item false false true false
+plain false false true false
+box false false true false
+toggled false
+pressed false
+animated false
+triggered false

@@ -1,0 +1,37 @@
+Control 0 false true
+Pane 0 false false
+Page 0 false false
+Frame 0 false false
+GroupBox 0 false false
+ToolBar 0 false false
+ScrollView 0 false false
+Button  true true
+TabButton  true true
+ItemDelegate 0 false true
+CheckDelegate 0 false true
+RadioDelegate 0 false true
+SwitchDelegate 0 false true
+SwipeDelegate 0 false true
+MenuItem  true true
+MenuBar 2 false false
+MenuBarItem 0 false true
+MenuSeparator 0 false true
+ToolSeparator 0 false true
+Slider  true true
+RangeSlider  true false
+Dial 1 true true
+SpinBox 0 false false
+DoubleSpinBox 0 false false
+ComboBox 11 true false
+Label 0 false true
+ProgressBar 0 false true
+BusyIndicator 0 false true
+PageIndicator 0 false true
+ScrollBar 0 false true
+Tumbler 1 true true
+TabBar 0 false false
+SwipeView 1 true false
+StackView 0 false false
+SplitView 0 false true
+DialogButtonBox 0 false false
+Container 0 false false

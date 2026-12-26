@@ -1,0 +1,22 @@
+focus button
+pressed true
+clicked true
+button true false false true
+tab false false true false
+focus click
+click true false false true
+focus wheel
+wheel true false false true
+none false false true false
+off false false true false
+focus item
+item true false false true
+focus plain
+plain true false false true
+focus box
+box true false false true
+toggled false
+focus button
+pressed true
+animated true
+triggered false

@@ -1,0 +1,14 @@
+start false true true true
+group off false false false false
+on triggered
+group triggered true
+group on false true true true
+on triggered
+group triggered true
+set while off false false false false
+group on true false false false
+set while on true true true true
+reset while off false false false false
+left true
+joined false
+left false

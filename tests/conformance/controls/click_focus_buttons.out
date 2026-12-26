@@ -1,0 +1,19 @@
+tap true 0
+tapped
+tap false 0
+hover true 0
+hover false 0
+area pressed
+mouse area true
+own area pressed
+mouse area false
+button true 0
+button false 0
+field true 0
+field false 0
+slider true 0
+slider false 0
+tap true 0
+tap false 0
+hover true 0
+hover false 0
