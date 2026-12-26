@@ -1,0 +1,21 @@
+start empty:0,0,0,0 | one:20,10,20,10 | inv:0,0,0,0 | col:0,0,0,0 | colone:20,10,20,10 | grid:0,0,0,0 | stack:0,0,0,0 | pages:20,10,20,10
+col TypeError: Cannot assign to read-only property "implicitHeight"
+colone TypeError: Cannot assign to read-only property "implicitHeight"
+grid TypeError: Cannot assign to read-only property "implicitHeight"
+set empty:0,3,0,3 | one:20,3,20,3 | inv:0,3,0,3 | col:0,0,0,0 | colone:20,10,20,10 | grid:0,0,0,0 | stack:0,3,0,3 | pages:20,3,20,3
+after empty:0,3,0,3 | one:20,3,20,3 | inv:0,3,0,3 | col:0,0,0,0 | colone:20,10,20,10 | grid:0,0,0,0 | stack:0,3,0,3 | pages:20,3,20,3
+col TypeError: Cannot assign to read-only property "implicitWidth"
+colone TypeError: Cannot assign to read-only property "implicitWidth"
+grid TypeError: Cannot assign to read-only property "implicitWidth"
+pages 0 [true/true,false/false,false/false] 7 3
+vis 0 [false/true,true/false,false/false] 7 3
+later empty:7,3,7,3 | one:7,3,7,3 | inv:7,3,7,3 | col:0,0,0,0 | colone:20,10,20,10 | grid:0,0,0,0 | stack:7,3,7,3 | pages:7,3,7,3
+later 0 [false/true,true/false,false/false] 7 3
+resized 0 [false/true,true/false,false/false] 90 3
+1 1 [false/false,true/true,false/false] 90 3
+1 later 1 [false/false,true/true,false/false] 90 3
+0 0 [true/true,false/false,true/false] 90 3
+0 later 0 [true/true,false/false,true/false] 90 3
+hint 0 [true/true,false/false,true/false] 90 3
+twice 0 [true/true,false/false,true/false] 90 3
+end 0 [true/true,false/false,true/false] 90 3

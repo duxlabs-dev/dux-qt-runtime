@@ -1,0 +1,10 @@
+Qt.createQmlObject(): failed to create object: 
+    file:///conformance/quick/x:1:39: Invalid property assignment: "implicitWidth" is a read-only property
+Qt.createQmlObject(): failed to create object: 
+    file:///conformance/quick/x:1:41: Invalid property assignment: "implicitHeight" is a read-only property
+Qt.createQmlObject(): failed to create object: 
+    file:///conformance/quick/x:1:38: Invalid property assignment: "implicitWidth" is a read-only property
+W file:///conformance/quick/x:1: TypeError: Cannot assign to read-only property "implicitWidth"
+TypeError: Cannot assign to read-only property "implicitWidth"
+TypeError: Cannot assign to read-only property "implicitWidth"
+TypeError: Cannot assign to read-only property "implicitHeight"
