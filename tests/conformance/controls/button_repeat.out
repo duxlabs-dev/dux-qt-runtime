@@ -1,0 +1,10 @@
+press true true
+release true false
+click false
+press true true
+release true false
+click false
+press true true
+release false true
+click true
+false false 30 20

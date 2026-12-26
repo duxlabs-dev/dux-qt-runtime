@@ -1,0 +1,11 @@
+0 0 1740 64 Reset,Yes,Yes to All,OK,Save,Save All,Open,Retry,Ignore,Discard,No,No to All,Abort,Close,Cancel,Apply,Help
+1 0 1740 64 Help,Reset,Apply,Discard,Abort,Close,Cancel,OK,Save,Save All,Open,Retry,Ignore,No,No to All,Yes,Yes to All
+2 0 1740 64 Help,Reset,Yes,Yes to All,No,No to All,OK,Save,Save All,Open,Retry,Ignore,Apply,Discard,Abort,Close,Cancel
+3 0 1740 64 Help,Reset,Apply,Discard,Abort,Close,Cancel,OK,Save,Save All,Open,Retry,Ignore,No,No to All,Yes,Yes to All
+4 0 1740 64 Help,Reset,Apply,Abort,Close,Cancel,No,No to All,Discard,OK,Save,Save All,Open,Retry,Ignore,Yes,Yes to All
+1 0 326 64 [[12,"Discard",158],[171,"Cancel",158],[330,"Save",158]]
+1 1 326 64 [[12,"Discard",100],[113,"Cancel",100],[214,"Save",100]]
+1 2 326 64 [[186,"Discard",100],[287,"Cancel",100],[388,"Save",100]]
+1 4 326 64 [[99,"Discard",100],[200,"Cancel",100],[301,"Save",100]]
+0 0 326 64 [[12,"Save",58],[71,"Discard",58],[130,"Cancel",58]]
+0 0 326 64 [[12,"Save",791],[804,"Discard",791],[1597,"Cancel",791]]
