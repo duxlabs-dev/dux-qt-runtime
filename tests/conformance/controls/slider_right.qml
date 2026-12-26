@@ -1,0 +1,24 @@
+import QtQuick
+import QtQuick.Templates as T
+
+Window {
+    visible: true
+    width: 200
+    height: 200
+    property var input: ["press 20 20 right", "wait 30", "move 24 24", "wait 30", "move 26 24", "wait 30", "release 26 24 right", "wait 30"]
+    Item {
+        anchors.fill: parent
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onPressed: m => console.log("behind", m.button)
+        }
+        T.Slider {
+            width: 100
+            height: 40
+            onPressedChanged: console.log('pressed is', pressed)
+            onMoved: console.log('moved', value)
+            HoverHandler {}
+        }
+    }
+}

@@ -1,0 +1,9 @@
+focus true
+pressed is true
+value 0.500
+moved 0.500 0.500
+value 1.000
+moved 1.000 1.000
+value 0.000
+moved 0.000 0.000
+pressed is false
