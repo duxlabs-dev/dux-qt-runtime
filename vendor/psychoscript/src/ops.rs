@@ -8,6 +8,12 @@ use crate::strings::StrId;
 use crate::value::{Id, Slot, Value, num_to_string, str_to_num};
 use crate::vm::{NATIVE_FUEL, REQ_NEXT, REQ_RETURN, Res, Vm};
 
+// Ignore only a failed [[Set]]. Exceptions from setters, proxies, coercion and hosts
+// still propagate in either mode. Internal writes always request a throwing set.
+fn refused(sloppy: bool, error: impl FnOnce() -> Value) -> Result<(), Value> {
+    if sloppy { Ok(()) } else { Err(error()) }
+}
+
 pub const MAX_STRING_LEN: usize = 1 << 24;
 const UNAWAITED: &str =
     "This value is an un-awaited Promise; await it first - e.g. `const result = await load(...)`.";
@@ -35,6 +41,24 @@ impl Hint {
 impl Vm {
     // ---------- property reads ----------
 
+    #[inline]
+    pub(crate) fn argument_slot(&self, s: Slot) -> Slot {
+        s.mapped_cell().map_or(s, |c| self.cells[c as usize])
+    }
+
+    pub(crate) fn put_argument(&mut self, id: Id, index: usize, value: Value) {
+        if let Kind::Arguments(items) = &mut self.heap[id as usize].kind {
+            if let Some(c) = items[index].mapped_cell() {
+                if self.heap.marking {
+                    self.gc_cell_write(c as usize);
+                }
+                self.cells[c as usize] = Slot::pack(value);
+            } else {
+                items[index] = Slot::pack(value);
+            }
+        }
+    }
+
     /// A member read through a static key (`ob.k`): a host-items object's missing key is the host's, with
     /// `computed` false.
     #[inline]
@@ -50,6 +74,14 @@ impl Vm {
             #[cfg(feature = "labels")]
             Value::Lbl(_) => self.get_labeled(v, key, computed),
             Value::Obj(id) => {
+                if matches!(self.heap[*id as usize].kind, Kind::Proxy(_)) {
+                    return self.proxy_get(*id, key, *v);
+                }
+                if let Kind::HostObject(obj) = self.heap[*id as usize].kind
+                    && let Some(v) = self.host_get(obj, key)?
+                {
+                    return Ok(v);
+                }
                 if key == self.names.stack {
                     let v = self.get_stack(*id);
                     if matches!(v, Value::Undef)
@@ -187,9 +219,6 @@ impl Vm {
     }
 
     pub fn key_text(&self, key: Atom) -> String {
-        if key <= SYM_LAST {
-            return symbol_text(key).to_owned();
-        }
         self.atoms.text(key).to_owned()
     }
 
@@ -208,19 +237,24 @@ impl Vm {
     pub(crate) fn get_stack(&mut self, id: Id) -> Value {
         let key = self.names.stack;
         let mut cur = Some(id);
+        let mut links = 0;
         while let Some(c) = cur {
             if let Some(p) = self.heap[c as usize].props.prop(key, &self.shapes) {
                 if p.flags & PENDING_STACK != 0 {
-                    return self.fix_stack(c, key);
+                    return self.read_stack(c, key);
                 }
                 break;
             }
-            cur = self.heap[c as usize].proto();
+            cur = self.climb(&mut links, self.heap[c as usize].proto());
         }
         self.get_obj(id, key)
     }
 
     #[inline(never)]
+    pub(crate) fn plain_constructor(&self, id: Id) -> bool {
+        matches!(&self.heap[id as usize].kind,Kind::Closure(c) if !c.proto.is_arrow && !c.proto.is_async && !c.proto.is_generator && !c.proto.is_program && c.proto.class==0 && c.home.is_undef())
+    }
+
     pub fn get_obj(&mut self, id: Id, key: Atom) -> Value {
         self.get_obj_with_receiver(id, key, Value::Obj(id))
     }
@@ -229,7 +263,34 @@ impl Vm {
     /// through a labeled receiver records or calls the getter with its labels.
     #[inline(never)]
     pub(crate) fn get_obj_with_receiver(&mut self, id: Id, key: Atom, receiver: Value) -> Value {
+        if key == self.names.prototype
+            && self.plain_constructor(id)
+            && self.heap[id as usize]
+                .props
+                .find(key, &self.shapes)
+                .is_none()
+        {
+            let p = self.alloc(Obj::new(Some(self.realm.object_proto), Kind::Ordinary));
+            self.define_hidden(p, self.names.constructor, Value::Obj(id));
+            self.heap[id as usize]
+                .props
+                .push_new(key, Value::Obj(p), WRITABLE, &mut self.shapes);
+        }
+        if id == self.realm.global_this
+            && self.heap[id as usize]
+                .props
+                .find(key, &self.shapes)
+                .is_none()
+            && !self.atoms.is_symbol(key)
+        {
+            let name = self.atoms.text(key).to_owned();
+            crate::builtins::ensure_global(self, &name);
+            if let Some(&v) = self.global_map.get(&key) {
+                return v;
+            }
+        }
         let mut cur = id;
+        let mut links = 0;
         loop {
             let o = &self.heap[cur as usize];
             match &o.kind {
@@ -252,7 +313,7 @@ impl Vm {
                         && let Some(&s) = items.get(i as usize)
                         && !s.is_uninit()
                     {
-                        return s.get();
+                        return self.argument_slot(s).get();
                     }
                 }
                 Kind::Closure(c) if o.props.find(key, &self.shapes).is_none() => {
@@ -279,7 +340,7 @@ impl Vm {
                 }
                 Kind::Namespace(_) if cur == id => {
                     // `then` is a path like any other; a namespace is never a thenable (`resolve_promise`).
-                    if key <= SYM_LAST {
+                    if self.atoms.is_symbol(key) {
                         return Value::Undef;
                     }
                     return self.ns_ref(NsPath {
@@ -309,7 +370,7 @@ impl Vm {
                 };
                 return self.accessor_read(pair, recv, key);
             }
-            match o.proto() {
+            match self.climb(&mut links, o.proto()) {
                 Some(p) => cur = p,
                 None => return Value::Undef,
             }
@@ -322,7 +383,7 @@ impl Vm {
     #[cold]
     #[inline(never)]
     fn host_item_get(&mut self, id: Id, get: Value, key: Atom, computed: bool) -> Res {
-        if key <= SYM_LAST || self.has_key(id, key) || !self.is_callable(&get) {
+        if self.atoms.is_symbol(key) || self.has_key(id, key) || !self.is_callable(&get) {
             return Ok(Value::Undef);
         }
         let k = Value::Str(self.atoms.atom_str(key));
@@ -345,7 +406,7 @@ impl Vm {
         val: Value,
         computed: bool,
     ) -> Option<Result<(), Value>> {
-        if key <= SYM_LAST || !self.is_callable(&set) || self.has_key(id, key) {
+        if self.atoms.is_symbol(key) || !self.is_callable(&set) || self.has_key(id, key) {
             return None;
         }
         let k = Value::Str(self.atoms.atom_str(key));
@@ -405,6 +466,7 @@ impl Vm {
             return None;
         }
         let mut cur = Some(proto);
+        let mut links = 0;
         while let Some(c) = cur {
             if self.has_own(c, key) {
                 return self.heap[c as usize]
@@ -413,7 +475,7 @@ impl Vm {
                     .filter(|p| p.flags & ACCESSOR != 0)
                     .map(|p| p.value());
             }
-            cur = self.heap[c as usize].proto();
+            cur = self.climb(&mut links, self.heap[c as usize].proto());
         }
         None
     }
@@ -425,6 +487,7 @@ impl Vm {
             return None;
         }
         let mut cur = Some(proto);
+        let mut links = 0;
         while let Some(c) = cur {
             if self.has_own(c, key) {
                 return self.heap[c as usize]
@@ -433,7 +496,7 @@ impl Vm {
                     .filter(|p| p.flags & ACCESSOR != 0)
                     .map(|p| p.value());
             }
-            cur = self.heap[c as usize].proto();
+            cur = self.climb(&mut links, self.heap[c as usize].proto());
         }
         None
     }
@@ -446,9 +509,13 @@ impl Vm {
         receiver: Value,
         key: Atom,
         val: Value,
+        sloppy: bool,
     ) -> Result<(), Value> {
         let s = self.pair(pair).set;
         if let Value::Undef = s {
+            if sloppy {
+                return Ok(());
+            }
             let k = self.key_text(key);
             let d = crate::builtins::describe_value(self, &receiver);
             return Err(self.type_error(&format!(
@@ -474,6 +541,11 @@ impl Vm {
     /// An array's element that is a hole or past its end, which its prototypes may still have.
     #[cold]
     pub(crate) fn missing_elem(&mut self, id: Id, i: usize) -> Value {
+        if self.heap[id as usize].flags & ACCESSORS != 0
+            && let Some(k) = self.atoms.lookup(&i.to_string())
+        {
+            return self.get_obj(id, k);
+        }
         self.inherited_elem(id, i).unwrap_or_default()
     }
 
@@ -502,6 +574,7 @@ impl Vm {
             return self.has_key(proto, key).then(|| self.get_obj(proto, key));
         }
         let mut cur = Some(proto);
+        let mut links = 0;
         while let Some(p) = cur {
             let o = &self.heap[p as usize];
             if let Kind::Array(items) = &o.kind
@@ -510,7 +583,7 @@ impl Vm {
             {
                 return Some(s.get());
             }
-            cur = o.proto();
+            cur = self.climb(&mut links, o.proto());
         }
         None
     }
@@ -520,6 +593,13 @@ impl Vm {
         match (v, k) {
             (Value::Obj(id), Value::Num(n)) => {
                 match &self.heap[*id as usize].kind {
+                    Kind::HostObject(obj) if *n == (*n as u32) as f64 && *n < u32::MAX as f64 => {
+                        if let Some(v) = self.host_index(*obj, *n as u32)? {
+                            return Ok(v);
+                        }
+                        let key = self.key_of(k)?;
+                        return Ok(self.get_obj(*id, key));
+                    }
                     Kind::Array(items) => {
                         let i = *n as usize;
                         // 2^32 - 1 and above are not array indexes but plain keys.
@@ -628,13 +708,9 @@ impl Vm {
         matches!(v, Value::Obj(id) if !self.is_namespace(*id))
     }
 
-    /// The reference's `isOpaque`: a function, a promise, a generator, an iterator or a namespace path. It is not
-    /// data: ToPrimitive keeps it as it is, without consulting its methods, and operators reject it.
+    /// ToPrimitive leaves a namespace path alone and operators reject it.
     pub fn is_opaque_operand(&self, v: &Value) -> bool {
-        matches!(v, Value::Obj(id) if {
-            let o = &self.heap[*id as usize];
-            o.is_callable() || crate::cross::opaque(&o.kind)
-        })
+        matches!(v, Value::Obj(id) if self.is_namespace(*id))
     }
 
     /// The text an opaque value converts to without consulting its methods: `[object <tag>]`, by the reference's
@@ -731,6 +807,7 @@ impl Vm {
             let mut spill = false;
             if let Kind::Array(items) | Kind::Arguments(items) = &o.kind {
                 for &s in items {
+                    let s = self.argument_slot(s);
                     #[cfg(feature = "labels")]
                     let child = if s.is_lbl() {
                         self.see_through(s.get()).as_obj()
@@ -815,6 +892,7 @@ impl Vm {
             let obj = |v: Value| v.as_obj();
             if let Kind::Array(items) | Kind::Arguments(items) = &o.kind {
                 pending.extend(items.iter().filter_map(|&s| {
+                    let s = self.argument_slot(s);
                     #[cfg(feature = "labels")]
                     if s.is_lbl() {
                         return self.see_through(s.get()).as_obj();
@@ -846,6 +924,10 @@ impl Vm {
         value: &Value,
         label: &str,
     ) -> Result<(), Value> {
+        // Live graphs are traced by the GC. Only the serializer rejects cycles.
+        if self.live.is_some() {
+            return Ok(());
+        }
         // A labeled value refers to what its value does.
         #[cfg(feature = "labels")]
         let value = &self.see_through(*value);
@@ -897,7 +979,7 @@ impl Vm {
         if r.is_err()
             && let Value::Obj(id) = o
             && (self.accessor_on_chain(*id, key).is_some()
-                || (key > SYM_LAST
+                || (!self.atoms.is_symbol(key)
                     && matches!(&self.heap[*id as usize].kind, Kind::HostItems(hooks) if self.is_callable(&hooks[1]))
                     && !self.has_key(*id, key)))
         {
@@ -909,7 +991,7 @@ impl Vm {
     /// A member write through a static key (`ob.k = v`), with `computed` false.
     #[inline]
     pub fn set(&mut self, v: &Value, key: Atom, val: Value) -> Result<(), Value> {
-        self.set_computed(v, key, val, false)
+        self.set_computed(v, key, val, false, false)
     }
 
     /// A member write; `computed` says its key came from a bracket expression and is what a host-items object's
@@ -921,15 +1003,16 @@ impl Vm {
         key: Atom,
         val: Value,
         computed: bool,
+        sloppy: bool,
     ) -> Result<(), Value> {
         match v {
-            Value::Obj(id) => self.set_obj_computed(*id, key, val, computed),
+            Value::Obj(id) => self.set_obj_computed(*id, key, val, computed, sloppy),
             // A write through a labeled object reaches the object: what reads it through the labeled value gets its
             // labels.
             #[cfg(feature = "labels")]
             Value::Lbl(_) => {
                 let inner = self.unlabel(v).0;
-                self.set_computed(&inner, key, val, computed)
+                self.set_computed(&inner, key, val, computed, sloppy)
             }
             // The reference resolves the base as a read does, so a nullish one fails as a read.
             Value::Undef | Value::Null | Value::Uninit => {
@@ -939,11 +1022,11 @@ impl Vm {
                 } else {
                     "undefined"
                 };
-                Err(self.nullish_read(t, &k))
+                Err(self.nullish_write(t, &k))
             }
             // A string's length and indexes are its own values, not fields.
             Value::Str(_) if key == self.names.length || self.atoms.index(key).is_some() => {
-                Err(self.type_error("Only data fields may be assigned."))
+                refused(sloppy, || self.type_error("Only data fields may be assigned."))
             }
             // Only an inherited setter can take a primitive's or token's write, with it as `this`.
             Value::Str(_)
@@ -955,14 +1038,15 @@ impl Vm {
                 if self.primitive_accessor(v, key).is_some() =>
             {
                 let pair = self.primitive_accessor(v, key).unwrap_or_default();
-                self.accessor_write(pair, *v, key, val)
+                self.accessor_write(pair, *v, key, val, sloppy)
             }
+            _ if sloppy => Ok(()),
             Value::Token(_) => Err(self.not_extensible(key)),
             _ => {
                 let k = self.key_text(key);
                 let t = self.type_of(v);
                 let s = match v {
-                    Value::Sym(s) => symbol_text(*s).to_owned(),
+                    Value::Sym(s) => self.atoms.text(*s).to_owned(),
                     v => {
                         let s = self.string_of(v)?;
                         self.text(s).to_owned()
@@ -983,10 +1067,10 @@ impl Vm {
     /// (`writableReference`, then `readReference`): only a data field of an object, of a promise one it has.
     #[cold]
     #[inline(never)]
-    pub(crate) fn check_writable(&mut self, v: &Value, key: Atom) -> Result<(), Value> {
+    pub(crate) fn check_writable(&mut self, v: &Value, key: Atom, sloppy: bool) -> Result<(), Value> {
         match v {
             Value::Obj(id) if self.is_namespace(*id) => {
-                if key <= SYM_LAST {
+                if self.atoms.is_symbol(key) {
                     return Err(self.namespace_key_error(*id));
                 }
                 Err(self.type_error("Only data fields may be assigned."))
@@ -1008,8 +1092,9 @@ impl Vm {
             #[cfg(feature = "labels")]
             Value::Lbl(_) => {
                 let inner = self.unlabel(v).0;
-                self.check_writable(&inner, key)
+                self.check_writable(&inner, key, sloppy)
             }
+            _ if sloppy => Ok(()),
             // A primitive has no field to write: the write fails as it would.
             v => self.set(v, key, Value::Undef),
         }
@@ -1017,7 +1102,7 @@ impl Vm {
 
     /// A computed member's key as a write target: `[o, k]` -> the key, after the base is checked as read (a nullish
     /// one fails before the key converts) and then as written, as the reference's `emitWritableKey` checks it.
-    pub(crate) fn write_key(&mut self, o: &Value, k: &Value) -> Res {
+    pub(crate) fn write_key(&mut self, o: &Value, k: &Value, sloppy: bool) -> Res {
         if o.is_nullish() {
             let k = self.key_message(k);
             let t = if let Value::Null = o {
@@ -1025,14 +1110,14 @@ impl Vm {
             } else {
                 "undefined"
             };
-            return Err(self.nullish_read(t, &k));
+            return Err(self.nullish_write(t, &k));
         }
         // A number stays a number, as the reference's `TO_KEY` keeps it: a namespace path refuses it.
         let key = match k {
             Value::Num(_) | Value::Str(_) | Value::Sym(_) => *k,
             k => {
                 let a = self.key_of(k)?;
-                if a <= SYM_LAST {
+                if self.atoms.is_symbol(a) {
                     Value::Sym(a)
                 } else {
                     self.atom_val(a)
@@ -1046,7 +1131,7 @@ impl Vm {
                 return Err(self.namespace_key_error(*id));
             }
             let a = self.key_of(&key)?;
-            self.check_writable(o, a)?;
+            self.check_writable(o, a, sloppy)?;
         }
         Ok(key)
     }
@@ -1054,7 +1139,7 @@ impl Vm {
     /// A member write on an object by a static key, with `computed` false.
     #[inline]
     pub fn set_obj(&mut self, id: Id, key: Atom, val: Value) -> Result<(), Value> {
-        self.set_obj_computed(id, key, val, false)
+        self.set_obj_computed(id, key, val, false, false)
     }
 
     /// A member write on an object; `computed` says its key came from a bracket expression and is what a
@@ -1066,8 +1151,29 @@ impl Vm {
         key: Atom,
         val: Value,
         computed: bool,
+        sloppy: bool,
     ) -> Result<(), Value> {
         match &self.heap[id as usize].kind {
+            Kind::Proxy(_) => {
+                let o = Value::Obj(id);
+                let r =
+                    self.reflect("set", &[o, crate::conversion::key_value(self, key), val, o])?;
+                if !self.truthy(&r) {
+                    return refused(sloppy, || self.type_error("Proxy write rejected"));
+                }
+                return Ok(());
+            }
+            Kind::HostObject(obj) if !self.atoms.is_symbol(key) => {
+                let obj = *obj;
+                let flags = self.heap[id as usize].flags;
+                if flags & FROZEN != 0 {
+                    return refused(sloppy, || self.read_only(key));
+                }
+                if flags & NON_EXTENSIBLE != 0 && !self.host_has(id, key)? {
+                    return refused(sloppy, || self.not_extensible(key));
+                }
+                return self.host_set(obj, key, val);
+            }
             Kind::Promise(_) if !self.has_key(id, key) => return Err(self.unawaited()),
             Kind::HostItems(hooks) => {
                 let set = hooks[1];
@@ -1082,12 +1188,19 @@ impl Vm {
         let length = self.names.length;
         let index = self.atoms.index(key);
         let is_name_or_length = key == length || key == self.names.name;
+        let descriptor = flags & ACCESSORS != 0
+            && index.is_some()
+            && self.heap[id as usize]
+                .props
+                .find(key, &self.shapes)
+                .is_some();
         match &mut self.heap[id as usize].kind {
+            Kind::Array(_) | Kind::Arguments(_) if descriptor => {}
             Kind::Array(items) => {
                 if let Some(i) = index {
                     let i = i as usize;
                     if flags & FROZEN != 0 {
-                        return Err(self.read_only(key));
+                        return refused(sloppy, || self.read_only(key));
                     }
                     if i < items.len() && !items[i].is_uninit() {
                         items[i] = Slot::pack(val);
@@ -1095,13 +1208,13 @@ impl Vm {
                     }
                     // A hole or a new element looks at the prototypes first, which may hold a program setter there.
                     if let Some(pair) = self.inherited_accessor(id, key) {
-                        return self.accessor_write(pair, Value::Obj(id), key, val);
+                        return self.accessor_write(pair, Value::Obj(id), key, val, sloppy);
                     }
                     let Kind::Array(items) = &mut self.heap[id as usize].kind else {
                         return Ok(());
                     };
                     if flags & NON_EXTENSIBLE != 0 {
-                        return Err(self.not_extensible(key));
+                        return refused(sloppy, || self.not_extensible(key));
                     }
                     if i < items.len() {
                         items[i] = Slot::pack(val);
@@ -1120,7 +1233,7 @@ impl Vm {
                 }
                 if key == length {
                     if flags & FROZEN != 0 {
-                        return Err(self.read_only(key));
+                        return refused(sloppy, || self.read_only(key));
                     }
                     // An object converts without consulting its own methods (the reference's `coerceToNumber`).
                     let n = match val {
@@ -1165,17 +1278,17 @@ impl Vm {
                     && let Some(slot) = items.get_mut(i as usize)
                 {
                     if flags & FROZEN != 0 {
-                        return Err(self.read_only(key));
+                        return refused(sloppy, || self.read_only(key));
                     }
                     if slot.is_uninit() && flags & NON_EXTENSIBLE != 0 {
-                        return Err(self.not_extensible(key));
+                        return refused(sloppy, || self.not_extensible(key));
                     }
-                    *slot = Slot::pack(val);
+                    self.put_argument(id, i as usize, val);
                     return Ok(());
                 }
             }
             Kind::Closure(_) | Kind::Native { .. } | Kind::Bound(_) if is_name_or_length => {
-                return Err(self.read_only(key));
+                return refused(sloppy, || self.read_only(key));
             }
             Kind::Namespace(_) => return Err(self.type_error("Only data fields may be assigned.")),
             k if exotic::is_exotic(k) => {
@@ -1191,7 +1304,7 @@ impl Vm {
                 let p = o.props.get_at(i, &self.shapes).unwrap();
                 if p.flags & ACCESSOR != 0 {
                     let pair = p.value();
-                    return self.accessor_write(pair, Value::Obj(id), key, val);
+                    return self.accessor_write(pair, Value::Obj(id), key, val, sloppy);
                 }
                 // A built-in accessor on the prototype itself: as the inherited one, its getter takes no write.
                 if matches!(p.value(), Value::Uninit) {
@@ -1203,10 +1316,10 @@ impl Vm {
                             &Value::Obj(id),
                         ));
                     }
-                    return Err(self.only_getter(&Value::Obj(id), key));
+                    return refused(sloppy, || self.only_getter(&Value::Obj(id), key));
                 }
                 if flags & FROZEN != 0 || p.flags & WRITABLE == 0 {
-                    return Err(self.read_only(key));
+                    return refused(sloppy, || self.read_only(key));
                 }
                 self.guard(id, key);
                 self.heap[id as usize]
@@ -1215,13 +1328,13 @@ impl Vm {
             }
             None => {
                 if let Some(pair) = self.inherited_accessor(id, key) {
-                    return self.accessor_write(pair, Value::Obj(id), key, val);
+                    return self.accessor_write(pair, Value::Obj(id), key, val, sloppy);
                 }
-                if let Some(e) = self.builtin_accessor_write(id, key) {
-                    return Err(e);
+                if let Some(r) = self.builtin_accessor_write(id, key, sloppy) {
+                    return r;
                 }
                 if flags & NON_EXTENSIBLE != 0 {
-                    return Err(self.not_extensible(key));
+                    return refused(sloppy, || self.not_extensible(key));
                 }
                 self.guard(id, key);
                 self.heap[id as usize]
@@ -1242,6 +1355,28 @@ impl Vm {
         {
             self.arrays_walked = false;
         }
+        if id == self.realm.array_proto || id == self.realm.object_proto {
+            self.no_index_above = None;
+        }
+    }
+
+    /// Whether no prototype of the array `id` has a say in an element it lacks: a setter, a read-only one or a value.
+    pub(crate) fn elements_plain(&mut self, id: Id) -> bool {
+        let (array, object) = (self.realm.array_proto, self.realm.object_proto);
+        let above = &self.heap[array as usize];
+        if self.heap[id as usize].proto() != Some(array)
+            || above.proto() != Some(object)
+            || !matches!(&above.kind, Kind::Array(items) if items.is_empty())
+            || self.heap[object as usize].proto().is_some()
+        {
+            return false;
+        }
+        *self.no_index_above.get_or_insert_with(|| {
+            [array, object].iter().all(|id| {
+                let mut props = self.heap[*id as usize].props.iter(&self.shapes);
+                props.all(|p| self.atoms.index(p.key).is_none())
+            })
+        })
     }
 
     /// Whether the array `id` is iterated directly, as the reference's `Arr.iterator` decides: while the protector
@@ -1264,27 +1399,33 @@ impl Vm {
 
     /// A write that reaches a built-in accessor (an `Uninit` slot) on the chain above `id` before any other property:
     /// a URL field's setter refuses a receiver of another kind, and an accessor with no setter refuses the write.
-    fn builtin_accessor_write(&mut self, id: Id, key: Atom) -> Option<Value> {
+    fn builtin_accessor_write(&mut self, id: Id, key: Atom, sloppy: bool) -> Option<Result<(), Value>> {
         let mut cur = self.heap[id as usize].proto();
+        let mut links = 0;
         while let Some(c) = cur {
             if let Some(p) = self.heap[c as usize].props.prop(key, &self.shapes) {
                 if !matches!(p.value(), Value::Uninit) {
+                    let frozen = self.heap[c as usize].flags & FROZEN != 0;
+                    if p.flags & ACCESSOR == 0 && (frozen || p.flags & WRITABLE == 0) {
+                        return Some(refused(sloppy, || self.read_only(key)));
+                    }
                     return None;
                 }
                 let text = self.atoms.text(key).to_owned();
                 if c == self.realm.std.url && text != "origin" && text != "searchParams" {
-                    return Some(crate::builtins::incompatible(
+                    return Some(Err(crate::builtins::incompatible(
                         self,
                         &format!("URL.prototype.{text}"),
                         &Value::Obj(id),
-                    ));
+                    )));
                 }
-                return Some(self.only_getter(&Value::Obj(id), key));
+                return Some(refused(sloppy, || self.only_getter(&Value::Obj(id), key)));
             }
             if self.has_own(c, key) {
-                return None;
+                let frozen = self.heap[c as usize].flags & FROZEN != 0;
+                return frozen.then(|| refused(sloppy, || self.read_only(key)));
             }
-            cur = self.heap[c as usize].proto();
+            cur = self.climb(&mut links, self.heap[c as usize].proto());
         }
         None
     }
@@ -1301,8 +1442,18 @@ impl Vm {
         ))
     }
 
-    #[inline(never)]
     pub fn set_elem(&mut self, v: &Value, k: &Value, val: Value) -> Result<(), Value> {
+        self.write_elem(v, k, val, false)
+    }
+
+    #[inline(never)]
+    pub(crate) fn write_elem(
+        &mut self,
+        v: &Value,
+        k: &Value,
+        val: Value,
+        sloppy: bool,
+    ) -> Result<(), Value> {
         if let (Value::Obj(id), Value::Num(_) | Value::Sym(_)) = (v, k)
             && self.is_namespace(*id)
         {
@@ -1322,6 +1473,13 @@ impl Vm {
             }
         }
         if let (Value::Obj(id), Value::Num(n)) = (v, k) {
+            if let Kind::HostObject(obj) = self.heap[*id as usize].kind
+                && self.heap[*id as usize].flags & (FROZEN | NON_EXTENSIBLE) == 0
+                && *n == (*n as u32) as f64
+                && *n < u32::MAX as f64
+            {
+                return self.host_set_index(obj, *n as u32, val);
+            }
             let o = &mut self.heap[*id as usize];
             if o.flags == 0
                 && let Kind::Array(items) = &mut o.kind
@@ -1332,7 +1490,11 @@ impl Vm {
                     self.heap.mark_contained(val);
                     return Ok(());
                 }
-                if i as f64 == *n && i == items.len() {
+                if i as f64 == *n
+                    && i == items.len()
+                    && self.elements_plain(*id)
+                    && let Kind::Array(items) = &mut self.heap[*id as usize].kind
+                {
                     items.push(Slot::pack(val));
                     self.heap.mark_contained(val);
                     return Ok(());
@@ -1347,10 +1509,10 @@ impl Vm {
             } else {
                 "undefined"
             };
-            return Err(self.nullish_read(t, &k));
+            return Err(self.nullish_write(t, &k));
         }
         let a = self.key_of(k)?;
-        self.set_computed(v, a, val, true)
+        self.set_computed(v, a, val, true, sloppy)
     }
 
     /// Writes element `i` of dense array `id` past its end, holes before it, charged to the heap meter.
@@ -1424,7 +1586,7 @@ impl Vm {
     /// A member delete through a static key (`delete ob.k`), with `computed` false.
     #[inline]
     pub fn delete(&mut self, v: &Value, key: Atom) -> Result<bool, Value> {
-        self.delete_computed(v, key, false)
+        self.delete_computed(v, key, false, false)
     }
 
     /// A member delete; `computed` says its key came from a bracket expression and is what a host-items object's
@@ -1435,24 +1597,44 @@ impl Vm {
         v: &Value,
         key: Atom,
         computed: bool,
+        sloppy: bool,
     ) -> Result<bool, Value> {
         let Value::Obj(id) = v else {
             if_labels! {
                 if let Value::Lbl(_) = v {
                     let inner = self.unlabel(v).0;
-                    return self.delete_computed(&inner, key, computed);
+                    return self.delete_computed(&inner, key, computed, sloppy);
                 }
             }
             return self.delete_primitive(v, key);
         };
         let id = *id;
+        if matches!(self.heap[id as usize].kind, Kind::Proxy(_)) {
+            let r = self.reflect(
+                "deleteProperty",
+                &[*v, crate::conversion::key_value(self, key)],
+            )?;
+            if !sloppy && !self.truthy(&r) {
+                let k = self.key_text(key);
+                return Err(self.type_error(&format!("Cannot delete property '{k}'.")));
+            }
+            return Ok(self.truthy(&r));
+        }
+        if let Kind::HostObject(obj) = self.heap[id as usize].kind
+            && !self.atoms.is_symbol(key)
+        {
+            if self.heap[id as usize].flags & (FROZEN | SEALED) != 0 && self.host_has(id, key)? {
+                return Ok(false);
+            }
+            return self.host_delete(obj, key);
+        }
         if exotic::is_exotic(&self.heap[id as usize].kind)
             && let Some(r) = exotic::delete(self, id, key)
         {
             return r;
         }
         if let Kind::HostItems(hooks) = &self.heap[id as usize].kind
-            && key > SYM_LAST
+            && !self.atoms.is_symbol(key)
             && !self.has_key(id, key)
         {
             let del = hooks[2];
@@ -1472,6 +1654,14 @@ impl Vm {
         let refused = match &mut o.kind {
             Kind::Namespace(_) => return Err(self.invalid_data("Only data fields may be deleted.")),
             Kind::Array(_) if key == length => true,
+            Kind::Array(_) | Kind::Arguments(_)
+                if index.is_some() && o.props.find(key, &self.shapes).is_some() =>
+            {
+                fixed
+                    || o.props
+                        .prop(key, &self.shapes)
+                        .is_some_and(|p| p.flags & FIXED != 0)
+            }
             Kind::Array(items) | Kind::Arguments(items) if index.is_some() => {
                 match items.get_mut(index.unwrap_or_default() as usize) {
                     Some(s) if s.is_uninit() => false,
@@ -1503,6 +1693,9 @@ impl Vm {
                 .is_some_and(|p| fixed || p.flags & FIXED != 0),
         };
         if refused {
+            if sloppy {
+                return Ok(false);
+            }
             let k = self.key_text(key);
             return Err(self.type_error(&format!("Cannot delete property '{k}'.")));
         }
@@ -1523,24 +1716,33 @@ impl Vm {
                 } else {
                     "undefined"
                 };
-                Err(self.nullish_read(t, &k))
+                Err(self.nullish_write(t, &k))
             }
             Value::Token(_) => Ok(true),
+            // A program may delete anything of a plain value, and nothing happens.
+            _ if self.live.is_some() => Ok(true),
             _ => Err(self.invalid_data("Only data fields may be deleted.")),
         }
     }
 
     #[inline(never)]
     pub fn has_property(&mut self, o: &Value, k: &Value) -> Result<bool, Value> {
+        self.membership(o, k, false)
+    }
+
+    pub(crate) fn in_operator(&mut self, o: &Value, k: &Value) -> Result<bool, Value> {
+        self.membership(o, k, true)
+    }
+
+    fn membership(&mut self, o: &Value, k: &Value, explicit: bool) -> Result<bool, Value> {
         // Membership on labeled operands: the answer is of their values, labeled by the caller (`Op::In`).
         if_labels! {
             if o.is_lbl() || k.is_lbl() {
                 let (o, k) = (self.seen(*o), self.seen(*k));
-                return self.has_property(&o, &k);
+                return self.membership(&o, &k, explicit);
             }
         }
-        // A small non-negative integer in an array is one of its own elements or nothing, as the reference tests it
-        // on the array's items: a hole is not inherited.
+        // A hole or a missing index may be inherited.
         if let (Value::Obj(id), Value::Num(n)) = (o, k)
             && *n >= 0.0
             && *n == (*n as i32) as f64
@@ -1550,7 +1752,8 @@ impl Vm {
             if items.get(i).is_some_and(|s| !s.is_uninit()) {
                 return Ok(true);
             }
-            return Ok(self.own_far_elem(*id, i).is_some());
+            let k = self.intern_key(&i.to_string())?;
+            return Ok(self.has_key(*id, k));
         }
         // The reference's `in`: an object on the right and no opaque value on the left, else an opaque operand is
         // not data, else the right side is no object.
@@ -1559,6 +1762,17 @@ impl Vm {
             && !self.is_opaque_operand(k)
         {
             let key = self.key_of(k)?;
+            if matches!(self.heap[*id as usize].kind, Kind::Proxy(_)) {
+                let r = self.reflect("has", &[*o, crate::conversion::key_value(self, key)])?;
+                return Ok(self.truthy(&r));
+            }
+            // QML list indices are readable but absent from membership tests.
+            if let Kind::HostObject(host) = self.heap[*id as usize].kind
+                && (!explicit || !host.list || key == self.names.length)
+                && self.host_has(*id, key)?
+            {
+                return Ok(true);
+            }
             return Ok(self.has_key(*id, key));
         }
         if let Value::Token(_) = o
@@ -1574,7 +1788,11 @@ impl Vm {
     }
 
     pub fn has_key(&self, id: Id, key: Atom) -> bool {
+        if key == self.names.prototype && self.plain_constructor(id) {
+            return true;
+        }
         let mut cur = id;
+        let mut links = 0;
         loop {
             let o = &self.heap[cur as usize];
             match &o.kind {
@@ -1596,7 +1814,7 @@ impl Vm {
             if o.props.find(key, &self.shapes).is_some() {
                 return true;
             }
-            match o.proto() {
+            match self.climb(&mut links, o.proto()) {
                 Some(p) => cur = p,
                 None => return false,
             }
@@ -1610,6 +1828,9 @@ impl Vm {
     }
 
     pub fn has_own(&self, id: Id, key: Atom) -> bool {
+        if key == self.names.prototype && self.plain_constructor(id) {
+            return true;
+        }
         let o = &self.heap[id as usize];
         match &o.kind {
             Kind::Array(items) | Kind::Arguments(items) => {
@@ -1642,11 +1863,32 @@ impl Vm {
         let Value::Obj(cid) = c else {
             return Err(self.type_error("The right-hand side of 'instanceof' is not callable."));
         };
+        let key = crate::strings::SYM_HAS_INSTANCE;
+        if self.has_key(*cid, key) || matches!(self.heap[*cid as usize].kind, Kind::Proxy(_)) {
+            let hook = self.get_calling(*cid, key)?;
+            if !hook.is_nullish() {
+                let result = self.call(&hook, *c, &[*v])?;
+                return Ok(self.truthy(&result));
+            }
+        }
+        if let Kind::HostObject(obj) = self.heap[*cid as usize].kind
+            && let Some(result) = self.host_instance(obj, *v)?
+        {
+            return Ok(result);
+        }
+        if let Kind::Bound(b) = &self.heap[*cid as usize].kind {
+            let target = b.0;
+            return self.instance_of(v, &target);
+        }
         if !self.is_callable(c) || self.is_namespace(*cid) {
             return Err(self.type_error("The right-hand side of 'instanceof' is not callable."));
         }
         let pk = self.names.prototype;
-        let Value::Obj(proto) = self.get_obj(*cid, pk) else {
+        if !matches!(v, Value::Obj(_) | Value::Token(_)) {
+            return Ok(false);
+        }
+        let prototype = self.get_calling(*cid, pk)?;
+        let Value::Obj(proto) = prototype else {
             return Err(
                 self.type_error("The right-hand side of 'instanceof' has no 'prototype' object.")
             );
@@ -1668,7 +1910,8 @@ impl Vm {
             }
             _ => return Ok(false),
         };
-        while let Some(p) = self.heap[cur as usize].proto() {
+        let mut links = 0;
+        while let Some(p) = self.climb(&mut links, self.heap[cur as usize].proto()) {
             if p == proto {
                 return Ok(true);
             }
@@ -1791,6 +2034,12 @@ impl Vm {
 
     /// Own enumerable string keys in JavaScript order: integer keys ascending, then insertion order.
     pub fn own_keys(&mut self, id: Id) -> Result<Vec<Atom>, Value> {
+        if matches!(self.heap[id as usize].kind, Kind::Proxy(_)) {
+            return self.proxy_keys(id, true);
+        }
+        if let Kind::HostObject(obj) = self.heap[id as usize].kind {
+            return self.host_keys(obj);
+        }
         if self.is_namespace(id) {
             return self.namespace_names(id);
         }
@@ -1801,7 +2050,7 @@ impl Vm {
             match &self.heap[id as usize].props {
                 Props::Empty => return Ok(Vec::new()),
                 Props::Inline1 { key, flags, .. } => {
-                    return Ok(if *flags & ENUMERABLE != 0 && *key > SYM_LAST {
+                    return Ok(if *flags & ENUMERABLE != 0 && !self.atoms.is_symbol(*key) {
                         vec![*key]
                     } else {
                         Vec::new()
@@ -1820,7 +2069,7 @@ impl Vm {
                     let mut out = Vec::with_capacity(desc.len());
                     let mut has_int = false;
                     for (i, &(k, ())) in desc.keys.iter().enumerate() {
-                        if desc.flags_at(i) & ENUMERABLE == 0 || k <= SYM_LAST {
+                        if desc.flags_at(i) & ENUMERABLE == 0 || self.atoms.is_symbol(k) {
                             continue;
                         }
                         if self.atoms.index(k).is_some() {
@@ -1880,7 +2129,7 @@ impl Vm {
         let mut ints = Vec::new();
         let mut strs = Vec::new();
         for p in props.iter(&self.shapes) {
-            if p.flags & ENUMERABLE == 0 || p.key <= SYM_LAST {
+            if p.flags & ENUMERABLE == 0 || self.atoms.is_symbol(p.key) {
                 continue;
             }
             match self.atoms.index(p.key) {
@@ -1891,6 +2140,12 @@ impl Vm {
         if !ints.is_empty() {
             ints.sort_unstable_by_key(|(i, _)| *i);
             out.extend(ints.into_iter().map(|(_, k)| k));
+            if matches!(
+                self.heap[id as usize].kind,
+                Kind::Array(_) | Kind::Arguments(_)
+            ) {
+                out.sort_by_key(|k| self.atoms.index(*k));
+            }
         }
         // A function's `length` and `name` come first, where the reference makes them.
         if matches!(
@@ -1921,7 +2176,7 @@ impl Vm {
         let desc = self.shapes.get(shape);
         let mut out = Vec::with_capacity(desc.len());
         for (i, (&(k, ()), &v)) in desc.keys.iter().zip(values.iter()).enumerate() {
-            if desc.flags_at(i) & ENUMERABLE == 0 || k <= SYM_LAST {
+            if desc.flags_at(i) & ENUMERABLE == 0 || self.atoms.is_symbol(k) {
                 continue;
             }
             if self.atoms.index(k).is_some() {
@@ -1938,7 +2193,7 @@ impl Vm {
             match &self.heap[id as usize].props {
                 Props::Empty => return Ok(Vec::new()),
                 Props::Inline1 { key, value, flags } => {
-                    if *flags & ENUMERABLE == 0 || *key <= SYM_LAST {
+                    if *flags & ENUMERABLE == 0 || self.atoms.is_symbol(*key) {
                         return Ok(Vec::new());
                     }
                     if *flags & (ACCESSOR | PENDING_STACK) == 0 && !value.is_uninit() {
@@ -1978,7 +2233,7 @@ impl Vm {
                 props => {
                     let simple = props.iter(&self.shapes).all(|p| {
                         p.flags & ENUMERABLE == 0
-                            || p.key <= SYM_LAST
+                            || self.atoms.is_symbol(p.key)
                             || (self.atoms.index(p.key).is_none()
                                 && p.flags & (ACCESSOR | PENDING_STACK) == 0
                                 && !p.slot().is_uninit())
@@ -1986,7 +2241,7 @@ impl Vm {
                     if simple {
                         let mut out = Vec::with_capacity(props.len(&self.shapes));
                         for p in props.iter(&self.shapes) {
-                            if p.flags & ENUMERABLE != 0 && p.key > SYM_LAST {
+                            if p.flags & ENUMERABLE != 0 && !self.atoms.is_symbol(p.key) {
                                 out.push((p.key, p.value()));
                             }
                         }
@@ -1996,6 +2251,15 @@ impl Vm {
             }
         }
         let keys = self.own_keys(id)?;
+        if matches!(
+            self.heap[id as usize].kind,
+            Kind::Proxy(_) | Kind::HostObject(_)
+        ) {
+            return keys
+                .into_iter()
+                .map(|k| Ok((k, self.get(&Value::Obj(id), k)?)))
+                .collect();
+        }
         Ok(keys.into_iter().map(|k| (k, self.get_obj(id, k))).collect())
     }
 
@@ -2004,14 +2268,14 @@ impl Vm {
         let keys: Vec<Atom> = self.heap[id as usize]
             .props
             .iter(&self.shapes)
-            .filter(|p| p.key <= SYM_LAST && p.flags & ENUMERABLE != 0)
+            .filter(|p| self.atoms.is_symbol(p.key) && p.flags & ENUMERABLE != 0)
             .map(|p| p.key)
             .collect();
         keys.into_iter().map(|k| (k, self.get_obj(id, k))).collect()
     }
 
     /// CopyDataProperties from a source with program accessors (the reference's `$vmCopyDataProps`): its own keys
-    /// (strings and the iterator symbols, less `excluded`), each copied as data if it is enumerable when it is reached,
+    /// (strings and symbols, less `excluded`), each copied as data if it is enumerable when it is reached,
     /// its getter called then, in key order.
     pub(crate) fn copy_data_calling(
         &mut self,
@@ -2023,12 +2287,13 @@ impl Vm {
         let keys = self.own_property_keys(src)?;
         let mut out = Vec::new();
         for k in keys {
-            // The reference's `$OwnKeys`: strings, or strings and the iterator symbols.
-            if (k <= SYM_LAST && (strings_only || k > SYM_ASYNC_ITERATOR)) || excluded.contains(&k)
-            {
+            // The reference's `$OwnKeys`: strings, or strings and symbols.
+            if (self.atoms.is_symbol(k) && strings_only) || excluded.contains(&k) {
                 continue;
             }
-            if !self.own_slot(src, k).is_some_and(|s| s.enumerable) {
+            if !matches!(self.heap[src as usize].kind, Kind::HostObject(_))
+                && !self.own_slot(src, k).is_some_and(|s| s.enumerable)
+            {
                 continue;
             }
             let v = self.get_calling(src, k)?;
@@ -2054,7 +2319,22 @@ impl Vm {
     /// Reading `key` of a nullish base, which the reference reports at the member's object.
     #[cold]
     fn nullish_read(&mut self, t: &str, k: &str) -> Value {
-        let e = self.type_error(&format!("Cannot read properties of {t} (reading '{k}')."));
+        let e = if self.live.is_some() {
+            self.type_error(&format!("Cannot read property '{k}' of {t}"))
+        } else {
+            self.type_error(&format!("Cannot read properties of {t} (reading '{k}')."))
+        };
+        self.at_site(e, Site::Object)
+    }
+
+    #[cold]
+    fn nullish_write(&mut self, t: &str, k: &str) -> Value {
+        if self.live.is_none() {
+            return self.nullish_read(t, k);
+        }
+        let e = self.type_error(&format!(
+            "Value is {t} and could not be converted to an object"
+        ));
         self.at_site(e, Site::Object)
     }
 
@@ -2095,6 +2375,7 @@ impl Vm {
     /// An object spread of `v` into `target`: null and undefined spread nothing.
     #[inline(never)]
     pub(crate) fn spread_props(&mut self, target: Id, v: &Value) -> Result<(), Value> {
+        self.long_step();
         if_labels! {
             if let Value::Lbl(_) = v {
                 return self.copy_props_labeled(target, v, &[]);
@@ -2189,6 +2470,73 @@ impl Vm {
         self.atoms.text(root).to_owned()
     }
 
+    /// Gives an empty ordinary object the properties of `src`: the same shape and a copy of the values. Only when every
+    /// one is a plain property named by a string, whose order is that of the shape.
+    pub(crate) fn clone_shaped(&mut self, target: Id, src: Id) -> bool {
+        let (t, s) = (&self.heap[target as usize], &self.heap[src as usize]);
+        if target == src
+            || target == self.realm.array_proto
+            || target == self.realm.iter_proto
+            || !matches!((&t.kind, &s.kind), (Kind::Ordinary, Kind::Ordinary))
+            || !t.props.is_empty()
+        {
+            return false;
+        }
+        let Some(shape) = s.props.shape_id() else {
+            return false;
+        };
+        let desc = self.shapes.get(shape);
+        if !desc.is_plain()
+            || !desc
+                .keys
+                .iter()
+                .all(|&(k, ())| self.atoms.index(k).is_none() && !self.atoms.is_symbol(k))
+        {
+            return false;
+        }
+        let n = desc.len();
+        let cloned = s.props.clone();
+        self.heap.mark_contained_slots(&cloned.shaped_values()[..n]);
+        self.heap[target as usize].props = cloned;
+        true
+    }
+
+    /// Whether assigning the properties of `src` to `target` only ever writes data: no key meets an accessor or a
+    /// read-only property, its own or inherited.
+    pub(crate) fn assigns_data(&self, target: Id, src: Id) -> bool {
+        let (t, s) = (&self.heap[target as usize], &self.heap[src as usize]);
+        if !matches!((&t.kind, &s.kind), (Kind::Ordinary, Kind::Ordinary))
+            || t.flags != 0
+            || s.flags & ACCESSORS != 0
+        {
+            return false;
+        }
+        let takes = |o: &Obj, key: Atom| {
+            o.props.prop(key, &self.shapes).is_none_or(|p| {
+                p.flags & (WRITABLE | ACCESSOR | PENDING_STACK) == WRITABLE && !p.slot().is_uninit()
+            })
+        };
+        let mut at = Some(target);
+        let mut links = 0;
+        while let Some(id) = at {
+            let o = &self.heap[id as usize];
+            if !matches!(o.kind, Kind::Ordinary) {
+                return false;
+            }
+            // What the program names is no key of the built-in objects it left alone (see `Vm::ic_read`).
+            let built_in = matches!(o.props, Props::Shared(_)) && self.atoms.base_atoms > 0;
+            if !o.props.is_empty()
+                && !s.props.iter(&self.shapes).all(|p| {
+                    built_in && p.key >= self.atoms.base_atoms || takes(o, p.key)
+                })
+            {
+                return false;
+            }
+            at = self.climb(&mut links, o.proto());
+        }
+        true
+    }
+
     /// Copies own enumerable data properties from an ordinary shaped source object into `target`
     /// without temporary `Vec` allocations. Relies on the `shape.rs` invariants that every
     /// `Props::Shaped*` slot holds a plain data value (`flags & (ACCESSOR | PENDING_STACK) == 0`,
@@ -2209,63 +2557,13 @@ impl Vm {
         if shape.is_empty() {
             return true;
         }
-        let desc = self.shapes.get(shape);
-        let n = desc.len();
-        // Empty ordinary target with no exclusions: clone the shaped `Props` directly (same
-        // `ShapeId`, zero transitions, zero temporary `Vec`s) when every slot is a plain
-        // default-flags non-index string property.
-        if excluded.is_empty()
-            && target != src_id
-            && target != self.realm.array_proto
-            && target != self.realm.iter_proto
-            && matches!(self.heap[target as usize].kind, Kind::Ordinary)
-            && self.heap[target as usize].props.is_empty()
-            && desc.keys.iter().enumerate().all(|(i, &(k, ()))| {
-                desc.flags_at(i) == DEFAULT_FLAGS && k > SYM_LAST && self.atoms.index(k).is_none()
-            })
-        {
-            let cloned = match &self.heap[src_id as usize].props {
-                Props::Shaped2 { shape, values } => Props::Shaped2 {
-                    shape: *shape,
-                    values: values.clone(),
-                },
-                Props::Shaped4 { shape, values } => Props::Shaped4 {
-                    shape: *shape,
-                    values: values.clone(),
-                },
-                Props::Shaped8 { shape, values } => Props::Shaped8 {
-                    shape: *shape,
-                    values: values.clone(),
-                },
-                Props::Shaped16 { shape, values } => Props::Shaped16 {
-                    shape: *shape,
-                    values: values.clone(),
-                },
-                Props::Shaped32 { shape, values } => Props::Shaped32 {
-                    shape: *shape,
-                    values: values.clone(),
-                },
-                Props::Shaped64 { shape, values } => Props::Shaped64 {
-                    shape: *shape,
-                    values: values.clone(),
-                },
-                _ => return false,
-            };
-            match &cloned {
-                Props::Shaped2 { values, .. } => self.heap.mark_contained_slots(&values[..n]),
-                Props::Shaped4 { values, .. } => self.heap.mark_contained_slots(&values[..n]),
-                Props::Shaped8 { values, .. } => self.heap.mark_contained_slots(&values[..n]),
-                Props::Shaped16 { values, .. } => self.heap.mark_contained_slots(&values[..n]),
-                Props::Shaped32 { values, .. } => self.heap.mark_contained_slots(&values[..n]),
-                Props::Shaped64 { values, .. } => self.heap.mark_contained_slots(&values[..n]),
-                _ => {}
-            }
-            self.heap[target as usize].props = cloned;
+        if excluded.is_empty() && self.clone_shaped(target, src_id) {
             return true;
         }
         if !is_small {
             return false;
         }
+        let desc = self.shapes.get(shape);
         // Small shaped source (<= 8 props) into a non-empty target or with exclusions: copy via a
         // 128 B stack buffer to avoid allocating `own_entries` + `own_symbol_entries` `Vec`s.
         let mut buf: [(Atom, Slot); 8] = [(0, Slot::UNDEF); 8];
@@ -2280,7 +2578,7 @@ impl Vm {
             if desc.flags_at(i) & ENUMERABLE == 0 {
                 continue;
             }
-            if k <= SYM_LAST || self.atoms.index(k).is_some() {
+            if self.atoms.is_symbol(k) || self.atoms.index(k).is_some() {
                 return false;
             }
             if !excluded.contains(&k) {
@@ -2299,6 +2597,7 @@ impl Vm {
 
     #[inline(never)]
     pub fn copy_props(&mut self, target: Id, src: &Value, excluded: &[Atom]) -> Result<(), Value> {
+        self.long_step();
         match src {
             Value::Obj(id) => {
                 let src_id = *id;
@@ -2374,21 +2673,31 @@ impl Vm {
 
     #[inline(never)]
     pub fn for_in_keys(&mut self, v: &Value) -> Result<Vec<Value>, Value> {
+        self.long_step();
         match v {
             Value::Obj(id) => {
                 // Each level's own enumerable keys that no nearer level has as an own key of any kind.
                 let mut chain = vec![*id];
                 let mut cur = self.heap[*id as usize].proto();
+                let mut links = 0;
                 while let Some(p) = cur {
                     chain.push(p);
-                    cur = self.heap[p as usize].proto();
+                    cur = self.climb(&mut links, self.heap[p as usize].proto());
                 }
                 let mut out: Vec<Atom> = Vec::new();
+                let mut looked = 0_usize;
                 for (depth, level) in chain.iter().enumerate() {
-                    for k in self.own_keys(*level)? {
-                        if !chain[..depth].iter().any(|n| self.has_own(*n, k)) {
-                            out.push(k);
+                    'key: for k in self.own_keys(*level)? {
+                        for &nearer in &chain[..depth] {
+                            looked += 1;
+                            if looked.is_multiple_of(4096) {
+                                self.check_time()?;
+                            }
+                            if self.host_has(nearer, k)? {
+                                continue 'key;
+                            }
                         }
+                        out.push(k);
                     }
                 }
                 Ok(out
@@ -2632,7 +2941,7 @@ impl Vm {
                 return self.number_of(&inner);
             }
             Value::Num(n) => *n,
-            Value::Str(s) => str_to_num(self.atoms.get(*s)),
+            Value::Str(s) => self.text_number(*s),
             Value::Bool(b) => *b as u8 as f64,
             Value::Null => 0.0,
             Value::Undef | Value::Uninit | Value::Token(_) => f64::NAN,
@@ -2651,6 +2960,20 @@ impl Vm {
                 return self.number_of(&p);
             }
         })
+    }
+
+    /// A string's number. In a live session `inf` is infinite too, as Qt writes such a number into a string property.
+    fn text_number(&self, s: StrId) -> f64 {
+        let text = self.atoms.get(s);
+        let n = str_to_num(text);
+        if n.is_nan() && self.live.is_some() {
+            let t = text.trim();
+            let (sign, body) = t.strip_prefix('-').map_or((1., t.strip_prefix('+').unwrap_or(t)), |b| (-1., b));
+            if body.eq_ignore_ascii_case("inf") {
+                return sign * f64::INFINITY;
+            }
+        }
+        n
     }
 
     #[inline(never)]
@@ -2675,7 +2998,7 @@ impl Vm {
             Value::Null => return Ok(self.static_id("null")),
             Value::Undef | Value::Uninit => return Ok(self.static_id("undefined")),
             // The reference's ToString of a symbol is its host's `String`, which names it.
-            Value::Sym(s) => return Ok(self.static_id(symbol_text(*s))),
+            Value::Sym(s) => return Ok(self.atoms.atom_str(*s)),
             Value::Token(_) => return Ok(self.static_id("[object Object]")),
             Value::Big(id) => {
                 let s = self.big_text(*id);
@@ -2834,6 +3157,11 @@ impl Vm {
         // A namespace is not an object to the reference's `$vmToPrimitive`: it stays as it is, for nothing.
         if self.is_namespace(*id) {
             return Ok(*v);
+        }
+        if let Kind::HostObject(obj) = self.heap[*id as usize].kind
+            && let Some(v) = self.host_primitive(obj, hint)?
+        {
+            return Ok(v);
         }
         if self.convert_ok
             && let Some(r) = self.restartable_conversion(v, hint)
@@ -3023,8 +3351,8 @@ impl Vm {
             A::Gt => Value::Bool(self.less_than(&b, &a, false)?.unwrap_or(false)),
             A::Le => Value::Bool(self.less_than(&b, &a, false)?.is_some_and(|v| !v)),
             A::Ge => Value::Bool(self.less_than(&a, &b, true)?.is_some_and(|v| !v)),
-            A::StrictEq => Value::Bool(self.strict_eq(&a, &b)),
-            A::StrictNe => Value::Bool(!self.strict_eq(&a, &b)),
+            A::StrictEq => Value::Bool(self.equal_values(&a, &b)),
+            A::StrictNe => Value::Bool(!self.equal_values(&a, &b)),
         })
     }
 
@@ -3063,7 +3391,7 @@ impl Vm {
             (Value::Undef | Value::Null, Value::Undef | Value::Null) => true,
             (Value::Undef | Value::Null, _) | (_, Value::Undef | Value::Null) => false,
             (Value::Num(x), Value::Str(s)) | (Value::Str(s), Value::Num(x)) => {
-                *x == str_to_num(self.atoms.get(*s))
+                *x == self.text_number(*s)
             }
             (Value::Str(x), Value::Str(y)) => self.atoms.get(*x) == self.atoms.get(*y),
             (Value::Bool(x), _) => {
@@ -3098,7 +3426,7 @@ impl Vm {
                 }
                 return self.loose_eq(a, &p);
             }
-            _ => self.strict_eq(a, b),
+            _ => self.equal_values(a, b),
         })
     }
 
@@ -3242,6 +3570,9 @@ impl Vm {
 
     pub fn not_iterable(&mut self, v: &Value, ctx: u8) -> Value {
         use crate::bytecode::{ITER_DELEGATE, ITER_DESTRUCTURE, ITER_FOR_AWAIT, ITER_SPREAD};
+        if self.live.is_some() {
+            return self.type_error("Type error");
+        }
         match ctx {
             ITER_DESTRUCTURE => {
                 self.type_error("Array destructuring requires a supported iterable value.")
@@ -3275,10 +3606,11 @@ impl Vm {
                 if let Kind::Arguments(_) = self.heap[*id as usize].kind
                     && self.arrays_walked
                 {
-                    // Like the reference: the values of its enumerable own keys when iteration starts.
-                    let items: std::sync::Arc<[Value]> =
-                        self.own_entries(*id)?.into_iter().map(|(_, v)| v).collect();
-                    let it = Kind::ListIter { items, pos: 0 };
+                    let it = Kind::ArrayIter {
+                        target: *id,
+                        pos: 0,
+                        kind: IterKind::Values,
+                    };
                     return Ok(Value::Obj(self.alloc(Obj::new(Some(proto), it))));
                 }
                 let kind = match &self.heap[*id as usize].kind {
@@ -3839,10 +4171,16 @@ impl Vm {
             Kind::ArrayIter { target, pos, kind } if direct => {
                 let (target, pos, kind) = (*target, *pos as usize, *kind);
                 let item = match &self.heap[target as usize].kind {
-                    Kind::Array(items) | Kind::Arguments(items) => items
+                    Kind::Array(items) => items
                         .get(pos)
                         .map(|&s| if s.is_uninit() { Value::Undef } else { s.get() }),
-                    _ => None,
+                    _ => {
+                        if pos < crate::builtins::array::list_len(self, target)? {
+                            Some(self.get_elem(&Value::Obj(target), &Value::Num(pos as f64))?)
+                        } else {
+                            None
+                        }
+                    }
                 };
                 let item = match item {
                     None if self.heap[target as usize].flags & SPARSE != 0
@@ -3902,14 +4240,26 @@ impl Vm {
                 }
                 Ok(Some(v))
             }
-            Kind::ListIter { items, pos } if direct => {
-                let v = items.get(*pos as usize).cloned();
-                if v.is_some()
-                    && let Kind::ListIter { pos, .. } = &mut self.heap[id as usize].kind
-                {
+            Kind::ListIter { .. } if direct => {
+                let source = self.heap[id as usize]
+                    .props
+                    .get(self.names.prototype, &self.shapes);
+                loop {
+                    let Kind::ListIter { items, pos } = &mut self.heap[id as usize].kind else {
+                        return Ok(None);
+                    };
+                    let Some(&key) = items.get(*pos as usize) else {
+                        return Ok(None);
+                    };
                     *pos += 1;
+                    if let Some(o @ Value::Obj(i)) = source
+                        && !self.is_namespace(i)
+                        && !self.has_property(&o, &key)?
+                    {
+                        continue;
+                    }
+                    return Ok(Some(key));
                 }
-                Ok(v)
             }
             Kind::Generator(_) => {
                 let (v, done) = self.resume_generator(id, 0, Value::Undef)?;
@@ -4080,26 +4430,6 @@ pub(crate) fn without_holes_slots(items: &[Slot]) -> Vec<Slot> {
     out
 }
 
-/// How the reference's host names one of its well-known symbols.
-pub(crate) fn symbol_text(s: Atom) -> &'static str {
-    match s {
-        SYM_ITERATOR => "Symbol(Symbol.iterator)",
-        SYM_ASYNC_ITERATOR => "Symbol(Symbol.asyncIterator)",
-        SYM_TO_PRIMITIVE => "Symbol(Symbol.toPrimitive)",
-        _ => "Symbol(Symbol.toStringTag)",
-    }
-}
-
-/// A well-known symbol's key as a function's name shows it: `[Symbol.iterator]`.
-pub(crate) fn symbol_shown(s: Atom) -> &'static str {
-    match s {
-        SYM_ITERATOR => "[Symbol.iterator]",
-        SYM_ASYNC_ITERATOR => "[Symbol.asyncIterator]",
-        SYM_TO_PRIMITIVE => "[Symbol.toPrimitive]",
-        _ => "[Symbol.toStringTag]",
-    }
-}
-
 #[cfg(all(test, feature = "compiler"))]
 mod tests {
     #[test]
@@ -4236,5 +4566,30 @@ mod tests {
                 check_str(ctx, res, "oneJson", r#"{"only":42}"#);
             })
             .unwrap();
+    }
+}
+
+impl Vm {
+    pub(crate) fn set_prototype(&mut self, id: Id, p: Option<Id>) -> Result<(), Value> {
+        if self.heap[id as usize].proto() == p {
+            return Ok(());
+        }
+        if self.heap[id as usize].flags & NON_EXTENSIBLE != 0 {
+            return Err(self.type_error("Object is not extensible"));
+        }
+        let mut at = p;
+        let mut links = 0;
+        while let Some(i) = at {
+            if i == id {
+                return Err(self.type_error("Cyclic prototype"));
+            }
+            at = self.climb(&mut links, self.heap[i as usize].proto());
+            if links.is_multiple_of(4096) {
+                self.check_time()?;
+            }
+        }
+        self.heap[id as usize].set_proto(p);
+        self.arrays_walked = false;
+        Ok(())
     }
 }

@@ -184,7 +184,7 @@ fn to_data_inner(
                 return Ok(crate::cross::marked(vm));
             }
             if stack.contains(&id) {
-                return Err(vm.type_error("Converting circular structure to JSON"));
+                return Err(circular_json(vm, false));
             }
             if stack.len() >= vm.value_depth() {
                 let msg = format!("Data is nested more than {} levels deep.", vm.value_depth());
@@ -239,7 +239,11 @@ fn to_data_inner(
                     }
                     Data::Object(map)
                 }
-                Kind::Ordinary | Kind::HostItems(_) | Kind::Arguments(_) => {
+                Kind::Ordinary
+                | Kind::Proxy(_)
+                | Kind::HostObject(_)
+                | Kind::HostItems(_)
+                | Kind::Arguments(_) => {
                     let mut map = Vec::new();
                     for (k, val) in vm.own_entries(id)? {
                         if vm.atoms.text(k) == "__proto__" {
@@ -314,7 +318,10 @@ fn apply_to_json(vm: &mut Vm, v: &Value, key: Key, mode: Option<&Mode>) -> Res {
             return vm.call_through(&f, *v, &[kv]);
         }
     }
-    Ok(*v)
+    Ok(match vm.unbox(*v) {
+        Value::Sym(_) => *v,
+        x => x,
+    })
 }
 
 pub fn error_parts(vm: &mut Vm, id: Id) -> (String, String) {
@@ -540,6 +547,16 @@ fn native_to_json(vm: &mut Vm, f: &Value) -> bool {
         .any(|(p, _)| matches!(vm.get_obj(p, k), Value::Obj(a) if a == fn_id))
 }
 
+fn circular_json(vm: &mut Vm, period: bool) -> Value {
+    vm.type_error(if vm.live.is_some() {
+        "Cannot convert circular structure to JSON"
+    } else if period {
+        "Converting circular structure to JSON."
+    } else {
+        "Converting circular structure to JSON"
+    })
+}
+
 /// The native walk: writes `v` (`holder[key]`) and says whether it wrote anything.
 #[allow(clippy::too_many_arguments)]
 // Without `?`, whose temporaries each take a slot of a debug build's frame, at every level of a value.
@@ -616,13 +633,17 @@ fn write_head(
         let msg = format!("Value exceeds the maximum depth of {}.", mode.max);
         return Err(vm.range_error(&msg));
     }
+    let v = match vm.unbox(v) {
+        Value::Sym(_) => v,
+        x => x,
+    };
     match v {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if b { "true" } else { "false" }),
         Value::Num(n) => write_number(out, n),
         Value::Str(s) => quote_str(vm, out, s),
-        // The reference's walk takes a symbol for an object with no fields.
-        Value::Sym(_) | Value::Token(_) => out.push_str("{}"),
+        Value::Sym(_) => return Ok(Written::Done(false)),
+        Value::Token(_) => out.push_str("{}"),
         Value::Undef | Value::Uninit => return Ok(Written::Done(false)),
         // A BigInt's `toJSON` is the program's, which the internal walk calls.
         Value::Big(_) => {
@@ -651,7 +672,7 @@ fn write_head(
             if clean_proto && o.flags & ACCESSORS == 0 && o.props.find(tk, &vm.shapes).is_none() {
                 let is_array = matches!(o.kind, Kind::Array(_));
                 if stack.contains(&id) {
-                    return Err(vm.type_error("Converting circular structure to JSON"));
+                    return Err(circular_json(vm, false));
                 }
                 if stack.len() > 512 {
                     return Err(vm.range_error("Maximum call stack size exceeded"));
@@ -703,7 +724,10 @@ fn write_head_obj_slow(
     // `toString`/`[Symbol.toPrimitive]`) run in the internal walk so native `write_json` never
     // executes program code.
     let (tk, nk, mk) = (vm.names.to_json, vm.names.name, vm.names.message);
-    if vm.heap[id as usize].flags & ACCESSORS != 0
+    if matches!(
+        vm.heap[id as usize].kind,
+        Kind::Proxy(_) | Kind::HostObject(_)
+    ) || vm.heap[id as usize].flags & ACCESSORS != 0
         || vm.has_program_getter(id, tk)
         || (matches!(vm.heap[id as usize].kind, Kind::Error(_))
             && (vm.has_program_getter(id, nk)
@@ -738,8 +762,8 @@ fn write_head_obj_slow(
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Num(n) => write_number(out, *n),
         Value::Str(s) => quote_str(vm, out, *s),
-        // The reference's walk takes a symbol for an object with no fields.
-        Value::Sym(_) | Value::Token(_) => out.push_str("{}"),
+        Value::Sym(_) => return Ok(Written::Done(false)),
+        Value::Token(_) => out.push_str("{}"),
         Value::Big(_) => return Err(crate::builtins::bigint::json_error(vm, false)),
         Value::Undef | Value::Uninit => return Ok(Written::Done(false)),
         // Seen through above: a labeled value never holds another.
@@ -755,7 +779,7 @@ fn write_head_obj_slow(
                 return Ok(Written::Done(false));
             }
             if stack.contains(&id) {
-                return Err(vm.type_error("Converting circular structure to JSON"));
+                return Err(circular_json(vm, false));
             }
             if stack.len() > 512 {
                 return Err(vm.range_error("Maximum call stack size exceeded"));
@@ -856,7 +880,7 @@ fn write_field(
 #[inline(always)]
 fn shaped_enumerable_slot(vm: &Vm, id: Id, i: usize) -> Option<(Atom, Value)> {
     let p = vm.heap[id as usize].props.get_at(i, &vm.shapes)?;
-    if p.flags & ENUMERABLE == 0 || p.key <= SYM_LAST {
+    if p.flags & ENUMERABLE == 0 || vm.atoms.is_symbol(p.key) {
         return None;
     }
     Some((p.key, p.value()))
@@ -880,7 +904,7 @@ fn write_fields(
                 return Ok(());
             }
             Props::Inline1 { key, value, flags } => {
-                if *flags & ENUMERABLE == 0 || *key <= SYM_LAST {
+                if *flags & ENUMERABLE == 0 || vm.atoms.is_symbol(*key) {
                     out.push_str("{}");
                     return Ok(());
                 }
@@ -912,7 +936,7 @@ fn write_fields(
                 let len = desc.len();
                 let mut plain = true;
                 for (i, &(k, ())) in desc.keys.iter().enumerate() {
-                    if desc.flags_at(i) & ENUMERABLE == 0 || k <= SYM_LAST {
+                    if desc.flags_at(i) & ENUMERABLE == 0 || vm.atoms.is_symbol(k) {
                         continue;
                     }
                     if vm.atoms.index(k).is_some() {
@@ -1022,11 +1046,12 @@ fn array_item(vm: &Vm, id: Id, i: usize) -> Value {
     }
 }
 
-/// The properties an object serializes, in order: an error's name and message first, then its own entries; only the
+/// The properties an object serializes, in order: an error's name and message first (not in a live session, whose
+/// errors have nothing of their own to show), then its own entries; only the
 /// listed ones, in the list's order, when there is a property list.
 fn json_entries(vm: &mut Vm, id: Id, allow: Option<&[Atom]>) -> Result<Vec<(Atom, Value)>, Value> {
     let entries: Vec<(Atom, Value)> = match &vm.heap[id as usize].kind {
-        Kind::Error(_) => {
+        Kind::Error(_) if vm.live.is_none() => {
             let (name, message) = error_parts(vm, id);
             let (nk, mk) = (vm.names.name, vm.names.message);
             let (name, message) = (vm.string_val(name), vm.string_val(message));
@@ -1038,7 +1063,12 @@ fn json_entries(vm: &mut Vm, id: Id, allow: Option<&[Atom]>) -> Result<Vec<(Atom
             );
             e
         }
-        Kind::Ordinary | Kind::HostItems(_) | Kind::Arguments(_) => vm.own_entries(id)?,
+        Kind::Ordinary
+        | Kind::Error(_)
+        | Kind::Proxy(_)
+        | Kind::HostObject(_)
+        | Kind::HostItems(_)
+        | Kind::Arguments(_) => vm.own_entries(id)?,
         _ => Vec::new(),
     };
     Ok(match allow {
@@ -1064,7 +1094,7 @@ fn push_walk_keys(vm: &mut Vm, id: Id, allow: Option<Id>) -> Result<usize, Value
     let (nk, mk) = (vm.names.name, vm.names.message);
     let start = vm.stack.len();
     match vm.heap[id as usize].kind {
-        Kind::Error(_) => {
+        Kind::Error(_) if vm.live.is_none() => {
             let rest = vm
                 .own_keys(id)?
                 .into_iter()
@@ -1073,13 +1103,13 @@ fn push_walk_keys(vm: &mut Vm, id: Id, allow: Option<Id>) -> Result<usize, Value
             vm.stack
                 .extend(keys.into_iter().map(|k| key_slot(&vm.atoms, k)));
         }
-        Kind::Ordinary | Kind::HostItems(_) => {
+        Kind::Ordinary | Kind::Error(_) | Kind::HostItems(_) => {
             // Without index keys, the own keys are the enumerable string-keyed properties in their order.
             let mut has_int = false;
             match &vm.heap[id as usize].props {
                 Props::Empty => {}
                 Props::Inline1 { key, flags, .. } => {
-                    if *flags & ENUMERABLE != 0 && *key > SYM_LAST {
+                    if *flags & ENUMERABLE != 0 && !vm.atoms.is_symbol(*key) {
                         vm.stack.push(key_slot(&vm.atoms, *key));
                     }
                 }
@@ -1093,7 +1123,7 @@ fn push_walk_keys(vm: &mut Vm, id: Id, allow: Option<Id>) -> Result<usize, Value
                         let desc = vm.shapes.get(*shape);
                         vm.stack.reserve(desc.len());
                         for (i, &(k, ())) in desc.keys.iter().enumerate() {
-                            if desc.flags_at(i) & ENUMERABLE == 0 || k <= SYM_LAST {
+                            if desc.flags_at(i) & ENUMERABLE == 0 || vm.atoms.is_symbol(k) {
                                 continue;
                             }
                             if vm.atoms.index(k).is_some() {
@@ -1106,7 +1136,7 @@ fn push_walk_keys(vm: &mut Vm, id: Id, allow: Option<Id>) -> Result<usize, Value
                 }
                 props => {
                     for p in props.iter(&vm.shapes) {
-                        if p.flags & ENUMERABLE == 0 || p.key <= SYM_LAST {
+                        if p.flags & ENUMERABLE == 0 || vm.atoms.is_symbol(p.key) {
                             continue;
                         }
                         if vm.atoms.index(p.key).is_some() {
@@ -1124,7 +1154,7 @@ fn push_walk_keys(vm: &mut Vm, id: Id, allow: Option<Id>) -> Result<usize, Value
                     .extend(keys.into_iter().map(|k| key_slot(&vm.atoms, k)));
             }
         }
-        Kind::Arguments(_) => {
+        Kind::Proxy(_) | Kind::HostObject(_) | Kind::Arguments(_) => {
             let keys = vm.own_keys(id)?;
             vm.stack
                 .extend(keys.into_iter().map(|k| key_slot(&vm.atoms, k)));
@@ -1274,6 +1304,10 @@ fn restore_scratch(mut buf: String) {
         buf.clear();
         SCRATCH.set(buf);
     }
+}
+
+pub(crate) fn ready_scratch() {
+    SCRATCH.with(|_| ());
 }
 
 pub(crate) fn trim_scratch() {
@@ -1636,10 +1670,9 @@ fn emit(
         Value::Num(n) => out_value(vm, fr, out, indent, depth, |_, out| write_number(out, n)),
         Value::Str(s) => out_value(vm, fr, out, indent, depth, |vm, out| quote_str(vm, out, s)),
         Value::Undef | Value::Uninit => Ok(Stage::After(false)),
+        Value::Sym(_) => Ok(Stage::After(false)),
         // `$JsonSpecial` of a value that is not an object: an empty object.
-        Value::Sym(_) | Value::Token(_) => {
-            out_value(vm, fr, out, indent, depth, |_, out| out.push_str("{}"))
-        }
+        Value::Token(_) => out_value(vm, fr, out, indent, depth, |_, out| out.push_str("{}")),
         Value::Big(_) => Err(crate::builtins::bigint::json_error(vm, false)),
         #[cfg(feature = "labels")]
         Value::Lbl(_) => Ok(Stage::After(false)),
@@ -1648,15 +1681,16 @@ fn emit(
                 return Ok(Stage::After(false));
             }
             if open_containers(&vm.stack, depth).any(|c| c == id) {
-                return Err(vm.type_error("Converting circular structure to JSON."));
+                return Err(circular_json(vm, true));
             }
             write_prefix(vm, fr, out, indent, depth);
-            let (object, n) = if matches!(vm.heap[id as usize].kind, Kind::Array(_)) {
-                vm.densify(id)?;
-                let len = match &vm.heap[id as usize].kind {
-                    Kind::Array(items) => items.len(),
-                    _ => 0,
-                };
+            let array = matches!(vm.heap[id as usize].kind, Kind::Array(_));
+            let list = matches!(vm.heap[id as usize].kind, Kind::HostObject(o) if o.list);
+            let (object, n) = if array || list {
+                if array {
+                    vm.densify(id)?;
+                }
+                let len = crate::builtins::array::list_len(vm, id)?;
                 if len == 0 {
                     out.push_str("[]");
                     check_length(vm, fr, out)?;
@@ -1898,6 +1932,12 @@ fn needs_parse_root(v: Value) -> bool {
     }
 }
 
+/// The powers of ten a number holds exactly.
+const TENS: [f64; 23] = [
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16,
+    1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
+];
+
 struct Parser<'s, const METERED: bool, const BUDGET: bool> {
     s: &'s [u8],
     text: &'s str,
@@ -2058,6 +2098,9 @@ impl<'s, const METERED: bool, const BUDGET: bool> Parser<'s, METERED, BUDGET> {
 
     /// The reference's `JSON.parse` passes on its host runtime's message.
     fn error(&self, vm: &mut Vm) -> Value {
+        if vm.live.is_some() {
+            return vm.syntax_error("JSON.parse: Parse error");
+        }
         let why = crate::streaming::json_parse_error(self.text);
         vm.syntax_error(&format!("JSON.parse received invalid JSON: {why}"))
     }
@@ -2455,48 +2498,35 @@ impl<'s, const METERED: bool, const BUDGET: bool> Parser<'s, METERED, BUDGET> {
                     self.i += 1;
                 }
                 let int_start = self.i;
-                let mut acc: u64 = 0;
-                while self.i < self.s.len() {
-                    let d = self.s[self.i].wrapping_sub(b'0');
-                    if d > 9 {
-                        break;
-                    }
-                    if self.i - int_start < 15 {
-                        acc = acc * 10 + d as u64;
-                    }
-                    self.i += 1;
-                }
-                let digits = self.i - int_start;
+                let mut whole = 0;
+                let mut digits = self.digits(&mut whole);
                 if digits == 0 || (self.s[int_start] == b'0' && digits > 1) {
                     return Err(self.error(vm));
                 }
-                let next = self.s.get(self.i).copied();
-                if !matches!(next, Some(b'.' | b'e' | b'E')) && digits <= 15 {
-                    let n = if neg { -(acc as f64) } else { acc as f64 };
-                    return Ok(Value::Num(n));
-                }
-                if next == Some(b'.') {
+                let mut places = 0;
+                if self.s.get(self.i) == Some(&b'.') {
                     self.i += 1;
-                    let f = self.i;
-                    while self.i < self.s.len() && self.s[self.i].is_ascii_digit() {
-                        self.i += 1;
-                    }
-                    if self.i == f {
+                    places = self.digits(&mut whole);
+                    if places == 0 {
                         return Err(self.error(vm));
                     }
+                    digits += places;
                 }
                 if matches!(self.s.get(self.i), Some(b'e' | b'E')) {
                     self.i += 1;
                     if matches!(self.s.get(self.i), Some(b'+' | b'-')) {
                         self.i += 1;
                     }
-                    let e = self.i;
-                    while self.i < self.s.len() && self.s[self.i].is_ascii_digit() {
-                        self.i += 1;
-                    }
-                    if self.i == e {
+                    if self.digits(&mut 0) == 0 {
                         return Err(self.error(vm));
                     }
+                } else if digits <= 19
+                    && whole <= 1 << f64::MANTISSA_DIGITS
+                    && let Some(scale) = TENS.get(places)
+                {
+                    // Both are exact, so dividing them rounds once, to the closest number.
+                    let n = whole as f64 / scale;
+                    return Ok(Value::Num(if neg { -n } else { n }));
                 }
                 Ok(Value::Num(
                     self.text[start..self.i].parse().unwrap_or(f64::NAN),
@@ -2504,6 +2534,22 @@ impl<'s, const METERED: bool, const BUDGET: bool> Parser<'s, METERED, BUDGET> {
             }
             _ => Err(self.error(vm)),
         }
+    }
+
+    /// Reads digits, as many as there are, onto the end of `n`, and counts them. `n` is right for up to 19 of them.
+    #[inline(always)]
+    fn digits(&mut self, n: &mut u64) -> usize {
+        let mut count = 0;
+        for c in &self.s[self.i..] {
+            let digit = c.wrapping_sub(b'0');
+            if digit > 9 {
+                break;
+            }
+            *n = n.wrapping_mul(10).wrapping_add(u64::from(digit));
+            count += 1;
+        }
+        self.i += count;
+        count
     }
 
     /// A string's text: the input's own when it has no escape, which is nearly every key and most values, so
@@ -2665,7 +2711,7 @@ fn format_inner(vm: &mut Vm, out: &mut String, v: &Value, seen: &mut Vec<Id>) ->
         Value::Str(s) => quote_str(vm, out, *s),
         Value::Num(n) => write_num(out, *n),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Sym(s) => out.push_str(crate::ops::symbol_text(*s)),
+        Value::Sym(s) => out.push_str(vm.atoms.text(*s)),
         Value::Token(_) => out.push_str("{}"),
         Value::Big(id) => {
             out.push_str(&vm.big_text(*id));
@@ -2710,7 +2756,11 @@ fn format_inner(vm: &mut Vm, out: &mut String, v: &Value, seen: &mut Vec<Id>) ->
                     let s = vm.class_shown(id);
                     out.push_str(&s);
                 }
-                Kind::Ordinary | Kind::HostItems(_) | Kind::Arguments(_) => {
+                Kind::Ordinary
+                | Kind::Proxy(_)
+                | Kind::HostObject(_)
+                | Kind::HostItems(_)
+                | Kind::Arguments(_) => {
                     // An instance of a class shows its class's name first.
                     if let Some(name) = vm.instance_class_name(id) {
                         out.push_str(&name);
@@ -2791,7 +2841,7 @@ pub fn holds_runtime_reference(vm: &Vm, v: &Value) -> bool {
         match &o.kind {
             Kind::Ordinary => {}
             Kind::Array(items) | Kind::Arguments(items) => {
-                pending.extend(items.iter().map(|s| s.get()));
+                pending.extend(items.iter().map(|&s| vm.argument_slot(s).get()));
             }
             _ => return true,
         }

@@ -23,6 +23,15 @@ use crate::ops::Hint;
 use crate::value::{Id, Slot, Value};
 use crate::vm::{Res, Vm};
 
+/// What was true of the prototypes when dates last converted with the methods they came with.
+pub(crate) struct PlainDates {
+    /// Of `Date.prototype` and `Object.prototype`.
+    stamps: [(crate::shape::ShapeId, u32); 2],
+    /// The first one's `valueOf`, if it has a shape: that says nothing of the values.
+    at: usize,
+    value_of: Option<Slot>,
+}
+
 /// What a convert frame does once a value is converted, by its sub-op.
 const OP: u16 = 0;
 const NATIVE: u16 = 1;
@@ -451,6 +460,83 @@ impl Vm {
         r
     }
 
+    /// Arithmetic and comparisons of dates that convert as they came, with each other and with numbers, without
+    /// looking for the methods and calling them.
+    fn date_op(&mut self, code: u8, a: &Value, b: &Value, extra: u32, extra2: u32) -> Option<Value> {
+        use code::*;
+        let op = match code {
+            SUB | SUB_LOCAL => Arith::Sub,
+            MUL => Arith::Mul,
+            DIV => Arith::Div,
+            MOD => Arith::Mod,
+            LT => Arith::Lt,
+            GT => Arith::Gt,
+            LE => Arith::Le,
+            GE => Arith::Ge,
+            ARITH | JUMP_UNLESS | FOR_LOOP_CMP => ARITHS[extra as usize % ARITHS.len()],
+            ARITH_LOCAL => ARITHS[extra2 as usize % ARITHS.len()],
+            _ => return None,
+        };
+        // `+` makes text of a date, and equality is of the objects.
+        if matches!(op, Arith::Add | Arith::StrictEq | Arith::StrictNe) {
+            return None;
+        }
+        let dates = matches!(a, Value::Obj(_)) as i32 + matches!(b, Value::Obj(_)) as i32;
+        if dates == 0 {
+            return None;
+        }
+        let (x, y) = (self.date_or_number(a)?, self.date_or_number(b)?);
+        if !self.dates_are_plain() {
+            return None;
+        }
+        self.fuel(dates);
+        Some(crate::vm::arith_num(op, x, y).get())
+    }
+
+    /// A number, or the time of a date without properties or a prototype of its own.
+    fn date_or_number(&self, v: &Value) -> Option<f64> {
+        match v {
+            Value::Num(n) => Some(*n),
+            Value::Obj(id) => {
+                let o = &self.heap[*id as usize];
+                let Kind::Date(t) = o.kind else { return None };
+                (o.props.is_empty() && o.proto() == Some(self.realm.std.date)).then_some(t)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `Date.prototype` still converts to a number with its own `valueOf`.
+    pub(crate) fn dates_are_plain(&mut self) -> bool {
+        let (date, object) = (self.realm.std.date, self.realm.object_proto);
+        let props = |id: Id| &self.heap[id as usize].props;
+        let (Some(d), Some(o)) = (props(date).stamp(), props(object).stamp()) else {
+            return self.dates_convert_plainly();
+        };
+        let stamps = [d, o];
+        if let Some(p) = &self.plain_dates
+            && p.stamps == stamps
+            && props(date).shaped_at(p.at) == p.value_of
+        {
+            return true;
+        }
+        let plain = self.dates_convert_plainly();
+        let at = props(date).find(self.names.value_of, &self.shapes).unwrap_or_default();
+        let value_of = props(date).shaped_at(at);
+        self.plain_dates = plain.then(|| Box::new(PlainDates { stamps, at, value_of }));
+        plain
+    }
+
+    fn dates_convert_plainly(&self) -> bool {
+        let (date, object) = (self.realm.std.date, self.realm.object_proto);
+        let of = |id: Id, key: Atom| self.heap[id as usize].props.prop(key, &self.shapes);
+        of(date, self.names.value_of).is_some_and(|p| {
+            p.flags & crate::object::ACCESSOR == 0 && crate::builtins::date::is_builtin_value_of(self, &p.value())
+        }) && self.heap[date as usize].proto() == Some(object)
+            && of(date, SYM_TO_PRIMITIVE).is_none()
+            && of(object, SYM_TO_PRIMITIVE).is_none()
+    }
+
     /// An instruction's slow path on two operands, out of line: its result, or `None` once it pushed a convert frame
     /// because an operand converts by calling the program.
     #[inline(never)]
@@ -462,6 +548,9 @@ impl Vm {
         extra: u32,
         extra2: u32,
     ) -> Result<Option<Value>, Value> {
+        if let Some(v) = self.date_op(code, &a, &b, extra, extra2) {
+            return Ok(Some(v));
+        }
         if self.operand_calls(&a) || self.operand_calls(&b) {
             self.convert_op(code, a, b, Value::Undef, extra, extra2)?;
             return Ok(None);
@@ -664,7 +753,7 @@ impl Vm {
                 let k = self.key_of(&b)?;
                 self.check_assignment_at(&a, k, &c)?;
                 self.op_access = true;
-                let r = self.set_computed(&a, k, c, true);
+                let r = self.set_computed(&a, k, c, true, extra2 != 0);
                 self.op_access = false;
                 r?;
                 c
@@ -687,7 +776,7 @@ impl Vm {
                 } else {
                     self.add(b, Value::Num(extra as f64))?
                 };
-                let k = self.write_key(&a, &k)?;
+                let k = self.write_key(&a, &k, extra2 != 0)?;
                 // `write_key` checks primitive writability via `set` with `op_access = false`, which
                 // records `reads.fault` when a primitive prototype setter exists; clear it before
                 // running the actual setter below so `native_op` does not reject the write.
@@ -695,7 +784,7 @@ impl Vm {
                 let key = self.key_of(&k)?;
                 self.check_assignment_at(&a, key, &c)?;
                 self.op_access = true;
-                let r = self.set_computed(&a, key, c, true);
+                let r = self.set_computed(&a, key, c, true, extra2 != 0);
                 self.op_access = false;
                 r?;
                 c
@@ -706,28 +795,28 @@ impl Vm {
                 } else {
                     self.add(b, Value::Num(extra as f64))?
                 };
-                let key = self.write_key(&a, &k)?;
+                let key = self.write_key(&a, &k, extra2 != 0)?;
                 self.reads.fault = None;
                 key
             }
             DEL_ELEM => {
                 let k = self.key_of(&b)?;
-                Value::Bool(self.delete_computed(&a, k, true)?)
+                Value::Bool(self.delete_computed(&a, k, true, extra2 != 0)?)
             }
             DEFINE_ELEM => {
                 let k = self.key_of(&a)?;
                 Value::Num(k as f64)
             }
-            WRITE_KEY => self.write_key(&b, &a)?,
+            WRITE_KEY => self.write_key(&b, &a, extra2 != 0)?,
             TO_KEY => {
                 let k = self.key_of(&a)?;
-                if k <= SYM_LAST {
+                if self.atoms.is_symbol(k) {
                     Value::Sym(k)
                 } else {
                     self.atom_val(k)
                 }
             }
-            IN => Value::Bool(self.has_property(&a, &b)?),
+            IN => Value::Bool(self.in_operator(&a, &b)?),
             ADD_MUL => {
                 let prod = self
                     .op_slow(MUL, b, c, Value::Undef, Value::Undef, 0, 0)
@@ -1085,7 +1174,7 @@ fn convert_next(vm: &mut Vm, fr: Frame) -> Result<Step, Value> {
 
 /// A key as a value, for the frame's slots.
 pub(crate) fn key_value(vm: &Vm, k: Atom) -> Value {
-    if k <= SYM_LAST {
+    if vm.atoms.is_symbol(k) {
         Value::Sym(k)
     } else {
         vm.atom_val(k)

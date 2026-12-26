@@ -690,6 +690,14 @@ impl Slot {
     /// packed/canonicalized number produced by `Slot::num` / `Slot::finite`, canonical `QNAN`,
     /// `-Inf`, `Slot::UNINIT`, `T_TOKEN` (48-bit payload), and `T_LBL`.
     pub const TOMBSTONE: Slot = Slot((T_UNINIT << 48) | 1);
+    // Only inside Kind::Arguments. Nonzero undefined payloads are
+    // disjoint from packed JS values and array holes.
+    pub(crate) fn argument_cell(c: u32) -> Self {
+        Self(Self::UNDEF.0 | (1 << 32) | u64::from(c))
+    }
+    pub(crate) fn mapped_cell(self) -> Option<u32> {
+        ((self.0 >> 32) == ((T_UNDEF << 16) | 1)).then_some(self.0 as u32)
+    }
     pub const FALSE: Slot = Slot::bool(false);
     pub const TRUE: Slot = Slot::bool(true);
 

@@ -1,0 +1,323 @@
+#![cfg(feature = "compiler")]
+use psychoscript::*;
+use std::cell::RefCell;
+
+struct Sequence(RefCell<Vec<f64>>);
+impl HostClass for Sequence {
+    fn parent(&self) -> Parent {
+        Parent::Array
+    }
+    fn get<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        _: u64,
+        k: PropKey,
+    ) -> Result<Option<Val<'a>>, Val<'a>> {
+        Ok((ctx.prop_name(k).as_deref() == Some("length"))
+            .then(|| Val::num(self.0.borrow().len() as f64)))
+    }
+    fn set<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        _: u64,
+        k: PropKey,
+        v: Val<'a>,
+    ) -> Result<bool, Val<'a>> {
+        if ctx.prop_name(k).as_deref() != Some("length") {
+            return Ok(false);
+        }
+        self.0.borrow_mut().resize(v.as_f64().unwrap() as usize, 0.);
+        Ok(true)
+    }
+    fn get_index<'a>(
+        &self,
+        _: &mut HostCtx<'a>,
+        _: u64,
+        i: u32,
+    ) -> Result<Option<Val<'a>>, Val<'a>> {
+        Ok(self.0.borrow().get(i as usize).copied().map(Val::num))
+    }
+    fn set_index<'a>(
+        &self,
+        _: &mut HostCtx<'a>,
+        _: u64,
+        i: u32,
+        v: Val<'a>,
+    ) -> Result<bool, Val<'a>> {
+        let mut a = self.0.borrow_mut();
+        let i = i as usize;
+        if i >= a.len() {
+            a.resize(i + 1, 0.);
+        }
+        a[i] = v.as_f64().unwrap();
+        Ok(true)
+    }
+}
+
+fn check(source: &str, expected: &str) {
+    let f = compile_functions(
+        "Test.qml",
+        source,
+        &[FunctionSpec {
+            params: "a",
+            body: FunctionBody::Statements,
+            ..FunctionSpec::expression("handler", 0..source.len())
+        }],
+        |_, _| Resolution::Global,
+    )
+    .unwrap();
+    let mut live = Runtime::make()
+        .clock(FixedClock::utc(0.))
+        .live_session("undefined;", &ProgramOptions::new())
+        .unwrap();
+    live.enter(|ctx| {
+        let c = ctx
+            .register_host_class(Sequence(RefCell::new(vec![3., 1., 4., 1.])))
+            .unwrap();
+        let a = ctx.host_object(c, 1).unwrap();
+        let loaded = ctx.load_functions(&f, 0).unwrap();
+        let v = ctx
+            .call_function(&loaded, 0, 55, Val::undefined(), &[a])
+            .unwrap_or_else(|e| panic!("{:?}", ctx.error_info(e)));
+        assert_eq!(ctx.text(v).unwrap(), expected, "{source}");
+    })
+    .unwrap();
+}
+#[test]
+fn list_methods() {
+    check(
+        "return [Array.isArray(a),a instanceof Array,a.join(':'),String(a),a.toString(),a.indexOf(1),a.lastIndexOf(1),a.includes(4),a.at(-2),a.slice(-2),a.concat([7,8]),a.flat(),JSON.stringify(a)].join('|')",
+        "false|true|3:1:4:1|3,1,4,1|3,1,4,1|1|3|true|4|4,1|3,1,4,1,7,8|3,1,4,1|[3,1,4,1]",
+    );
+    check(
+        "let n=a.push(5,6),p=a.pop();return [n,p,a,a.length].join('|')",
+        "6|6|3,1,4,1,5|5",
+    );
+    check(
+        "let p=a.shift(),n=a.unshift(4,7);return [p,n,a].join('|')",
+        "3|5|4,7,1,4,1",
+    );
+    check(
+        "let x=a.splice(1,2,9,8,7),y=a.splice(-3,2);return [x,y,a].join('|')",
+        "1,4|8,7|3,9,1",
+    );
+    check(
+        "return [a.fill(7,1,3)===a,a.copyWithin(0,2)===a,a].join('|')",
+        "true|true|7,1,7,1",
+    );
+    check(
+        "return [a.sort((x,y)=>x-y)===a,a.reverse()===a,a].join('|')",
+        "true|true|4,3,1,1",
+    );
+    check(
+        "let s=0;for(const v of a)s+=v;return [[...a],s,Array.from(a),[...a.keys()],[...a.entries()],a.reduce((s,x,i,l)=>l===a?s+x:-99,0),a.reduceRight((s,x)=>s-x),a.flatMap((x,i,l)=>l===a?[x,x]:[])].join('|')",
+        "3,1,4,1|9|3,1,4,1|0,1,2,3|0,3,1,1,2,4,3,1|9|-7|3,3,1,1,4,4,1,1",
+    );
+    check(
+        "a.length=5;a[7]=10;return JSON.stringify(a)",
+        "[3,1,4,1,0,0,0,10]",
+    );
+}
+
+#[test]
+fn error_prototype_locations() {
+    check(
+        "\nfunction fail(){throw new TypeError('oops')}\ntry{fail()}catch(e){let d=Object.getOwnPropertyDescriptor(Error.prototype,'lineNumber');return [e.fileName,e.lineNumber,e.columnNumber>0,typeof d.get,d.enumerable,Object.hasOwn(e,'lineNumber')].join()}",
+        "Test.qml,2,true,function,false,false",
+    );
+    check(
+        "\ntry{missing}catch(e){return [e.fileName,e.lineNumber].join()}",
+        "Test.qml,2",
+    );
+}
+
+#[test]
+fn dates_and_cycles() {
+    check(
+        "const d=new Date(Date.UTC(2020,0,2));return [String(d),d.toISOString(),new Date(NaN).toString()].join('|')",
+        "Thu Jan 2 00:00:00 2020 GMT|2020-01-02T00:00:00.000Z|Invalid Date",
+    );
+    check(
+        "const x=[1];x.push(x);try{JSON.stringify(x)}catch(e){return String(e)}",
+        "TypeError: Cannot convert circular structure to JSON",
+    );
+}
+
+#[test]
+fn one_job_per_event() {
+    let mut live = Runtime::make()
+        .live_session("undefined;", &ProgramOptions::new())
+        .unwrap();
+    live.set_auto_drain_jobs(false);
+    let value=live.enter(|ctx|{
+        let f=ctx.eval_module("let log='';Promise.resolve().then(()=>{log+='A';Promise.resolve().then(()=>log+='C')});new Promise(r=>{log+='E';r()}).then(()=>log+='B');log+='!';return ()=>log","jobs.js").unwrap();
+        ctx.pin(f).unwrap()
+    }).unwrap();
+    let read = |live: &mut LiveSession| {
+        live.enter(|ctx| {
+            let f = ctx.get_root(value.root()).unwrap();
+            let v = ctx.call(f, Val::undefined(), &[]).unwrap();
+            ctx.text(v).unwrap().into_owned()
+        })
+        .unwrap()
+    };
+    assert_eq!(read(&mut live), "E!");
+    for expected in ["E!A", "E!AB", "E!ABC"] {
+        assert!(live.has_jobs());
+        live.collect_garbage();
+        assert!(live.run_job());
+        assert_eq!(read(&mut live), expected);
+    }
+    assert!(!live.has_jobs());
+    assert!(!live.run_job());
+}
+#[test]
+fn shared_jobs() {
+    let shared = Runtime::make()
+        .live_session("undefined;", &ProgramOptions::new())
+        .unwrap()
+        .shared();
+    shared.set_auto_drain_jobs(false).unwrap();
+    shared
+        .with(|ctx| {
+            ctx.eval_module(
+                "Promise.resolve().then(()=>1).then(()=>2);return 1",
+                "shared.js",
+            )
+            .unwrap();
+        })
+        .unwrap();
+    assert!(shared.has_jobs());
+    assert!(shared.run_job());
+    assert!(shared.has_jobs());
+    assert!(shared.run_job());
+    assert!(!shared.has_jobs());
+}
+#[test]
+fn date_offset() {
+    for (offset, expected) in [
+        (-300, "Wed Jan 1 19:00:00 2020 GMT-0500"),
+        (345, "Thu Jan 2 05:45:00 2020 GMT+0545"),
+    ] {
+        let mut live = Runtime::make()
+            .clock(FixedClock::with_offset(0., offset as f64 * 60000., "local"))
+            .live_session("undefined;", &ProgramOptions::new())
+            .unwrap();
+        live.enter(|ctx| {
+            let v = ctx
+                .eval_module("return new Date(Date.UTC(2020,0,2)).toString()", "date.js")
+                .unwrap();
+            assert_eq!(ctx.text(v).unwrap(), expected);
+        })
+        .unwrap();
+    }
+}
+
+#[test]
+fn direct_eval() {
+    check("let n=2; let code='n+1';return String(eval(code))", "3");
+    check(
+        "let n=2;const g=eval('n+=3;()=>++n');return [n,g(),n].join()",
+        "5,6,6",
+    );
+    check("let n=2;return (()=>eval('n+1'))().toString()", "3");
+    check("let n=2;return (0,eval)('typeof n')", "undefined");
+}
+
+#[test]
+fn host_type_name() {
+    struct Type;
+    impl HostClass for Type {
+        fn has_instance<'a>(
+            &self,
+            ctx: &mut HostCtx<'a>,
+            handle: u64,
+            value: Val<'a>,
+        ) -> Option<Result<bool, Val<'a>>> {
+            assert_eq!(handle, 42);
+            if value.is_undefined() {
+                return Some(Err(ctx.error("type lookup failed")));
+            }
+            if value.as_f64() == Some(-1.) {
+                return None;
+            }
+            Some(Ok(ctx.as_host_object(value).is_some_and(|(_, h)| h == 17)))
+        }
+    }
+    let src = "function(T, obj) {let a = [typeof T, obj instanceof T, null instanceof T, {} instanceof T]; try { undefined instanceof T } catch(e){a.push(e.message)} try { -1 instanceof T } catch(e){a.push(e.name)} return a.join()}";
+    let f = compile_functions(
+        "Type.qml",
+        src,
+        &[FunctionSpec {
+            body: FunctionBody::Function,
+            ..FunctionSpec::expression("test", 0..src.len())
+        }],
+        |_, _| Resolution::Global,
+    )
+    .unwrap();
+    Runtime::make()
+        .live_session("undefined;", &ProgramOptions::new())
+        .unwrap()
+        .enter(|ctx| {
+            let class = ctx.register_host_class(Type).unwrap();
+            let t = ctx.host_object(class, 42).unwrap();
+            let object = ctx.host_object(class, 17).unwrap();
+            let set = ctx.load_functions(&f, 0).unwrap();
+            let result = ctx
+                .call_function(&set, 0, 0, Val::undefined(), &[t, object])
+                .unwrap_or_else(|v| panic!("{:?}", ctx.error_info(v)));
+            assert_eq!(
+                ctx.text(result).unwrap(),
+                "object,true,false,false,type lookup failed,TypeError"
+            );
+        })
+        .unwrap();
+}
+
+#[test]
+fn qt_failure_messages() {
+    check(
+        r#"
+    let u, v=null, o={}, k="x";
+    function probe(f){try{f()}catch(e){return e.name+" "+e.message}}
+    return [probe(()=>u.x),probe(()=>v.x),probe(()=>u[k]),probe(()=>v[3]),
+        probe(()=>{u.x=1}),probe(()=>{v[k]=1}),probe(()=>{u[k]+=1}),
+        probe(()=>o.f()),probe(()=>o["f"]()),probe(()=>({f:3}).f()),
+        probe(()=>({})["a.b"]()),probe(()=>o[k]()),probe(()=>[].f()),
+        probe(()=>({toString(){return "custom"}}).f()),
+        probe(()=>v()),probe(()=>u.x()),probe(()=>v['x']()),probe(()=>x),
+        probe(()=>new o.f())].join("\n")
+    "#,
+        "TypeError Cannot read property 'x' of undefined
+TypeError Cannot read property 'x' of null
+TypeError Cannot read property 'x' of undefined
+TypeError Cannot read property '3' of null
+TypeError Value is undefined and could not be converted to an object
+TypeError Value is null and could not be converted to an object
+TypeError Cannot read property 'x' of undefined
+TypeError Property 'f' of object [object Object] is not a function
+TypeError Property 'f' of object [object Object] is not a function
+TypeError Property 'f' of object [object Object] is not a function
+TypeError Property 'a.b' of object [object Object] is not a function
+TypeError undefined is not a function
+TypeError Property 'f' of object  is not a function
+TypeError Property 'f' of object custom is not a function
+TypeError null is not a function
+TypeError Cannot call method 'x' of undefined
+TypeError Cannot call method 'x' of null
+ReferenceError x is not defined
+TypeError Type error",
+    );
+}
+
+#[test]
+fn list_copies_and_predicates() {
+    check(
+        "return [a.toReversed(),a.toSorted(),a.toSpliced(1,2,7),a.with(-2,5),a,a.toLocaleString(),[...a.values()]].join('|')",
+        "1,4,1,3|1,1,3,4|3,7,1|3,1,5,1|3,1,4,1|3,1,4,1|3,1,4,1",
+    );
+    check(
+        "let s=0;a.forEach((x,i,l)=>s+=l===a?x:-1);return [s,a.map((v,i,l)=>l===a?v+i:-1),a.filter(v=>v>1),a.find(v=>v>1),a.findIndex(v=>v===1),a.findLast(v=>v>1),a.findLastIndex(v=>v===1),a.every(v=>v>0),a.some(v=>v<0)].join('|')",
+        "9|3,2,6,4|3,4|3|1|4|3|true|false",
+    );
+}
