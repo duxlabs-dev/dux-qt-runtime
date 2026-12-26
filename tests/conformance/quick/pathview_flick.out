@@ -1,0 +1,27 @@
+count 10
+moving true
+ms
+ds
+dragging true
+de
+dragging false
+flicking true
+fs
+flicking false
+fe
+moving false
+me
+s1 10 0 d0 0 false 0 50 0:d0@-5,40* 1:d1@25,40 2:d2@55,40 3:d3@85,40 4:d4@115,40 5:d5@145,40 6:d6@175,40 7:d7@205,40 8:d8@235,40 9:d9@265,40
+moving true
+ms
+ds
+dragging true
+de
+dragging false
+flicking true
+fs
+flicking false
+fe
+moving false
+me
+s2 10 0 d0 1.2 false 36.7 50 0:d0@31.7,40* 1:d1@61.7,40 2:d2@91.7,40 3:d3@121.7,40 4:d4@151.7,40 5:d5@181.7,40 6:d6@211.7,40 7:d7@241.7,40 8:d8@271.7,40 9:d9@1.7,40

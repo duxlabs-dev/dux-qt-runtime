@@ -1,0 +1,98 @@
+start 0 0 null 0 false 0 0 
+step 0
+off 0
+count 1
+off 0
+count 2
+off 0
+count 3
+off 0
+count 4
+off 0
+count 5
+off 0
+count 6
+made d0
+made d1
+made d2
+made d3
+made d4
+made d5
+it d0
+then 6 0 d0 0 false 0 50 0:d0@-5,40* 1:d1@45,40 2:d2@95,40 3:d3@145,40 4:d4@195,40 5:d5@245,40
+step 1
+off 6
+ci 1
+count 7
+made a
+then 7 1 d0 6 false 0 50 0:a@252.1,40 1:d0@-5,40* 2:d1@37.9,40 3:d2@80.7,40 4:d3@123.6,40 5:d4@166.4,40 6:d5@209.3,40
+step 2
+off 7
+count 8
+made b
+then 8 1 d0 7 false 0 50 0:a@257.5,40 1:d0@-5,40* 2:d1@32.5,40 3:d2@70,40 4:d3@107.5,40 5:d4@145,40 6:b@182.5,40 7:d5@220,40
+step 3
+ci 3
+it d2
+then 8 3 d2 5 false 0 50 0:a@182.5,40 1:d0@220,40 2:d1@257.5,40 3:d2@-5,40* 4:d3@32.5,40 5:d4@70,40 6:b@107.5,40 7:d5@145,40
+step 4
+off 5
+ci 4
+count 9
+made c
+then 9 4 d2 5 false 0 50 0:a@161.7,40 1:c@195,40 2:d0@228.3,40 3:d1@261.7,40 4:d2@-5,40* 5:d3@28.3,40 6:d4@61.7,40 7:b@95,40 8:d5@128.3,40
+step 5
+off 5
+ci 3
+count 8
+gone a
+then 8 3 d2 5 false 0 50 0:c@182.5,40 1:d0@220,40 2:d1@257.5,40 3:d2@-5,40* 4:d3@32.5,40 5:d4@70,40 6:b@107.5,40 7:d5@145,40
+step 6
+off 4
+count 7
+gone b
+then 7 3 d2 4 false 0 50 0:c@166.4,40 1:d0@209.3,40 2:d1@252.1,40 3:d2@-5,40* 4:d3@37.9,40 5:d4@80.7,40 6:d5@123.6,40
+step 7
+off 3
+ci 3
+count 6
+gone d2
+it d3
+then 6 3 d3 3 false 0 50 0:c@145,40 1:d0@195,40 2:d1@245,40 3:d3@-5,40* 4:d4@45,40 5:d5@95,40
+step 8
+off 4
+ci 2
+then 6 2 d3 4 false 0 50 0:d0@195,40 1:d1@245,40 2:d3@-5,40* 3:d4@45,40 4:c@95,40 5:d5@145,40
+step 9
+off 3
+ci 3
+then 6 3 d3 3 false 0 50 0:d5@145,40 1:d0@195,40 2:d1@245,40 3:d3@-5,40* 4:d4@45,40 5:c@95,40
+step 10
+then 6 3 d3 3 false 0 50 0:d5@145,40 1:d0@195,40 2:x@245,40 3:d3@-5,40* 4:d4@45,40 5:c@95,40
+step 11
+off 3
+ci 1
+count 4
+gone d0
+gone x
+then 4 1 d3 3 false 0 50 0:d5@220,40 1:d3@-5,40* 2:d4@70,40 3:c@145,40
+step 12
+gone d3
+gone d4
+gone c
+gone d5
+off 0
+ci 0
+count 0
+then 0 0 null 0 false 0 50 
+step 13
+off 0
+count 1
+off 0
+count 2
+made d7
+made d8
+it d7
+then 2 0 d7 0 false 0 50 0:d7@-5,40* 1:d8@145,40
+gone d8
+gone d7

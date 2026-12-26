@@ -1,0 +1,22 @@
+it d0
+count 8
+s1 8 0 d0 0 false 190 100 0:d0@185,90* 1:d1@158.6,153.6 2:d2@95,180 3:d3@31.4,153.6 4:d4@5,90 5:d5@31.4,26.4 6:d6@95,0 7:d7@158.6,26.4
+s2 8 0 d0 0 false 190 100 0:d0@185,90* 1:d1@158.6,153.6 2:d2@95,180 3:d3@31.4,153.6 4:d4@5,90 5:d5@31.4,26.4 6:d6@95,0 7:d7@158.6,26.4
+moving true
+ms
+ds
+dragging true
+de
+dragging false
+moving false
+me
+drag 8 0 d0 1.2 false false false
+moving true
+ms
+ds
+dragging true
+de
+dragging false
+moving false
+me
+drag 8 0 d0 0.9 false false false

@@ -1,0 +1,13 @@
+z 0 7
+z 0 7
+z 1 6
+z 1 6
+z 0 1
+make 0 1
+z 1 2
+make 1 2
+first
+z0 d0z1 d1z2
+z0 e0z7 e1z6
+z0 fz9 fz8
+z0 gz1 hz2

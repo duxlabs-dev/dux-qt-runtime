@@ -1,0 +1,97 @@
+made 0
+made 1
+made 2
+made 3
+it d0
+count 10
+start 10 0 d0 0 false 0 50 0:d0@-5,40* 1:d1@70,40 2:d2@145,40 3:d3@220,40
+step 0
+gone 3
+made 9
+ci 9
+it d9
+then 10 9 d9 1 false 0 50 0:d0@70,40 1:d1@145,40 2:d2@220,40 9:d9@-5,40*
+step 1
+made 3
+then 10 9 d9 1 false 0 50 0:d0@70,40 1:d1@145,40 2:d2@220,40 3:d3@295,40- 9:d9@-5,40*
+step 2
+made 8
+then 10 9 d9 1.4 false 0 50 0:d0@100,40 1:d1@175,40 2:d2@250,40 3:d3@295,40- 8:d8@295,40- 9:d9@25,40*
+step 3
+gone 2
+gone 3
+made 7
+ci 7
+it d7
+then 10 7 d7 3 false 0 50 0:d0@220,40 1:d1@295,40- 7:d7@-5,40* 8:d8@70,40 9:d9@145,40
+step 4
+gone 1
+then 10 7 d7 3 false 0 50 0:d0@220,40 7:d7@-5,40* 8:d8@70,40 9:d9@145,40
+step 5
+gone 7
+gone 8
+gone 9
+gone 0
+made 7
+it d7
+pic 1
+then 10 7 d7 3 false 0 50 7:d7@-5,40*
+step 6
+gone 7
+made 7
+made 8
+made 9
+made 0
+made 1
+made 2
+made 3
+made 4
+made 5
+made 6
+it d7
+pic -1
+then 10 7 d7 3 false 0 50 0:d0@85,40 1:d1@115,40 2:d2@145,40 3:d3@175,40 4:d4@205,40 5:d5@235,40 6:d6@265,40 7:d7@-5,40* 8:d8@25,40 9:d9@55,40
+step 7
+gone 7
+gone 8
+gone 9
+gone 0
+gone 1
+gone 2
+gone 3
+gone 4
+gone 5
+gone 6
+made 7
+made 8
+made 9
+made 0
+made 1
+made 2
+made 3
+made 4
+made 5
+made 6
+it d7
+pic 20
+then 10 7 d7 3 false 0 50 0:d0@85,40 1:d1@115,40 2:d2@145,40 3:d3@175,40 4:d4@205,40 5:d5@235,40 6:d6@265,40 7:d7@-5,40* 8:d8@25,40 9:d9@55,40
+step 8
+gone 7
+gone 8
+gone 9
+gone 0
+gone 1
+gone 2
+gone 3
+gone 4
+gone 5
+gone 6
+made 7
+made 8
+made 9
+it d7
+pic 3
+then 10 7 d7 3 false 0 50 7:d7@-5,40* 8:d8@95,40 9:d9@195,40
+gone 9
+gone 8
+gone 7
