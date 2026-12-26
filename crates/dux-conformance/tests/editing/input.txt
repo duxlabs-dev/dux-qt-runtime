@@ -1,0 +1,839 @@
+# See record.py.
+
+= typing
+
+t hello world
+k Z ctrl
+k Z ctrl shift
+t !
+k Left
+k Left
+t abc
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl shift
+# Qt's caret stays where the undone letters were, even behind the end.
+~ "hello world" 11 u r | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl shift
+# Qt's caret stays where the undone letters were, even behind the end.
+~ "hello world!" 12 u r | cursorPosition displayText selectionEnd selectionStart text textEdited
+
+= erasing
+text: "hello world"
+
+k Backspace
+k Backspace
+k Left
+k Backspace
+k Delete
+k Delete
+e t.undo()
+e t.undo()
+e t.undo()
+e t.undo()
+e t.redo()
+# The caret goes where the letters went, as after erasing them.
+~ "hello wor" 9 u r | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+
+= replacing a selection
+text: "hello world"
+
+e t.select(0, 5)
+t x
+k Z ctrl
+k Z ctrl
+e t.select(2, 4)
+k Backspace
+k Z ctrl
+e t.select(4, 2)
+k Delete
+k Z ctrl
+e t.cursorPosition = 3
+t yz
+k Backspace
+t q
+k Z ctrl
+k Z ctrl
+k Z ctrl
+
+= words
+text: "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5"
+
+k Home
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Right ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl
+k Left ctrl shift
+k Left ctrl shift
+
+= moving with a selection
+text: "hello world"
+
+k Left shift
+k Left shift
+k Left
+k Right shift
+k Right shift
+k Right
+k Home shift
+k Right
+k Home shift
+k Left
+k End shift
+k Home
+k End
+k Up
+k Down
+k Up shift
+k PageUp
+k Home ctrl
+k End ctrl
+
+= erasing words
+text: "one two  three.four five"
+
+k Backspace ctrl
+k Backspace ctrl
+k Z ctrl
+k Z ctrl
+k Home
+k Delete ctrl
+k Delete ctrl
+k Z ctrl
+k Z ctrl
+
+= clipboard
+text: "hello world"
+
+e t.canPaste
+e t.select(0, 5)
+k C ctrl
+e t.canPaste
+k End
+k V ctrl
+k Z ctrl
+e t.select(0, 6)
+k X ctrl
+k Z ctrl
+k A ctrl
+k V ctrl
+k Insert shift
+e t.select(0, 2)
+k Delete shift
+k Insert ctrl
+e t.paste()
+e t.copy()
+k A ctrl
+k A ctrl shift
+k End
+k Left
+e t.cut()
+
+= setting text
+text: "abc"
+
+t d
+e t.text = "new text"
+e t.undo()
+e t.text = "new text"
+e t.select(1, 3)
+e t.text = "x"
+e t.text = null
+t a
+e t.clear()
+e t.undo()
+# What clear() took comes back; Qt undoes what was typed before it too.
+~ "a" 1 u r | canRedo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.text = "two\nlines\tand"
+e t.insert(3, "XY")
+e t.undo()
+e t.insert(99, "XY")
+e t.insert(-1, "XY")
+e t.remove(0, 2)
+e t.remove(3, 1)
+e t.remove(5, 99)
+e t.undo()
+e t.select(0, 2)
+e t.insert(1, "in")
+e t.select(3, 5)
+e t.insert(0, "at")
+e t.remove(0, 1)
+e t.remove(3, 3)
+
+= selecting
+text: "hello wide world"
+
+e t.select(2, 5)
+e t.select(5, 2)
+e t.select(-1, 5)
+e t.select(2, 50)
+e t.select(3, 3)
+e t.cursorPosition = 7
+e t.selectWord()
+e t.deselect()
+e t.cursorPosition = 5
+e t.selectWord()
+e t.moveCursorSelection(12)
+e t.moveCursorSelection(1)
+e t.moveCursorSelection(9, TextInput.SelectWords)
+e t.moveCursorSelection(1, TextInput.SelectWords)
+e t.cursorPosition = 99
+e t.cursorPosition = -1
+e t.cursorPosition = 0
+e t.selectAll()
+e t.getText(0, 5)
+e t.getText(5, 0)
+e t.getText(3, 99)
+e t.isRightToLeft(0, 3)
+
+= maximum length
+maximumLength: 5; text: "abcdefgh"
+
+t x
+k Backspace
+t xyz
+e t.select(0, 2)
+t pq
+e t.insert(0, "long")
+k Backspace
+e t.insert(1, "long")
+e t.maximumLength = 3
+e t.maximumLength = 10
+t ab
+
+= read only
+readOnly: true; text: "hello"
+
+t x
+k Backspace
+k Left
+k Left shift
+k X ctrl
+k C ctrl
+k V ctrl
+e t.insert(0, "x")
+e t.remove(0, 2)
+e t.undo()
+e t.cut()
+e t.clear()
+k Return
+e t.readOnly = false
+t y
+
+= passwords
+echoMode: TextInput.Password; text: "one two"
+
+t x
+k Left ctrl
+k Right ctrl
+e t.selectAll()
+k C ctrl
+e t.canPaste
+k X ctrl
+k Backspace ctrl
+t secret
+e t.passwordCharacter = "*"
+e t.passwordCharacter = "ab"
+e t.passwordCharacter = ""
+e t.echoMode = TextInput.Normal
+e t.echoMode = TextInput.NoEcho
+e t.echoMode = TextInput.PasswordEchoOnEdit
+t a
+k Return
+t b
+
+= accepting
+text: "a"
+
+k Return
+k Enter
+k Escape
+k Tab
+k F5
+k Return shift
+k B ctrl
+t b
+focus 0
+focus 1
+
+= whole numbers
+validator: IntValidator { bottom: 5; top: 120 }
+
+k Return
+t 1
+k Return
+t a
+t 2
+t 5
+k Return
+t 0
+k Backspace
+k Backspace
+k Backspace
+t -
+t 7
+focus 0
+e t.text = "abc"
+e t.text = "7"
+e t.validator = null
+e t.text = "abc"
+
+= numbers
+validator: DoubleValidator { bottom: -10; top: 99.5; decimals: 2; notation: DoubleValidator.StandardNotation }
+
+t -
+t 1.255
+t e
+k Return
+k Home
+t 9
+k A ctrl
+t 99.6
+k Return
+k Backspace
+k Return
+k A ctrl
+t .5
+t ,
+
+= an expression
+validator: RegularExpressionValidator { regularExpression: /[a-c]{2,4}\d?/ }
+
+t a
+k Return
+t x
+t bc
+k Return
+t 1
+t 2
+e t.text = "zz"
+t a
+
+= overwriting
+overwriteMode: true; text: "hello"
+
+k Home
+t ab
+k Insert
+k End
+t x
+k Backspace
+k Home
+t o
+k Z ctrl
+# The letter written over comes back; Qt loses it.
+~ "abllo" 0 u r | canRedo cursorPosition displayText selectionEnd selectionStart text textEdited
+
+= surrogates
+text: "a😀é👨‍👩‍👧b"
+
+k Left
+k Left
+k Left
+k Left
+k Left
+k Right
+k Delete
+k Right
+k Backspace
+k End
+k Backspace
+k Backspace
+k Backspace
+e t.cursorPosition = 2
+# Never inside of a letter.
+~ "a👨‍👩" 1 u | cursorPosition selectionEnd selectionStart
+
+= composing
+text: "ab"
+
+k Left
+ime xy
+ime xyz|1
+commit Q
+ime k
+k Left
+ime k
+e t.text = "new"
+ime k
+focus 0
+# What was being composed stays, where Qt loses it here and leaves it half typed on Wayland.
+~ "newk" 4 u | canUndo cursorPosition editingFinished selectionEnd selectionStart text textEdited
+
+= separators
+text: "a..b  (c) 'd' e's f_g h+i=j k/l\\m n@o #p $q 5%x& ^y* [z] {1} <2> `3` ~4~ |5| a;b:c!d?e €7 «8» 9–0 a…b x·y"
+
+k Home
+w Right
+w Left
+
+= the mouse
+text: "hello wide, world"; width: 200; height: 20
+
+click 1 8
+click 40 8
+click 40 8 2
+click 40 8 3
+click 90 8 2
+click 65 8 2
+drag 1 8 40 8
+drag 40 8 1 8
+click 90 8 shift
+drag 40 8 90 8 2
+drag 90 8 20 8 2
+click 199 8
+click 34 8 1
+click 40 -5
+click 40 40
+e t.positionAt(40)
+e t.positionAt(40, 8)
+e t.positionAt(40, 8, TextInput.CursorOnCharacter)
+e t.positionAt(-10)
+e t.positionAt(500)
+e t.selectByMouse = false
+drag 1 8 40 8
+click 40 8 2
+e t.selectByMouse = true
+e t.mouseSelectionMode = TextInput.SelectWords
+drag 20 8 40 8
+
+= several lines
+text: "The quick brown fox jumps over the lazy dog"; width: 100; wrapMode: TextInput.Wrap
+
+k Home
+k Down
+k Down
+k Down
+k End
+k Up
+k Home shift
+k Up shift
+k Down
+k Up
+k Up
+k Up
+click 50 20
+k Down
+click 10 40 2
+k Return
+
+= a date
+inputMask: "00/00/00"; text: "1"
+
+t 23
+t x
+t 4
+k Backspace
+k Backspace
+k Backspace
+k Home
+t 987654321
+k Return
+k Left
+k Left
+k Left
+k Delete
+k Z ctrl
+k A ctrl
+k Backspace
+k End
+e t.text = "12/34/56"
+e t.text = "7/8"
+e t.inputMask = ""
+e t.inputMask = "999;_"
+e t.text = "5"
+e t.inputMask = ">AA-<aa-!n9;#"
+t bCdEfG1
+k Return
+k Backspace
+e t.length
+
+= a mask with blanks
+inputMask: "HH:hh B\\A;_"
+
+t ag9f
+k Home
+k Right
+k Right
+t z
+t 1
+k End
+k Return
+e t.text
+e t.getText(0, 5)
+e t.select(0, 4)
+k Delete
+t 0
+
+= letters that fit further on
+inputMask: "AA:AA:99"
+
+t 1
+k Home
+t abcd2
+k Home
+t 3
+k Home
+t :y
+e t.select(0, 2)
+t 7
+k End
+e t.inputMask = "(99) 99"
+k End
+t 123
+k Home
+t 4
+k End
+e t.text = "x1y2"
+k End
+e t.inputMask = "9-9-9"
+
+= End in a date
+inputMask: "99/99/99"
+
+k End
+t 1
+k End
+k Home
+t 5
+k End
+e t.text = "1/2/3"
+k End
+t /7
+k End
+e t.text = "a"
+k End
+
+= losing the focus
+validator: IntValidator { bottom: 5; top: 120 }
+
+t 1
+focus 0
+focus 1
+t 0
+focus 0
+
+= keeping a selection
+text: "hello"
+
+e t.select(1, 3)
+focus 0
+focus 1
+e t.persistentSelection = true
+e t.select(1, 3)
+focus 0
+
+= a password on edit
+echoMode: TextInput.PasswordEchoOnEdit; text: "one"
+
+t ab
+focus 0
+focus 1
+k Right
+t c
+focus 0
+focus 1
+k Backspace
+# The user edited it.
+~ "" 0 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+
+= delete a grapheme
+text: "👨‍👩‍👧é🇩🇪x"
+
+k Home
+k Right
+k Right
+k Right
+k Home
+k Delete
+k Delete
+k Delete
+
+= composing over a selection
+text: "one two"
+
+k A ctrl
+ime zz|2
+commit done
+k Z ctrl
+k Z ctrl
+k Z ctrl shift
+
+= pressing a password twice
+echoMode: TextInput.Password; text: "one two"
+
+click 5 8 2
+k End
+click 5 8 3
+k End
+k U ctrl
+# On Linux as in a terminal, but nothing is copied.
+~ "" 0 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+
+= typing after a selection went
+text: "one two"
+
+k A ctrl
+k Delete
+t ab
+k Z ctrl
+k Z ctrl
+k Z ctrl shift
+k Z ctrl shift
+
+= typing after Backspace took a selection
+text: "one two"
+
+k Home
+k Right
+k Right shift
+k Right shift
+k Right shift
+k Backspace
+t ab
+k Z ctrl
+k Z ctrl
+
+= typing after remove()
+text: "one two"
+
+e t.remove(1, 4)
+t ab
+k Z ctrl
+k Z ctrl
+
+= composed text after a selection went
+text: "one two"
+
+k A ctrl
+k Delete
+ime k|1
+ime ka|2
+commit xy
+t ab
+k Left
+ime q|1
+ime |0
+k A ctrl
+ime zz|2
+commit done
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+
+= deleting after a selection went
+text: "one two three"
+
+k Home
+k Right
+k Right
+k Right
+k Right
+k Right shift
+k Right shift
+k Right shift
+k Delete
+k Delete
+k Z ctrl
+k Z ctrl
+
+= backspace after a selection went
+text: "one two three"
+
+k Home
+k Right
+k Right
+k Right
+k Right
+k Right shift
+k Right shift
+k Right shift
+k Delete
+k Backspace
+k Backspace
+k Z ctrl
+
+= a word move at the edge with a selection
+
+e t.text = "one two"
+e t.select(3, 0)
+k Left ctrl
+e t.select(4, 7)
+k Right ctrl
+e t.select(4, 7)
+k End
+e t.select(3, 0)
+k Home
+
+= composing between typing
+
+t ab
+ime に
+ime にほ
+commit にほ
+ime 日
+commit 日
+t cd
+commit x
+commit y
+t e
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+
+= right to left selection
+text: "שלום"
+
+k Home
+k Left
+k Right shift
+k Right
+k Left
+k End
+k Right
+k Left shift
+k Left
+k Right
+k A ctrl
+k Left
+k A ctrl
+k Right
+
+= undo a reversed selection in a right-to-left line
+text: "שرحبا"
+
+e t.select(1,0)
+t X
+k Z ctrl
+e t.selectedText
+e t.selectionStart
+e t.selectionEnd
+k Right
+e t.selectedText
+k Left
+e t.selectedText
+
+= undo a forward selection in a left-to-right line
+text: "abcd"
+
+e t.select(0,1)
+t X
+k Z ctrl
+e t.selectedText
+e t.selectionStart
+e t.selectionEnd
+k Right
+e t.selectedText
+k Left
+e t.selectedText
+
+= word movement outward after undo at the end of a line
+text: "abcd"
+
+e t.select(2,4)
+t X
+k Z ctrl
+e t.selectedText
+k Right ctrl
+e t.selectedText
+k Right ctrl shift
+e t.selectedText
+k Left ctrl
+e t.selectedText
+
+= selecting all and collapsing at the cursor separates typing
+text: ""
+
+t here
+k A ctrl
+k Right
+t X
+k Z ctrl
+
+= word deletion at end before a paste
+text: ""
+
+t ab
+k A ctrl
+k X ctrl
+t ab
+k Delete ctrl
+k V ctrl
+k Z ctrl
+k Z ctrl
+k Z ctrl
+
+= empty word deletion after undo
+text: ""
+
+t abc
+k Z ctrl
+k Backspace ctrl
+k Z ctrl
+k Z ctrl shift
+
+= empty word deletion before typing
+text: ""
+
+t a
+k Delete ctrl
+t b
+k Z ctrl
+k Z ctrl
+
+= repeated empty word deletion
+text: ""
+
+k Delete ctrl
+k Delete ctrl
+k Z ctrl
+k Z ctrl
+
+= deleting to the selection anchor
+text: ""
+
+t ab
+k Left ctrl shift
+k Delete ctrl
+k Z ctrl
+
+= empty preedit with a cursor
+text: ""
+
+ime 日本|2
+ime |0
+e t.inputMethodComposing
+t x
+e t.inputMethodComposing
+k Backspace
+e t.inputMethodComposing
+ime abc|3
+commit abc
+e t.inputMethodComposing

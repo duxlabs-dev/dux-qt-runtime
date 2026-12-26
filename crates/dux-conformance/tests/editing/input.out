@@ -1,0 +1,1290 @@
+# Qt 6.12.1, offscreen. Written by record.py
+= typing
+t hello world
+    "hello world" 11 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "" 0 r | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl shift
+    "hello world" 11 u | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+t !
+    "hello world!" 12 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Left
+    "hello world!" 11 u | cursorPosition selectionEnd selectionStart
+k Left
+    "hello world!" 10 u | cursorPosition selectionEnd selectionStart
+t abc
+    "hello worlabcd!" 13 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "hello world!" 10 u r | canRedo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "hello world" 11 u r | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "" 0 r | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "" 0 r | 
+k Z ctrl shift
+    "hello world" 12 u r | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl shift
+    "hello world!" 11 u r | cursorPosition displayText selectionEnd selectionStart text textEdited
+= erasing
+k Backspace
+    "hello worl" 10 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "hello wor" 9 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Left
+    "hello wor" 8 u | cursorPosition selectionEnd selectionStart
+k Backspace
+    "hello wr" 7 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Delete
+    "hello w" 7 u | displayText text textEdited
+k Delete
+    "hello w" 7 u | 
+e t.undo()
+    "hello wr" 7 u r | canRedo displayText text textEdited
+e t.undo()
+    "hello wor" 8 u r | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.undo()
+    "hello world" 11 r | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.undo()
+    "hello world" 11 r | 
+e t.redo()
+    "hello wor" 7 u r | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+= replacing a selection
+e t.select(0, 5)
+    "hello world" 5 [0 5 "hello"] | cursorPosition selectedText selectionEnd selectionStart
+t x
+    "x world" 1 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "hello world" 5 r | canRedo canUndo cursorPosition displayText text textEdited
+k Z ctrl
+    "hello world" 5 r | 
+e t.select(2, 4)
+    "hello world" 4 [2 4 "ll"] r | cursorPosition selectedText selectionEnd selectionStart
+k Backspace
+    "heo world" 2 u | canRedo canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "hello world" 4 r | canRedo canUndo cursorPosition displayText text textEdited
+e t.select(4, 2)
+    "hello world" 2 [2 4 "ll"] r | cursorPosition selectedText selectionEnd
+k Delete
+    "heo world" 2 u | canRedo canUndo displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "hello world" 2 r | canRedo canUndo displayText text textEdited
+e t.cursorPosition = 3
+    "hello world" 3 r | cursorPosition selectedText selectionEnd selectionStart
+t yz
+    "helyzlo world" 5 u | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "helylo world" 4 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+t q
+    "helyqlo world" 5 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "helylo world" 4 u r | canRedo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "helyzlo world" 5 u r | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "hello world" 3 r | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+= words
+k Home
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 0 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 3 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 5 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 8 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 9 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 14 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 19 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 20 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 22 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 23 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 28 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 32 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 34 | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 36 | cursorPosition selectionEnd selectionStart
+k Left ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 34 | cursorPosition selectionEnd selectionStart
+k Left ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 32 | cursorPosition selectionEnd selectionStart
+k Left ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 28 | cursorPosition selectionEnd selectionStart
+k Left ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 23 | cursorPosition selectionEnd selectionStart
+k Left ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 22 | cursorPosition selectionEnd selectionStart
+k Left ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 20 | cursorPosition selectionEnd selectionStart
+k Left ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 19 | cursorPosition selectionEnd selectionStart
+k Left ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 14 | cursorPosition selectionEnd selectionStart
+k Left ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 9 | cursorPosition selectionEnd selectionStart
+k Left ctrl
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 8 | cursorPosition selectionEnd selectionStart
+k Left ctrl shift
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 5 [5 8 "bar"] | cursorPosition selectedText selectionStart
+k Left ctrl shift
+    "foo, bar.baz  qux_a-b \"é日本語 text\" 12.5" 3 [3 8 ", bar"] | cursorPosition selectedText selectionStart
+= moving with a selection
+k Left shift
+    "hello world" 10 [10 11 "d"] | cursorPosition selectedText selectionStart
+k Left shift
+    "hello world" 9 [9 11 "ld"] | cursorPosition selectedText selectionStart
+k Left
+    "hello world" 9 | selectedText selectionEnd selectionStart
+k Right shift
+    "hello world" 10 [9 10 "l"] | cursorPosition selectedText selectionEnd
+k Right shift
+    "hello world" 11 [9 11 "ld"] | cursorPosition selectedText selectionEnd
+k Right
+    "hello world" 11 | selectedText selectionEnd selectionStart
+k Home shift
+    "hello world" 0 [0 11 "hello world"] | cursorPosition selectedText selectionStart
+k Right
+    "hello world" 11 | cursorPosition selectedText selectionEnd selectionStart
+k Home shift
+    "hello world" 0 [0 11 "hello world"] | cursorPosition selectedText selectionStart
+k Left
+    "hello world" 0 | selectedText selectionEnd selectionStart
+k End shift
+    "hello world" 11 [0 11 "hello world"] | cursorPosition selectedText selectionEnd
+k Home
+    "hello world" 0 | cursorPosition selectedText selectionEnd selectionStart
+k End
+    "hello world" 11 | cursorPosition selectionEnd selectionStart
+k Up
+    "hello world" 11 |  ignored
+k Down
+    "hello world" 11 |  ignored
+k Up shift
+    "hello world" 11 |  ignored
+k PageUp
+    "hello world" 11 |  ignored
+k Home ctrl
+    "hello world" 11 |  ignored
+k End ctrl
+    "hello world" 11 |  ignored
+= erasing words
+k Backspace ctrl
+    "one two  three.four " 20 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Backspace ctrl
+    "one two  three." 15 u | cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "one two  three.four " 20 u r | canRedo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "one two  three.four five" 24 r | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Home
+    "one two  three.four five" 0 r | cursorPosition selectionEnd selectionStart
+k Delete ctrl
+    "two  three.four five" 0 u | canRedo canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Delete ctrl
+    "three.four five" 0 u | cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "two  three.four five" 0 u r | canRedo displayText text textEdited
+k Z ctrl
+    "one two  three.four five" 0 r | canUndo displayText text textEdited
+= clipboard
+e t.canPaste
+    "hello world" 11 |  -> true
+e t.select(0, 5)
+    "hello world" 5 [0 5 "hello"] | cursorPosition selectedText selectionEnd selectionStart
+k C ctrl
+    "hello world" 5 [0 5 "hello"] | 
+e t.canPaste
+    "hello world" 5 [0 5 "hello"] |  -> true
+k End
+    "hello world" 11 | cursorPosition selectedText selectionEnd selectionStart
+k V ctrl
+    "hello worldhello" 16 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "hello world" 11 r | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.select(0, 6)
+    "hello world" 6 [0 6 "hello "] r | cursorPosition selectedText selectionEnd selectionStart
+k X ctrl
+    "world" 0 u | canRedo canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "hello world" 6 r | canRedo canUndo cursorPosition displayText text textEdited
+k A ctrl
+    "hello world" 11 [0 11 "hello world"] r | cursorPosition selectedText selectionEnd
+k V ctrl
+    "hello " 6 u | canRedo canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Insert shift
+    "hello hello " 12 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.select(0, 2)
+    "hello hello " 2 [0 2 "he"] u | cursorPosition selectedText selectionEnd selectionStart
+k Delete shift
+    "llo hello " 0 u | cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Insert ctrl
+    "llo hello " 0 u | 
+e t.paste()
+    "hello hello " 2 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.copy()
+    "hello hello " 2 u | 
+k A ctrl
+    "hello hello " 12 [0 12 "hello hello "] u | cursorPosition selectedText selectionEnd selectionStart
+k A ctrl shift
+    "hello hello " 12 [0 12 "hello hello "] u |  ignored
+k End
+    "hello hello " 12 u | selectedText selectionEnd selectionStart
+k Left
+    "hello hello " 11 u | cursorPosition selectionEnd selectionStart
+e t.cut()
+    "hello hello" 11 u | displayText text textEdited
+= setting text
+t d
+    "abcd" 4 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.text = "new text"
+    "new text" 8 | canUndo cursorPosition displayText selectionEnd selectionStart text
+e t.undo()
+    "new text" 8 | 
+e t.text = "new text"
+    "new text" 8 | 
+e t.select(1, 3)
+    "new text" 3 [1 3 "ew"] | cursorPosition selectedText selectionEnd selectionStart
+e t.text = "x"
+    "x" 1 | cursorPosition displayText selectedText selectionEnd selectionStart text
+e t.text = null
+    "" 0 | cursorPosition displayText selectionEnd selectionStart text
+t a
+    "a" 1 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.clear()
+    "" 0 u | cursorPosition displayText selectedText selectionEnd selectionStart text
+e t.undo()
+    "" 0 r | canRedo canUndo text textEdited
+e t.text = "two\nlines\tand"
+    "two\nlines\tand" 13 | canRedo cursorPosition displayText selectionEnd selectionStart text
+e t.insert(3, "XY")
+    "twoXY\nlines\tand" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.undo()
+    "two\nlines\tand" 3 r | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.insert(99, "XY")
+    "two\nlines\tand" 3 r | 
+e t.insert(-1, "XY")
+    "two\nlines\tand" 3 r | 
+e t.remove(0, 2)
+    "o\nlines\tand" 1 u | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.remove(3, 1)
+    "oines\tand" 1 u | displayText text textEdited
+e t.remove(5, 99)
+    "oines" 1 u | displayText text textEdited
+e t.undo()
+    "two\nlines\tand" 3 r | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.select(0, 2)
+    "two\nlines\tand" 2 [0 2 "tw"] r | cursorPosition selectedText selectionEnd selectionStart
+e t.insert(1, "in")
+    "tinwo\nlines\tand" 4 [0 4 "tinw"] u | canRedo canUndo cursorPosition displayText selectedText selectionEnd text textEdited
+e t.select(3, 5)
+    "tinwo\nlines\tand" 5 [3 5 "wo"] u | cursorPosition selectedText selectionEnd selectionStart
+e t.insert(0, "at")
+    "attinwo\nlines\tand" 7 [5 7 "wo"] u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.remove(0, 1)
+    "ttinwo\nlines\tand" 6 [4 6 "wo"] u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.remove(3, 3)
+    "ttinwo\nlines\tand" 6 [4 6 "wo"] u | 
+= selecting
+e t.select(2, 5)
+    "hello wide world" 5 [2 5 "llo"] | cursorPosition selectedText selectionEnd selectionStart
+e t.select(5, 2)
+    "hello wide world" 2 [2 5 "llo"] | cursorPosition selectedText
+e t.select(-1, 5)
+    "hello wide world" 2 [2 5 "llo"] | 
+e t.select(2, 50)
+    "hello wide world" 2 [2 5 "llo"] | 
+e t.select(3, 3)
+    "hello wide world" 3 | cursorPosition selectedText selectionEnd selectionStart
+e t.cursorPosition = 7
+    "hello wide world" 7 | cursorPosition selectionEnd selectionStart
+e t.selectWord()
+    "hello wide world" 10 [6 10 "wide"] | cursorPosition selectedText selectionEnd selectionStart
+e t.deselect()
+    "hello wide world" 10 | selectedText selectionEnd selectionStart
+e t.cursorPosition = 5
+    "hello wide world" 5 | cursorPosition selectionEnd selectionStart
+e t.selectWord()
+    "hello wide world" 5 [0 5 "hello"] | cursorPosition selectedText selectionEnd selectionStart
+e t.moveCursorSelection(12)
+    "hello wide world" 12 [0 12 "hello wide w"] | cursorPosition selectedText selectionEnd
+e t.moveCursorSelection(1)
+    "hello wide world" 1 [0 1 "h"] | cursorPosition selectedText selectionEnd
+e t.moveCursorSelection(9, TextInput.SelectWords)
+    "hello wide world" 10 [0 10 "hello wide"] | cursorPosition selectedText selectionEnd
+e t.moveCursorSelection(1, TextInput.SelectWords)
+    "hello wide world" 5 [0 5 "hello"] | cursorPosition selectedText selectionEnd
+e t.cursorPosition = 99
+    "hello wide world" 5 [0 5 "hello"] | 
+e t.cursorPosition = -1
+    "hello wide world" 5 [0 5 "hello"] | 
+e t.cursorPosition = 0
+    "hello wide world" 0 | cursorPosition selectedText selectionEnd selectionStart
+e t.selectAll()
+    "hello wide world" 16 [0 16 "hello wide world"] | cursorPosition selectedText selectionEnd
+e t.getText(0, 5)
+    "hello wide world" 16 [0 16 "hello wide world"] |  -> "hello"
+e t.getText(5, 0)
+    "hello wide world" 16 [0 16 "hello wide world"] |  -> "hello"
+e t.getText(3, 99)
+    "hello wide world" 16 [0 16 "hello wide world"] |  -> "lo wide world"
+e t.isRightToLeft(0, 3)
+    "hello wide world" 16 [0 16 "hello wide world"] |  -> false
+= maximum length
+t x
+    "abcde" 5 | 
+k Backspace
+    "abcd" 4 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+t xyz
+    "abcdx" 5 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.select(0, 2)
+    "abcdx" 2 [0 2 "ab"] u | cursorPosition selectedText selectionEnd selectionStart
+t pq
+    "pqcdx" 2 u | cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.insert(0, "long")
+    "pqcdx" 2 u | 
+k Backspace
+    "pcdx" 1 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.insert(1, "long")
+    "plcdx" 2 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.maximumLength = 3
+    "plc" 3 | canUndo cursorPosition displayText selectionEnd selectionStart text
+e t.maximumLength = 10
+    "plc" 3 | 
+t ab
+    "plcab" 5 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+= read only
+t x
+    "hello" 5 | 
+k Backspace
+    "hello" 5 | 
+k Left
+    "hello" 4 | cursorPosition selectionEnd selectionStart
+k Left shift
+    "hello" 3 [3 4 "l"] | cursorPosition selectedText selectionStart
+k X ctrl
+    "hello" 3 [3 4 "l"] | 
+k C ctrl
+    "hello" 3 [3 4 "l"] | 
+k V ctrl
+    "hello" 3 [3 4 "l"] | 
+e t.insert(0, "x")
+    "xhello" 4 [4 5 "l"] | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.remove(0, 2)
+    "ello" 2 [2 3 "l"] | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.undo()
+    "ello" 2 [2 3 "l"] | 
+e t.cut()
+    "ello" 2 [2 3 "l"] | 
+e t.clear()
+    "" 0 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Return
+    "" 0 | accepted editingFinished ignored
+e t.readOnly = false
+    "" 0 u | canUndo
+t y
+    "y" 1 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+= passwords
+t x
+    "one twox" 8 shows "●●●●●●●●" u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Left ctrl
+    "one twox" 0 shows "●●●●●●●●" u | cursorPosition selectionEnd selectionStart
+k Right ctrl
+    "one twox" 8 shows "●●●●●●●●" u | cursorPosition selectionEnd selectionStart
+e t.selectAll()
+    "one twox" 8 [0 8 "one twox"] shows "●●●●●●●●" u | selectedText selectionStart
+k C ctrl
+    "one twox" 8 [0 8 "one twox"] shows "●●●●●●●●" u | 
+e t.canPaste
+    "one twox" 8 [0 8 "one twox"] shows "●●●●●●●●" u |  -> true
+k X ctrl
+    "one twox" 8 [0 8 "one twox"] shows "●●●●●●●●" u | 
+k Backspace ctrl
+    "" 0 u | cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+t secret
+    "secret" 6 shows "●●●●●●" u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.passwordCharacter = "*"
+    "secret" 6 shows "******" u | displayText
+e t.passwordCharacter = "ab"
+    "secret" 6 shows "aaaaaa" u | displayText
+e t.passwordCharacter = ""
+    "secret" 6 shows "aaaaaa" u | 
+e t.echoMode = TextInput.Normal
+    "secret" 6 u | displayText
+e t.echoMode = TextInput.NoEcho
+    "secret" 6 shows "" u | displayText
+e t.echoMode = TextInput.PasswordEchoOnEdit
+    "secret" 6 shows "aaaaaa" u | displayText
+t a
+    "a" 1 u | cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Return
+    "a" 1 u | accepted editingFinished ignored
+t b
+    "ab" 2 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+= accepting
+k Return
+    "a" 1 | accepted editingFinished ignored
+k Enter
+    "a" 1 | accepted editingFinished ignored
+k Escape
+    "a" 1 |  ignored
+k Tab
+    "a" 1 |  ignored
+k F5
+    "a" 1 |  ignored
+k Return shift
+    "a" 1 | accepted editingFinished ignored
+k B ctrl
+    "a" 1 |  ignored
+t b
+    "ab" 2 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+focus 0
+    "ab" 2 u | editingFinished
+focus 1
+    "ab" 2 u | 
+= whole numbers
+k Return
+    "" 0 unacceptable |  ignored
+t 1
+    "1" 1 unacceptable u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Return
+    "1" 1 unacceptable u |  ignored
+t a
+    "1" 1 unacceptable u | 
+t 2
+    "12" 2 u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+t 5
+    "125" 3 unacceptable u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+k Return
+    "125" 3 unacceptable u |  ignored
+t 0
+    "125" 3 unacceptable u | 
+k Backspace
+    "12" 2 u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "1" 1 unacceptable u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "" 0 unacceptable u | cursorPosition displayText selectionEnd selectionStart text textEdited
+t -
+    "" 0 unacceptable u | 
+t 7
+    "7" 1 u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+focus 0
+    "7" 1 u | editingFinished
+e t.text = "abc"
+    "abc" 3 unacceptable | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text
+e t.text = "7"
+    "7" 1 | acceptableInput cursorPosition displayText selectionEnd selectionStart text
+e t.validator = null
+    "7" 1 | 
+e t.text = "abc"
+    "abc" 3 | cursorPosition displayText selectionEnd selectionStart text
+= numbers
+t -
+    "-" 1 unacceptable u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+t 1.255
+    "-1.25" 5 u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+t e
+    "-1.25" 5 u | 
+k Return
+    "-1.25" 5 u | accepted editingFinished ignored
+k Home
+    "-1.25" 0 u | cursorPosition selectionEnd selectionStart
+t 9
+    "-1.25" 0 u | 
+k A ctrl
+    "-1.25" 5 [0 5 "-1.25"] u | cursorPosition selectedText selectionEnd
+t 99.6
+    "99.6" 4 unacceptable u | acceptableInput cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Return
+    "99.6" 4 unacceptable u |  ignored
+k Backspace
+    "99." 3 u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+k Return
+    "99." 3 u | accepted editingFinished ignored
+k A ctrl
+    "99." 3 [0 3 "99."] u | selectedText selectionStart
+t .5
+    ".5" 2 u | acceptableInput cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+t ,
+    ".5" 2 u | 
+= an expression
+t a
+    "a" 1 unacceptable u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Return
+    "a" 1 unacceptable u |  ignored
+t x
+    "a" 1 unacceptable u | 
+t bc
+    "abc" 3 u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+k Return
+    "abc" 3 u | accepted editingFinished ignored
+t 1
+    "abc1" 4 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+t 2
+    "abc1" 4 u | 
+e t.text = "zz"
+    "zz" 2 unacceptable | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text
+t a
+    "zza" 3 unacceptable u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+= overwriting
+k Home
+    "hello" 0 | cursorPosition selectionEnd selectionStart
+t ab
+    "abllo" 2 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Insert
+    "abllo" 2 u |  ignored
+k End
+    "abllo" 5 u | cursorPosition selectionEnd selectionStart
+t x
+    "abllox" 6 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "abllo" 5 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Home
+    "abllo" 0 u | cursorPosition selectionEnd selectionStart
+t o
+    "obllo" 1 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "bllo" 0 u r | canRedo cursorPosition displayText selectionEnd selectionStart text textEdited
+= surrogates
+k Left
+    "a😀é👨‍👩‍👧b" 12 | cursorPosition selectionEnd selectionStart
+k Left
+    "a😀é👨‍👩‍👧b" 4 | cursorPosition selectionEnd selectionStart
+k Left
+    "a😀é👨‍👩‍👧b" 3 | cursorPosition selectionEnd selectionStart
+k Left
+    "a😀é👨‍👩‍👧b" 1 | cursorPosition selectionEnd selectionStart
+k Left
+    "a😀é👨‍👩‍👧b" 0 | cursorPosition selectionEnd selectionStart
+k Right
+    "a😀é👨‍👩‍👧b" 1 | cursorPosition selectionEnd selectionStart
+k Delete
+    "aé👨‍👩‍👧b" 1 u | canUndo displayText text textEdited
+k Right
+    "aé👨‍👩‍👧b" 2 u | cursorPosition selectionEnd selectionStart
+k Backspace
+    "a👨‍👩‍👧b" 1 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k End
+    "a👨‍👩‍👧b" 10 u | cursorPosition selectionEnd selectionStart
+k Backspace
+    "a👨‍👩‍👧" 9 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "a👨‍👩‍" 7 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "a👨‍👩" 6 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.cursorPosition = 2
+    "a👨‍👩" 2 u | cursorPosition selectionEnd selectionStart
+= composing
+k Left
+    "ab" 1 | cursorPosition selectionEnd selectionStart
+ime xy
+    "ab" 1 shows "axyb" | displayText
+ime xyz|1
+    "ab" 1 shows "axyzb" | displayText
+commit Q
+    "aQb" 2 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+ime k
+    "aQb" 2 shows "aQkb" u | displayText
+k Left
+    "aQb" 1 u | cursorPosition displayText selectionEnd selectionStart
+ime k
+    "aQb" 1 shows "akQb" u | displayText
+e t.text = "new"
+    "new" 3 | canUndo cursorPosition displayText selectionEnd selectionStart text
+ime k
+    "new" 3 shows "newk" | displayText
+focus 0
+    "new" 3 shows "newk" | editingFinished
+= separators
+k Home
+    "a..b  (c) 'd' e's f_g h+i=j k/l\\m n@o #p $q 5%x& ^y* [z] {1} <2> `3` ~4~ |5| a;b:c!d?e €7 «8» 9–0 a…b x·y" 0 | cursorPosition selectionEnd selectionStart
+w Right
+    "a..b  (c) 'd' e's f_g h+i=j k/l\\m n@o #p $q 5%x& ^y* [z] {1} <2> `3` ~4~ |5| a;b:c!d?e €7 «8» 9–0 a…b x·y" 105 | cursorPosition selectionEnd selectionStart by 1 3 6 7 8 10 11 12 14 15 16 18 22 23 24 25 26 28 29 30 31 32 34 35 36 38 39 41 42 44 45 46 47 49 50 51 53 54 55 57 58 59 61 62 63 65 66 67 69 70 71 73 74 75 77 78 79 80 81 82 83 84 85 87 90 94 98 102 105
+w Left
+    "a..b  (c) 'd' e's f_g h+i=j k/l\\m n@o #p $q 5%x& ^y* [z] {1} <2> `3` ~4~ |5| a;b:c!d?e €7 «8» 9–0 a…b x·y" 0 | cursorPosition selectionEnd selectionStart by 102 98 94 90 87 85 84 83 82 81 80 79 78 77 75 74 73 71 70 69 67 66 65 63 62 61 59 58 57 55 54 53 51 50 49 47 46 45 44 42 41 39 38 36 35 34 32 31 30 29 28 26 25 24 23 22 18 16 15 14 12 11 10 8 7 6 3 1 0
+= the mouse
+click 1 8
+    "hello wide, world" 0 | cursorPosition selectionEnd selectionStart
+click 40 8
+    "hello wide, world" 7 | cursorPosition selectionEnd selectionStart
+click 40 8 2
+    "hello wide, world" 10 [6 10 "wide"] | cursorPosition selectedText selectionEnd selectionStart
+click 40 8 3
+    "hello wide, world" 17 [0 17 "hello wide, world"] | cursorPosition selectedText selectionEnd selectionStart
+click 90 8 2
+    "hello wide, world" 17 [12 17 "world"] | cursorPosition selectedText selectionEnd selectionStart
+click 65 8 2
+    "hello wide, world" 11 [10 11 ","] | cursorPosition selectedText selectionEnd selectionStart
+drag 1 8 40 8
+    "hello wide, world" 7 [0 7 "hello w"] | cursorPosition selectedText selectionEnd selectionStart
+drag 40 8 1 8
+    "hello wide, world" 0 [0 7 "hello w"] | cursorPosition selectedText selectionEnd selectionStart
+click 90 8 shift
+    "hello wide, world" 15 [7 15 "ide, wor"] | cursorPosition selectedText selectionEnd selectionStart
+drag 40 8 90 8 2
+    "hello wide, world" 15 [6 15 "wide, wor"] | cursorPosition selectedText selectionEnd selectionStart
+drag 90 8 20 8 2
+    "hello wide, world" 4 [4 12 "o wide, "] | cursorPosition selectedText selectionEnd selectionStart
+click 199 8
+    "hello wide, world" 17 | cursorPosition selectedText selectionEnd selectionStart
+click 34 8 1
+    "hello wide, world" 6 | cursorPosition selectionEnd selectionStart
+click 40 -5
+    "hello wide, world" 6 | 
+click 40 40
+    "hello wide, world" 6 | 
+e t.positionAt(40)
+    "hello wide, world" 6 |  -> 7
+e t.positionAt(40, 8)
+    "hello wide, world" 6 |  -> 7
+e t.positionAt(40, 8, TextInput.CursorOnCharacter)
+    "hello wide, world" 6 |  -> 6
+e t.positionAt(-10)
+    "hello wide, world" 6 |  -> 0
+e t.positionAt(500)
+    "hello wide, world" 6 |  -> 17
+e t.selectByMouse = false
+    "hello wide, world" 6 | 
+drag 1 8 40 8
+    "hello wide, world" 0 | cursorPosition selectionEnd selectionStart
+click 40 8 2
+    "hello wide, world" 7 | cursorPosition selectionEnd selectionStart
+e t.selectByMouse = true
+    "hello wide, world" 7 | 
+e t.mouseSelectionMode = TextInput.SelectWords
+    "hello wide, world" 7 | 
+drag 20 8 40 8
+    "hello wide, world" 10 [0 10 "hello wide"] | cursorPosition selectedText selectionEnd selectionStart
+= several lines
+k Home
+    "The quick brown fox jumps over the lazy dog" 0 | cursorPosition selectionEnd selectionStart
+k Down
+    "The quick brown fox jumps over the lazy dog" 0 |  ignored
+k Down
+    "The quick brown fox jumps over the lazy dog" 0 |  ignored
+k Down
+    "The quick brown fox jumps over the lazy dog" 0 |  ignored
+k End
+    "The quick brown fox jumps over the lazy dog" 43 | cursorPosition selectionEnd selectionStart
+k Up
+    "The quick brown fox jumps over the lazy dog" 43 |  ignored
+k Home shift
+    "The quick brown fox jumps over the lazy dog" 0 [0 43 "The quick brown fox jumps over the lazy dog"] | cursorPosition selectedText selectionStart
+k Up shift
+    "The quick brown fox jumps over the lazy dog" 0 [0 43 "The quick brown fox jumps over the lazy dog"] |  ignored
+k Down
+    "The quick brown fox jumps over the lazy dog" 0 [0 43 "The quick brown fox jumps over the lazy dog"] |  ignored
+k Up
+    "The quick brown fox jumps over the lazy dog" 0 [0 43 "The quick brown fox jumps over the lazy dog"] |  ignored
+k Up
+    "The quick brown fox jumps over the lazy dog" 0 [0 43 "The quick brown fox jumps over the lazy dog"] |  ignored
+k Up
+    "The quick brown fox jumps over the lazy dog" 0 [0 43 "The quick brown fox jumps over the lazy dog"] |  ignored
+click 50 20
+    "The quick brown fox jumps over the lazy dog" 24 | cursorPosition selectedText selectionEnd selectionStart
+k Down
+    "The quick brown fox jumps over the lazy dog" 24 |  ignored
+click 10 40 2
+    "The quick brown fox jumps over the lazy dog" 34 [31 34 "the"] | cursorPosition selectedText selectionEnd selectionStart
+k Return
+    "The quick brown fox jumps over the lazy dog" 34 [31 34 "the"] | accepted editingFinished ignored
+= a date
+t 23
+    "23//" 3 shows "23/  /  " u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+t x
+    "23//" 3 shows "23/  /  " u | text textEdited
+t 4
+    "23/4/" 4 shows "23/4 /  " u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "23//" 3 shows "23/  /  " u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "2//" 1 shows "2 /  /  " u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "//" 0 shows "  /  /  " u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Home
+    "//" 0 shows "  /  /  " u | 
+t 987654321
+    "98/76/54" 8 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Return
+    "98/76/54" 8 u | accepted editingFinished ignored
+k Left
+    "98/76/54" 7 u | cursorPosition selectionEnd selectionStart
+k Left
+    "98/76/54" 6 u | cursorPosition selectionEnd selectionStart
+k Left
+    "98/76/54" 4 u | cursorPosition selectionEnd selectionStart
+k Delete
+    "98/7/54" 4 shows "98/7 /54" u | displayText text textEdited
+k Z ctrl
+    "98/76/54" 4 u r | canRedo displayText text textEdited
+k A ctrl
+    "98/76/54" 8 [0 8 "98/76/54"] u r | cursorPosition selectedText selectionEnd selectionStart
+k Backspace
+    "//" 0 shows "  /  /  " u | canRedo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k End
+    "//" 3 shows "  /  /  " u | cursorPosition selectionEnd selectionStart
+e t.text = "12/34/56"
+    "12/34/56" 8 | canUndo cursorPosition displayText selectionEnd selectionStart text
+e t.text = "7/8"
+    "7/8/" 8 shows "7 /8 /  " | displayText text
+e t.inputMask = ""
+    "" 0 | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.inputMask = "999;_"
+    "" 0 shows "___" unacceptable | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.text = "5"
+    "5" 3 shows "5__" unacceptable | acceptableInput cursorPosition displayText selectionEnd selectionStart text
+e t.inputMask = ">AA-<aa-!n9;#"
+    "--5" 0 shows "##-##-5#" unacceptable | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+t bCdEfG1
+    "BC-de-f1" 8 u | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Return
+    "BC-de-f1" 8 u | accepted editingFinished ignored
+k Backspace
+    "BC-de-f" 7 shows "BC-de-f#" unacceptable u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.length
+    "BC-de-f" 7 shows "BC-de-f#" unacceptable u |  -> 8
+= a mask with blanks
+t ag9f
+    "a9:f A" 4 shows "a9:f_ _A" unacceptable u | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Home
+    "a9:f A" 0 shows "a9:f_ _A" unacceptable u | cursorPosition selectionEnd selectionStart
+k Right
+    "a9:f A" 1 shows "a9:f_ _A" unacceptable u | cursorPosition selectionEnd selectionStart
+k Right
+    "a9:f A" 3 shows "a9:f_ _A" unacceptable u | cursorPosition selectionEnd selectionStart
+t z
+    "a9:f A" 3 shows "a9:f_ _A" unacceptable u | acceptableInput text textEdited
+t 1
+    "a9:1 A" 4 shows "a9:1_ _A" unacceptable u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+k End
+    "a9:1 A" 6 shows "a9:1_ _A" unacceptable u | cursorPosition selectionEnd selectionStart
+k Return
+    "a9:1 A" 6 shows "a9:1_ _A" unacceptable u |  ignored
+e t.text
+    "a9:1 A" 6 shows "a9:1_ _A" unacceptable u |  -> "a9:1 A"
+e t.getText(0, 5)
+    "a9:1 A" 6 shows "a9:1_ _A" unacceptable u |  -> "a9:1_"
+e t.select(0, 4)
+    "a9:1 A" 4 [0 4 "a9:1"] shows "a9:1_ _A" unacceptable u | cursorPosition selectedText selectionEnd selectionStart
+k Delete
+    ": A" 0 shows "__:__ _A" unacceptable u | acceptableInput cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+t 0
+    "0: A" 1 shows "0_:__ _A" unacceptable u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+= letters that fit further on
+t 1
+    "::1" 7 shows "  :  :1 " unacceptable u | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Home
+    "::1" 0 shows "  :  :1 " unacceptable u | cursorPosition selectionEnd selectionStart
+t abcd2
+    "ab:cd:2" 7 shows "ab:cd:2 " unacceptable u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+k Home
+    "ab:cd:2" 0 shows "ab:cd:2 " unacceptable u | cursorPosition selectionEnd selectionStart
+t 3
+    "ab:cd:3" 7 shows "ab:cd:3 " unacceptable u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+k Home
+    "ab:cd:3" 0 shows "ab:cd:3 " unacceptable u | cursorPosition selectionEnd selectionStart
+t :y
+    "ab:yd:3" 4 shows "ab:yd:3 " unacceptable u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.select(0, 2)
+    "ab:yd:3" 2 [0 2 "ab"] shows "ab:yd:3 " unacceptable u | cursorPosition selectedText selectionEnd selectionStart
+t 7
+    ":yd:7" 7 shows "  :yd:7 " unacceptable u | acceptableInput cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k End
+    ":yd:7" 4 shows "  :yd:7 " unacceptable u | cursorPosition selectionEnd selectionStart
+e t.inputMask = "(99) 99"
+    "() 7" 1 shows "(  ) 7 " unacceptable | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k End
+    "() 7" 5 shows "(  ) 7 " unacceptable | cursorPosition selectionEnd selectionStart
+t 123
+    "() 12" 7 shows "(  ) 12" unacceptable u | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Home
+    "() 12" 0 shows "(  ) 12" unacceptable u | cursorPosition selectionEnd selectionStart
+t 4
+    "(4) 12" 2 shows "(4 ) 12" unacceptable u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+k End
+    "(4) 12" 6 shows "(4 ) 12" unacceptable u | cursorPosition selectionEnd selectionStart
+e t.text = "x1y2"
+    "(12) " 7 shows "(12)   " unacceptable | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text
+k End
+    "(12) " 5 shows "(12)   " unacceptable | cursorPosition selectionEnd selectionStart
+e t.inputMask = "9-9-9"
+    "1-2-" 0 shows "1-2- " unacceptable | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+= End in a date
+k End
+    "//" 3 shows "  /  /  " unacceptable | cursorPosition selectionEnd selectionStart
+t 1
+    "/1/" 4 shows "  /1 /  " unacceptable u | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k End
+    "/1/" 3 shows "  /1 /  " unacceptable u | cursorPosition selectionEnd selectionStart
+k Home
+    "/1/" 0 shows "  /1 /  " unacceptable u | cursorPosition selectionEnd selectionStart
+t 5
+    "5/1/" 1 shows "5 /1 /  " unacceptable u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+k End
+    "5/1/" 4 shows "5 /1 /  " unacceptable u | cursorPosition selectionEnd selectionStart
+e t.text = "1/2/3"
+    "1/2/3" 8 shows "1 /2 /3 " unacceptable | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text
+k End
+    "1/2/3" 4 shows "1 /2 /3 " unacceptable | cursorPosition selectionEnd selectionStart
+t /7
+    "1/2/7" 7 shows "1 /2 /7 " unacceptable u | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k End
+    "1/2/7" 4 shows "1 /2 /7 " unacceptable u | cursorPosition selectionEnd selectionStart
+e t.text = "a"
+    "//" 8 shows "  /  /  " unacceptable | acceptableInput canUndo cursorPosition displayText selectionEnd selectionStart text
+k End
+    "//" 1 shows "  /  /  " unacceptable | cursorPosition selectionEnd selectionStart
+= losing the focus
+t 1
+    "1" 1 unacceptable u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+focus 0
+    "1" 1 unacceptable u | 
+focus 1
+    "1" 1 unacceptable u | 
+t 0
+    "10" 2 u | acceptableInput cursorPosition displayText selectionEnd selectionStart text textEdited
+focus 0
+    "10" 2 u | editingFinished
+= keeping a selection
+e t.select(1, 3)
+    "hello" 3 [1 3 "el"] | cursorPosition selectedText selectionEnd selectionStart
+focus 0
+    "hello" 3 | editingFinished selectedText selectionEnd selectionStart
+focus 1
+    "hello" 3 | 
+e t.persistentSelection = true
+    "hello" 3 | 
+e t.select(1, 3)
+    "hello" 3 [1 3 "el"] | selectedText selectionStart
+focus 0
+    "hello" 3 [1 3 "el"] | editingFinished
+= a password on edit
+t ab
+    "ab" 2 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+focus 0
+    "ab" 2 shows "●●" u | displayText editingFinished
+focus 1
+    "ab" 2 shows "●●" u | 
+k Right
+    "ab" 2 shows "●●" u |  ignored
+t c
+    "c" 1 u | cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+focus 0
+    "c" 1 shows "●" u | displayText editingFinished
+focus 1
+    "c" 1 shows "●" u | 
+k Backspace
+    "" 0 u | cursorPosition displayText selectedText selectionEnd selectionStart text
+= delete a grapheme
+k Home
+    "👨‍👩‍👧é🇩🇪x" 0 | cursorPosition selectionEnd selectionStart
+k Right
+    "👨‍👩‍👧é🇩🇪x" 8 | cursorPosition selectionEnd selectionStart
+k Right
+    "👨‍👩‍👧é🇩🇪x" 9 | cursorPosition selectionEnd selectionStart
+k Right
+    "👨‍👩‍👧é🇩🇪x" 13 | cursorPosition selectionEnd selectionStart
+k Home
+    "👨‍👩‍👧é🇩🇪x" 0 | cursorPosition selectionEnd selectionStart
+k Delete
+    "é🇩🇪x" 0 u | canUndo displayText text textEdited
+k Delete
+    "🇩🇪x" 0 u | displayText text textEdited
+k Delete
+    "x" 0 u | displayText text textEdited
+= composing over a selection
+k A ctrl
+    "one two" 7 [0 7 "one two"] | selectedText selectionStart
+ime zz|2
+    "" 0 shows "zz" u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+commit done
+    "done" 4 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "one two" 7 r | canRedo canUndo cursorPosition displayText text textEdited
+k Z ctrl
+    "one two" 7 r | 
+k Z ctrl shift
+    "done" 4 u | canRedo canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+= pressing a password twice
+click 5 8 2
+    "one two" 7 [0 7 "one two"] shows "●●●●●●●" | cursorPosition selectedText selectionEnd selectionStart
+k End
+    "one two" 7 shows "●●●●●●●" | selectedText selectionEnd selectionStart
+click 5 8 3
+    "one two" 7 [0 7 "one two"] shows "●●●●●●●" | cursorPosition selectedText selectionEnd selectionStart
+k End
+    "one two" 7 shows "●●●●●●●" | selectedText selectionEnd selectionStart
+k U ctrl
+    "one two" 7 shows "●●●●●●●" |  ignored
+= typing after a selection went
+k A ctrl
+    "one two" 7 [0 7 "one two"] | selectedText selectionStart
+k Delete
+    "" 0 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+t ab
+    "ab" 2 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "one two" 7 r | canRedo canUndo cursorPosition displayText text textEdited
+k Z ctrl
+    "one two" 7 r | 
+k Z ctrl shift
+    "ab" 2 u | canRedo canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl shift
+    "ab" 2 u | 
+= typing after Backspace took a selection
+k Home
+    "one two" 0 | cursorPosition selectionEnd selectionStart
+k Right
+    "one two" 1 | cursorPosition selectionEnd selectionStart
+k Right shift
+    "one two" 2 [1 2 "n"] | cursorPosition selectedText selectionEnd
+k Right shift
+    "one two" 3 [1 3 "ne"] | cursorPosition selectedText selectionEnd
+k Right shift
+    "one two" 4 [1 4 "ne "] | cursorPosition selectedText selectionEnd
+k Backspace
+    "otwo" 1 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+t ab
+    "oabtwo" 3 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "one two" 4 r | canRedo canUndo cursorPosition displayText text textEdited
+k Z ctrl
+    "one two" 4 r | 
+= typing after remove()
+e t.remove(1, 4)
+    "otwo" 4 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+t ab
+    "otwoab" 6 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "one two" 7 r | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "one two" 7 r | 
+= composed text after a selection went
+k A ctrl
+    "one two" 7 [0 7 "one two"] | selectedText selectionStart
+k Delete
+    "" 0 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+ime k|1
+    "" 0 shows "k" u | displayText
+ime ka|2
+    "" 0 shows "ka" u | displayText
+commit xy
+    "xy" 2 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+t ab
+    "xyab" 4 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Left
+    "xyab" 3 u | cursorPosition selectionEnd selectionStart
+ime q|1
+    "xyab" 3 shows "xyaqb" u | displayText
+ime |0
+    "xyab" 3 u | displayText
+k A ctrl
+    "xyab" 4 [0 4 "xyab"] u | cursorPosition displayText selectedText selectionEnd selectionStart
+ime zz|2
+    "" 0 shows "zz" u | cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+commit done
+    "done" 4 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "xyab" 4 u r | canRedo displayText text textEdited
+k Z ctrl
+    "one two" 7 [0 7 "one two"] r | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "one two" 7 [0 7 "one two"] r | 
+k Z ctrl
+    "one two" 7 [0 7 "one two"] r | 
+= deleting after a selection went
+k Home
+    "one two three" 0 | cursorPosition selectionEnd selectionStart
+k Right
+    "one two three" 1 | cursorPosition selectionEnd selectionStart
+k Right
+    "one two three" 2 | cursorPosition selectionEnd selectionStart
+k Right
+    "one two three" 3 | cursorPosition selectionEnd selectionStart
+k Right
+    "one two three" 4 | cursorPosition selectionEnd selectionStart
+k Right shift
+    "one two three" 5 [4 5 "t"] | cursorPosition selectedText selectionEnd
+k Right shift
+    "one two three" 6 [4 6 "tw"] | cursorPosition selectedText selectionEnd
+k Right shift
+    "one two three" 7 [4 7 "two"] | cursorPosition selectedText selectionEnd
+k Delete
+    "one  three" 4 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Delete
+    "one three" 4 u | displayText text textEdited
+k Z ctrl
+    "one two three" 7 r | canRedo canUndo cursorPosition displayText text textEdited
+k Z ctrl
+    "one two three" 7 r | 
+= backspace after a selection went
+k Home
+    "one two three" 0 | cursorPosition selectionEnd selectionStart
+k Right
+    "one two three" 1 | cursorPosition selectionEnd selectionStart
+k Right
+    "one two three" 2 | cursorPosition selectionEnd selectionStart
+k Right
+    "one two three" 3 | cursorPosition selectionEnd selectionStart
+k Right
+    "one two three" 4 | cursorPosition selectionEnd selectionStart
+k Right shift
+    "one two three" 5 [4 5 "t"] | cursorPosition selectedText selectionEnd
+k Right shift
+    "one two three" 6 [4 6 "tw"] | cursorPosition selectedText selectionEnd
+k Right shift
+    "one two three" 7 [4 7 "two"] | cursorPosition selectedText selectionEnd
+k Delete
+    "one  three" 4 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Backspace
+    "one three" 3 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace
+    "on three" 2 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "one two three" 7 r | canRedo canUndo cursorPosition displayText text textEdited
+= a word move at the edge with a selection
+e t.text = "one two"
+    "one two" 7 | cursorPosition displayText selectionEnd selectionStart text
+e t.select(3, 0)
+    "one two" 0 [0 3 "one"] | cursorPosition selectedText selectionEnd selectionStart
+k Left ctrl
+    "one two" 0 | selectedText selectionEnd selectionStart
+e t.select(4, 7)
+    "one two" 7 [4 7 "two"] | cursorPosition selectedText selectionEnd selectionStart
+k Right ctrl
+    "one two" 7 | selectedText selectionEnd selectionStart
+e t.select(4, 7)
+    "one two" 7 [4 7 "two"] | selectedText selectionStart
+k End
+    "one two" 7 | selectedText selectionEnd selectionStart
+e t.select(3, 0)
+    "one two" 0 [0 3 "one"] | cursorPosition selectedText selectionEnd selectionStart
+k Home
+    "one two" 0 | selectedText selectionEnd selectionStart
+= composing between typing
+t ab
+    "ab" 2 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+ime に
+    "ab" 2 shows "abに" u | displayText
+ime にほ
+    "ab" 2 shows "abにほ" u | displayText
+commit にほ
+    "abにほ" 4 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+ime 日
+    "abにほ" 4 shows "abにほ日" u | displayText
+commit 日
+    "abにほ日" 5 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+t cd
+    "abにほ日cd" 7 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+commit x
+    "abにほ日cdx" 8 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+commit y
+    "abにほ日cdxy" 9 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+t e
+    "abにほ日cdxye" 10 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "" 0 r | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "" 0 r | 
+k Z ctrl
+    "" 0 r | 
+k Z ctrl
+    "" 0 r | 
+k Z ctrl
+    "" 0 r | 
+k Z ctrl
+    "" 0 r | 
+k Z ctrl
+    "" 0 r | 
+= right to left selection
+k Home
+    "שלום" 0 | cursorPosition selectionEnd selectionStart
+k Left
+    "שלום" 1 | cursorPosition selectionEnd selectionStart
+k Right shift
+    "שלום" 0 [0 1 "ש"] | cursorPosition selectedText selectionStart
+k Right
+    "שלום" 1 | cursorPosition selectedText selectionEnd selectionStart
+k Left
+    "שלום" 2 | cursorPosition selectionEnd selectionStart
+k End
+    "שלום" 4 | cursorPosition selectionEnd selectionStart
+k Right
+    "שלום" 3 | cursorPosition selectionEnd selectionStart
+k Left shift
+    "שלום" 4 [3 4 "ם"] | cursorPosition selectedText selectionEnd
+k Left
+    "שלום" 3 | cursorPosition selectedText selectionEnd selectionStart
+k Right
+    "שלום" 2 | cursorPosition selectionEnd selectionStart
+k A ctrl
+    "שלום" 4 [0 4 "שלום"] | cursorPosition selectedText selectionEnd selectionStart
+k Left
+    "שלום" 0 | cursorPosition selectedText selectionEnd selectionStart
+k A ctrl
+    "שלום" 4 [0 4 "שלום"] | cursorPosition selectedText selectionEnd
+k Right
+    "שלום" 4 | selectedText selectionEnd selectionStart
+= undo a reversed selection in a right-to-left line
+e t.select(1,0)
+    "שرحبا" 0 [0 1 "ש"] | cursorPosition selectedText selectionEnd selectionStart
+t X
+    "Xرحبا" 1 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "שرحبا" 0 r | canRedo canUndo cursorPosition displayText text textEdited
+e t.selectedText
+    "שرحبا" 0 r |  -> "ש"
+e t.selectionStart
+    "שرحبا" 0 r |  -> 1
+e t.selectionEnd
+    "שرحبا" 0 r |  -> 1
+k Right
+    "שرحبا" 0 r |  ignored
+e t.selectedText
+    "שرحبا" 0 r |  -> "ש"
+k Left
+    "שرحبا" 0 r | selectedText selectionEnd selectionStart
+e t.selectedText
+    "שرحبا" 0 r |  -> ""
+= undo a forward selection in a left-to-right line
+e t.select(0,1)
+    "abcd" 1 [0 1 "a"] | cursorPosition selectedText selectionEnd selectionStart
+t X
+    "Xbcd" 1 u | canUndo displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "abcd" 1 r | canRedo canUndo displayText text textEdited
+e t.selectedText
+    "abcd" 1 r |  -> "a"
+e t.selectionStart
+    "abcd" 1 r |  -> 1
+e t.selectionEnd
+    "abcd" 1 r |  -> 1
+k Right
+    "abcd" 1 r | selectedText selectionEnd selectionStart
+e t.selectedText
+    "abcd" 1 r |  -> ""
+k Left
+    "abcd" 0 r | cursorPosition selectionEnd selectionStart
+e t.selectedText
+    "abcd" 0 r |  -> ""
+= word movement outward after undo at the end of a line
+e t.select(2,4)
+    "abcd" 4 [2 4 "cd"] | selectedText selectionStart
+t X
+    "abX" 3 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "abcd" 4 r | canRedo canUndo cursorPosition displayText text textEdited
+e t.selectedText
+    "abcd" 4 r |  -> "cd"
+k Right ctrl
+    "abcd" 4 r |  ignored
+e t.selectedText
+    "abcd" 4 r |  -> "cd"
+k Right ctrl shift
+    "abcd" 4 r |  ignored
+e t.selectedText
+    "abcd" 4 r |  -> "cd"
+k Left ctrl
+    "abcd" 0 r | cursorPosition selectedText selectionEnd selectionStart
+e t.selectedText
+    "abcd" 0 r |  -> ""
+= selecting all and collapsing at the cursor separates typing
+t here
+    "here" 4 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k A ctrl
+    "here" 4 [0 4 "here"] u | selectedText selectionStart
+k Right
+    "here" 4 u | selectedText selectionEnd selectionStart
+t X
+    "hereX" 5 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "here" 4 u r | canRedo cursorPosition displayText selectionEnd selectionStart text textEdited
+= word deletion at end before a paste
+t ab
+    "ab" 2 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k A ctrl
+    "ab" 2 [0 2 "ab"] u | selectedText selectionStart
+k X ctrl
+    "" 0 u | cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+t ab
+    "ab" 2 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Delete ctrl
+    "ab" 2 u | selectedText selectionEnd selectionStart
+k V ctrl
+    "abab" 4 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "ab" 2 u r | canRedo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "ab" 2 u r | text textEdited
+k Z ctrl
+    "ab" 2 u r | text textEdited
+= empty word deletion after undo
+t abc
+    "abc" 3 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "" 0 r | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Backspace ctrl
+    "" 0 u | canRedo canUndo selectedText selectionEnd selectionStart
+k Z ctrl
+    "" 0 r | canRedo canUndo text textEdited
+k Z ctrl shift
+    "" 0 u | canRedo canUndo text textEdited
+= empty word deletion before typing
+t a
+    "a" 1 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Delete ctrl
+    "a" 1 u | selectedText selectionEnd selectionStart
+t b
+    "ab" 2 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "a" 1 u r | canRedo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Z ctrl
+    "" 0 r | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+= repeated empty word deletion
+k Delete ctrl
+    "" 0 u | canUndo cursorPosition selectedText selectionEnd selectionStart
+k Delete ctrl
+    "" 0 u | selectedText selectionEnd selectionStart
+k Z ctrl
+    "" 0 u r | canRedo text textEdited
+k Z ctrl
+    "" 0 r | canUndo text textEdited
+= deleting to the selection anchor
+t ab
+    "ab" 2 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+k Left ctrl shift
+    "ab" 0 [0 2 "ab"] u | cursorPosition selectedText selectionStart
+k Delete ctrl
+    "ab" 2 u | cursorPosition selectedText selectionEnd selectionStart
+k Z ctrl
+    "ab" 0 u r | canRedo cursorPosition text textEdited
+= empty preedit with a cursor
+ime 日本|2
+    "" 0 shows "日本" | cursorPosition displayText
+ime |0
+    "" 0 | displayText
+e t.inputMethodComposing
+    "" 0 |  -> true
+t x
+    "x" 1 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.inputMethodComposing
+    "x" 1 u |  -> true
+k Backspace
+    "" 0 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.inputMethodComposing
+    "" 0 u |  -> true
+ime abc|3
+    "" 0 shows "abc" u | displayText
+commit abc
+    "abc" 3 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.inputMethodComposing
+    "abc" 3 u |  -> false
