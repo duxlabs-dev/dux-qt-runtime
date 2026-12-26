@@ -1,0 +1,7 @@
+QSizeF(1, 1) QSize(1, 1) QRectF(0, 0, 0, 0)
+QSizeF(20, 0) QSize(20, 0) QRectF(0, 0, 20, 0)
+QSizeF(20.5, 10) QSize(21, 10) QRectF(0, 0, 20.5, 10)
+QSizeF(0, 5) QSize(1, 1) QRectF(0, 0, 0, 0)
+QSizeF(30, 0) QRectF(0, 0, 30, 0)
+QSizeF(30, 4) QRectF(0, 0, 30, 4)
+QSizeF(0, 4) QRectF(0, 0, 0, 4)
