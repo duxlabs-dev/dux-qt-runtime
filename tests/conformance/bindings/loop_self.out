@@ -1,0 +1,3 @@
+W file:///conformance/bindings/loop_self.qml:3:1: QML Item: Binding loop detected for property "recursive":
+file:///conformance/bindings/loop_self.qml:4:5
+1

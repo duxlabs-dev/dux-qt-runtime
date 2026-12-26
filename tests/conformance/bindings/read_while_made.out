@@ -1,0 +1,15 @@
+fade in a of a
+fade in a of a
+fade in b of b
+fade in b of b
+fade in c of c
+fade in c of c
+h in c
+v in c
+fade in d of d
+fade in d of d
+a fade(holder(content(one,two))),h(content,content),v(content,content),strip
+b fade(holder(content(one))),h(content,content),v(content,content),strip
+c fade(holder(content)),h(content,content),v(content,content),strip
+d fade(holder(content)),p2,p1,strip
+e x,z,y

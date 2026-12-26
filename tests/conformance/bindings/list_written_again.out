@@ -1,0 +1,112 @@
+bound [0,2]
+boundv [0,2]
+--- a
+set
+a [1,"x",null]
+again
+a [1,"x",null]
+equal
+a [1,"x",null]
+itself
+a [1,"x",null]
+slice
+a [1,"x",null]
+empty
+a []
+empty again
+a []
+--- b
+set
+b [1,2]
+again
+equal
+itself
+slice
+empty
+b []
+empty again
+--- c
+set
+c [x]
+again
+equal
+itself
+slice
+empty
+c []
+empty again
+--- d
+set
+d [1.5]
+again
+equal
+itself
+slice
+empty
+d []
+empty again
+--- e
+set
+e 1
+again
+equal
+itself
+slice
+empty
+e 0
+empty again
+--- f
+set
+f 1
+again
+equal
+itself
+slice
+empty
+f 0
+empty again
+--- g
+set
+g [true]
+again
+equal
+itself
+slice
+empty
+g []
+empty again
+--- h
+set
+h [a:b]
+again
+equal
+itself
+slice
+empty
+h []
+empty again
+--- q
+set
+q 1
+again
+equal
+itself
+slice
+empty
+q 0
+empty again
+--- k
+set
+k [#ff0000]
+again
+equal
+itself
+slice
+empty
+k []
+empty again
+turn
+boundv [0,2]
+turn
+bound [1,2]
+boundv [1,2]

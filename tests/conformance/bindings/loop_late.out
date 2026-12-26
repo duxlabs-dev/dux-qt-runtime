@@ -1,0 +1,4 @@
+1 2
+W file:///conformance/bindings/loop_late.qml:3:1: QML Item: Binding loop detected for property "a":
+file:///conformance/bindings/loop_late.qml:5:5
+3 4

@@ -1,0 +1,20 @@
+it null
+w -1
+it QQuickItem(0xN)
+a QQuickItem(0xN)
+has true
+w 5
+v QQuickItem(0xN)
+hasV true
+l 1
+n 1
+--
+after call QQuickItem(0xN)
+it null
+gone QQuickItem(0xN)
+v null
+hasV false
+a null
+has false
+w -1
+later null null 1 false false -1

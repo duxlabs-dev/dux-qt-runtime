@@ -1,0 +1,19 @@
+1  rc p s v2 v3 v4 q m x1 d
+1 
+1.0000000000001  x1
+1.00000000001  rc p s x1
+1.000001  rc p s v2 v3 v4 q m x1
+1.0001  rc p s v2 v3 v4 q m x1
+0  rc p s v2 v3 v4 q m x1 d
+1e-13  v2 v3 v4 q m x1
+1e-11  rc p s v2 v3 v4 q m x1
+0.000001  rc p s v2 v3 v4 q m x1
+0  rc p s v2 v3 v4 q m x1
+0 
+NaN  rc p s v2 v3 v4 q m x1 d
+NaN  rc p s v2 v3 v4 q m x1
+Infinity  rc p s v2 v3 v4 q m x1
+Infinity  rc p s
+-Infinity  v2 v3 v4 q m x1
+1e+300  rc p s v2 v3 v4 q m x1
+1.0000000000001e+300  x1

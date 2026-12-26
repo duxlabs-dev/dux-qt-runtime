@@ -1,0 +1,45 @@
+x 10 11 1
+x 20 21 2
+y 10 11 1
+y 20 21 2
+width 10 11 1
+width 20 21 2
+height 10 11 1
+height 20 21 2
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+z 10 11 1
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+z 20 21 2
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+implicitWidth 10 11 1
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+implicitWidth 20 21 2
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+implicitHeight 10 11 1
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+implicitHeight 20 21 2
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+scale 10 11 1
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+scale 20 21 2
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+rotation 10 11 1
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+rotation 20 21 2
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+baselineOffset 10 11 1
+W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop detected for property "seen":
+file:///conformance/bindings/loop_geometry.qml:8:9
+baselineOffset 20 21 2
+1 3 2 2

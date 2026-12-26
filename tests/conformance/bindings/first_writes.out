@@ -1,0 +1,120 @@
+f.bold g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+f.bold fixed -2
+f.bold f
+f.bold 0
+f.bold 1
+f.family g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+f.family fixed -2
+f.family f
+f.family 0
+f.family 1
+f itself g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+f itself fixed -2
+f itself f
+f itself 0
+f itself 1
+f font g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+f font fixed -2
+f font f
+f font 0
+f font 1
+g.bold g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+g.bold fixed -2
+g.bold 0
+g.bold 1
+g.family g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+g.family fixed -2
+g.family 0
+g.family 1
+g itself g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+g itself fixed -2
+g itself 0
+g itself 1
+g font g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+g font fixed -2
+g font 0
+g font 1
+h.bold g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+h.bold fixed -2
+h.bold h
+h.bold 0
+h.bold 1
+h.family g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+h.family fixed -2
+h.family h
+h.family 0
+h.family 1
+h itself g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+h itself fixed -2
+h itself h
+h itself 0
+h itself 1
+h font g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+h font fixed -2
+h font h
+h font 0
+h font 1
+l itself g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+l itself fixed -2
+l itself l []
+l itself 0
+l itself 1
+l empty g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+l empty fixed -2
+l empty l []
+l empty 0
+l empty 1
+l pop g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+l pop fixed -2
+l pop 0
+l pop 1
+m itself g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+m itself fixed -2
+m itself m
+m itself 0
+m itself 1
+m field g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+m field fixed -2
+m field m
+m field 0
+m field 1
+zero g
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.000 UTC Qt::LocalTime))
+zero fixed -2
+true true
+false
+zero 0
+true true
+false
+zero 1
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont
+W file:///conformance/bindings/first_writes.qml:6:3: Unable to assign QDateTime to QFont

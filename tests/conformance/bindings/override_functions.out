@@ -1,0 +1,28 @@
+--- 1my fn5
+found
+1 5 my fn string only
+mine changed mine
+changed heard 2
+number number 5 only function dfn only
+2my fn5
+--- 1two fn5
+no missing
+1 5 two fn string two
+changed heard 2
+changed heard 2
+number number 5 two function dfn2 two
+2two fn5
+--- 1base fn5
+no missing
+1 5 base fn string z
+changed heard 2
+changed heard 2
+number number 5 z function z z
+2base fn5
+--- 1base fn5
+no missing
+1 5 base fn undefined undefined
+changed heard 2
+changed heard 2
+ReferenceError: derivedOnly is not defined
+2base fn5

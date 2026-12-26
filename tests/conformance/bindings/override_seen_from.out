@@ -1,0 +1,23 @@
+---
+base,base,base,anybase,anybase,my fn,my fn,string,string,number,number
+mine,mine,anymine,my fn,now a property
+mine base,base,my fn,my fn base basetrue
+base says w1 w1
+w1,w1,w1,anybase,anybase,my fn,my fn,string,string,number,number mine w1
+base says w2 w2
+w2,w2,w2,anybase,anybase,my fn,my fn,string,string,number,number mine w2
+mine says outside
+w2,w2,w2,anybase,anybase,my fn,my fn,string,string,number,number outside,outside,anymine,my fn,now a property outside
+---
+base,base,base,anybase,anybase,third fn,third fn,string,string,number,number
+mine,mine,anymine,third fn,now a property
+third base,base,third fn,third fn base basetrue
+base says w1 w1
+w1,w1,w1,anybase,anybase,third fn,third fn,string,string,number,number third w1
+base says w2 w2
+w2,w2,w2,anybase,anybase,third fn,third fn,string,string,number,number third w2
+w2,w2,w2,anybase,anybase,third fn,third fn,string,string,number,number mine,mine,anymine,third fn,now a property outside
+completed w2 w2 w2/w2/anybase/third fn w2
+outside/w2/third fn outside,w2,third fn,third fn
+completed w2 w2 w2/w2/anybase/my fn w2
+outside/w2/my fn outside,w2,my fn,my fn
