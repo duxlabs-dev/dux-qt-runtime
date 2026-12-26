@@ -1,0 +1,242 @@
+-- tab "x﷐ab﷐cd﷐ef﷐gh﷑yz" 16 false
+0 <p style="~">x</p>
+<table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td>
+<p style="~">ab</p></td>
+<td>
+<p style="~">cd</p></td></tr>
+<tr>
+<td>
+<p style="~">ef</p></td>
+<td>
+<p style="~">gh</p></td></tr></table>
+<p style="~">yz</p>
+-- remove across cells "x﷐﷐﷐ef﷐gh﷑yz" 12 true
+0 <p style="~">x</p>
+<table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td></td>
+<td></td></tr>
+<tr>
+<td>
+<p style="~">ef</p></td>
+<td>
+<p style="~">gh</p></td></tr></table>
+<p style="~">yz</p>
+-- undo "x﷐ab﷐cd﷐ef﷐gh﷑yz" 16 false
+-- remove into table "yz" 2 true
+0 <p style="~">yz</p>
+-- undo "x﷐ab﷐cd﷐ef﷐gh﷑yz" 16 false
+-- remove out of table "xz" 2 true
+0 <p style="~">xz</p>
+-- remove whole "xyz" 3 true
+0 <p style="~">xyz</p>
+-- undo "x﷐ab﷐cd﷐ef﷐gh﷑yz" 16 false
+-- newline in cell "x﷐aa bb﷐cd﷐ef﷐gh﷑yz" 19 true
+0 <p style="~">x</p>
+<table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td>
+<p style="~">aa bb</p></td>
+<td>
+<p style="~">cd</p></td></tr>
+<tr>
+<td>
+<p style="~">ef</p></td>
+<td>
+<p style="~">gh</p></td></tr></table>
+<p style="~">yz</p>
+-- remove cell sep "xyz" 3 true
+0 <p style="~">xyz</p>
+-- H "one a b end" 11 false
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">one</span></h1>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+-- join blocks "on b end" 8 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">on</span></h1>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+-- join at start "a b end" 7 true
+-- undo "one a b end" 11 false
+-- li gone "one end" 7 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">one</span></h1>
+<p style="~">end</p>
+-- newline at h end "oneq a b end" 12 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">one</span>q</h1>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+-- newline at h start "q one a b end" 13 true
+2 <p style="~">q <span style=" font-size:xx-large; font-weight:700;">one</span></p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+-- html 1 "on1e a b end" 12 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">on</span><span style=" font-weight:700;">1</span><span style=" font-size:xx-large; font-weight:700;">e</span></h1>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+-- html p "on1e a b end" 12 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">on</span>1<span style=" font-size:xx-large; font-weight:700;">e</span></h1>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+-- html 2p "on1 2e a b end" 14 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">on</span>1</h1>
+<p style=" margin-top:12px; margin-bottom:12px; ">2<span style=" font-size:xx-large; font-weight:700;">e</span></p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+-- html li "one 1a b end" 12 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">one</span></h1>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">1a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+-- html table "one﷐ab﷑ a b end" 15 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">one</span></h1>
+<table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td>
+<p style="~">ab</p></td></tr></table>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+-- amp "ona & be a b end" 16 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">on</span>a &amp; b<span style=" font-size:xx-large; font-weight:700;">e</span></h1>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+-- append "one a b end x" 13 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">one</span></h1>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+<p style="~"><span style=" font-style:italic;">x</span></p>
+-- append plain "one a b end plain" 17 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">one</span></h1>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+<p style="~">plain</p>
+-- append h2 "one a b end x" 13 true
+0 <h1 align="center" style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">one</span></h1>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+<p style="~">end</p>
+<p style="~"><span style=" font-size:x-large; font-weight:700;">x</span></p>
+-- clear "" 0 true
+0 <p style="-qt-paragraph-type:empty;~"><br /></p>
+-- clear, insert "v" 1 true
+1 <p style="~">v</p>
+-- text empty "" 0 false
+0 <p style="-qt-paragraph-type:empty;~"><br /></p>
+-- append to empty "k" 1 true
+1 <p style="~">k</p>
+-- typing after bold "just boldv" 10 true
+0 <p style="~">just <span style=" font-weight:700;">bold</span>v</p>
+-- before bold "just wboldv" 11 true
+0 <p style="~">just w<span style=" font-weight:700;">bold</span>v</p>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @0 new "newone two a" 12 true
+3 <p style="~">newone</p>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">two</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">a</li></ul>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @4 new "one newtwo a" 12 true
+0 <p align="center" style=" margin-top:12px; margin-bottom:12px; ">one</p>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">newtwo</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">a</li></ul>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @8 new "one two newa" 12 true
+0 <p align="center" style=" margin-top:12px; margin-bottom:12px; ">one</p>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">two</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">newa</li></ul>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @4 <p>new</p> "one newtwo a" 12 true
+0 <p align="center" style=" margin-top:12px; margin-bottom:12px; ">one</p>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">newtwo</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">a</li></ul>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @4 <p align=justify>1</p><p align=justify>2</p> "one 1 2two a" 12 true
+0 <p align="center" style=" margin-top:12px; margin-bottom:12px; ">one</p>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">1</p>
+<p align="justify" style=" margin-top:12px; margin-bottom:12px; ">2two</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">a</li></ul>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @7 <p align=justify>1</p><p align=justify>2</p> "one two1 2 a" 12 true
+0 <p align="center" style=" margin-top:12px; margin-bottom:12px; ">one</p>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">two1</p>
+<p align="justify" style=" margin-top:12px; margin-bottom:12px; ">2</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">a</li></ul>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @8 <ul><li>n</ul> "one two na" 10 true
+0 <p align="center" style=" margin-top:12px; margin-bottom:12px; ">one</p>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">two</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">na</li></ul>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @0 <ul><li>n</ul> "none two a" 10 true
+1 <ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">none</li></ul>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">two</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">a</li></ul>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @9 <ol><li>n<li>m</ol> "one two an m" 12 true
+0 <p align="center" style=" margin-top:12px; margin-bottom:12px; ">one</p>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">two</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">an</li></ul>
+<ol style="-qt-list-indent: 1;">
+<li style=" margin-top:0px; margin-bottom:12px; ">m</li></ol>
+-- <b>bold</b> @2 x "boxld" 5 true
+0 <p style="~"><span style=" font-weight:700;">bo</span>x<span style=" font-weight:700;">ld</span></p>
+-- <b>bold</b> @2   "bold" 4 false
+0 <p style="~"><span style=" font-weight:700;">bold</span></p>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @3 a  b  "onea b  two a" 13 true
+0 <p align="center" style=" margin-top:12px; margin-bottom:12px; ">onea b </p>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">two</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">a</li></ul>
+-- <p align=center>one</p><p align=right>two</p><ul><li>a</ul> @3  b "oneb two a" 10 true
+0 <p align="center" style=" margin-top:12px; margin-bottom:12px; ">oneb</p>
+<p align="right" style=" margin-top:12px; margin-bottom:12px; ">two</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">a</li></ul>
+--  @0 <p align=right>n</p> "n" 1 true
+1 <p align="right" style=" margin-top:12px; margin-bottom:12px; ">n</p>
+--  @0 n "n" 1 true
+1 <p style="~">n</p>
+-- <table><tr><td><td>b</table> @1 new "﷐new﷐b﷑" 7 true
+0 <table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td>
+<p style="~">new</p></td>
+<td>
+<p style="~">b</p></td></tr></table>
+-- <table><tr><td align=right>a<td>b</table> @1 new "﷐newa﷐b﷑" 8 true
+0 <table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td>
+<p align="right" style="~">newa</p></td>
+<td>
+<p style="~">b</p></td></tr></table>
+-- <table><tr><td align=right>a<td>b</table> @3 new "﷐a﷐newb﷑" 8 true
+0 <table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td>
+<p align="right" style="~">a</p></td>
+<td>
+<p style="~">newb</p></td></tr></table>

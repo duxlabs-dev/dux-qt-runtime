@@ -1,0 +1,116 @@
+text-indent:30px 357.11 150.00 96 15.453125 | 357.11 96 30.0,0,21 38.8,0,21 77.2,21,21 116.4,42,21 8.6,75,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:30px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+text-indent:-10px; margin-left:20px 337.11 150.00 96 15.453125 | 337.11 96 10.0,0,21 18.8,0,21 46.5,21,21 100.1,42,21 8.6,75,21
+   <p style=" margin-top:12px; margin-bottom:12px; margin-left:20px; margin-right:0px; -qt-block-indent:0; text-indent:-10px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+text-indent:30 327.11 150.00 96 15.453125 | 327.11 96 0.0,0,21 8.8,0,21 0.0,21,21 19.5,42,21 8.6,75,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+text-indent:300px 627.11 308.84 117 15.453125 | 627.11 117 300.0,0,21 0.0,21,21 0.0,42,21 19.5,63,21 8.6,96,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:300px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+text-indent:30px; text-align:right 357.11 150.00 96 15.453125 | 357.11 96 78.7,0,21 87.6,0,21 104.7,21,21 140.2,42,21 8.6,75,21
+   <p align="right" style=" margin-top:12px; margin-bottom:12px;  text-indent:30px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+text-indent:30px; text-align:center 357.11 150.00 96 15.453125 | 357.11 96 54.4,0,21 63.2,0,21 91.0,21,21 128.3,42,21 8.6,75,21
+   <p align="center" style=" margin-top:12px; margin-bottom:12px;  text-indent:30px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+text-indent:30px; text-align:justify 357.11 150.00 96 15.453125 | 357.11 96 30.0,0,21 38.8,0,21 77.2,21,21 116.4,42,21 8.6,75,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:30px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:150% 327.11 150.00 127.5 15.453125 | 327.11 127.5 0.0,0,21 8.8,0,21 0.0,31.5,21 19.5,63,21 8.6,106.5,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:150%;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:1.5 327.11 150.00 127.5 15.453125 | 327.11 127.5 0.0,0,21 8.8,0,21 0.0,31.5,21 19.5,63,21 8.6,106.5,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:150%;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:80% 327.11 150.00 83.390625 15.453125 | 327.11 83.390625 0.0,0,21 8.8,0,21 0.0,16.796875,21 19.5,33.59375,21 8.6,62.390625,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:80%;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:30px 327.11 150.00 123 15.453125 | 327.11 123 0.0,9,21 8.8,9,21 0.0,39,21 19.5,69,21 8.6,102,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:30px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:10px 327.11 150.00 96 15.453125 | 327.11 96 0.0,0,21 8.8,0,21 0.0,21,21 19.5,42,21 8.6,75,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:10px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:15pt 327.11 150.00 96 15.453125 | 327.11 96 0.0,0,21 8.8,0,21 0.0,21,21 19.5,42,21 8.6,75,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:normal 327.11 150.00 96 15.453125 | 327.11 96 0.0,0,21 8.8,0,21 0.0,21,21 19.5,42,21 8.6,75,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:30; -qt-line-height-type: fixed 327.11 150.00 123 15.453125 | 327.11 123 0.0,8.546875,21 8.8,8.546875,21 0.0,38.546875,21 19.5,68.546875,21 8.6,102,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:30; -qt-line-height-type: fixed;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:12; -qt-line-height-type: fixed 327.11 150.00 69 15.453125 | 327.11 69 0.0,-5.859375,21 8.8,-5.859375,21 0.0,6.140625,21 19.5,18.140625,21 8.6,48,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:12; -qt-line-height-type: fixed;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:30; -qt-line-height-type: minimum 327.11 150.00 123 15.453125 | 327.11 123 0.0,9,21 8.8,9,21 0.0,39,21 19.5,69,21 8.6,102,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:30px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:5; -qt-line-height-type: line-distance 327.11 150.00 111 15.453125 | 327.11 111 0.0,0,21 8.8,0,21 0.0,26,21 19.5,52,21 8.6,90,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:5; -qt-line-height-type: line-distance;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+line-height:120; -qt-line-height-type: proportional 327.11 150.00 108.5625 15.453125 | 327.11 108.5625 0.0,0,21 8.8,0,21 0.0,25.1875,21 19.5,50.375,21 8.6,87.5625,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:120%;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+letter-spacing:3px 456.11 150.00 117 15.453125 | 456.11 117 0.0,0,21 11.8,0,21 0.0,42,21 113.1,63,21 8.6,96,21
+letter-spacing:-1px 284.11 150.00 96 15.453125 | 284.11 96 0.0,0,21 7.8,0,21 0.0,21,21 17.5,42,21 8.6,75,21
+letter-spacing:3 327.11 150.00 96 15.453125 | 327.11 96 0.0,0,21 8.8,0,21 0.0,21,21 19.5,42,21 8.6,75,21
+word-spacing:10px 407.11 150.00 96 15.453125 | 407.11 96 0.0,0,21 8.8,0,21 36.5,21,21 100.1,42,21 8.6,75,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px;"><span style=" word-spacing:10px;">The quick brown fox jumps over the lazy dog</span></p>
+<p style="~ text-indent:0px;">after</p>
+word-spacing:2pt 327.11 150.00 96 15.453125 | 327.11 96 0.0,0,21 8.8,0,21 0.0,21,21 19.5,42,21 8.6,75,21
+   <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px;">The quick brown fox jumps over the lazy dog</p>
+<p style="~ text-indent:0px;">after</p>
+<div style="line-height:200%; text-indent:9px"><p>a</p><p style="line-height:100%">b</p>c</div>d 17.88 129 
+ <p style=" margin-top:12px; margin-bottom:12px;  text-indent:9px; line-height:200%;">a</p>
+<p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px; line-height:100%;">b</p>
+<p style="~ text-indent:0px;">c</p>
+<p style="~ text-indent:0px;">d</p>
+<div style="text-indent:20px">x<p>a</p></div>c 28.11 87 
+ <p style="~ text-indent:20px;">x</p>
+<p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px;">a</p>
+<p style="~ text-indent:0px;">c</p>
+<ul style="line-height:200%"><li>a</li><li style="text-indent:7px">b</li></ul> 56.88 42 
+ <ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px;  text-indent:0px;">a</li>
+<li style=" margin-top:0px; margin-bottom:12px;  text-indent:7px;">b</li></ul>
+<table><tr><td style="line-height:150%">a</td><td>b</td></tr></table> 25.00 36 
+ <table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td>
+<p style="~ text-indent:0px; line-height:150%;">a</p></td>
+<td>
+<p style="~ text-indent:0px;">b</p></td></tr></table>
+<span style="line-height:200%;text-indent:20px">a</span> 8.88 21 
+ <p style="~ text-indent:0px;">a</p>
+<h1 style="line-height:30px;text-indent:5px">a</h1> 24.09 41 
+ <h1 style=" margin-top:18px; margin-bottom:12px;  text-indent:5px; line-height:30px;"><span style=" font-size:xx-large; font-weight:700;">a</span></h1>
+a<span style="word-spacing:3px">b c</span><span style="text-transform:uppercase">aB</span><span style="text-transform:lowercase">aB</span> 73.69 21 
+ <p style="~ text-indent:0px;">a<span style=" word-spacing:3px;">b c</span><span style=" text-transform:uppercase;">aB</span><span style=" text-transform:lowercase;">aB</span></p>
+x<a name="n">ab</a>b 36.73 21 
+ <p style="~ text-indent:0px;">x<a name="n"></a>abb</p>
+x<a name="n"></a>b 17.98 21 
+ <p style="~ text-indent:0px;">x<a name="n"></a>b</p>
+x<a name="n" href="u">a</a>b 26.86 21 
+ <p style="~ text-indent:0px;">x<a name="n"></a><a href="u"><span style=" text-decoration: underline; color:#0000ff;">a</span></a>b</p>
+<a name="n"><b>b</b></a> 10.36 21 
+ <p style="~ text-indent:0px;"><a name="n"></a><span style=" font-weight:700;">b</span></p>
+<p id="q">b c</p><span id="r">x</span> 22.27 54 
+ <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px;"><a name="q"></a>b c</p>
+<p style="~ text-indent:0px;"><a name="r"></a>x</p>
+<a name="n"></a><p>t</p> 6.09 21 
+ <p style=" margin-top:12px; margin-bottom:12px;  text-indent:0px;"><a name="n"></a>t</p>
+<a name="n"><img src="images/red.png">x</a> 32.11 21 
+ <p style="~ text-indent:0px;"><img src="images/red.png" /><a name="n"></a>x</p>
+ab<a name="n"></a> 18.75 21 
+ <p style="~ text-indent:0px;">ab</p>
+<p style="~ text-indent:0px;"><!--StartFragment-->one <a name="n"></a>two<!--EndFragment--></p>
+<p style="~ text-indent:0px;">onzze <a name="n"></a>two three</p>
+<p style=" margin-top:12px; margin-bottom:12px;  text-indent:9px; line-height:200%;">x</p>
+<p style="~ text-indent:0px;">onzze three</p>
+<p style=" margin-top:12px; margin-bottom:12px;  text-indent:9px; line-height:200%;">x</p>
+<p style="~ text-indent:0px;">onzze <a name="n"></a>two three</p>
+<p style=" margin-top:12px; margin-bottom:12px;  text-indent:9px; line-height:200%;">x</p>

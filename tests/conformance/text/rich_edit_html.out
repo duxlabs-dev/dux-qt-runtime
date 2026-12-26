@@ -1,0 +1,123 @@
+"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n<html><head><meta name=\"qrichtext\" content=\"1\" /><meta charset=\"utf-8\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\nhr { height: 1px; border-width: 0; }\nli.unchecked::marker { content: \"\\2610\"; }\nli.checked::marker { content: \"\\2612\"; }\n</style></head>"
+IN "<h1>one</h1><h3>three</h3><h6>six</h6>" 13 "one three six"
+<h1 style=" margin-top:18px; margin-bottom:12px; "><span style=" font-size:xx-large; font-weight:700;">one</span></h1>
+<h3 style=" margin-top:14px; margin-bottom:12px; "><span style=" font-size:large; font-weight:700;">three</span></h3>
+<h6 style="~">six</h6>
+IN "a<sup>b</sup><sub>c</sub> <big>d</big><small>e</small> <font size=5>f</font><font size=1 color=red face='Arial, X'>g</font>" 9 "abc de fg"
+<p style="~">a<span style=" vertical-align:super;">b</span><span style=" vertical-align:sub;">c</span> <span style=" font-size:large;">d</span><span style=" font-size:small;">e</span> <span style=" font-size:x-large;">f</span><span style=" font-family:'Arial','X'; color:#ff0000;">g</span></p>
+IN "<ul><li>a<li>b<ul><li>c</ul></ul><ol type=a start=3><li>x</ol>after" 13 "a b c x after"
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">b
+<ul style="-qt-list-indent: 2;">
+<li style="~">c</li></ul></li></ul>
+<ol type="a" start="3" style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">x</li></ol>
+<p style="~">after</p>
+IN "<ul type=square><li>s</ul><ul type=circle><li>s</ul><ol type=I><li>s</ol>" 5 "s s s"
+<ul type="square" style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">s</li></ul>
+<ul type="circle" style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">s</li></ul>
+<ol type="I" style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">s</li></ol>
+IN "<pre>a  b\n c</pre>" 7 "a  b  c"
+<pre style=" margin-top:12px; margin-bottom:0px; "><span style=" font-family:'monospace';">a  b</span></pre>
+<pre style=" margin-top:0px; margin-bottom:12px; "><span style=" font-family:'monospace';"> c</span></pre>
+IN "<blockquote>q</blockquote>" 1 "q"
+<p style=" margin-top:12px; margin-bottom:12px; margin-left:40px; margin-right:40px; -qt-block-indent:0; text-indent:0px;">q</p>
+IN "<hr>x" 2 " x"
+<hr />
+<p style="~">x</p>
+IN "x<br>y" 3 "x y"
+<p style="~">x<br />y</p>
+IN "x<br><br>" 3 "x  "
+<p style="~">x<br /><br /></p>
+IN "a &lt; b &amp; \"q\" &nbsp;z  k" 16 "a < b & \"q\"  z k"
+<p style="~">a &lt; b &amp; &quot;q&quot;  z k</p>
+IN "<span style='background-color:#80ff0000; color:rgba(1,2,3,0.5); font-size:20px'>x</span><span style='font-size:15pt'>y</span>" 2 "xy"
+<p style="~"><span style=" font-size:20px; color:rgba(1,2,3,0.498039); background-color:rgba(255,0,0,0.501961);">x</span><span style=" font-size:15pt;">y</span></p>
+IN "<s>a</s><u>b</u><span style='text-decoration:overline'>c</span><span style='text-decoration:underline line-through'>d</span>" 4 "abcd"
+<p style="~"><span style=" text-decoration: line-through;">a</span><span style=" text-decoration: underline;">b</span><span style=" text-decoration: overline;">c</span><span style=" text-decoration: underline line-through;">d</span></p>
+IN "<center>c</center><div align=right>r</div><p align=justify>j</p>" 5 "c r j"
+<p align="center" style="~">c</p>
+<p align="right" style="~">r</p>
+<p align="justify" style=" margin-top:12px; margin-bottom:12px; ">j</p>
+IN "<p style='margin-left:10px; margin-right:7px; margin-top:3px'>m</p><p></p><p>&nbsp;</p>" 3 "m  "
+<p style=" margin-top:3px; margin-bottom:12px; margin-left:10px; margin-right:7px; -qt-block-indent:0; text-indent:0px;">m</p>
+<p style=" margin-top:12px; margin-bottom:12px; "> </p>
+IN "<b>b<i>bi</i></b><b><u>q</u></b>" 4 "bbiq"
+<p style="~"><span style=" font-weight:700;">b</span><span style=" font-weight:700; font-style:italic;">bi</span><span style=" font-weight:700; text-decoration: underline;">q</span></p>
+IN "<p>a</p><p>b</p>tail" 8 "a b tail"
+<p style=" margin-top:12px; margin-bottom:12px; ">a</p>
+<p style=" margin-top:12px; margin-bottom:12px; ">b</p>
+<p style="~">tail</p>
+IN "<table align=center style='border-collapse:collapse' width=100><tr><td valign=middle style='padding:4px'>a</table>z" 4 "﷐a﷑z"
+<table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; border-collapse:collapse;" align="center" width="100" cellspacing="2" cellpadding="0">
+<tr>
+<td style=" vertical-align:middle; padding-left:4; padding-right:4; padding-top:4; padding-bottom:4;">
+<p style="~">a</p></td></tr></table>
+<p style="~">z</p>
+IN "<dl><dt>a<dd>b</dl>" 3 "a b"
+<p style=" margin-top:8px; margin-bottom:0px; ">a</p>
+<p style=" margin-top:0px; margin-bottom:8px; margin-left:30px; margin-right:0px; -qt-block-indent:0; text-indent:0px;">b</p>
+IN "<p style='white-space:pre-wrap'> a  b </p>" 6 " a  b "
+<p style=" margin-top:12px; margin-bottom:12px; "> a  b </p>
+IN "<p style='white-space:pre-wrap'>a\nb</p>" 3 "a b"
+<p style=" margin-top:12px; margin-bottom:0px; ">a</p>
+<p style=" margin-top:0px; margin-bottom:12px; ">b</p>
+IN "<span style='white-space:pre-wrap'>a  b\nc</span>" 6 "a  b c"
+<p style="~">a  b</p>
+<p style="~">c</p>
+IN "<html><head><meta name=\"qrichtext\" content=\"1\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\n</style></head><body>\n<p> a  b </p>\n<ul><li>x  y\n<ul><li>z</li></ul></li></ul></body></html>" 13 " a  b  x  y z"
+<p style=" margin-top:12px; margin-bottom:12px; "> a  b </p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">x  y
+<ul style="-qt-list-indent: 2;">
+<li style="~">z</li></ul></li></ul>
+IN "<p style='white-space:pre'>a  b\nc</p>" 6 "a  b c"
+<pre style=" margin-top:12px; margin-bottom:0px; ">a  b</pre>
+<pre style=" margin-top:0px; margin-bottom:12px; ">c</pre>
+IN "<p style='-qt-paragraph-type:empty'><br /></p><p>x</p>" 2 " x"
+<p style="-qt-paragraph-type:empty; margin-top:12px; margin-bottom:12px; "><br /></p>
+<p style=" margin-top:12px; margin-bottom:12px; ">x</p>
+IN "<!--StartFragment--><b>a</b> <!--EndFragment-->" 2 "a "
+<p style="~"><span style=" font-weight:700;">a</span> </p>
+IN "<ul><li class=checked>a<li class=unchecked>b</ul>" 3 "a b"
+<ul style="-qt-list-indent: 1;">
+<li class="checked" style=" margin-top:12px; margin-bottom:0px; ">a</li>
+<li class="unchecked" style=" margin-top:0px; margin-bottom:12px; ">b</li></ul>
+IN "x<table><tr><td></td><td>b</td></tr></table>y" 6 "x﷐﷐b﷑y"
+<p style="~">x</p>
+<table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td></td>
+<td>
+<p style="~">b</p></td></tr></table>
+<p style="~">y</p>
+IN "<table><tr><td><table><tr><td>in</table></table>" 6 "﷐﷐in﷑﷑"
+<table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td>
+<table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
+<tr>
+<td>
+<p style="~">in</p></td></tr></table></td></tr></table>
+IN "<p align=left>x</p>" 1 "x"
+<p style=" margin-top:12px; margin-bottom:12px; ">x</p>
+IN "<a href=u>l<b>k</b></a>" 2 "lk"
+<p style="~"><a href="u"><span style=" text-decoration: underline; color:#0000ff;">l</span></a><a href="u"><span style=" font-weight:700; text-decoration: underline; color:#0000ff;">k</span></a></p>
+IN "<sup><font color=red style='background-color:blue'>x</font></sup>" 1 "x"
+<p style="~"><span style=" color:#ff0000; background-color:#0000ff; vertical-align:super;">x</span></p>
+IN "<ul><li>a</li></ul><p>p</p><ul><li>b</li></ul>" 5 "a p b"
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">a</li></ul>
+<p style=" margin-top:12px; margin-bottom:12px; ">p</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">b</li></ul>
+IN "<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>" 5 "a b c"
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">a
+<ul style="-qt-list-indent: 2;">
+<li style="~">b</li></ul></li>
+<li style=" margin-top:0px; margin-bottom:12px; ">c</li></ul>

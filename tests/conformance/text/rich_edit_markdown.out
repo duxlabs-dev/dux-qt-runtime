@@ -1,0 +1,53 @@
+"plain" "plain\n\n" "plain"
+"two\nlines" "two lines\n\n" "two lines"
+"a\n\nb" "a\n\nb\n\n" "a b"
+"a  \nb" "a\n\nb\n\n" "a b"
+"# h1\n## h2\n### h3\n###### h6" "# h1\n\n## h2\n\n### h3\n\n###### h6\n\n" "h1 h2 h3 h6"
+"# a\ntext" "# a\n\ntext\n\n" "a text"
+"text\n# a" "text\n\n# a\n\n" "text a"
+"- a\n- b\n\ntext" "- a\n- b\n\ntext\n\n" "a b text"
+"* a\n* b" "* a\n* b\n" "a b"
+"+ a" "+ a\n" "a"
+"1. a\n2. b" "1.  a\n2.  b\n" "a b"
+"1) a" "1)  a\n" "a"
+"3. a\n4. b" "3.  a\n4.  b\n" "a b"
+"- a\n  - b\n    - c\n- d" "- a\n  - b\n    - c\n- d\n" "a b c d"
+"- a\n\n  para" "- a\n\n  para\n\n" "a para"
+"- [ ] x\n- [x] y" "- [ ] x\n- [x] y\n" "x y"
+"> q" "> q\n\n" "q"
+"> q\n>\n> r" "> q\n> \n> r\n\n" "q r"
+"a\n\n---\n\nb" "a\n\n- - -\nb\n\n" "a  b"
+"```\ncode\n  more\n```\n\nafter" "```\ncode\n  more\n```\nafter\n\n" "code   more after"
+"```rust\nlet a;\n```" "```rust\nlet a;\n```\n\n" "let a;"
+"    ind\n    ind2" "    ind\n    ind2\n\n" "ind ind2"
+"*i* **b** ***bi*** ~~s~~ _u_ `c`" "*i* **b** ***bi*** ~~s~~ _u_ `c`\n\n" "i b bi s u c"
+"**b *bi* b**" "**b *bi* b**\n\n" "b bi b"
+"[l](http://x)" "[l](http://x)\n\n" "l"
+"<http://x.y>" "<http://x.y>\n\n" "http://x.y"
+"http://x.y" "<http://x.y>\n\n" "http://x.y"
+"|a|b|\n|-|:-:|\n|c|d|" "\n|a|b|\n|-|-|\n|c|d|\n\n" "﷐a﷐b﷐c﷐d﷑"
+"x\n\n|a|b|c|\n|:-|:-:|-:|\n|long cell|d||\n\ny" "x\n\n\n|a        |b|c|\n|---------|-|-|\n|long cell|d| |\n\ny\n\n" "x﷐a﷐b﷐c﷐long cell﷐d﷐﷑ y"
+"a \\* b \\_ c" "a * b _ c\n\n" "a * b _ c"
+"1\\. x" "1\\. x\n\n" "1. x"
+"a_b_c a*b" "a_b_c a\\*b\n\n" "a_b_c a*b"
+"\\# x" "\\# x\n\n" "# x"
+"a < b & c" "a < b & c\n\n" "a < b & c"
+"&lt;b&gt;" "\\<b>\n\n" "<b>"
+"a\\\\b" "a\\\\b\n\n" "a\\b"
+"\\- x" "\\- x\n\n" "- x"
+"\\+ x" "\\+ x\n\n" "+ x"
+"`a`b" "`a`b\n\n" "ab"
+"**b**c" "**b**c\n\n" "bc"
+"a**b**" "a**b**\n\n" "ab"
+"**b** " "**b**\n\n" "b"
+"**a**\n\n**b**" "**a**\n\n**b**\n\n" "a b"
+"long words that go on and on and on and on for more than eighty columns because the writer of Qt wraps lines there and nobody knows why it does it" "long words that go on and on and on and on for more than eighty columns because\nthe writer of Qt wraps lines there and nobody knows why it does it\n\n" "long words that go on and on and on and on for more than eighty columns because the writer of Qt wr"
+"- long words that go on and on and on and on for more than eighty columns because the writer of Qt wraps lines there and nobody knows" "- long words that go on and on and on and on for more than eighty columns\n  because the writer of Qt wraps lines there and nobody knows\n" "long words that go on and on and on and on for more than eighty columns because the writer of Qt wr"
+"> long words that go on and on and on and on for more than eighty columns because the writer of Qt wraps lines there and nobody" "> long words that go on and on and on and on for more than eighty columns\n> because the writer of Qt wraps lines there and nobody\n\n" "long words that go on and on and on and on for more than eighty columns because the writer of Qt wr"
+"<b>x</b> <u>u</u>" "**x** _u_\n\n" "x u"
+"a b" "a b\n\n" "a b"
+"[x]" "\\[x]\n\n" "[x]"
+"a [x](y) (z)" "a [x](y) (z)\n\n" "a x (z)"
+"a | b" "a | b\n\n" "a | b"
+"- a\n\n1. b" "- a\n1.  b\n" "a b"
+"- a\n\n- b" "- a\n- b\n" "a b"

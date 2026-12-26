@@ -1,0 +1,84 @@
+at first 30 30 "" #000000 1 false 16
+[0,2] 0 2 "on" #000000 1 false 16
+[4,6] 4 6 "tw" #000000 1 true 16
+[5,9] 5 9 "wo r" #ff0000 1 false 16
+[8,10] 8 10 "re" #ff0000 1 false 16
+[13,14] 13 14 "i" #000000 4 false 16
+blue 0 3 "one" #0000ff 1 false 16
+italic true 0 3 "one" #0000ff 1 false 16
+right 0 3 "one" #0000ff 2 false 16
+text 1 1 "" #0000ff 2 false 16
+1 1 #0000ff "1 two red mid﷐a﷐bb﷐c﷐dd﷑ end"
+undone 3 3 "" #0000ff 1 false 16
+4 NextCell false 4 4 "" #000000 1 false 16
+4 PreviousCell false 4 4 "" #000000 1 false 16
+4 NextRow false 4 4 "" #000000 1 false 16
+4 PreviousRow false 4 4 "" #000000 1 false 16
+4 StartOfBlock true 0 4 "one " #0000ff 1 false 16
+4 EndOfBlock true 4 11 "two red" #ff0000 1 false 16
+15 NextCell false 15 15 "" #000000 4 false 16
+15 PreviousCell false 15 15 "" #000000 4 false 16
+15 NextRow false 15 15 "" #000000 4 false 16
+15 PreviousRow false 15 15 "" #000000 4 false 16
+15 StartOfBlock true 12 15 "mid" #000000 4 false 16
+15 EndOfBlock false 15 15 "" #000000 4 false 16
+17 NextCell true 16 18 "abb" #000000 1 false 16
+17 PreviousCell false 17 17 "" #000000 1 false 16
+17 NextRow true 16 21 "ac" #000000 1 false 16
+17 PreviousRow false 17 17 "" #000000 1 false 16
+17 StartOfBlock true 16 17 "a" #000000 1 false 16
+17 EndOfBlock false 17 17 "" #000000 1 false 16
+20 NextCell true 18 21 "abbcdd" #000000 1 false 16
+20 PreviousCell true 16 20 "abb" #000000 1 false 16
+20 NextRow true 18 21 "abbcdd" #000000 1 false 16
+20 PreviousRow false 20 20 "" #000000 1 false 16
+20 StartOfBlock true 18 20 "bb" #000000 1 false 16
+20 EndOfBlock false 20 20 "" #000000 1 false 16
+22 NextCell true 21 23 "cdd" #000000 1 false 16
+22 PreviousCell true 18 22 "abbcdd" #000000 1 false 16
+22 NextRow false 22 22 "" #000000 1 false 16
+22 PreviousRow true 18 22 "abbcdd" #000000 1 false 16
+22 StartOfBlock true 21 22 "c" #000000 1 false 16
+22 EndOfBlock false 22 22 "" #000000 1 false 16
+25 NextCell false 25 25 "" #000000 1 false 16
+25 PreviousCell true 21 25 "cdd" #000000 1 false 16
+25 NextRow false 25 25 "" #000000 1 false 16
+25 PreviousRow true 18 25 "bbdd" #000000 1 false 16
+25 StartOfBlock true 23 25 "dd" #000000 1 false 16
+25 EndOfBlock false 25 25 "" #000000 1 false 16
+27 NextCell false 27 27 "" #000000 1 false 16
+27 PreviousCell false 27 27 "" #000000 1 false 16
+27 NextRow false 27 27 "" #000000 1 false 16
+27 PreviousRow false 27 27 "" #000000 1 false 16
+27 StartOfBlock false 27 27 "" #000000 1 false 16
+27 EndOfBlock true 27 30 "end" #000000 1 false 16
+[0,15] 0 15 "one two red mid" #000000 4 false 16
+  own 0 15 15 "one two red mid"
+  back 0 15 0
+[0,18] 0 26 "one two red mid﷐a﷐bb﷐c﷐dd﷑" #000000 1 false 16
+  own 0 26 26 "one two red mid﷐a﷐bb﷐c﷐dd﷑"
+  back 0 26 0
+[2,22] 2 26 "e two red mid﷐a﷐bb﷐c﷐dd﷑" #000000 1 false 16
+  own 2 26 26 "e two red mid﷐a﷐bb﷐c﷐dd﷑"
+  back 2 26 2
+[15,16] 15 26 "﷐a﷐bb﷐c﷐dd﷑" #000000 1 false 16
+  own 15 26 26 "﷐a﷐bb﷐c﷐dd﷑"
+  back 15 26 15
+[15,18] 15 26 "﷐a﷐bb﷐c﷐dd﷑" #000000 1 false 16
+  own 15 26 26 "﷐a﷐bb﷐c﷐dd﷑"
+  back 15 26 15
+[18,20] 18 20 "bb" #000000 1 false 16
+  own 18 20 20 "bb"
+  back 18 20 18
+[16,20] 16 18 "abb" #000000 1 false 16
+  own 16 18 18 "abb"
+  back 16 20 16
+[20,28] 15 28 "﷐a﷐bb﷐c﷐dd﷑ e" #000000 1 false 16
+  own 15 28 28 "﷐a﷐bb﷐c﷐dd﷑ e"
+  back 15 28 15
+[15,26] 15 26 "﷐a﷐bb﷐c﷐dd﷑" #000000 1 false 16
+  own 15 26 26 "﷐a﷐bb﷐c﷐dd﷑"
+  back 15 26 15
+[25,26] 15 26 "﷐a﷐bb﷐c﷐dd﷑" #000000 1 false 16
+  own 15 26 26 "﷐a﷐bb﷐c﷐dd﷑"
+  back 15 26 15

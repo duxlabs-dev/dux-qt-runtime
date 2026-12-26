@@ -1,0 +1,56 @@
+p text changed
+true
+at [0,0] "" #000000 1 Google Sans Flex 16 false false false
+at [3,3] "" #000000 1 Google Sans Flex 16 false false false
+at [6,6] "" #000000 1 Google Sans Flex 16 false false false
+at [7,7] "" #000000 1 Google Sans Flex 16 true false false
+at [10,10] "" #000000 1 Google Sans Flex 16 true false false
+at [6,10] "bold" #000000 1 Google Sans Flex 16 true false false
+at [0,8] "Hello bo" #000000 1 Google Sans Flex 16 true false false
+at [8,0] "Hello bo" #000000 1 Google Sans Flex 16 false false false
+at [12,14] "ed" #ff0000 1 Google Sans Flex 24 false false false
+at [15,20] "right" #000000 4 Google Sans Flex 16 false false false
+at [12,22] "ed right l" #0000ff 4 Google Sans Flex 16 false false true
+at [24,24] "" #0000ff 4 Google Sans Flex 16 false false true
+-- italic 6 25 true
+<p style="~"><span style=" font-style:italic;">Hello </span><span style=" font-weight:700;">bold</span> <span style=" font-size:x-large; color:#ff0000;">red</span></p>
+<p align="center" style=" margin-top:12px; margin-bottom:12px; ">right <a href="x"><span style=" text-decoration: underline; color:#0000ff;">link</span></a></p>
+"Hello " #000000 1 Google Sans Flex 16 false true false
+-- green 7 25 true
+<p style="~">Hello <span style=" font-weight:700; color:#008000;">bold</span> <span style=" font-size:x-large; color:#ff0000;">red</span></p>
+<p align="center" style=" margin-top:12px; margin-bottom:12px; ">right <a href="x"><span style=" text-decoration: underline; color:#0000ff;">link</span></a></p>
+-- center 7 25 true
+<p align="center" style="~">Hello <span style=" font-weight:700; color:#008000;">bold</span> <span style=" font-size:x-large; color:#ff0000;">red</span></p>
+<p align="center" style=" margin-top:12px; margin-bottom:12px; ">right <a href="x"><span style=" text-decoration: underline; color:#0000ff;">link</span></a></p>
+"" #008000 4 Google Sans Flex 16 true false false
+-- font 7 25 true
+<p align="center" style="~">Hello <span style=" font-family:'Arial'; font-size:30px; color:#008000;">bold</span> <span style=" font-size:x-large; color:#ff0000;">red</span></p>
+<p align="center" style=" margin-top:12px; margin-bottom:12px; ">right <a href="x"><span style=" text-decoration: underline; color:#0000ff;">link</span></a></p>
+-- text 8 27 true
+<p align="center" style="~">Hello zz<span style=" font-family:'Arial'; font-size:30px; color:#008000;">bold</span> <span style=" font-size:x-large; color:#ff0000;">red</span></p>
+<p align="center" style=" margin-top:12px; margin-bottom:12px; ">right <a href="x"><span style=" text-decoration: underline; color:#0000ff;">link</span></a></p>
+-- no markup 17 36 true
+<p align="center" style="~">Hello zz&lt;i&gt;zz&lt;/i&gt;<span style=" font-family:'Arial'; font-size:30px; color:#008000;">bold</span> <span style=" font-size:x-large; color:#ff0000;">red</span></p>
+<p align="center" style=" margin-top:12px; margin-bottom:12px; ">right <a href="x"><span style=" text-decoration: underline; color:#0000ff;">link</span></a></p>
+-- inserted 3 39 true
+<p style="~">new<span style=" color:#0000ff;">Hello</span> zz&lt;i&gt;zz&lt;/i&gt;<span style=" font-family:'Arial'; font-size:30px; color:#008000;">bold</span> <span style=" font-size:x-large; color:#ff0000;">red</span></p>
+<p align="center" style=" margin-top:12px; margin-bottom:12px; ">right <a href="x"><span style=" text-decoration: underline; color:#0000ff;">link</span></a></p>
+-- word 5 7 true
+<p style=" margin-top:12px; margin-bottom:12px; ">one <span style=" font-weight:700;">two</span></p>
+"" #000000 1 Google Sans Flex 16 true false false 5
+-- word's end 3 7 true
+<p style=" margin-top:12px; margin-bottom:12px; "><span style=" color:#ff0000;">one</span> <span style=" font-weight:700;">two</span></p>
+-- no word 3 7 true
+<p style=" margin-top:12px; margin-bottom:12px; "><span style=" color:#ff0000;">a</span>   - b</p>
+"" #000000 1 Google Sans Flex 16 false false false
+"ain" #000000 1 Google Sans Flex 16 false false false
+p text changed
+"ain" #000000 1 Google Sans Flex 16 true false false true "plain text\nsecond"
+p text changed
+"ain" #ff0000 1 Google Sans Flex 16 true false false
+p text changed
+"" #ff0000 1 Google Sans Flex 16 true false false "plQ\nR text\nsecond"
+p text changed
+p text changed
+p text changed
+"" #000000 1 Google Sans Flex 16 false false false "plain text\nsecond" false

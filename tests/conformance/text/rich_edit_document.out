@@ -1,0 +1,64 @@
+true  0 false ""
+0 a.html 0 2 "" "<p>file <b>x</b></p>" false
+true 2
+false
+true  0 false ""
+0 a.md 0 2 "" "# md *x*\n" false
+true 2
+false
+true  0 false ""
+0 a.txt 0 2 "" "<b>txt</b> a\n" false
+true 2
+false
+true  0 false ""
+W file:///conformance/text/rich_edit_document.qml:13:42: QML TextEdit (parent or ancestor of TextDocument): /conformance/text/rich_edit_document/none.html does not exist
+0 none.html 0 5 "/conformance/text/rich_edit_document/none.html does not exist" "" false
+true 5
+false
+true  0 false ""
+1 a.html 1 2 "" "file x" false
+true 2
+false
+true  0 false ""
+1 a.md 1 2 "" "md x" false
+true 2
+false
+true  0 false ""
+1 a.txt 1 2 "" "<b>txt</b> a\n" false
+true 2
+false
+true  0 false ""
+W file:///conformance/text/rich_edit_document.qml:13:42: QML TextEdit (parent or ancestor of TextDocument): /conformance/text/rich_edit_document/none.html does not exist
+1 none.html 1 5 "/conformance/text/rich_edit_document/none.html does not exist" "" false
+true 5
+false
+true  0 false ""
+2 a.html 2 2 "" "file x" false
+true 2
+false
+true  0 false ""
+2 a.md 2 2 "" "md x" false
+true 2
+false
+true  0 false ""
+2 a.txt 2 2 "" "<b>txt</b> a\n" false
+true 2
+false
+true  0 false ""
+W file:///conformance/text/rich_edit_document.qml:13:42: QML TextEdit (parent or ancestor of TextDocument): /conformance/text/rich_edit_document/none.html does not exist
+2 none.html 2 5 "/conformance/text/rich_edit_document/none.html does not exist" "" false
+true 5
+false
+status changed 6
+W file:///conformance/text/rich_edit_document.qml:13:42: QML TextEdit (parent or ancestor of TextDocument): Cannot save: No such file or directory
+6 Cannot save: No such file or directory
+false
+modified changed true
+true
+modified changed false
+false
+modified changed true
+true
+modified changed false
+false
+0 1 2 3 4 5 6 7
