@@ -1,0 +1,19 @@
+started
+flick
+a true true 0
+flick ended
+ended
+stop true false false
+b false -50
+0 0 false false
+started
+flick
+c true
+0 0 true true
+flick ended
+ended
+started
+flick
+flick ended
+ended
+0 213 false false

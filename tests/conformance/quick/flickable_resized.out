@@ -1,0 +1,61 @@
+ cw x 0 item 0 w -68 -952 10 10
+ w x 0 item 0 w -68 -952 10 10
+ cx x -884 item 884 w -68 -952 10 10
+ /w x -884 item 884 w -68 -952 10 10
+ cw x 0 item 0 w 20 280 10 10
+ w x 0 item 0 w 20 280 10 10
+ cx x 260 item -260 w 20 280 10 10
+ /w x 260 item -260 w 20 280 10 10
+ cwb x 0 item 0 w 0 0 0 0
+ cwa x 0 item 0 w 0 0 0 0
+ cwb x 0 item 0 w 132 1848 32 0
+ wb x 0 item 0 w 132 1848 32 0
+ cxb x 1716 item -1716 w 132 1848 32 0
+ /wb x 1716 item -1716 w 132 1848 32 0
+ cwa x 0 item 0 w -68 -952 -68 0
+ wa x 0 item 0 w -68 -952 -68 0
+ cxa x -884 item 884 w -68 -952 -68 0
+ /wa x -884 item 884 w -68 -952 -68 0
+ cxa x 0 item 0 w -68 -952 -68 -68
+done x 0 item 0 w -68 -952 -68 -68
+done x 1716 item -1716 w 132 1848 32 32
+done x -884 item 884 w -68 -952 10 10
+done x 260 item -260 w 20 280 10 10
+ cxb x 0 item 0 w -68 -952 32 32
+ cwb x 0 item 0 w -68 -952 32 32
+ wb x 0 item 0 w -68 -952 32 32
+ cxb x -884 item 884 w -68 -952 32 32
+ /wb x -884 item 884 w -68 -952 32 32
+ cxb x 0 item 0 w -68 -952 32 32
+0 x 0 item 0 w -68 -952 32 32
+ cxd x 0 item 0 w -5 -70 10 10
+ cwd x 0 item 0 w -5 -70 10 10
+ wd x 0 item 0 w -5 -70 10 10
+ cxd x -65 item 65 w -5 -70 10 10
+ /wd x -65 item 65 w -5 -70 10 10
+ cxd x 0 item 0 w -5 -70 10 10
+-5 x 0 item 0 w -5 -70 10 10
+ cxd x -100 item 100 w -5 -70 10 10
+-100 x -100 item 100 w -5 -70 10 10
+ cxd x 100 item -100 w -5 -70 10 10
+100 x 100 item -100 w -5 -70 10 10
+ cxd x 0 item 0 w -10 -140 10 10
+ cwd x 0 item 0 w -10 -140 10 10
+ wd x 0 item 0 w -10 -140 10 10
+ cxd x -130 item 130 w -10 -140 10 10
+ /wd x -130 item 130 w -10 -140 10 10
+ cxd x 0 item 0 w -10 -140 10 10
+-10 x 0 item 0 w -10 -140 10 10
+ cwd x 0 item 0 w -10 50 10 10
+cw50 x 0 item 0 w -10 50 10 10
+ cxd x 10 item -10 w -10 50 10 10
+10 x 10 item -10 w -10 50 10 10
+ wd x 10 item -10 w 20 50 10 10
+ cxd x 260 item -260 w 20 50 10 10
+ /wd x 260 item -260 w 20 50 10 10
+ cxd x 30 item -30 w 20 50 10 10
+20 x 30 item -30 w 20 50 10 10
+later x 0 item 0 w -68 -952 -68 -68
+later x 0 item 0 w -68 -952 32 32
+later x -884 item 884 w -68 -952 10 10
+later x 30 item -30 w 20 50 10 10

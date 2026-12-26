@@ -1,0 +1,10 @@
+dragStarted
+movementStarted
+dragEnded
+flicking true
+flickStarted true true false
+true false true true true
+flicking false
+flickEnded false true
+movementEnded false false
+true true true false false 0

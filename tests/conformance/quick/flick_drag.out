@@ -1,0 +1,15 @@
+draggingVertically true
+dragging true true
+dragStarted true
+movingVertically true
+moving true false true
+movementStarted true true false
+y 5
+y 6
+draggingVertically false
+dragging false false
+dragEnded false
+movingVertically false
+moving false false false
+movementEnded false false false
+0 6 false false false

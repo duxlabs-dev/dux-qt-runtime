@@ -1,0 +1,14 @@
+f pressed 50
+f released
+f clicked
+f pressed 50
+f released
+f clicked
+f pressed 50
+f dragging true
+f canceled
+f dragging false
+g pressed 50
+g released
+g clicked
+10 0
