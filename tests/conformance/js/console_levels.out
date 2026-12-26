@@ -1,0 +1,5 @@
+debug 1
+info true
+W warn null
+W error undefined
+done

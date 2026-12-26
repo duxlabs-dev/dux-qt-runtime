@@ -1,0 +1,36 @@
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: null
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: undefined
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: text
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: 5
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: true
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: [object Object]
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: 1,2
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: QPointF(1, 2)
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: file:///a
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: #ff0000
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: own
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: [object Object]
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:12: Error: e
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:12: TypeError: t
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:12: Error
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:13: Mine: e
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:13: e
+function() { [native code] }
+W file:///conformance/js/thrown_values.qml:8: Error: e

@@ -1,0 +1,1 @@
+function test() { [native code] } function() { [native code] } function max() { [native code] } /foo/gi Error: message

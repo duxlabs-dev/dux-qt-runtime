@@ -1,0 +1,2 @@
+[1,[Circular]]
+TypeError: Cannot convert circular structure to JSON
