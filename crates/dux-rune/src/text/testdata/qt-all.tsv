@@ -1,0 +1,448 @@
+# Qt 6.12.1 offscreen, Linux, FreeType. Written by record.py all
+F	google-sans-flex/GoogleSansFlex.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-100.ttf	Google Sans Flex|Google Sans Flex Thin
+F	google-sans-flex/GoogleSansFlex-200.ttf	Google Sans Flex|Google Sans Flex ExtraLight
+F	google-sans-flex/GoogleSansFlex-300.ttf	Google Sans Flex|Google Sans Flex Light
+F	google-sans-flex/GoogleSansFlex-500.ttf	Google Sans Flex|Google Sans Flex Medium
+F	google-sans-flex/GoogleSansFlex-600.ttf	Google Sans Flex|Google Sans Flex SemiBold
+F	google-sans-flex/GoogleSansFlex-700.ttf	Google Sans Flex
+F	google-sans-flex/GoogleSansFlex-800.ttf	Google Sans Flex|Google Sans Flex ExtraBold
+F	google-sans-flex/GoogleSansFlex-900.ttf	Google Sans Flex|Google Sans Flex Black
+F	material-design-icons/variablefont/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf	DCommon Material Symbols Rounded
+F	nerd-fonts/FiraCodeNerdFont-Regular.ttf	FiraCode Nerd Font
+F	notable/Notable-Regular.ttf	Notable
+F	gochi-hand/GochiHand-Regular.ttf	Gochi Hand
+F	dm-serif-display/DMSerifDisplay-Regular.ttf	DM Serif Display
+T	family:Google Sans Flex;size:20;weight:100		Hamburgefonstiv	151.359375 26 151.359375 26 19.3125 1	0 151.359375
+T	family:Google Sans Flex;size:20;weight:200		Hamburgefonstiv	153.28125 26 153.28125 26 19.3125 1	0 153.28125
+T	family:Google Sans Flex;size:20;weight:300		Hamburgefonstiv	155.125 26 155.125 26 19.3125 1	0 155.125
+T	family:Google Sans Flex;size:20;weight:400		Hamburgefonstiv	158.015625 26 158.015625 26 19.3125 1	0 158.015625
+T	family:Google Sans Flex;size:20;weight:500		Hamburgefonstiv	162.078125 26 162.078125 26 19.3125 1	0 162.078125
+T	family:Google Sans Flex;size:20;weight:600		Hamburgefonstiv	167.046875 26 167.046875 26 19.3125 1	0 167.046875
+T	family:Google Sans Flex;size:20;weight:700		Hamburgefonstiv	173.140625 26 173.140625 26 19.3125 1	0 173.140625
+T	family:Google Sans Flex;size:20;weight:800		Hamburgefonstiv	176.90625 26 176.90625 26 19.3125 1	0 176.90625
+T	family:Google Sans Flex;size:20;weight:900		Hamburgefonstiv	182.671875 26 182.671875 26 19.3125 1	0 182.671875
+T	family:Google Sans Flex;size:20;axes:wght=700		Hamburgefonstiv	172.71875 26 172.71875 26 19.3125 1	0 172.71875
+T	family:Google Sans Flex;size:20;axes:wght=100		Hamburgefonstiv	151.109375 26 151.109375 26 19.3125 1	0 151.109375
+T	family:Google Sans Flex;size:20;axes:wdth=50		Hamburgefonstiv	108.546875 26 108.546875 26 19.3125 1	0 108.546875
+T	family:Google Sans Flex;size:20;axes:opsz=100		Hamburgefonstiv	147.515625 26 147.515625 26 19.3125 1	0 147.515625
+T	family:Google Sans Flex;size:20;axes:wght=650,wdth=120,ROND=100		Hamburgefonstiv	203.84375 26 203.84375 26 19.3125 1	0 203.84375
+M	family:Google Sans Flex;size:10			9.65625 2.859375 0 12.515625 12.515625 5.09375 7.15625 5.671875 33 -2.29 -6.8 1.59375 10.65625 3.21875 1
+A	family:Google Sans Flex;size:10		Hello, World! AVA fi	85.859375	0 -7 86 9
+T	family:Google Sans Flex;size:10		Hello, World! AVA fi	85.859375 13 85.859375 13 9.65625 1	0 85.859375
+M	family:Google Sans Flex;size:11			10.625 3.140625 0 13.765625 13.765625 5.609375 7.875 6.234375 36 -2.519 -7.48 1.765625 11.625 3.541666667 1
+A	family:Google Sans Flex;size:11		Hello, World! AVA fi	94.390625	0 -8 95 10
+T	family:Google Sans Flex;size:11		Hello, World! AVA fi	94.390625 14 94.390625 14 10.625 1	0 94.390625
+M	family:Google Sans Flex;size:12			11.578125 3.421875 0 15 15 6.125 8.59375 6.796875 39 -2.748 -8.16 1.921875 12.578125 3.859375 1.015625
+A	family:Google Sans Flex;size:12		Hello, World! AVA fi	103	0 -8 103 10
+T	family:Google Sans Flex;size:12		Hello, World! AVA fi	103 15 103 15 11.578125 1	0 103
+M	family:Google Sans Flex;size:13			12.546875 3.703125 0 16.25 16.25 6.625 9.3125 7.375 43 -2.977 -8.84 2.078125 13.546875 4.182291667 1.09375
+A	family:Google Sans Flex;size:13		Hello, World! AVA fi	111.609375	1 -10 111 12
+T	family:Google Sans Flex;size:13		Hello, World! AVA fi	111.609375 17 111.609375 17 12.546875 1	0 111.609375
+M	family:Google Sans Flex;size:14			13.515625 4 0 17.515625 17.515625 7.140625 10.03125 7.9375 46 -3.206 -9.52 2.25 14.515625 4.505208333 1.171875
+A	family:Google Sans Flex;size:14		Hello, World! AVA fi	120.234375	1 -10 119 12
+T	family:Google Sans Flex;size:14		Hello, World! AVA fi	120.234375 18 120.234375 18 13.515625 1	0 120.234375
+M	family:Google Sans Flex;size:15			14.484375 4.28125 0 18.765625 18.765625 7.65625 10.734375 8.5 49 -3.435 -10.2 2.40625 15.484375 4.828125 1.265625
+A	family:Google Sans Flex;size:15		Hello, World! AVA fi	128.78125	1 -11 128 13
+T	family:Google Sans Flex;size:15		Hello, World! AVA fi	128.78125 19 128.78125 19 14.484375 1	0 128.78125
+M	family:Google Sans Flex;size:16			15.453125 4.5625 0 20.015625 20.015625 8.15625 11.453125 9.078125 52 -3.664 -10.88 2.5625 16.453125 5.151041667 1.34375
+A	family:Google Sans Flex;size:16		Hello, World! AVA fi	137.421875	1 -12 136 14
+T	family:Google Sans Flex;size:16		Hello, World! AVA fi	137.421875 21 137.421875 21 15.453125 1	0 137.421875
+M	family:Google Sans Flex;size:18			17.375 5.140625 0 22.515625 22.515625 9.1875 12.890625 10.203125 59 -4.122 -12.24 2.890625 18.375 5.791666667 1.515625
+A	family:Google Sans Flex;size:18		Hello, World! AVA fi	154.609375	1 -14 153 17
+T	family:Google Sans Flex;size:18		Hello, World! AVA fi	154.609375 23 154.609375 23 17.375 1	0 154.609375
+M	family:Google Sans Flex;size:20			19.3125 5.71875 0 25.03125 25.03125 10.203125 14.3125 11.34375 65 -4.58 -13.6 3.203125 20.3125 6.4375 1.6875
+A	family:Google Sans Flex;size:20		Hello, World! AVA fi	171.8125	1 -15 170 17
+T	family:Google Sans Flex;size:20		Hello, World! AVA fi	171.8125 26 171.8125 26 19.3125 1	0 171.8125
+M	family:Google Sans Flex;size:24			23.171875 6.859375 0 30.03125 30.03125 12.234375 17.1875 13.609375 78 -5.496 -16.32 3.84375 24.171875 7.723958333 2.015625
+A	family:Google Sans Flex;size:24		Hello, World! AVA fi	206.203125	1 -18 205 21
+T	family:Google Sans Flex;size:24		Hello, World! AVA fi	206.203125 31 206.203125 31 23.171875 1	0 206.203125
+M	family:Google Sans Flex;size:32			30.90625 9.140625 0 40.046875 40.046875 16.3125 22.90625 18.140625 105 -7.328 -21.76 5.125 31.90625 10.30208333 2.6875
+A	family:Google Sans Flex;size:32		Hello, World! AVA fi	274.96875	2 -23 272 27
+T	family:Google Sans Flex;size:32		Hello, World! AVA fi	274.96875 41 274.96875 41 30.90625 1	0 274.96875
+T	family:Google Sans Flex;size:20;italic:1		Hamburgefonstiv	163.015625 26 163.015625 26 19.3125 1	0 163.015625
+T	family:Google Sans Flex;size:20;weight:700		Hamburgefonstiv	173.140625 26 173.140625 26 19.3125 1	0 173.140625
+T	family:Google Sans Flex;size:20;weight:700;italic:1		Hamburgefonstiv	178.140625 26 178.140625 26 19.3125 1	0 178.140625
+M	family:FiraCode Nerd Font;size:10			9.21875 3.0625 0 12.28125 12.28125 5.40625 7.0625 6.15625 6 -18.23076923 -6.461538462 0.515625 10.21875 3.072916667 1
+A	family:FiraCode Nerd Font;size:10		Hello, World! AVA fi	122.8125	0 -9 123 11
+T	family:FiraCode Nerd Font;size:10		Hello, World! AVA fi	122.8125 13 122.8125 13 9.21875 1	0 122.8125
+M	family:FiraCode Nerd Font;size:11			10.140625 3.375 0 13.515625 13.515625 5.9375 7.765625 6.765625 7 -20.05384615 -7.107692308 0.5625 11.140625 3.380208333 1
+A	family:FiraCode Nerd Font;size:11		Hello, World! AVA fi	135.3125	0 -9 135 11
+T	family:FiraCode Nerd Font;size:11		Hello, World! AVA fi	135.3125 14 135.3125 14 10.140625 1	0 135.3125
+M	family:FiraCode Nerd Font;size:12			11.0625 3.6875 0 14.75 14.75 6.484375 8.46875 7.390625 7 -21.87692308 -7.753846154 0.609375 12.0625 3.6875 1
+A	family:FiraCode Nerd Font;size:12		Hello, World! AVA fi	147.5	1 -10 147 12
+T	family:FiraCode Nerd Font;size:12		Hello, World! AVA fi	147.5 15 147.5 15 11.0625 1	0 147.5
+M	family:FiraCode Nerd Font;size:13			12 4 0 16 16 7.015625 9.1875 8 8 -23.7 -8.4 0.671875 13 4 1
+A	family:FiraCode Nerd Font;size:13		Hello, World! AVA fi	160	1 -10 158 12
+T	family:FiraCode Nerd Font;size:13		Hello, World! AVA fi	160 16 160 16 12 1	0 160
+M	family:FiraCode Nerd Font;size:14			12.921875 4.296875 0 17.21875 17.21875 7.5625 9.890625 8.609375 9 -25.52307692 -9.046153846 0.71875 13.921875 4.307291667 1
+A	family:FiraCode Nerd Font;size:14		Hello, World! AVA fi	172.1875	1 -12 171 15
+T	family:FiraCode Nerd Font;size:14		Hello, World! AVA fi	172.1875 18 172.1875 18 12.921875 1	0 172.1875
+M	family:FiraCode Nerd Font;size:15			13.84375 4.609375 0 18.453125 18.453125 8.09375 10.59375 9.234375 9 -27.34615385 -9.692307692 0.78125 14.84375 4.614583333 1
+A	family:FiraCode Nerd Font;size:15		Hello, World! AVA fi	184.375	1 -12 183 15
+T	family:FiraCode Nerd Font;size:15		Hello, World! AVA fi	184.375 19 184.375 19 13.84375 1	0 184.375
+M	family:FiraCode Nerd Font;size:16			14.765625 4.921875 0 19.6875 19.6875 8.640625 11.296875 9.84375 10 -29.16923077 -10.33846154 0.828125 15.765625 4.921875 1
+A	family:FiraCode Nerd Font;size:16		Hello, World! AVA fi	196.875	1 -13 196 16
+T	family:FiraCode Nerd Font;size:16		Hello, World! AVA fi	196.875 20 196.875 20 14.765625 1	0 196.875
+M	family:FiraCode Nerd Font;size:18			16.609375 5.53125 0 22.140625 22.140625 9.71875 12.703125 11.078125 11 -32.81538462 -11.63076923 0.921875 17.609375 5.536458333 1
+A	family:FiraCode Nerd Font;size:18		Hello, World! AVA fi	221.25	1 -14 220 17
+T	family:FiraCode Nerd Font;size:18		Hello, World! AVA fi	221.25 23 221.25 23 16.609375 1	0 221.25
+M	family:FiraCode Nerd Font;size:20			18.453125 6.140625 0 24.59375 24.59375 10.796875 14.125 12.3125 12 -36.46153846 -12.92307692 1.03125 19.453125 6.151041667 1
+A	family:FiraCode Nerd Font;size:20		Hello, World! AVA fi	245.9375	1 -16 244 20
+T	family:FiraCode Nerd Font;size:20		Hello, World! AVA fi	245.9375 25 245.9375 25 18.453125 1	0 245.9375
+M	family:FiraCode Nerd Font;size:24			22.140625 7.375 0 29.515625 29.515625 12.953125 16.953125 14.765625 15 -43.75384615 -15.50769231 1.234375 23.140625 7.380208333 1
+A	family:FiraCode Nerd Font;size:24		Hello, World! AVA fi	295.3125	2 -19 292 23
+T	family:FiraCode Nerd Font;size:24		Hello, World! AVA fi	295.3125 30 295.3125 30 22.140625 1	0 295.3125
+M	family:FiraCode Nerd Font;size:32			29.53125 9.84375 0 39.375 39.375 17.28125 22.59375 19.6875 20 -58.33846154 -20.67692308 1.640625 30.53125 9.84375 1
+A	family:FiraCode Nerd Font;size:32		Hello, World! AVA fi	393.75	2 -26 390 32
+T	family:FiraCode Nerd Font;size:32		Hello, World! AVA fi	393.75 40 393.75 40 29.53125 1	0 393.75
+T	family:FiraCode Nerd Font;size:20;italic:1		Hamburgefonstiv	189.453125 25 189.453125 25 18.453125 1	0 189.453125
+T	family:FiraCode Nerd Font;size:20;weight:700		Hamburgefonstiv	184.453125 25 184.453125 25 18.453125 1	0 184.453125
+T	family:FiraCode Nerd Font;size:20;weight:700;italic:1		Hamburgefonstiv	189.453125 25 189.453125 25 18.453125 1	0 189.453125
+M	family:Notable;size:10			11.421875 1.5625 0 12.984375 12.984375 3.5625 7 7.59375 21 -5.39 -1.9 0.75 12.421875 3.807291667 1
+A	family:Notable;size:10		Hello, World! AVA fi	143.03125	0 -7 144 8
+T	family:Notable;size:10		Hello, World! AVA fi	143.03125 13 143.03125 13 11.421875 1	0 143.03125
+M	family:Notable;size:11			12.5625 1.71875 0 14.28125 14.28125 3.921875 7.703125 8.34375 23 -5.929 -2.09 0.828125 13.5625 4.1875 1
+A	family:Notable;size:11		Hello, World! AVA fi	157.28125	0 -8 158 9
+T	family:Notable;size:11		Hello, World! AVA fi	157.28125 15 157.28125 15 12.5625 1	0 157.28125
+M	family:Notable;size:12			13.703125 1.875 0 15.578125 15.578125 4.265625 8.40625 9.109375 25 -6.468 -2.28 0.90625 14.703125 4.567708333 1
+A	family:Notable;size:12		Hello, World! AVA fi	171.609375	0 -9 173 10
+T	family:Notable;size:12		Hello, World! AVA fi	171.609375 16 171.609375 16 13.703125 1	0 171.609375
+M	family:Notable;size:13			14.84375 2.03125 0 16.875 16.875 4.625 9.09375 9.859375 27 -7.007 -2.47 0.96875 15.84375 4.947916667 1
+A	family:Notable;size:13		Hello, World! AVA fi	185.9375	0 -9 186 10
+T	family:Notable;size:13		Hello, World! AVA fi	185.9375 17 185.9375 17 14.84375 1	0 185.9375
+M	family:Notable;size:14			16 2.1875 0 18.1875 18.1875 4.984375 9.796875 10.625 29 -7.546 -2.66 1.0625 17 5.333333333 1
+A	family:Notable;size:14		Hello, World! AVA fi	200.296875	0 -10 200 12
+T	family:Notable;size:14		Hello, World! AVA fi	200.296875 19 200.296875 19 16 1	0 200.296875
+M	family:Notable;size:15			17.140625 2.34375 0 19.484375 19.484375 5.34375 10.5 11.390625 31 -8.085 -2.85 1.125 18.140625 5.713541667 1
+A	family:Notable;size:15		Hello, World! AVA fi	214.546875	0 -11 215 13
+T	family:Notable;size:15		Hello, World! AVA fi	214.546875 20 214.546875 20 17.140625 1	0 214.546875
+M	family:Notable;size:16			18.28125 2.5 0 20.78125 20.78125 5.703125 11.203125 12.140625 33 -8.624 -3.04 1.203125 19.28125 6.09375 1
+A	family:Notable;size:16		Hello, World! AVA fi	228.859375	0 -11 229 13
+T	family:Notable;size:16		Hello, World! AVA fi	228.859375 21 228.859375 21 18.28125 1	0 228.859375
+M	family:Notable;size:18			20.5625 2.8125 0 23.375 23.375 6.40625 12.59375 13.65625 37 -9.702 -3.42 1.34375 21.5625 6.854166667 1
+A	family:Notable;size:18		Hello, World! AVA fi	257.515625	0 -13 258 15
+T	family:Notable;size:18		Hello, World! AVA fi	257.515625 24 257.515625 24 20.5625 1	0 257.515625
+M	family:Notable;size:20			22.859375 3.125 0 25.984375 25.984375 7.125 14 15.1875 41 -10.78 -3.8 1.5 23.859375 7.619791667 1
+A	family:Notable;size:20		Hello, World! AVA fi	286.109375	0 -14 287 16
+T	family:Notable;size:20		Hello, World! AVA fi	286.109375 26 286.109375 26 22.859375 1	0 286.109375
+M	family:Notable;size:24			27.421875 3.765625 0 31.1875 31.1875 8.546875 16.796875 18.21875 49 -12.936 -4.56 1.8125 28.421875 9.140625 1.203125
+A	family:Notable;size:24		Hello, World! AVA fi	343.375	0 -17 344 20
+T	family:Notable;size:24		Hello, World! AVA fi	343.375 32 343.375 32 27.421875 1	0 343.375
+M	family:Notable;size:32			36.5625 5.015625 0 41.578125 41.578125 11.390625 22.40625 24.28125 66 -17.248 -6.08 2.40625 37.5625 12.1875 1.59375
+A	family:Notable;size:32		Hello, World! AVA fi	457.9375	0 -23 458 27
+T	family:Notable;size:32		Hello, World! AVA fi	457.9375 42 457.9375 42 36.5625 1	0 457.9375
+T	family:Notable;size:20;italic:1		Hamburgefonstiv	249.875 26 249.875 26 22.859375 1	0 249.875
+T	family:Notable;size:20;weight:700		Hamburgefonstiv	243.875 26 243.875 26 22.859375 1	0 243.875
+T	family:Notable;size:20;weight:700;italic:1		Hamburgefonstiv	249.875 26 249.875 26 22.859375 1	0 249.875
+M	family:Gochi Hand;size:10			7.703125 4.0625 0 11.765625 11.765625 3.734375 4.765625 4.765625 10 -1.420898438 -1.23046875 0.75 8.703125 2.567708333 1
+A	family:Gochi Hand;size:10		Hello, World! AVA fi	80.96875	0 -7 81 9
+T	family:Gochi Hand;size:10		Hello, World! AVA fi	80.96875 12 80.96875 12 7.703125 1	0 80.96875
+M	family:Gochi Hand;size:11			8.46875 4.484375 0 12.953125 12.953125 4.109375 5.234375 5.25 11 -1.562988281 -1.353515625 0.828125 9.46875 2.822916667 1
+A	family:Gochi Hand;size:11		Hello, World! AVA fi	89.125	0 -9 90 12
+T	family:Gochi Hand;size:11		Hello, World! AVA fi	89.125 13 89.125 13 8.46875 1	0 89.125
+M	family:Gochi Hand;size:12			9.25 4.890625 0 14.140625 14.140625 4.484375 5.71875 5.71875 12 -1.705078125 -1.4765625 0.90625 10.25 3.083333333 1
+A	family:Gochi Hand;size:12		Hello, World! AVA fi	97.234375	0 -9 97 12
+T	family:Gochi Hand;size:12		Hello, World! AVA fi	97.234375 15 97.234375 15 9.25 1	0 97.234375
+M	family:Gochi Hand;size:13			10.015625 5.296875 0 15.3125 15.3125 4.859375 6.1875 6.203125 13 -1.847167969 -1.599609375 0.984375 11.015625 3.338541667 1
+A	family:Gochi Hand;size:13		Hello, World! AVA fi	105.34375	0 -10 106 13
+T	family:Gochi Hand;size:13		Hello, World! AVA fi	105.34375 16 105.34375 16 10.015625 1	0 105.34375
+M	family:Gochi Hand;size:14			10.78125 5.703125 0 16.484375 16.484375 5.234375 6.671875 6.671875 14 -1.989257812 -1.72265625 1.0625 11.78125 3.59375 1
+A	family:Gochi Hand;size:14		Hello, World! AVA fi	113.484375	0 -10 114 13
+T	family:Gochi Hand;size:14		Hello, World! AVA fi	113.484375 17 113.484375 17 10.78125 1	0 113.484375
+M	family:Gochi Hand;size:15			11.5625 6.109375 0 17.671875 17.671875 5.609375 7.140625 7.15625 15 -2.131347656 -1.845703125 1.125 12.5625 3.854166667 1
+A	family:Gochi Hand;size:15		Hello, World! AVA fi	121.5625	0 -10 122 13
+T	family:Gochi Hand;size:15		Hello, World! AVA fi	121.5625 18 121.5625 18 11.5625 1	0 121.5625
+M	family:Gochi Hand;size:16			12.328125 6.515625 0 18.84375 18.84375 5.984375 7.625 7.625 16 -2.2734375 -1.96875 1.21875 13.328125 4.109375 1
+A	family:Gochi Hand;size:16		Hello, World! AVA fi	129.6875	0 -12 130 16
+T	family:Gochi Hand;size:16		Hello, World! AVA fi	129.6875 19 129.6875 19 12.328125 1	0 129.6875
+M	family:Gochi Hand;size:18			13.875 7.328125 0 21.203125 21.203125 6.71875 8.5625 8.578125 18 -2.557617188 -2.21484375 1.359375 14.875 4.625 1
+A	family:Gochi Hand;size:18		Hello, World! AVA fi	145.84375	0 -14 146 18
+T	family:Gochi Hand;size:18		Hello, World! AVA fi	145.84375 22 145.84375 22 13.875 1	0 145.84375
+M	family:Gochi Hand;size:20			15.40625 8.140625 0 23.546875 23.546875 7.46875 9.515625 9.53125 20 -2.841796875 -2.4609375 1.5 16.40625 5.135416667 1
+A	family:Gochi Hand;size:20		Hello, World! AVA fi	162.140625	0 -15 162 20
+T	family:Gochi Hand;size:20		Hello, World! AVA fi	162.140625 24 162.140625 24 15.40625 1	0 162.140625
+M	family:Gochi Hand;size:24			18.5 9.78125 0 28.28125 28.28125 8.96875 11.421875 11.4375 24 -3.41015625 -2.953125 1.8125 19.5 6.166666667 1.203125
+A	family:Gochi Hand;size:24		Hello, World! AVA fi	194.59375	0 -17 195 22
+T	family:Gochi Hand;size:24		Hello, World! AVA fi	194.59375 29 194.59375 29 18.5 1	0 194.59375
+M	family:Gochi Hand;size:32			24.671875 13.046875 0 37.71875 37.71875 11.953125 15.234375 15.25 32 -4.546875 -3.9375 2.40625 25.671875 8.223958333 1.59375
+A	family:Gochi Hand;size:32		Hello, World! AVA fi	259.609375	1 -23 258 31
+T	family:Gochi Hand;size:32		Hello, World! AVA fi	259.609375 38 259.609375 38 24.671875 1	0 259.609375
+T	family:Gochi Hand;size:20;italic:1		Hamburgefonstiv	144.015625 24 144.015625 24 15.40625 1	0 144.015625
+T	family:Gochi Hand;size:20;weight:700		Hamburgefonstiv	140.015625 24 140.015625 24 15.40625 1	0 140.015625
+T	family:Gochi Hand;size:20;weight:700;italic:1		Hamburgefonstiv	144.015625 24 144.015625 24 15.40625 1	0 144.015625
+M	family:DM Serif Display;size:10			10.359375 3.34375 0 13.703125 13.703125 4.8125 6.59375 5.609375 12 -1.92 -1.92 0.75 11.359375 3.453125 1
+A	family:DM Serif Display;size:10		Hello, World! AVA fi	84.390625	0 -8 85 10
+T	family:DM Serif Display;size:10		Hello, World! AVA fi	84.390625 14 84.390625 14 10.359375 1	0 84.390625
+M	family:DM Serif Display;size:11			11.390625 3.671875 0 15.0625 15.0625 5.296875 7.265625 6.171875 13 -2.112 -2.112 0.828125 12.390625 3.796875 1
+A	family:DM Serif Display;size:11		Hello, World! AVA fi	92.765625	0 -9 94 11
+T	family:DM Serif Display;size:11		Hello, World! AVA fi	93.765625 16 93.765625 16 11.390625 1	0 93.765625
+M	family:DM Serif Display;size:12			12.421875 4.015625 0 16.4375 16.4375 5.765625 7.921875 6.734375 15 -2.304 -2.304 0.90625 13.421875 4.140625 1
+A	family:DM Serif Display;size:12		Hello, World! AVA fi	101.21875	0 -9 102 11
+T	family:DM Serif Display;size:12		Hello, World! AVA fi	101.21875 17 101.21875 17 12.421875 1	0 101.21875
+M	family:DM Serif Display;size:13			13.453125 4.34375 0 17.796875 17.796875 6.25 8.578125 7.296875 16 -2.496 -2.496 0.96875 14.453125 4.484375 1
+A	family:DM Serif Display;size:13		Hello, World! AVA fi	109.625	0 -10 111 13
+T	family:DM Serif Display;size:13		Hello, World! AVA fi	109.625 18 109.625 18 13.453125 1	0 109.625
+M	family:DM Serif Display;size:14			14.5 4.6875 0 19.1875 19.1875 6.734375 9.234375 7.859375 17 -2.688 -2.688 1.0625 15.5 4.833333333 1
+A	family:DM Serif Display;size:14		Hello, World! AVA fi	118.15625	0 -10 119 13
+T	family:DM Serif Display;size:14		Hello, World! AVA fi	118.15625 20 118.15625 20 14.5 1	0 118.15625
+M	family:DM Serif Display;size:15			15.53125 5.015625 0 20.546875 20.546875 7.21875 9.90625 8.421875 18 -2.88 -2.88 1.125 16.53125 5.177083333 1
+A	family:DM Serif Display;size:15		Hello, World! AVA fi	126.625	0 -12 127 15
+T	family:DM Serif Display;size:15		Hello, World! AVA fi	126.625 21 126.625 21 15.53125 1	0 126.625
+M	family:DM Serif Display;size:16			16.5625 5.359375 0 21.921875 21.921875 7.703125 10.5625 8.96875 19 -3.072 -3.072 1.203125 17.5625 5.520833333 1
+A	family:DM Serif Display;size:16		Hello, World! AVA fi	135	0 -12 135 15
+T	family:DM Serif Display;size:16		Hello, World! AVA fi	135 22 135 22 16.5625 1	0 135
+M	family:DM Serif Display;size:18			18.640625 6.015625 0 24.65625 24.65625 8.65625 11.875 10.09375 22 -3.456 -3.456 1.34375 19.640625 6.213541667 1
+A	family:DM Serif Display;size:18		Hello, World! AVA fi	151.921875	0 -13 153 16
+T	family:DM Serif Display;size:18		Hello, World! AVA fi	152.921875 25 152.921875 25 18.640625 1	0 152.921875
+M	family:DM Serif Display;size:20			20.71875 6.6875 0 27.40625 27.40625 9.625 13.203125 11.21875 24 -3.84 -3.84 1.5 21.71875 6.90625 1
+A	family:DM Serif Display;size:20		Hello, World! AVA fi	168.78125	0 -15 169 19
+T	family:DM Serif Display;size:20		Hello, World! AVA fi	168.78125 28 168.78125 28 20.71875 1	0 168.78125
+M	family:DM Serif Display;size:24			24.859375 8.03125 0 32.890625 32.890625 11.546875 15.84375 13.46875 29 -4.608 -4.608 1.8125 25.859375 8.286458333 1.203125
+A	family:DM Serif Display;size:24		Hello, World! AVA fi	202.5625	0 -18 203 22
+T	family:DM Serif Display;size:24		Hello, World! AVA fi	202.5625 33 202.5625 33 24.859375 1	0 202.5625
+M	family:DM Serif Display;size:32			33.140625 10.71875 0 43.859375 43.859375 15.390625 21.125 17.953125 39 -6.144 -6.144 2.40625 34.140625 11.046875 1.59375
+A	family:DM Serif Display;size:32		Hello, World! AVA fi	270.171875	0 -23 271 29
+T	family:DM Serif Display;size:32		Hello, World! AVA fi	270.171875 44 270.171875 44 33.140625 1	0 270.171875
+T	family:DM Serif Display;size:20;italic:1		Hamburgefonstiv	157.828125 28 157.828125 28 20.71875 1	0 157.828125
+T	family:DM Serif Display;size:20;weight:700		Hamburgefonstiv	153.828125 28 153.828125 28 20.71875 1	0 153.828125
+T	family:DM Serif Display;size:20;weight:700;italic:1		Hamburgefonstiv	157.828125 28 157.828125 28 20.71875 1	0 157.828125
+M	family:Google Sans Flex;size:13;hint:full			13 4 -1 17 16 6.625 9.3125 7.375 43 -2.977 -8.84 2.078125 14 4.333333333 1.09375
+M	family:DCommon Material Symbols Rounded;size:24			26.390625 2.390625 0 28.78125 28.78125 24 24 24 24 -0.3 -0.3 0 27.390625 8.796875 1
+T	family:Google Sans Flex;size:13;hint:none		Hello, World! AVA fi	111.609375 17 111.609375 17 12.546875 1	0 111.609375
+T	family:Google Sans Flex;size:13;hint:vertical		Hello, World! AVA fi	111.609375 17 111.609375 17 12.546875 1	0 111.609375
+T	family:DCommon Material Symbols Rounded;size:16		home	15.984375 20 15.984375 20 17.59375 1	0 15.984375
+T	family:DCommon Material Symbols Rounded;size:16;axes:FILL=1,wght=700,GRAD=0,opsz=24		home	15.984375 20 15.984375 20 17.59375 1	0 15.984375
+T	family:DCommon Material Symbols Rounded;size:16;ls:1		home	16.984375 20 16.984375 20 17.59375 1	0 16.984375
+T	family:DCommon Material Symbols Rounded;size:16		settings	15.984375 20 15.984375 20 17.59375 1	0 15.984375
+T	family:DCommon Material Symbols Rounded;size:16;axes:FILL=1,wght=700,GRAD=0,opsz=24		settings	15.984375 20 15.984375 20 17.59375 1	0 15.984375
+T	family:DCommon Material Symbols Rounded;size:16;ls:1		settings	16.984375 20 16.984375 20 17.59375 1	0 16.984375
+T	family:DCommon Material Symbols Rounded;size:16		arrow_back	15.984375 20 15.984375 20 17.59375 1	0 15.984375
+T	family:DCommon Material Symbols Rounded;size:16;axes:FILL=1,wght=700,GRAD=0,opsz=24		arrow_back	15.984375 20 15.984375 20 17.59375 1	0 15.984375
+T	family:DCommon Material Symbols Rounded;size:16;ls:1		arrow_back	16.984375 20 16.984375 20 17.59375 1	0 16.984375
+T	family:DCommon Material Symbols Rounded;size:16		home settings	47.953125 20 47.953125 20 17.59375 1	0 47.953125
+T	family:DCommon Material Symbols Rounded;size:16;axes:FILL=1,wght=700,GRAD=0,opsz=24		home settings	47.953125 20 47.953125 20 17.59375 1	0 47.953125
+T	family:DCommon Material Symbols Rounded;size:16;ls:1		home settings	50.953125 20 50.953125 20 17.59375 1	0 50.953125
+T	family:DCommon Material Symbols Rounded;size:16		check_circle	15.984375 20 15.984375 20 17.59375 1	0 15.984375
+T	family:DCommon Material Symbols Rounded;size:16;axes:FILL=1,wght=700,GRAD=0,opsz=24		check_circle	15.984375 20 15.984375 20 17.59375 1	0 15.984375
+T	family:DCommon Material Symbols Rounded;size:16;ls:1		check_circle	16.984375 20 16.984375 20 17.59375 1	0 16.984375
+T	family:DCommon Material Symbols Rounded;size:20		home	19.984375 24 19.984375 24 22 1	0 19.984375
+T	family:DCommon Material Symbols Rounded;size:20;axes:FILL=1,wght=700,GRAD=0,opsz=24		home	19.984375 24 19.984375 24 22 1	0 19.984375
+T	family:DCommon Material Symbols Rounded;size:20;ls:1		home	20.984375 24 20.984375 24 22 1	0 20.984375
+T	family:DCommon Material Symbols Rounded;size:20		settings	19.984375 24 19.984375 24 22 1	0 19.984375
+T	family:DCommon Material Symbols Rounded;size:20;axes:FILL=1,wght=700,GRAD=0,opsz=24		settings	19.984375 24 19.984375 24 22 1	0 19.984375
+T	family:DCommon Material Symbols Rounded;size:20;ls:1		settings	20.984375 24 20.984375 24 22 1	0 20.984375
+T	family:DCommon Material Symbols Rounded;size:20		arrow_back	19.984375 24 19.984375 24 22 1	0 19.984375
+T	family:DCommon Material Symbols Rounded;size:20;axes:FILL=1,wght=700,GRAD=0,opsz=24		arrow_back	19.984375 24 19.984375 24 22 1	0 19.984375
+T	family:DCommon Material Symbols Rounded;size:20;ls:1		arrow_back	20.984375 24 20.984375 24 22 1	0 20.984375
+T	family:DCommon Material Symbols Rounded;size:20		home settings	59.953125 24 59.953125 24 22 1	0 59.953125
+T	family:DCommon Material Symbols Rounded;size:20;axes:FILL=1,wght=700,GRAD=0,opsz=24		home settings	59.953125 24 59.953125 24 22 1	0 59.953125
+T	family:DCommon Material Symbols Rounded;size:20;ls:1		home settings	62.953125 24 62.953125 24 22 1	0 62.953125
+T	family:DCommon Material Symbols Rounded;size:20		check_circle	19.984375 24 19.984375 24 22 1	0 19.984375
+T	family:DCommon Material Symbols Rounded;size:20;axes:FILL=1,wght=700,GRAD=0,opsz=24		check_circle	19.984375 24 19.984375 24 22 1	0 19.984375
+T	family:DCommon Material Symbols Rounded;size:20;ls:1		check_circle	20.984375 24 20.984375 24 22 1	0 20.984375
+T	family:DCommon Material Symbols Rounded;size:24		home	24 29 24 29 26.390625 1	0 24
+T	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24		home	24 29 24 29 26.390625 1	0 24
+T	family:DCommon Material Symbols Rounded;size:24;ls:1		home	25 29 25 29 26.390625 1	0 25
+T	family:DCommon Material Symbols Rounded;size:24		settings	24 29 24 29 26.390625 1	0 24
+T	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24		settings	24 29 24 29 26.390625 1	0 24
+T	family:DCommon Material Symbols Rounded;size:24;ls:1		settings	25 29 25 29 26.390625 1	0 25
+T	family:DCommon Material Symbols Rounded;size:24		arrow_back	24 29 24 29 26.390625 1	0 24
+T	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24		arrow_back	24 29 24 29 26.390625 1	0 24
+T	family:DCommon Material Symbols Rounded;size:24;ls:1		arrow_back	25 29 25 29 26.390625 1	0 25
+T	family:DCommon Material Symbols Rounded;size:24		home settings	72 29 72 29 26.390625 1	0 72
+T	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24		home settings	72 29 72 29 26.390625 1	0 72
+T	family:DCommon Material Symbols Rounded;size:24;ls:1		home settings	75 29 75 29 26.390625 1	0 75
+T	family:DCommon Material Symbols Rounded;size:24		check_circle	24 29 24 29 26.390625 1	0 24
+T	family:DCommon Material Symbols Rounded;size:24;axes:FILL=1,wght=700,GRAD=0,opsz=24		check_circle	24 29 24 29 26.390625 1	0 24
+T	family:DCommon Material Symbols Rounded;size:24;ls:1		check_circle	25 29 25 29 26.390625 1	0 25
+T	family:DCommon Material Symbols Rounded;size:48		home	47.984375 58 47.984375 58 52.796875 1	0 47.984375
+T	family:DCommon Material Symbols Rounded;size:48;axes:FILL=1,wght=700,GRAD=0,opsz=24		home	47.984375 58 47.984375 58 52.796875 1	0 47.984375
+T	family:DCommon Material Symbols Rounded;size:48;ls:1		home	48.984375 58 48.984375 58 52.796875 1	0 48.984375
+T	family:DCommon Material Symbols Rounded;size:48		settings	47.984375 58 47.984375 58 52.796875 1	0 47.984375
+T	family:DCommon Material Symbols Rounded;size:48;axes:FILL=1,wght=700,GRAD=0,opsz=24		settings	47.984375 58 47.984375 58 52.796875 1	0 47.984375
+T	family:DCommon Material Symbols Rounded;size:48;ls:1		settings	48.984375 58 48.984375 58 52.796875 1	0 48.984375
+T	family:DCommon Material Symbols Rounded;size:48		arrow_back	47.984375 58 47.984375 58 52.796875 1	0 47.984375
+T	family:DCommon Material Symbols Rounded;size:48;axes:FILL=1,wght=700,GRAD=0,opsz=24		arrow_back	47.984375 58 47.984375 58 52.796875 1	0 47.984375
+T	family:DCommon Material Symbols Rounded;size:48;ls:1		arrow_back	48.984375 58 48.984375 58 52.796875 1	0 48.984375
+T	family:DCommon Material Symbols Rounded;size:48		home settings	143.953125 58 143.953125 58 52.796875 1	0 143.953125
+T	family:DCommon Material Symbols Rounded;size:48;axes:FILL=1,wght=700,GRAD=0,opsz=24		home settings	143.953125 58 143.953125 58 52.796875 1	0 143.953125
+T	family:DCommon Material Symbols Rounded;size:48;ls:1		home settings	146.953125 58 146.953125 58 52.796875 1	0 146.953125
+T	family:DCommon Material Symbols Rounded;size:48		check_circle	47.984375 58 47.984375 58 52.796875 1	0 47.984375
+T	family:DCommon Material Symbols Rounded;size:48;axes:FILL=1,wght=700,GRAD=0,opsz=24		check_circle	47.984375 58 47.984375 58 52.796875 1	0 47.984375
+T	family:DCommon Material Symbols Rounded;size:48;ls:1		check_circle	48.984375 58 48.984375 58 52.796875 1	0 48.984375
+T	family:Google Sans Flex;size:20;ls:2		AVA Hello 1111 wörld	215.40625 26 215.40625 26 19.3125 1	0 215.40625
+A	family:Google Sans Flex;size:20;ls:2		AVA Hello 1111 wörld	215.40625	0 -15 213 15
+T	family:Google Sans Flex;size:20;ls:2		fi	16.09375 26 16.09375 26 19.3125 1	0 16.09375
+A	family:Google Sans Flex;size:20;ls:2		fi	16.09375	0 -15 14 15
+T	family:Google Sans Flex;size:20;ls:2		a   b	46.21875 26 46.21875 26 19.3125 1	0 46.21875
+A	family:Google Sans Flex;size:20;ls:2		a   b	46.21875	0 -15 45 15
+T	family:Google Sans Flex;size:20;ls:-1		AVA Hello 1111 wörld	155.40625 26 155.40625 26 19.3125 1	0 155.40625
+A	family:Google Sans Flex;size:20;ls:-1		AVA Hello 1111 wörld	155.40625	0 -15 156 15
+T	family:Google Sans Flex;size:20;ls:-1		fi	10.09375 26 10.09375 26 19.3125 1	0 10.09375
+A	family:Google Sans Flex;size:20;ls:-1		fi	10.09375	0 -15 11 15
+T	family:Google Sans Flex;size:20;ls:-1		a   b	31.21875 26 31.21875 26 19.3125 1	0 31.21875
+A	family:Google Sans Flex;size:20;ls:-1		a   b	31.21875	0 -15 33 15
+T	family:Google Sans Flex;size:20;ws:5		AVA Hello 1111 wörld	190.40625 26 190.40625 26 19.3125 1	0 190.40625
+A	family:Google Sans Flex;size:20;ws:5		AVA Hello 1111 wörld	190.40625	0 -15 190 15
+T	family:Google Sans Flex;size:20;ws:5		fi	12.09375 26 12.09375 26 19.3125 1	0 12.09375
+A	family:Google Sans Flex;size:20;ws:5		fi	12.09375	0 -15 11 15
+T	family:Google Sans Flex;size:20;ws:5		a   b	41.21875 26 41.21875 26 19.3125 1	0 41.21875
+A	family:Google Sans Flex;size:20;ws:5		a   b	41.21875	0 -15 42 15
+T	family:Google Sans Flex;size:20;caps:AllUppercase		AVA Hello 1111 wörld	211.015625 26 211.015625 26 19.3125 1	0 211.015625
+A	family:Google Sans Flex;size:20;caps:AllUppercase		AVA Hello 1111 wörld	211.015625	0 -20 211 20
+T	family:Google Sans Flex;size:20;caps:AllUppercase		fi	15.5 26 15.5 26 19.3125 1	0 15.5
+A	family:Google Sans Flex;size:20;caps:AllUppercase		fi	15.5	1 -15 14 15
+T	family:Google Sans Flex;size:20;caps:AllUppercase		a   b	39 26 39 26 19.3125 1	0 39
+A	family:Google Sans Flex;size:20;caps:AllUppercase		a   b	39	0 -15 39 15
+T	family:Google Sans Flex;size:20;caps:AllLowercase		AVA Hello 1111 wörld	167.3125 26 167.3125 26 19.3125 1	0 167.3125
+A	family:Google Sans Flex;size:20;caps:AllLowercase		AVA Hello 1111 wörld	167.3125	0 -15 167 15
+T	family:Google Sans Flex;size:20;caps:AllLowercase		fi	12.09375 26 12.09375 26 19.3125 1	0 12.09375
+A	family:Google Sans Flex;size:20;caps:AllLowercase		fi	12.09375	0 -15 11 15
+T	family:Google Sans Flex;size:20;caps:AllLowercase		a   b	36.21875 26 36.21875 26 19.3125 1	0 36.21875
+A	family:Google Sans Flex;size:20;caps:AllLowercase		a   b	36.21875	0 -15 37 15
+T	family:Google Sans Flex;size:20;caps:SmallCaps		AVA Hello 1111 wörld	175.578125 26 175.578125 26 19.3125 1	0 175.578125
+A	family:Google Sans Flex;size:20;caps:SmallCaps		AVA Hello 1111 wörld	175.578125	0 -15 176.03125 15
+T	family:Google Sans Flex;size:20;caps:SmallCaps		fi	10.84375 26 10.84375 26 19.3125 1	0 10.84375
+A	family:Google Sans Flex;size:20;caps:SmallCaps		fi	10.84375	1 -10 10 10
+T	family:Google Sans Flex;size:20;caps:SmallCaps		a   b	31.34375 26 31.34375 26 19.3125 1	0 31.34375
+A	family:Google Sans Flex;size:20;caps:SmallCaps		a   b	31.34375	0 -10 29.875 10
+T	family:Google Sans Flex;size:20;caps:Capitalize		AVA Hello 1111 wörld	180.671875 26 180.671875 26 19.3125 1	0 180.671875
+A	family:Google Sans Flex;size:20;caps:Capitalize		AVA Hello 1111 wörld	180.671875	0 -15 180.015625 15
+T	family:Google Sans Flex;size:20;caps:Capitalize		fi	15.125 26 15.125 26 19.3125 1	0 15.125
+A	family:Google Sans Flex;size:20;caps:Capitalize		fi	15.125	1 -15 13.609375 15
+T	family:Google Sans Flex;size:20;caps:Capitalize		a   b	39 26 39 26 19.3125 1	0 39
+A	family:Google Sans Flex;size:20;caps:Capitalize		a   b	39	0 -15 37.890625 15
+T	family:Google Sans Flex;size:20;kern:0		AVA Hello 1111 wörld	179 26 179 26 19.3125 1	0 179
+A	family:Google Sans Flex;size:20;kern:0		AVA Hello 1111 wörld	179	0 -15 178 15
+T	family:Google Sans Flex;size:20;kern:0		fi	12.09375 26 12.09375 26 19.3125 1	0 12.09375
+A	family:Google Sans Flex;size:20;kern:0		fi	12.09375	0 -15 11 15
+T	family:Google Sans Flex;size:20;kern:0		a   b	36.21875 26 36.21875 26 19.3125 1	0 36.21875
+A	family:Google Sans Flex;size:20;kern:0		a   b	36.21875	0 -15 37 15
+T	family:Google Sans Flex;size:20;feat:tnum=1		AVA Hello 1111 wörld	203.40625 26 203.40625 26 19.3125 1	0 203.40625
+A	family:Google Sans Flex;size:20;feat:tnum=1		AVA Hello 1111 wörld	203.40625	0 -15 203 15
+T	family:Google Sans Flex;size:20;feat:tnum=1		fi	12.09375 26 12.09375 26 19.3125 1	0 12.09375
+A	family:Google Sans Flex;size:20;feat:tnum=1		fi	12.09375	0 -15 11 15
+T	family:Google Sans Flex;size:20;feat:tnum=1		a   b	42.03125 26 42.03125 26 19.3125 1	0 42.03125
+A	family:Google Sans Flex;size:20;feat:tnum=1		a   b	42.03125	0 -15 42 15
+T	family:FiraCode Nerd Font;size:20		-> != fi	98.375 25 98.375 25 18.453125 1	0 98.375
+T	family:Google Sans Flex;size:13	width:30;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 17 693.296875 17 12.546875 1	0 693.296875
+T	family:DM Serif Display;size:17	width:30;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 24 894.171875 24 17.609375 1	0 894.171875
+T	family:Google Sans Flex;size:13	width:60.5;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 17 693.296875 17 12.546875 1	0 693.296875
+T	family:DM Serif Display;size:17	width:60.5;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 24 894.171875 24 17.609375 1	0 894.171875
+T	family:Google Sans Flex;size:13	width:100;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 17 693.296875 17 12.546875 1	0 693.296875
+T	family:DM Serif Display;size:17	width:100;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 24 894.171875 24 17.609375 1	0 894.171875
+T	family:Google Sans Flex;size:13	width:150;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 17 693.296875 17 12.546875 1	0 693.296875
+T	family:DM Serif Display;size:17	width:150;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 24 894.171875 24 17.609375 1	0 894.171875
+T	family:Google Sans Flex;size:13	width:333;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 17 693.296875 17 12.546875 1	0 693.296875
+T	family:DM Serif Display;size:17	width:333;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 24 894.171875 24 17.609375 1	0 894.171875
+T	family:Google Sans Flex;size:13	width:800;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 17 693.296875 17 12.546875 1	0 693.296875
+T	family:DM Serif Display;size:17	width:800;wrap:NoWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 24 894.171875 24 17.609375 1	0 894.171875
+T	family:Google Sans Flex;size:13	width:30;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 272 205.1875 272 12.546875 16	0 21.578125 17 31.640625 34 37.234375 51 19.171875 68 35.53125 85 25.90625 102 19.328125 119 22.59375 136 26.390625 153 22.046875 170 205.1875 187 28.921875 204 15.015625 221 39.96875 238 41.375 255 26.4375
+T	family:DM Serif Display;size:17	width:30;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 384 264.109375 384 17.609375 16	0 29.125 24 41.84375 48 49.3125 72 24.171875 96 46.15625 120 33.796875 144 24.59375 168 30.59375 192 33.109375 216 28.328125 240 264.109375 264 34.125 288 19.0625 312 55.234375 336 50.03125 360 34.296875
+T	family:Google Sans Flex;size:13	width:60.5;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 187 205.1875 187 12.546875 11	0 56.140625 17 59.328125 34 35.53125 51 48.15625 68 51.90625 85 22.046875 102 205.1875 119 49.78125 136 39.96875 153 41.375 170 38.125
+T	family:DM Serif Display;size:17	width:60.5;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 360 264.109375 360 17.609375 15	0 29.125 24 41.84375 48 49.3125 72 24.171875 96 46.15625 120 33.796875 144 58.890625 168 33.109375 192 28.328125 216 264.109375 240 34.125 264 19.0625 288 55.234375 312 50.03125 336 49.109375
+T	family:Google Sans Flex;size:13	width:100;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 102 205.1875 102 12.546875 6	0 96.296875 17 85.453125 34 99.125 51 205.1875 68 98.515625 85 82.421875
+T	family:DM Serif Display;size:17	width:100;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 216 264.109375 216 17.609375 9	0 74.671875 24 77.1875 48 83.65625 72 95.703125 96 28.328125 120 264.109375 144 60.59375 168 55.234375 192 88.03125
+T	family:Google Sans Flex;size:13	width:150;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 102 205.1875 102 12.546875 6	0 118.390625 17 141.4375 34 22.046875 51 205.1875 68 98.515625 85 82.421875
+T	family:DM Serif Display;size:17	width:150;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 144 264.109375 144 17.609375 6	0 127.6875 24 139.828125 48 99.4375 72 264.109375 96 126.9375 120 102.84375
+T	family:Google Sans Flex;size:13	width:333;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 51 306.625 51 12.546875 3	0 286.71875 17 306.625 34 82.421875
+T	family:DM Serif Display;size:17	width:333;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 72 332.953125 72 17.609375 3	0 305.515625 24 332.953125 48 248.296875
+T	family:Google Sans Flex;size:13	width:800;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 17 693.296875 17 12.546875 1	0 693.296875
+T	family:DM Serif Display;size:17	width:800;wrap:WordWrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 48 772.8125 48 17.609375 2	0 772.8125 24 102.84375
+T	family:Google Sans Flex;size:13	width:30;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 442 29.953125 442 12.546875 26	0 21.578125 17 25.078125 34 29.34375 51 24.734375 68 26.875 85 25.3125 102 25.90625 119 24.984375 136 19.859375 153 26.390625 170 22.046875 187 27.90625 204 22.765625 221 29.953125 238 25.34375 255 27.140625 272 26.96875 289 28.453125 306 27.328125 323 21.171875 340 28.515625 357 27.484375 374 28.484375 391 29.125 408 28.171875 425 19
+T	family:DM Serif Display;size:17	width:30;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 792 29.9375 792 17.609375 33	0 29.125 24 23.921875 48 17.921875 72 26.234375 96 23.078125 120 24.171875 144 28.9375 168 17.21875 192 26.3125 216 27.171875 240 25.796875 264 17.109375 288 28.015625 312 27.375 336 22.015625 360 29.9375 384 28.265625 408 29.296875 432 24.3125 456 26.96875 480 25.625 504 24.625 528 25.375 552 25.125 576 28.46875 600 25.375 624 19.0625 648 26.796875 672 28.4375 696 25.734375 720 24.296875 744 25.6875 768 23.421875
+T	family:Google Sans Flex;size:13	width:60.5;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 204 60.171875 204 12.546875 12	0 56.140625 17 59.328125 34 59.484375 51 52.640625 68 51.359375 85 50.671875 102 55.296875 119 54.109375 136 55.78125 153 60.171875 170 59.140625 187 56.796875
+T	family:DM Serif Display;size:17	width:60.5;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 384 59.8125 384 17.609375 16	0 56.75 24 47.859375 48 59.421875 72 54.234375 96 52.953125 120 53.296875 144 58.40625 168 58.203125 192 53.609375 216 52.59375 240 59.8125 264 53.140625 288 59.71875 312 49.109375 336 50.03125 360 49.109375
+T	family:Google Sans Flex;size:13	width:100;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 136 98.859375 136 12.546875 8	0 96.296875 17 93.109375 34 94.390625 51 98.65625 68 98.859375 85 94.078125 102 93.0625 119 19
+T	family:DM Serif Display;size:17	width:100;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 240 99.8125 240 17.609375 10	0 95.46875 24 92.734375 48 91.40625 72 94.75 96 96.0625 120 91.78125 144 98.078125 168 99.8125 192 99.734375 216 30.640625
+T	family:Google Sans Flex;size:13	width:150;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 85 149.71875 85 12.546875 5	0 149.71875 17 146.25 34 146.015625 51 146.53125 68 104.78125
+T	family:DM Serif Display;size:17	width:150;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 144 149.390625 144 17.609375 6	0 145.921875 24 142.484375 48 147.21875 72 149.390625 96 145.8125 120 148.53125
+T	family:Google Sans Flex;size:13	width:333;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 51 332.5625 51 12.546875 3	0 332.5625 17 329.890625 34 30.84375
+T	family:DM Serif Display;size:17	width:333;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 72 328.21875 72 17.609375 3	0 328.21875 24 326.40625 48 239.546875
+T	family:Google Sans Flex;size:13	width:800;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 17 693.296875 17 12.546875 1	0 693.296875
+T	family:DM Serif Display;size:17	width:800;wrap:WrapAnywhere	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 48 798.5625 48 17.609375 2	0 798.5625 24 95.609375
+T	family:Google Sans Flex;size:13	width:30;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 476 29.953125 476 12.546875 28	0 21.578125 17 25.078125 34 6.5625 51 19.859375 68 17.375 85 19.171875 102 29.40625 119 6.125 136 25.90625 153 19.328125 170 22.59375 187 26.390625 204 22.046875 221 27.90625 238 22.765625 255 29.953125 272 25.34375 289 27.140625 306 26.96875 323 28.453125 340 16.65625 357 28.921875 374 15.015625 391 24.9375 408 15.03125 425 27.9375 442 13.4375 459 26.4375
+T	family:DM Serif Display;size:17	width:30;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 864 29.296875 864 17.609375 36	0 29.125 24 23.921875 48 17.921875 72 26.234375 96 23.078125 120 24.171875 144 28.9375 168 17.21875 192 26.3125 216 7.484375 240 24.59375 264 21.484375 288 9.109375 312 28.015625 336 5.09375 360 28.328125 384 24.921875 408 22.828125 432 19.015625 456 29.296875 480 24.3125 504 26.96875 528 25.625 552 24.625 576 25.375 600 25.125 624 16.015625 648 26.71875 672 7.40625 696 19.0625 720 26.796875 744 28.4375 768 25.734375 792 24.296875 816 25.6875 840 23.421875
+T	family:Google Sans Flex;size:13	width:60.5;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 238 59.328125 238 12.546875 14	0 56.140625 17 59.328125 34 35.53125 51 48.15625 68 51.90625 85 22.046875 102 50.671875 119 55.296875 136 54.109375 153 45.109375 170 49.78125 187 39.96875 204 41.375 221 38.125
+T	family:DM Serif Display;size:17	width:60.5;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 456 59.75 456 17.609375 19	0 29.125 24 41.84375 48 49.3125 72 24.171875 96 46.15625 120 33.796875 144 58.890625 168 33.109375 192 28.328125 216 57.5625 240 53 264 52.65625 288 59.75 312 41.140625 336 34.125 360 19.0625 384 55.234375 408 50.03125 432 49.109375
+T	family:Google Sans Flex;size:13	width:100;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 136 99.125 136 12.546875 8	0 96.296875 17 85.453125 34 99.125 51 98.65625 68 98.859375 85 60.375 102 95.953125 119 38.125
+T	family:DM Serif Display;size:17	width:100;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 264 96.0625 264 17.609375 11	0 74.671875 24 77.1875 48 83.65625 72 95.703125 96 28.328125 120 96.0625 144 91.78125 168 76.265625 192 60.59375 216 55.234375 240 88.03125
+T	family:Google Sans Flex;size:13	width:150;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 102 144.53125 102 12.546875 6	0 118.390625 17 141.4375 34 22.046875 51 144.53125 68 113.359375 85 137
+T	family:DM Serif Display;size:17	width:150;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 168 147.34375 168 17.609375 7	0 127.6875 24 139.828125 48 99.4375 72 147.34375 96 116.765625 120 126.9375 144 102.84375
+T	family:Google Sans Flex;size:13	width:333;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 51 306.625 51 12.546875 3	0 286.71875 17 306.625 34 82.421875
+T	family:DM Serif Display;size:17	width:333;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 72 332.953125 72 17.609375 3	0 305.515625 24 332.953125 48 248.296875
+T	family:Google Sans Flex;size:13	width:800;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 17 693.296875 17 12.546875 1	0 693.296875
+T	family:DM Serif Display;size:17	width:800;wrap:Wrap	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	894.171875 48 772.8125 48 17.609375 2	0 772.8125 24 102.84375
+T	family:Google Sans Flex;size:13	width:50;wrap:WordWrap	one two\nthree four five\n\nsix	82.84375 85 48.75 85 12.546875 5	0 47.59375 17 31.171875 34 48.75 51 0 68 16.375
+T	family:Google Sans Flex;size:13	width:90;wrap:WordWrap	one two\nthree four five\n\nsix	82.84375 68 82.84375 68 12.546875 4	0 47.59375 17 82.84375 34 0 51 16.375
+T	family:Google Sans Flex;size:13	width:200;wrap:WordWrap	one two\nthree four five\n\nsix	82.84375 68 82.84375 68 12.546875 4	0 47.59375 17 82.84375 34 0 51 16.375
+T	family:Google Sans Flex;size:13	width:50;wrap:WrapAnywhere	one two\nthree four five\n\nsix	82.84375 85 47.59375 85 12.546875 5	0 47.59375 17 46.265625 34 36.578125 51 0 68 16.375
+T	family:Google Sans Flex;size:13	width:90;wrap:WrapAnywhere	one two\nthree four five\n\nsix	82.84375 68 82.84375 68 12.546875 4	0 47.59375 17 82.84375 34 0 51 16.375
+T	family:Google Sans Flex;size:13	width:200;wrap:WrapAnywhere	one two\nthree four five\n\nsix	82.84375 68 82.84375 68 12.546875 4	0 47.59375 17 82.84375 34 0 51 16.375
+T	family:Google Sans Flex;size:13	width:50;wrap:Wrap	one two\nthree four five\n\nsix	82.84375 85 48.75 85 12.546875 5	0 47.59375 17 31.171875 34 48.75 51 0 68 16.375
+T	family:Google Sans Flex;size:13	width:90;wrap:Wrap	one two\nthree four five\n\nsix	82.84375 68 82.84375 68 12.546875 4	0 47.59375 17 82.84375 34 0 51 16.375
+T	family:Google Sans Flex;size:13	width:200;wrap:Wrap	one two\nthree four five\n\nsix	82.84375 68 82.84375 68 12.546875 4	0 47.59375 17 82.84375 34 0 51 16.375
+T	family:Google Sans Flex;size:13	width:50;wrap:WordWrap	a-b/c well-known http://example.com/path?q=1&r=2 (paren) “quoted”	396.578125 153 82.359375 153 12.546875 9	0 29.3125 17 28.03125 34 38.734375 51 33.453125 68 82.359375 85 32.171875 102 46.9375 119 42.390625 136 52.5
+T	family:Google Sans Flex;size:13	width:90;wrap:WordWrap	a-b/c well-known http://example.com/path?q=1&r=2 (paren) “quoted”	396.578125 102 82.359375 102 12.546875 6	0 60.265625 17 75.109375 34 82.359375 51 79.109375 68 42.390625 85 52.5
+T	family:Google Sans Flex;size:13	width:200;wrap:WordWrap	a-b/c well-known http://example.com/path?q=1&r=2 (paren) “quoted”	396.578125 51 161.46875 51 12.546875 3	0 134.375 17 161.46875 34 97.8125
+T	family:Google Sans Flex;size:13	width:50;wrap:WrapAnywhere	a-b/c well-known http://example.com/path?q=1&r=2 (paren) “quoted”	396.578125 153 49.421875 153 12.546875 9	0 49.421875 17 48.578125 34 47.875 51 46.1875 68 48.84375 85 46.1875 102 47.890625 119 46.71875 136 12.953125
+T	family:Google Sans Flex;size:13	width:90;wrap:WrapAnywhere	a-b/c well-known http://example.com/path?q=1&r=2 (paren) “quoted”	396.578125 85 88 85 12.546875 5	0 80.625 17 85.5 34 82.78125 51 88 68 59.671875
+T	family:Google Sans Flex;size:13	width:200;wrap:WrapAnywhere	a-b/c well-known http://example.com/path?q=1&r=2 (paren) “quoted”	396.578125 51 197.453125 51 12.546875 3	0 193.984375 17 197.453125 34 5.140625
+T	family:Google Sans Flex;size:13	width:50;wrap:Wrap	a-b/c well-known http://example.com/path?q=1&r=2 (paren) “quoted”	396.578125 187 49.609375 187 12.546875 11	0 29.3125 17 28.03125 34 38.734375 51 33.453125 68 49.609375 85 32.75 102 32.171875 119 46.9375 136 42.390625 153 47.359375 170 5.140625
+T	family:Google Sans Flex;size:13	width:90;wrap:Wrap	a-b/c well-known http://example.com/path?q=1&r=2 (paren) “quoted”	396.578125 102 82.359375 102 12.546875 6	0 60.265625 17 75.109375 34 82.359375 51 79.109375 68 42.390625 85 52.5
+T	family:Google Sans Flex;size:13	width:200;wrap:Wrap	a-b/c well-known http://example.com/path?q=1&r=2 (paren) “quoted”	396.578125 51 161.46875 51 12.546875 3	0 134.375 17 161.46875 34 97.8125
+T	family:Google Sans Flex;size:13	width:50;wrap:WordWrap	tab\there and\tthere	220.53125 68 31.171875 68 12.546875 4	0 19.5 17 26.4375 34 22.046875 51 31.171875
+T	family:Google Sans Flex;size:13	width:90;wrap:WordWrap	tab\there and\tthere	191.171875 51 80 51 12.546875 3	0 80 17 80 34 31.171875
+T	family:Google Sans Flex;size:13	width:200;wrap:WordWrap	tab\there and\tthere	191.171875 17 191.171875 17 12.546875 1	0 191.171875
+T	family:Google Sans Flex;size:13	width:50;wrap:WrapAnywhere	tab\there and\tthere	234.765625 68 43.59375 68 12.546875 4	0 19.5 17 43.59375 34 7.8125 51 31.171875
+T	family:Google Sans Flex;size:13	width:90;wrap:WrapAnywhere	tab\there and\tthere	198.453125 51 87.28125 51 12.546875 3	0 87.28125 17 84.734375 34 26.4375
+T	family:Google Sans Flex;size:13	width:200;wrap:WrapAnywhere	tab\there and\tthere	191.171875 17 191.171875 17 12.546875 1	0 191.171875
+T	family:Google Sans Flex;size:13	width:50;wrap:Wrap	tab\there and\tthere	220.53125 68 31.171875 68 12.546875 4	0 19.5 17 26.4375 34 22.046875 51 31.171875
+T	family:Google Sans Flex;size:13	width:90;wrap:Wrap	tab\there and\tthere	191.171875 51 80 51 12.546875 3	0 80 17 80 34 31.171875
+T	family:Google Sans Flex;size:13	width:200;wrap:Wrap	tab\there and\tthere	191.171875 17 191.171875 17 12.546875 1	0 191.171875
+T	family:Google Sans Flex;size:13	width:50;wrap:WordWrap	日本語のテキスト、折り返し。	181.34375 95 39 95 15.078125 5	0 39 19 38.609375 38 38.734375 57 39 76 26
+T	family:Google Sans Flex;size:13	width:90;wrap:WordWrap	日本語のテキスト、折り返し。	181.34375 57 77.734375 57 15.078125 3	0 77.609375 19 77.734375 38 26
+T	family:Google Sans Flex;size:13	width:200;wrap:WordWrap	日本語のテキスト、折り返し。	181.34375 19 181.34375 19 15.078125 1	0 181.34375
+T	family:Google Sans Flex;size:13	width:50;wrap:WrapAnywhere	日本語のテキスト、折り返し。	181.34375 95 39 95 15.078125 5	0 39 19 38.609375 38 38.734375 57 39 76 26
+T	family:Google Sans Flex;size:13	width:90;wrap:WrapAnywhere	日本語のテキスト、折り返し。	181.34375 57 77.734375 57 15.078125 3	0 77.609375 19 77.734375 38 26
+T	family:Google Sans Flex;size:13	width:200;wrap:WrapAnywhere	日本語のテキスト、折り返し。	181.34375 19 181.34375 19 15.078125 1	0 181.34375
+T	family:Google Sans Flex;size:13	width:50;wrap:Wrap	日本語のテキスト、折り返し。	181.34375 95 39 95 15.078125 5	0 39 19 38.609375 38 38.734375 57 39 76 26
+T	family:Google Sans Flex;size:13	width:90;wrap:Wrap	日本語のテキスト、折り返し。	181.34375 57 77.734375 57 15.078125 3	0 77.609375 19 77.734375 38 26
+T	family:Google Sans Flex;size:13	width:200;wrap:Wrap	日本語のテキスト、折り返し。	181.34375 19 181.34375 19 15.078125 1	0 181.34375
+T	family:Google Sans Flex;size:13	width:50;wrap:WordWrap	non breaking space zero​width soft­hyphen	248.859375 85 114.53125 85 12.546875 5	0 114.53125 17 25.296875 34 32.859375 51 27.9375 68 43.390625
+T	family:Google Sans Flex;size:13	width:90;wrap:WordWrap	non breaking space zero​width soft­hyphen	248.859375 51 114.53125 51 12.546875 3	0 114.53125 17 89.015625 34 43.390625
+T	family:Google Sans Flex;size:13	width:200;wrap:WordWrap	non breaking space zero​width soft­hyphen	244.484375 34 175.609375 34 12.546875 2	0 175.609375 17 65.953125
+T	family:Google Sans Flex;size:13	width:50;wrap:WrapAnywhere	non breaking space zero​width soft­hyphen	244.484375 102 49.53125 102 12.546875 6	0 44.875 17 48.34375 34 49.53125 51 49.34375 68 45.109375 85 7.28125
+T	family:Google Sans Flex;size:13	width:90;wrap:WrapAnywhere	non breaking space zero​width soft­hyphen	244.484375 51 85.40625 51 12.546875 3	0 85.40625 17 82.921875 34 76.15625
+T	family:Google Sans Flex;size:13	width:200;wrap:WrapAnywhere	non breaking space zero​width soft­hyphen	244.484375 34 192.09375 34 12.546875 2	0 192.09375 17 52.390625
+T	family:Google Sans Flex;size:13	width:50;wrap:Wrap	non breaking space zero​width soft­hyphen	248.859375 102 49.53125 102 12.546875 6	0 44.875 17 48.34375 34 49.53125 51 32.859375 68 27.9375 85 43.390625
+T	family:Google Sans Flex;size:13	width:90;wrap:Wrap	non breaking space zero​width soft­hyphen	248.859375 68 85.40625 68 12.546875 4	0 85.40625 17 57.34375 34 63.71875 51 43.390625
+T	family:Google Sans Flex;size:13	width:200;wrap:Wrap	non breaking space zero​width soft­hyphen	244.484375 34 175.609375 34 12.546875 2	0 175.609375 17 65.953125
+T	family:Google Sans Flex;size:13	lh:0.7	Hello\nsecond\nthird	43.3125 40.7 43.3125 40.7 12.546875 3	-5.09375 29.578125 6.78125 43.3125 18.6875 27.296875
+T	family:Google Sans Flex;size:13	lh:1.2	Hello\nsecond\nthird	43.3125 61.2 43.3125 61.2 12.546875 3	3.390625 29.578125 23.78125 43.3125 44.1875 27.296875
+T	family:Google Sans Flex;size:13	lh:1.5	Hello\nsecond\nthird	43.3125 76.5 43.3125 76.5 12.546875 3	8.5 29.578125 34 43.3125 59.5 27.296875
+T	family:Google Sans Flex;size:13	fixed:10.5	Hello\nsecond\nthird	43.3125 37.5 43.3125 37.5 12.546875 3	-6.5 29.578125 4 43.3125 14.5 27.296875
+T	family:Google Sans Flex;size:13	fixed:20	Hello\nsecond\nthird	43.3125 60 43.3125 60 12.546875 3	3 29.578125 23 43.3125 43 27.296875
+T	family:Google Sans Flex;size:13	fixed:20.3	Hello\nsecond\nthird	43.3125 60.9 43.3125 60.9 12.546875 3	3.296875 29.578125 23.59375 43.3125 43.890625 27.296875
+T	family:Google Sans Flex;size:13	width:100;wrap:WordWrap;lh:1.2	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 122.4 205.1875 122.4 12.546875 6	3.390625 96.296875 23.78125 85.453125 44.1875 99.125 64.578125 205.1875 84.984375 98.515625 105.390625 82.421875
+T	family:Google Sans Flex;size:13	width:100;wrap:WordWrap;max:2	The quick brown fox jumps over the lazy dog, and verylongwordindeedthatdoesnotfit goes  on   trailing     spaces here    	693.296875 34 96.296875 34 12.546875 2	0 96.296875 17 85.453125
+T	family:Google Sans Flex;size:13			0 17 0 17 12.546875 1	0 0
+T	family:Google Sans Flex;size:13		 	2.921875 17 2.921875 17 12.546875 1	0 2.921875
+T	family:Google Sans Flex;size:13		ab	14.765625 17 14.765625 17 12.546875 1	0 14.765625
+T	family:Google Sans Flex;size:13		ab  	20.609375 17 20.609375 17 12.546875 1	0 20.609375
+T	family:Google Sans Flex;size:13		  ab	20.609375 17 20.609375 17 12.546875 1	0 20.609375
+T	family:Google Sans Flex;size:13		a\n	6.953125 34 6.953125 17 12.546875 1	0 6.953125
+T	family:Google Sans Flex;size:13		\n	0 34 0 17 12.546875 1	0 0
+T	family:Google Sans Flex;size:13		a\tb	87.8125 17 87.8125 17 12.546875 1	0 87.8125
+T	family:Google Sans Flex;size:13		\ta	86.953125 17 86.953125 17 12.546875 1	0 86.953125
+T	family:Google Sans Flex;size:13		\n\na	6.953125 51 6.953125 51 12.546875 3	0 0 17 0 34 6.953125
+T	family:Google Sans Flex;size:13		W	13.265625 17 13.265625 17 12.546875 1	0 13.265625
+T	family:Google Sans Flex;size:13		f	4.921875 17 4.921875 17 12.546875 1	0 4.921875
+T	family:Google Sans Flex;size:20		日本語	59.953125 29 59.953125 29 23.1875 1	0 59.953125
+T	family:Google Sans Flex;size:20		😀	21.25 20 21.25 20 15.78125 1	0 21.25
+T	family:Google Sans Flex;size:20		→	16.75 26 16.75 26 19.3125 1	0 16.75
+T	family:Google Sans Flex;size:20		abc 日本	78.03125 29 78.03125 29 23.1875 1	0 78.03125
+T	family:Google Sans Flex;size:20		שלום	44.21875 26 44.21875 26 19.3125 1	0 44.21875 0 44.21875
+T	family:Google Sans Flex;size:20		مرحبا	47.21875 26 47.21875 26 19.3125 1	0 47.21875 0 47.21875
+T	family:Google Sans Flex;size:20		hi 😀	41.484375 26 41.484375 26 19.3125 1	0 41.484375
