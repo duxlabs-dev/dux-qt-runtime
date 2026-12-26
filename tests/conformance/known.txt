@@ -1,0 +1,3 @@
+# Accepted: we take more syntax than Qt on purpose.
+js/async_syntax
+js/spread

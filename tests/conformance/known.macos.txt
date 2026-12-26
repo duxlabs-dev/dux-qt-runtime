@@ -1,0 +1,5 @@
+# Accepted: a character that only loaded fonts have is drawn with one of them. Qt shows an empty box.
+text/icon_of_first_font
+text/icon_of_loaded_fonts
+# Letters that a font of icons lacks come from the system's font, up to a pixel narrower or wider than in Qt.
+text/letters_beside_icons
