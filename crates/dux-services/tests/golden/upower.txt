@@ -1,0 +1,31 @@
+== start
+true
+Battery|true|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|true|BAT0||true
+Battery|true|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|true|BAT0|battery|true
+Line Power|true|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0|line|true
+== changes
+false
+Battery|false|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0||true
+Battery|true|30.5|61|7.25|15120|0|0.5150|true|Charging|93.5|true|battery-good-symbolic|true|BAT0|battery|true
+Line Power|true|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0|line|true
+== invalidated
+false
+Battery|false|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0||true
+Battery|true|31|61|7.25|15120|0|0.5150|true|Charging|93.5|true|battery-good-symbolic|true|BAT0|battery|true
+Line Power|true|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0|line|true
+== invalid values are not taken
+false
+Battery|false|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0||true
+Battery|true|31|61|7.25|15120|0|0.5150|true|Charging|0|false|battery-good-symbolic|true|BAT0|battery|true
+Line Power|true|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0|line|true
+== added
+false
+Battery|false|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0||true
+Battery|true|31|61|7.25|15120|0|0.5150|true|Charging|0|false|battery-good-symbolic|true|BAT0|battery|true
+Line Power|true|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0|line|true
+Mouse|true|0|61|7.25|15120|0|0.0000|true|Unknown|93.5|true||false|BAT0|mouse|true
+== removed
+false
+Battery|false|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0||true
+Line Power|true|30.5|61|7.25|15120|0|0.5000|true|Discharging|93.5|true|battery-good-symbolic|false|BAT0|line|true
+Mouse|true|0|61|7.25|15120|0|0.0000|true|Unknown|93.5|true||false|BAT0|mouse|true

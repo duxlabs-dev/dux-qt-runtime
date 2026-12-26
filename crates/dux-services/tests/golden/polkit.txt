@@ -1,0 +1,67 @@
+== start
+true|false
+
+> /org/freedesktop/PolicyKit1/Authority RegisterAuthenticationAgent(("unix-session", {"session-id": "c2"}), "C.UTF-8", "/org/example/Agent")
+== a request
+true|true
+started
+Allow it?|dialog-password|org.example.act|one
+0,root,root,false|123456789,123456789,123456789,false|0,root,root,true
+0|true|Name: |true|Hello root,
+with one|false|false|false|false|false
+== flow.submit("me")
+true|true
+started
+Allow it?|dialog-password|org.example.act|one
+0,root,root,false|123456789,123456789,123456789,false|0,root,root,true
+0|true|Password: |false|Hello root,
+with one|false|false|false|false|false
+== flow.submit("wrong")
+true|true
+started,failed
+Allow it?|dialog-password|org.example.act|one
+0,root,root,false|123456789,123456789,123456789,false|0,root,root,true
+0|true|Name: |true|Hello root,
+with one|false|false|false|false|true
+== flow.submit("me")
+true|true
+started,failed
+Allow it?|dialog-password|org.example.act|one
+0,root,root,false|123456789,123456789,123456789,false|0,root,root,true
+0|true|Password: |false|Hello root,
+with one|false|false|false|false|true
+== flow.submit("right")
+true|false
+started,failed,succeeded
+> one: done
+== a request to cancel
+true|true
+started,failed,succeeded,started
+Allow it?|dialog-password|org.example.act|two
+0,root,root,false
+0|true|Name: |true|Hello root,
+with two|false|false|false|false|false
+== flow.cancelAuthenticationRequest()
+true|false
+started,failed,succeeded,started
+> two: org.freedesktop.PolicyKit1.Error.Cancelled: Authentication request cancelled by user.
+== a request that polkit cancels
+true|true
+started,failed,succeeded,started,started
+Allow it?|dialog-password|org.example.act|three
+0,root,root,false
+0|true|Name: |true|Hello root,
+with three|false|false|false|false|false
+== cancelled
+true|false
+started,failed,succeeded,started,started,cancelled
+> cancel: done
+> three: org.freedesktop.PolicyKit1.Error.Cancelled: Authentication request cancelled by agent.
+== again
+true|false
+started,failed,succeeded,started,started,cancelled
+> cancel: org.freedesktop.PolicyKit1.Error.Failed: No pending authentication request for cookie 'three'
+== nobody could
+true|false
+started,failed,succeeded,started,started,cancelled
+> four: org.freedesktop.PolicyKit1.Error.Cancelled: Error requesting authentication: no supported identities available.

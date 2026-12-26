@@ -1,0 +1,140 @@
+== start
+Full|full|true|true|true|true|true|true|true|true|true|true|false|5.5|true|243.123|true|0.75|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+== player.raise()
+Full|full|true|true|true|true|true|true|true|true|true|true|false|5.5|true|243.123|true|0.75|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Raise()
+== player.quit()
+Full|full|true|true|true|true|true|true|true|true|true|true|false|5.5|true|243.123|true|0.75|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Quit()
+== player.openUri('file:///a')
+Full|full|true|true|true|true|true|true|true|true|true|true|false|5.5|true|243.123|true|0.75|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 OpenUri("file:///a")
+== player.next()
+Full|full|true|true|true|true|true|true|true|true|true|true|false|5.5|true|243.123|true|0.75|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Next()
+== player.previous()
+Full|full|true|true|true|true|true|true|true|true|true|true|false|5.5|true|243.123|true|0.75|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Previous()
+== player.seek(-1.23456)
+Full|full|true|true|true|true|true|true|true|true|true|true|false|5.5|true|243.123|true|0.75|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Seek(I64(-1234000))
+== player.position = 12.3456
+Full|full|true|true|true|true|true|true|true|true|true|true|false|12.345|true|243.123|true|0.75|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 SetPosition(/track/first, I64(12345000))
+== player.volume = 0.3
+Full|full|true|true|true|true|true|true|true|true|true|true|false|12.345|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Volume = F64(0.3)
+== player.stop()
+Full|full|true|true|true|true|true|true|true|true|true|true|false|12.345|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Stop()
+== player.pause()
+Full|full|true|true|true|true|true|true|true|true|true|true|false|12.345|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+== player.togglePlaying()
+Full|full|true|true|true|true|true|true|true|true|true|true|false|12.345|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Track|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Play()
+== player.loopState = MprisLoopState.Playlist
+Full|full|true|true|true|true|true|true|true|true|true|true|false|12.345|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Playlist|true|1|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 LoopStatus = "Playlist"
+== player.rate = 1.5
+Full|full|true|true|true|true|true|true|true|true|true|true|false|12.345|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Playlist|true|1.5|0.5|2|false|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Rate = F64(1.5)
+== player.rate = 9
+Full|full|true|true|true|true|true|true|true|true|true|true|false|12.345|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Playlist|true|1.5|0.5|2|false|true|file,http|audio/ogg
+
+== player.shuffle = true
+Full|full|true|true|true|true|true|true|true|true|true|true|false|12.345|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Shuffle = Bool(true)
+== player.fullscreen = true
+Full|full|true|true|true|true|true|true|true|true|true|true|true|12.345|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Fullscreen = Bool(true)
+== playing
+Full|full|true|true|true|true|true|true|true|true|true|true|true|moving|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Playing|true|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+
+== player.togglePlaying()
+Full|full|true|true|true|true|true|true|true|true|true|true|true|moving|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Playing|true|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Pause()
+== player.playbackState = MprisPlaybackState.Paused
+Full|full|true|true|true|true|true|true|true|true|true|true|true|moving|true|243.123|true|0.3|true|1|first|One, Two|Album|Three|file:///cover.png|Playing|true|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+
+> /org/mpris/MediaPlayer2 Pause()
+== another track
+Full|full|true|true|true|true|true|true|true|true|true|true|true|moving|true|243.123|true|0.3|true|2|second|One, Two|Album|Three|file:///cover.png|Playing|true|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second
+== paused
+Full|full|true|true|true|true|true|true|true|true|true|true|true|7|true|243.123|true|0.3|true|2|second|One, Two|Album|Three|file:///cover.png|Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second
+== same track, more metadata
+Full|full|true|true|true|true|true|true|true|true|true|true|true|7|true|243.123|true|0.3|true|2|second|One, Two|Album|Three|file:///cover.png|Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second
+== only the title changes
+Full|full|true|true|true|true|true|true|true|true|true|true|true|7|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== player.position = 20
+Full|full|true|true|true|true|true|true|true|true|true|true|true|20|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+> /org/mpris/MediaPlayer2 Seek(I64(13000000))
+== seeked
+Full|full|true|true|true|true|true|true|true|true|true|true|true|33|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== nothing allowed
+Full|full|false|false|false|false|false|false|false|true|true|true|true|33|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== player.next()
+Full|full|false|false|false|false|false|false|false|true|true|true|true|33|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== player.play()
+Full|full|false|false|false|false|false|false|false|true|true|true|true|33|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== player.stop()
+Full|full|false|false|false|false|false|false|false|true|true|true|true|33|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== player.seek(-1.23456)
+Full|full|false|false|false|false|false|false|false|true|true|true|true|33|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== player.position = 20
+Full|full|false|false|false|false|false|false|false|true|true|true|true|33|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== player.volume = 0.3
+Full|full|false|false|false|false|false|false|false|true|true|true|true|33|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== player.shuffle = true
+Full|full|false|false|false|false|false|false|false|true|true|true|true|33|true|0|true|0.3|true|3|third|||||Paused|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== stopped
+Full|full|false|false|false|false|false|false|false|true|true|true|true|0|true|0|true|0.3|true|3|third|||||Stopped|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== a player with little
+Bare||true|false|false|false|false|false|false|false|false|false|false|0|false|none|false|1|false|0||||||Stopped|false|None|false|1|1|1|false|false||
+Full|full|false|false|false|false|false|false|false|true|true|true|true|0|true|0|true|0.3|true|3|third|||||Stopped|false|Playlist|true|1.5|0.5|2|true|true|file,http|audio/ogg
+track first;post second;track second;post third
+== the first is gone
+Bare||true|false|false|false|false|false|false|false|false|false|false|0|false|none|false|1|false|0||||||Stopped|false|None|false|1|1|1|false|false||
+track first;post second;track second;post third
+== player.volume = 0.3
+Bare||true|false|false|false|false|false|false|false|false|false|false|0|false|none|false|1|false|0||||||Stopped|false|None|false|1|1|1|false|false||
+track first;post second;track second;post third
+== player.position = 20
+Bare||true|false|false|false|false|false|false|false|false|false|false|0|false|none|false|1|false|0||||||Stopped|false|None|false|1|1|1|false|false||
+track first;post second;track second;post third
+== player.raise()
+Bare||true|false|false|false|false|false|false|false|false|false|false|0|false|none|false|1|false|0||||||Stopped|false|None|false|1|1|1|false|false||
+track first;post second;track second;post third
+== no player
+track first;post second;track second;post third

@@ -1,0 +1,199 @@
+== start
+hci0
+/org/bluez/hci0|hci0|Laptop|true|Enabled|false|180|false|true|0|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== adapter.discoverable = true
+hci0
+/org/bluez/hci0|hci0|Laptop|true|Enabled|true|180|false|true|0|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0 Discoverable = Bool(true)
+== adapter.discoverable = true
+hci0
+/org/bluez/hci0|hci0|Laptop|true|Enabled|true|180|false|true|0|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== adapter.discoverableTimeout = 30
+hci0
+/org/bluez/hci0|hci0|Laptop|true|Enabled|true|30|false|true|0|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0 DiscoverableTimeout = U32(30)
+== adapter.discovering = false
+hci0
+/org/bluez/hci0|hci0|Laptop|true|Enabled|true|30|false|true|0|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== adapter.discovering = true
+hci0
+/org/bluez/hci0|hci0|Laptop|true|Enabled|true|30|false|true|0|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0 StartDiscovery()
+== adapter.pairable = false
+hci0
+/org/bluez/hci0|hci0|Laptop|true|Enabled|true|30|false|false|0|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0 Pairable = Bool(false)
+== adapter.pairableTimeout = 5
+hci0
+/org/bluez/hci0|hci0|Laptop|true|Enabled|true|30|false|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0 PairableTimeout = U32(5)
+== adapter.enabled = false
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Enabled|true|30|false|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0 Powered = Bool(false)
+== discovering
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Enabled|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== adapter.discovering = false
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Enabled|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0 StopDiscovery()
+== blocked
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Blocked|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== adapter.enabled = true
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Blocked|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== power state
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Enabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== power state
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== invalid power state
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== device.trusted = true
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|true|false|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0/dev_AA Trusted = Bool(true)
+== device.blocked = true
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Headset|Headset|audio-headset|Disconnected|false|false|false|false|true|true|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0/dev_AA Blocked = Bool(true)
+== device.name = 'Mine'
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Disconnected|false|false|false|false|true|true|false|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0/dev_AA Alias = "Mine"
+== device.wakeAllowed = true
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Disconnected|false|false|false|false|true|true|true|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0/dev_AA WakeAllowed = Bool(true)
+== device.disconnect()
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Disconnected|false|false|false|false|true|true|true|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== device.connect()
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connecting|false|false|false|false|true|true|true|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0/dev_AA Connect()
+== device.connected = true
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connecting|false|false|false|false|true|true|true|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== connected
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connected|true|false|false|false|true|true|true|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== device.disconnect()
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connected|true|false|false|false|true|true|true|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0/dev_AA Disconnect()
+== device.connected = true
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connected|true|false|false|false|true|true|true|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== device.cancelPair()
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connected|true|false|false|false|true|true|true|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== device.pair()
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connected|true|false|false|false|true|true|true|true|0.870|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0/dev_AA Pair()
+== paired
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connected|true|true|true|false|true|true|true|true|0.500|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== device.pair()
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connected|true|true|true|false|true|true|true|true|0.500|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== device.forget()
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connected|true|true|true|false|true|true|true|true|0.500|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+> /org/bluez/hci0 RemoveDevice(/org/bluez/hci0/dev_AA)
+== no battery
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connected|true|true|true|false|true|true|true|false|0.000|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== a battery again
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|2
+/org/bluez/hci0/dev_AA|AA|Mine|Headset|audio-headset|Connected|true|true|true|false|true|true|true|true|1.000|hci0
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== a device is gone
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|1
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+== a device of an adapter to come
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|1
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+/org/bluez/hci1/dev_CC|CC|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|none
+== the adapter
+hci0
+/org/bluez/hci0|hci0|Laptop|false|Disabling|true|30|true|false|5|1
+/org/bluez/hci1|hci1|Laptop|true|Enabled|false|180|false|true|0|1
+/org/bluez/hci0/dev_BB|BB|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci0
+/org/bluez/hci1/dev_CC|CC|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci1
+== the first adapter is gone
+hci1
+/org/bluez/hci1|hci1|Laptop|true|Enabled|false|180|false|true|0|1
+/org/bluez/hci1/dev_CC|CC|Headset|Headset|audio-headset|Disconnected|false|false|false|false|false|false|false|false|0.000|hci1

@@ -1,0 +1,14 @@
+== start
+PowerSaver|false|Invalid
+== PowerProfiles.profile = PowerProfile.Performance
+PowerSaver|false|Invalid
+== PowerProfiles.profile = PowerProfile.Balanced
+Balanced|false|Invalid
+> /org/freedesktop/UPower/PowerProfiles ActiveProfile = "balanced"
+== changes
+Balanced|true|LapDetected|Performance,game,fun
+== PowerProfiles.profile = PowerProfile.Performance
+Performance|true|LapDetected|Performance,game,fun
+> /org/freedesktop/UPower/PowerProfiles ActiveProfile = "performance"
+== invalid values are not taken
+Performance|true|LapDetected|Performance,game,fun

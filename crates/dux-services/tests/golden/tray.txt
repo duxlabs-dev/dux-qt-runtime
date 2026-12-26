@@ -1,0 +1,99 @@
+== an item by its name alone
+one|Title|1|3|image://icon/mail|||true|false
+== one of another application
+one|Title|1|3|image://icon/mail|||true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+== again, and some that aren't there
+one|Title|1|3|image://icon/mail|||true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+== new icons
+one|Title|1|3|image://icon/mail-new|||true|false
+Two|Title|1|0|image://icon/two|Tip|More of it|false|true
+== overlays
+one|Title|1|3|image://icon/mail-new|||true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+== the theme path is known now
+one|Title|1|3|image://icon/mail-new|||true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+== attention
+one|Title|2|3|image://icon/mail-attention|||true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+== invalid status
+one|Title|2|3|image://icon/mail-attention|||true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+== title and tooltip
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+== find('one').activate()
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+> /StatusNotifierItem Activate(I32(0), I32(0))
+== find('one').secondaryActivate()
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+> /StatusNotifierItem SecondaryActivate(I32(0), I32(0))
+== find('one').scroll(-3, true)
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+> /StatusNotifierItem Scroll(I32(-3), "horizontal")
+== find('one').scroll(5, false)
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+> /StatusNotifierItem Scroll(I32(5), "vertical")
+== open('one')
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+-|Open _ it_|true|false|image://icon/document-open?path=/icons:/more|None|Unchecked|false
+-||true|true||None|Unchecked|false
+-|Check|true|false||CheckBox|Checked|false
+-|Sub|true|false||None|Unchecked|true
+> /Menu AboutToShow(I32(0))
+> /Menu GetLayout(I32(0), I32(-1), [])
+> /Menu Event(I32(0), "opened", I32(0), U32(TIME))
+== openSubmenu()
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+-|Open _ it_|true|false|image://icon/document-open?path=/icons:/more|None|Unchecked|false
+-||true|true||None|Unchecked|false
+-|Check|true|false||CheckBox|Checked|false
+-|Sub|true|false||None|Unchecked|true
+--|Radio|false|false||RadioButton|Unchecked|false
+--|Odd|true|false||None|PartiallyChecked|false
+> /Menu Event(I32(4), "opened", I32(0), U32(TIME))
+== opener.children.values[0].triggered()
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+-|Open _ it_|true|false|image://icon/document-open?path=/icons:/more|None|Unchecked|false
+-||true|true||None|Unchecked|false
+-|Check|true|false||CheckBox|Checked|false
+-|Sub|true|false||None|Unchecked|true
+--|Radio|false|false||RadioButton|Unchecked|false
+--|Odd|true|false||None|PartiallyChecked|false
+> /Menu Event(I32(1), "clicked", I32(0), U32(TIME))
+== the menu changes
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+-|Sub|true|false||None|Unchecked|true
+--|Other|true|false||None|Unchecked|false
+-||true|true||None|Unchecked|false
+-|Check|true|false||CheckBox|Checked|false
+-|Last|true|false|drawn|None|Unchecked|false
+> /Menu GetLayout(I32(0), I32(-1), [])
+== an entry changes entirely
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+-|Sub|true|false||None|Unchecked|true
+--|Other|true|false||None|Unchecked|false
+-||true|true||None|Unchecked|false
+-|Changed|false|false||CheckBox|Unchecked|false
+-|Shown|true|false||None|Unchecked|false
+-|Last|true|false||None|Unchecked|false
+== close()
+one|Other|2|3|image://icon/mail-attention|A|B|true|false
+Two|Title|1|0|drawn|Tip|More of it|false|true
+> /Menu Event(I32(4), "closed", I32(0), U32(TIME))
+> /Menu Event(I32(0), "closed", I32(0), U32(TIME))
+== an application ends
+Two|Title|1|0|drawn|Tip|More of it|false|true
+== another gives up its name
+

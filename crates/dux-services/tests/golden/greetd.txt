@@ -1,0 +1,177 @@
+== start
+true|Inactive|
+
+== Greetd.respond("early")
+true|Inactive|
+
+== Greetd.launch(["early"], ["A=1"], false)
+true|Inactive|
+
+== Greetd.createSession("")
+true|Inactive|
+
+== Greetd.createSession("joe")
+true|Authenticating|joe
+
+> {"type":"create_session","username":"joe"}
+== a visible prompt
+true|Authenticating|joe
+message Name: false true true Authenticating
+== Greetd.respond("Joë")
+true|Authenticating|joe
+message Name: false true true Authenticating
+> {"response":"Joë","type":"post_auth_message_response"}
+== Greetd.respond("twice")
+true|Authenticating|joe
+message Name: false true true Authenticating
+== information
+true|Authenticating|joe
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+> {"type":"post_auth_message_response"}
+== an error
+true|Authenticating|joe
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+> {"type":"post_auth_message_response"}
+== a secret prompt
+true|Authenticating|joe
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+== Greetd.respond("wrong")
+true|Authenticating|joe
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+> {"response":"wrong","type":"post_auth_message_response"}
+== a wrong password
+true|Inactive|joe
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+> {"type":"cancel_session"}
+== the end of that session
+true|Inactive|joe
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+== Greetd.createSession("ann")
+true|Authenticating|ann
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+> {"type":"create_session","username":"ann"}
+== Greetd.cancelSession()
+true|Inactive|ann
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+> {"type":"cancel_session"}
+== Greetd.createSession("bob")
+true|Authenticating|bob
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+> {"type":"create_session","username":"bob"}
+== late responses
+true|Authenticating|bob
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+message Password: false true false Authenticating
+== Greetd.respond("right")
+true|Authenticating|bob
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+message Password: false true false Authenticating
+> {"response":"right","type":"post_auth_message_response"}
+== a failure
+true|Inactive|bob
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+message Password: false true false Authenticating
+error It broke
+== Greetd.createSession("eve")
+true|Authenticating|eve
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+message Password: false true false Authenticating
+error It broke
+> {"type":"create_session","username":"eve"}
+== a session from before
+true|Authenticating|eve
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+message Password: false true false Authenticating
+error It broke
+> {"type":"cancel_session"}
+> {"type":"create_session","username":"eve"}
+== no session any more
+true|Authenticating|eve
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+message Password: false true false Authenticating
+error It broke
+== no password
+true|Ready to Launch|eve
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+message Password: false true false Authenticating
+error It broke
+ready Ready to Launch
+== Greetd.launch(["sway"], ["A=1"], false)
+true|Launching|eve
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+message Password: false true false Authenticating
+error It broke
+ready Ready to Launch
+> {"cmd":["sway"],"env":["A=1"],"type":"start_session"}
+== launched
+true|Launched|eve
+message Name: false true true Authenticating
+message Hello false false true Authenticating
+message Finger not read true false true Authenticating
+message Password: false true false Authenticating
+failure No
+message Password: false true false Authenticating
+error It broke
+ready Ready to Launch
+launched Launched

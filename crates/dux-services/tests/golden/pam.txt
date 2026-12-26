@@ -1,0 +1,304 @@
+== pam.respond("early")
+false||false|false|false
+
+== begin("permit", "root")
+false||false|false|false
+completed Success
+== begin("deny", "root")
+false||false|false|false
+completed Success
+completed Failed
+== begin("tries", "root")
+false||false|false|true
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+== begin("unavailable", "root")
+false||false|false|true
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+== begin("broken", "root")
+false||false|false|true
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+== begin("empty", "root")
+false||false|false|true
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+== begin("missing", "root")
+false||false|false|true
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+== begin("permit", "nobody-has-this-name")
+false||false|false|true
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+== begin("password", "root")
+true|Password: |false|true|false
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+== pam.respond("right")
+false||false|false|false
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+completed Success
+== begin("password", "root")
+true|Password: |false|true|false
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+completed Success
+Hello root of password,false,false,true
+Password: ,false,true,false
+== pam.respond("wrong")
+false||false|false|false
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+completed Success
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+== begin("password", "root")
+true|Password: |false|true|false
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+completed Success
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+== pam.respond("")
+false||false|false|false
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+completed Success
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+== begin("password", "root")
+true|Password: |false|true|false
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+completed Success
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+== pam.respond("rïght")
+false||false|false|false
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+completed Success
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+== begin("password", "root")
+true|Password: |false|true|false
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+completed Success
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+== pam.abort()
+false||false|false|false
+completed Success
+completed Failed
+auth=maxtries,false,false,true
+completed The authentication method has no more attempts available
+auth=authinfo_unavail,false,false,true
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+completed Success
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false
+error Failed to try authenticating
+completed Error occurred while authenticating
+Hello root of password,false,false,true
+Password: ,false,true,false

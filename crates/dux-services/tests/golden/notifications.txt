@@ -1,0 +1,119 @@
+["persistence", "body", "body-markup", "actions", "icon-static", "inline-reply", "x-one", "x-two"] quickshell quickshell 1.2
+== nothing
+
+== plain
+plain|<b>body</b>|app|icon|5000|Normal||false|false|false|||false|||false
+
+notified 0
+== not tracked
+plain|<b>body</b>|app|icon|5000|Normal||false|false|false|||false|||false
+
+notified 1
+signal NotificationClosed 1 U32(2)
+== hints
+plain|<b>body</b>|app|icon|5000|Normal||false|false|false|||false|||false
+hints|<b>body</b>|app|icon|5000|Critical|default:Open,other:Other|false|true|true|org.app|file:///a.png|false||action-icons=false,desktop-entry=org.app,image-path=file:///a.png,resident=true,transient=1,urgency=2,x=12|false
+
+notified 2
+== replaced
+again|<b>body</b>|app|icon|5000|Normal|a:A,b:B|false|false|false|||true|Say||false
+hints|<b>body</b>|app|icon|5000|Critical|default:Open,other:Other|false|true|true|org.app|file:///a.png|false||action-icons=false,desktop-entry=org.app,image-path=file:///a.png,resident=true,transient=1,urgency=2,x=12|false
+
+notified 0
+== odd actions
+again|<b>body</b>|app|icon|5000|Low|a:A,b:B|false|false|false|||true|Say|urgency=0|false
+hints|<b>body</b>|app|icon|5000|Critical|default:Open,other:Other|false|true|true|org.app|file:///a.png|false||action-icons=false,desktop-entry=org.app,image-path=file:///a.png,resident=true,transient=1,urgency=2,x=12|false
+
+notified 0
+== fewer actions
+again|<b>body</b>|app|icon|5000|Normal|a:Ah|false|false|false|||true|Say||false
+hints|<b>body</b>|app|icon|5000|Critical|default:Open,other:Other|false|true|true|org.app|file:///a.png|false||action-icons=false,desktop-entry=org.app,image-path=file:///a.png,resident=true,transient=1,urgency=2,x=12|false
+
+notified 0
+== replacing one that never was
+again|<b>body</b>|app|icon|5000|Normal|a:Ah|false|false|false|||true|Say||false
+hints|<b>body</b>|app|icon|5000|Critical|default:Open,other:Other|false|true|true|org.app|file:///a.png|false||action-icons=false,desktop-entry=org.app,image-path=file:///a.png,resident=true,transient=1,urgency=2,x=12|false
+new|<b>body</b>|app|icon|5000|Normal||false|false|false|||false|||false
+
+notified 3
+== pixels
+again|<b>body</b>|app|icon|5000|Normal|a:Ah|false|false|false|||true|Say||false
+hints|<b>body</b>|app|icon|5000|Critical|default:Open,other:Other|false|true|true|org.app|file:///a.png|false||action-icons=false,desktop-entry=org.app,image-path=file:///a.png,resident=true,transient=1,urgency=2,x=12|false
+new|<b>body</b>|app|icon|5000|Normal||false|false|false|||false|||false
+pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||pixels|false||image-path=file:///unused|false
+bad pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/face-smile|false||image_path=face-smile|false
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+
+notified 4
+notified 5
+notified 6
+== closed by the application
+again|<b>body</b>|app|icon|5000|Normal|a:Ah|false|false|false|||true|Say||false
+hints|<b>body</b>|app|icon|5000|Critical|default:Open,other:Other|false|true|true|org.app|file:///a.png|false||action-icons=false,desktop-entry=org.app,image-path=file:///a.png,resident=true,transient=1,urgency=2,x=12|false
+pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||pixels|false||image-path=file:///unused|false
+bad pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/face-smile|false||image_path=face-smile|false
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+new CloseRequested
+signal NotificationClosed 3 U32(3)
+== wrong arguments
+again|<b>body</b>|app|icon|5000|Normal|a:Ah|false|false|false|||true|Say||false
+hints|<b>body</b>|app|icon|5000|Critical|default:Open,other:Other|false|true|true|org.app|file:///a.png|false||action-icons=false,desktop-entry=org.app,image-path=file:///a.png,resident=true,transient=1,urgency=2,x=12|false
+pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||pixels|false||image-path=file:///unused|false
+bad pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/face-smile|false||image_path=face-smile|false
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+new CloseRequested
+org.freedesktop.DBus.Error.UnknownMethod
+org.freedesktop.DBus.Error.UnknownMethod
+== find('hints').actions[0].invoke()
+again|<b>body</b>|app|icon|5000|Normal|a:Ah|false|false|false|||true|Say||false
+hints|<b>body</b>|app|icon|5000|Critical|default:Open,other:Other|false|true|true|org.app|file:///a.png|false||action-icons=false,desktop-entry=org.app,image-path=file:///a.png,resident=true,transient=1,urgency=2,x=12|false
+pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||pixels|false||image-path=file:///unused|false
+bad pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/face-smile|false||image_path=face-smile|false
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+new CloseRequested
+signal ActionInvoked 2 "default"
+== find('hints').expire()
+again|<b>body</b>|app|icon|5000|Normal|a:Ah|false|false|false|||true|Say||false
+pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||pixels|false||image-path=file:///unused|false
+bad pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/face-smile|false||image_path=face-smile|false
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+new CloseRequested;hints Expired
+signal NotificationClosed 2 U32(1)
+== find('again').actions[0].invoke()
+pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||pixels|false||image-path=file:///unused|false
+bad pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/face-smile|false||image_path=face-smile|false
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+new CloseRequested;hints Expired;again Dismissed
+signal ActionInvoked 0 "a"
+signal NotificationClosed 0 U32(2)
+== find('pixels').dismiss()
+bad pixels|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/face-smile|false||image_path=face-smile|false
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+new CloseRequested;hints Expired;again Dismissed;pixels Dismissed
+signal NotificationClosed 4 U32(2)
+== find('bad pixels').tracked = false
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+new CloseRequested;hints Expired;again Dismissed;pixels Dismissed;bad pixels Dismissed
+signal NotificationClosed 5 U32(2)
+== replies
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+ask|<b>body</b>|app|icon|5000|Normal||false|false|false|||true|Answer||false
+ask twice|<b>body</b>|app|icon|5000|Normal||false|true|false|||true|Answer|resident=true|false
+new CloseRequested;hints Expired;again Dismissed;pixels Dismissed;bad pixels Dismissed
+notified 7
+notified 8
+== find('ask').sendInlineReply('yes')
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+ask twice|<b>body</b>|app|icon|5000|Normal||false|true|false|||true|Answer|resident=true|false
+new CloseRequested;hints Expired;again Dismissed;pixels Dismissed;bad pixels Dismissed;ask Dismissed
+signal NotificationReplied 7 "yes"
+signal NotificationClosed 7 U32(2)
+== find('ask twice').sendInlineReply('yes')
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+ask twice|<b>body</b>|app|icon|5000|Normal||false|true|false|||true|Answer|resident=true|false
+new CloseRequested;hints Expired;again Dismissed;pixels Dismissed;bad pixels Dismissed;ask Dismissed
+signal NotificationReplied 8 "yes"
+== find('no name').sendInlineReply('yes')
+no name|<b>body</b>|app|icon|5000|Normal||false|false|false||image://icon/|false||image-path=|false
+ask twice|<b>body</b>|app|icon|5000|Normal||false|true|false|||true|Answer|resident=true|false
+new CloseRequested;hints Expired;again Dismissed;pixels Dismissed;bad pixels Dismissed;ask Dismissed

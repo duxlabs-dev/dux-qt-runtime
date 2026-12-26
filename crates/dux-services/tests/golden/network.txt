@@ -1,0 +1,334 @@
+== start
+NetworkManager|true|true|true|false|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+== Networking.checkConnectivity()
+NetworkManager|true|true|true|false|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+== Networking.connectivityCheckEnabled = true
+NetworkManager|true|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /org/freedesktop/NetworkManager ConnectivityCheckEnabled = Bool(true)
+== Networking.checkConnectivity()
+NetworkManager|true|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /org/freedesktop/NetworkManager CheckConnectivity()
+== Networking.wifiEnabled = false
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /org/freedesktop/NetworkManager WirelessEnabled = Bool(false)
+== device('wlan0').autoconnect = false
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|false|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /device/2 Autoconnect = Bool(false)
+== device('wlan0').nmManaged = false
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /device/2 Managed = Bool(false)
+== device('wlan0').disconnect()
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+== device('wlan0').scannerEnabled = true
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /device/2 RequestScan({})
+== network('eth0').connect()
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /org/freedesktop/NetworkManager ActivateConnection(/settings/1, /device/1, /)
+== network('eth0').disconnect()
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+== network('Cafe').connect()
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /org/freedesktop/NetworkManager AddAndActivateConnection({}, /device/2, /ap/3)
+== network('Cafe').connectWithPsk('secret')
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+== network('Home').connect()
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /org/freedesktop/NetworkManager ActivateConnection(/settings/3, /device/2, /)
+== network('Home').connectWithSettings(profile('Home old'))
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /org/freedesktop/NetworkManager ActivateConnection(/settings/2, /device/2, /)
+== network('Home').connectWithPsk('secret')
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /settings/3 Update({"802-11-wireless": {"mode": "infrastructure", "ssid": Bytes([72, 111, 109, 101])}, "802-11-wireless-security": {"key-mgmt": "sae", "psk": "secret"}, "connection": {"id": "Home new", "timestamp": U64(20), "uuid": "uuid-Home new"}})
+> /org/freedesktop/NetworkManager ActivateConnection(/settings/3, /device/2, /)
+== network('Far away').connect()
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /org/freedesktop/NetworkManager ActivateConnection(/settings/4, /device/2, /)
+== network('Home').forget()
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /settings/2 Delete()
+> /settings/3 Delete()
+== profile('Away').clearSecrets()
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /settings/4 ClearSecrets()
+== profile('Away').forget()
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /settings/4 Delete()
+== profile('Home old').write(changes)
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+> /settings/2 Update({"802-11-wireless": {"mode": "infrastructure", "mtu": I32(9), "ssid": Bytes([72, 111, 109, 101])}, "connection": {"autoconnect": Bool(false), "id": "Renamed", "timestamp": U64(10), "uuid": "uuid-Home old"}, "ipv4": {"dns": [U32(1), U32(2)], "dns-search": ["example.org"]}, "ipv6": {"addresses": [(Bytes([97]), U32(64), Bytes([98]))]}})
+== an access point appears
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+-Neighbour|false|false|Disconnected|false||0.20|WPA2
+== network('Neighbour').connectWithPsk('secret')
+NetworkManager|false|true|true|true|Connection intercepted by a captive portal
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+-Neighbour|false|false|Disconnected|false||0.20|WPA2
+> /org/freedesktop/NetworkManager AddAndActivateConnection({"802-11-wireless-security": {"psk": "secret"}}, /device/2, /ap/4)
+== connectivity
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+-Neighbour|false|false|Disconnected|false||0.20|WPA2
+== it connects
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Connecting|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+-Neighbour|false|true|Connecting|true|Neighbour/uuid-Neighbour|0.20|WPA2
+== with a wrong password
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Connecting|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+-Neighbour|false|true|Disconnected|false|Neighbour/uuid-Neighbour|0.20|WPA2
+Secrets were required but not provided
+== and is forgotten
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|false|Disconnected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|false|true|Disconnected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.80|WPA3
+-Neighbour|false|false|Disconnected|false||0.20|WPA2
+Secrets were required but not provided
+== connected
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.41|WPA2
+-Neighbour|false|false|Disconnected|false||0.20|WPA2
+Secrets were required but not provided
+== network('Home').connect()
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.41|WPA2
+-Neighbour|false|false|Disconnected|false||0.20|WPA2
+Secrets were required but not provided
+== network('Home').disconnect()
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.41|WPA2
+-Neighbour|false|false|Disconnected|false||0.20|WPA2
+Secrets were required but not provided
+> /device/2 Disconnect()
+== a weaker signal
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Station|true
+-Cafe|false|false|Disconnected|false||0.55|Open
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.33|WPA2
+-Neighbour|false|false|Disconnected|false||0.20|WPA2
+Secrets were required but not provided
+== device('wlan0').scannerEnabled = false
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Home old/uuid-Home old|0.33|WPA2
+Secrets were required but not provided
+== a renamed profile
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Renamed/uuid-Renamed|0.33|WPA2
+Secrets were required but not provided
+== access points disappear
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnected|true|true|1000|true
+-eth0|false|true|Disconnected|false|Wire/uuid-Wire
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Renamed/uuid-Renamed|0.00|WPA2
+Secrets were required but not provided
+== no cable
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Unknown|true|true|0|false
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Renamed/uuid-Renamed|0.00|WPA2
+Secrets were required but not provided
+== all states
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Disconnecting|true|true|0|false
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Station|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Renamed/uuid-Renamed|0.00|WPA2
+Secrets were required but not provided
+== states that aren't
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Unknown|true|true|0|false
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Unknown|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Renamed/uuid-Renamed|0.00|WPA2
+Secrets were required but not provided
+== a device is gone
+NetworkManager|false|true|true|true|Full internet connectivity
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Unknown|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Renamed/uuid-Renamed|0.00|WPA2
+Secrets were required but not provided
+== and there again
+NetworkManager|false|true|true|true|Full internet connectivity
+Wired|eth0|AA:BB:CC:DD:EE:FF|false|Unknown|true|true|0|false
+Wifi|wlan0|AA:BB:CC:DD:EE:FF|true|Connected|false|false|Unknown|false
+-Far away|false|true|Disconnected|false|Away/uuid-Away|0.00|WPA2 Enterprise
+-Home|true|true|Connected|false|Home new/uuid-Home new,Renamed/uuid-Renamed|0.00|WPA2
+Secrets were required but not provided
