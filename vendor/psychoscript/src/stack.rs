@@ -26,6 +26,41 @@ pub(crate) fn same_value(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// The lines of a `stack` in Qt's form, `name@file:line`, without a header.
+fn qt_lines(trace: &str) -> String {
+    let mut text = String::new();
+    for frame in trace.lines().filter_map(|l| l.strip_prefix("    at ")) {
+        let (name, place) = match frame.strip_suffix(')').and_then(|f| f.rsplit_once(" (")) {
+            Some((name, place)) => (name, place),
+            None => ("", frame),
+        };
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        if let Some(line) = place.strip_prefix("<eval>:") {
+            text.push_str("%entry@eval code:");
+            text.push_str(line.split(':').next().unwrap_or(line));
+            continue;
+        }
+        if name != "<anonymous>" {
+            let accessor = name.strip_prefix("get ").or_else(|| name.strip_prefix("set "));
+            text.push_str(accessor.unwrap_or(name));
+        }
+        text.push('@');
+        text.push_str(place.rsplit_once(':').map_or(place, |(line, _)| line));
+    }
+    text
+}
+
+fn host_line(f: &crate::HostFrame) -> String {
+    let (file, line, column) = (&f.file, f.line, f.column);
+    match &f.name {
+        Some(name) if name.is_empty() => format!("\n    at <anonymous> ({file}:{line}:{column})"),
+        Some(name) => format!("\n    at {name} ({file}:{line}:{column})"),
+        None => format!("\n    at {file}:{line}:{column}"),
+    }
+}
+
 impl Vm {
     /// The program frames on the stack as `stack` lines, innermost first: a function's by its `name` (or
     /// `<anonymous>`), the program's own without one, each at the site it is at. Native frames are left out, and with
@@ -47,11 +82,26 @@ impl Vm {
     ) -> String {
         let mut trace = String::new();
         let mut shown = 0;
+        // A failure in the host's own script is one of whoever called it.
+        let hidden = self.live.as_ref().and_then(|l| l.hidden);
+        let top = top.filter(|_| hidden != Some(top_source));
+        let mut hosts = match (&self.live, settled) {
+            (Some(live), None) => crate::live_session::scope_host(live.live_id)
+                .map(|h| h.frames())
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
         // The coroutine whose promise the async walk follows.
         let mut root = None;
         match settled {
             None => {
                 for i in (0..self.frames.len()).rev() {
+                    while shown < STACK_LIMIT
+                        && let Some(f) = hosts.pop_if(|f| f.depth > i)
+                    {
+                        trace.push_str(&host_line(&f));
+                        shown += 1;
+                    }
                     if shown == STACK_LIMIT {
                         break;
                     }
@@ -74,6 +124,12 @@ impl Vm {
                     trace.push_str(&self.stack_line_as(at, name.as_deref(), false, source));
                     shown += 1;
                 }
+                while shown < STACK_LIMIT
+                    && let Some(f) = hosts.pop()
+                {
+                    trace.push_str(&host_line(&f));
+                    shown += 1;
+                }
                 root = match self.frames.first().map(|f| &f.kind) {
                     Some(FrameKind::Async(c)) => Some(*c),
                     _ => None,
@@ -83,7 +139,7 @@ impl Vm {
                 if let (Some(top), Some(c)) = (top, self.awaiter(p))
                     && let Some((func, pc, callee)) = self.parked_frame(c)
                     && func.source() == top_source
-                    && func.meta.pos.get(pc.wrapping_sub(2)) == Some(&top)
+                    && func.meta.sites.get().pos.get(pc.wrapping_sub(2)) == Some(&top)
                 {
                     if func.source() != 0 || self.in_program(top) {
                         let name = self.name_of(&func, callee);
@@ -110,7 +166,7 @@ impl Vm {
             let Some((func, pc, callee)) = root.and_then(|c| self.parked_frame(c)) else {
                 break;
             };
-            if let Some(&site) = func.meta.pos.get(pc.wrapping_sub(1))
+            if let Some(&site) = func.meta.sites.get().pos.get(pc.wrapping_sub(1))
                 && (func.source() != 0 || self.in_program(site))
             {
                 let name = self.name_of(&func, callee);
@@ -124,13 +180,33 @@ impl Vm {
         }
     }
 
+    /// The source and offset that line `skip` of a `stack` made now would name.
+    pub(crate) fn site_of_line(&self, skip: usize) -> Option<(u32, u32)> {
+        let sites = self.frames.iter().rev();
+        sites
+            .filter_map(|f| Some((f.func.source(), self.frame_site(f)?)))
+            .nth(skip)
+    }
+
     /// A frame's site for `stack`: none for a native frame, built-in code, an implicit constructor, or the host's
     /// lines.
     fn frame_site(&self, f: &crate::vm::Frame) -> Option<u32> {
         if matches!(f.kind, FrameKind::Native(..)) || f.func.meta.implicit {
             return None;
         }
-        let site = f.func.meta.pos.get(f.pc.saturating_sub(1)).copied()?;
+        if let Some(live) = &self.live
+            && live.hidden == Some(f.func.source())
+        {
+            return None;
+        }
+        let site = f
+            .func
+            .meta
+            .sites
+            .get()
+            .pos
+            .get(f.pc.saturating_sub(1))
+            .copied()?;
         (f.func.source() != 0 || self.in_program(site)).then_some(site)
     }
 
@@ -139,13 +215,13 @@ impl Vm {
     fn frame_encloses(&self, i: usize, top: u32) -> bool {
         let f = &self.frames[i];
         let at = f.pc.saturating_sub(1);
-        f.func.meta.pos.get(at) == Some(&top)
+        f.func.meta.sites.get().pos.get(at) == Some(&top)
             || [crate::bytecode::Site::Object, crate::bytecode::Site::Key]
                 .into_iter()
                 .any(|s| f.func.site(at, s) == Some(top))
             || (matches!(f.func.code.get(at), Some(crate::bytecode::Op::Await))
                 && at > 0
-                && f.func.meta.pos.get(at - 1) == Some(&top))
+                && f.func.meta.sites.get().pos.get(at - 1) == Some(&top))
     }
 
     /// The name frame `i` shows: none for the program's own or a module's top-level entry.
@@ -224,7 +300,7 @@ impl Vm {
         source: u32,
     ) -> String {
         let (file, code, line_offset, positions) = self.source_info(source);
-        let (line, column) = crate::run::line_col_with_offset(code, offset, line_offset, positions);
+        let (line, column) = crate::run::line_col_with_offset(&code, offset, line_offset, positions);
         let at = if awaiting { "async " } else { "" };
         match name {
             Some(n) => {
@@ -243,7 +319,28 @@ impl Vm {
     }
 
     /// Gives the new error `id` its `stack`, its lines `trace`, after the properties it has so far.
-    pub(crate) fn add_stack(&mut self, id: Id, trace: String) {
+    pub(crate) fn add_stack(&mut self, id: Id, mut trace: String) {
+        // The creation site outlives a catch, a rethrow and changes to error.stack.
+        if let Some(live) = &self.live {
+            let site = self
+                .frames
+                .iter()
+                .enumerate()
+                .rev()
+                .find_map(|(i, f)| Some((i, f.func.source(), self.frame_site(f)?)));
+            let host = crate::live_session::scope_host(live.live_id)
+                .and_then(|h| h.frames().pop())
+                .filter(|h| site.is_none_or(|(i, ..)| h.depth > i));
+            let live = self.live.as_mut().unwrap();
+            if let Some(h) = host {
+                live.error_places.insert(id, (h.file, h.line, h.column));
+                if trace.is_empty() {
+                    trace = self.stack_trace();
+                }
+            } else if let Some((_, source, offset)) = site {
+                live.error_sites.insert(id, (source, offset));
+            }
+        }
         let sk = self.names.stack;
         let text = self.string_val(trace);
         self.heap[id as usize]
@@ -384,7 +481,14 @@ impl Vm {
         let source = f.func.source();
         let offset = match f.kind {
             FrameKind::Native(..) => None,
-            _ => f.func.meta.pos.get(f.pc.saturating_sub(1)).copied(),
+            _ => f
+                .func
+                .meta
+                .sites
+                .get()
+                .pos
+                .get(f.pc.saturating_sub(1))
+                .copied(),
         };
         let line = offset
             .map(|o| self.stack_line(o, None, source))
@@ -408,6 +512,11 @@ impl Vm {
         source: u32,
         settled: Option<Id>,
     ) {
+        if let Some(live) = &self.live
+            && live.error_places.contains_key(&id)
+        {
+            return;
+        }
         let sk = self.names.stack;
         let slot = self.heap[id as usize]
             .props
@@ -437,6 +546,19 @@ impl Vm {
         }
     }
 
+    /// What a program reads of a `stack` that nothing was written to.
+    pub(crate) fn read_stack(&mut self, id: Id, key: Atom) -> Value {
+        if self.live.is_none() {
+            return self.fix_stack(id, key);
+        }
+        let lines = self.heap[id as usize].props.prop(key, &self.shapes);
+        let text = match lines.map(|p| p.value()) {
+            Some(Value::Str(s)) => qt_lines(self.text(s)),
+            _ => String::new(),
+        };
+        self.string_val(text)
+    }
+
     /// The `stack` of `id` at its first read: its header, the error's name and message read as display reads them
     /// (a program getter runs no code and reads as undefined), then its lines, from now on its value.
     pub(crate) fn fix_stack(&mut self, id: Id, key: Atom) -> Value {
@@ -459,6 +581,10 @@ impl Vm {
         // Made of labeled values, it carries their labels.
         #[cfg(feature = "labels")]
         let text = self.relabel(text, _set);
+        // Programs of a session never see this form: it is for reports of the error.
+        if self.live.is_some() {
+            return text;
+        }
         self.heap[id as usize]
             .props
             .set_value_clear_pending_at(i, text, &self.shapes);

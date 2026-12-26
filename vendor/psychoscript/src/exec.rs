@@ -305,7 +305,7 @@ pub fn wake_at(at: Instant, waker: &Waker) {
 fn run_timer(timer: &Timer) {
     let mut queue = timer.queue.lock().unwrap_or_else(|e| e.into_inner());
     loop {
-        let now = Instant::now();
+        let now = crate::time::timer_now();
         while queue.peek().is_some_and(|d| d.at <= now) {
             if let Some(d) = queue.pop() {
                 d.waker.wake();
@@ -315,7 +315,10 @@ fn run_timer(timer: &Timer) {
             Some(at) => {
                 timer
                     .signal
-                    .wait_timeout(queue, at.saturating_duration_since(now))
+                    .wait_timeout(
+                        queue,
+                        crate::time::timer_sleep(at.saturating_duration_since(now)),
+                    )
                     .unwrap_or_else(|e| e.into_inner())
                     .0
             }

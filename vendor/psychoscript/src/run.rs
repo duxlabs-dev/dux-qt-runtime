@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use rustc_hash::FxHashSet;
 
-use crate::bytecode::{FuncProto, ModuleSource, Op, PosTable, Program, ProtoMeta, SourceCode};
+use crate::bytecode::{
+    FuncProto, ModuleSource, Op, PosTable, Program, ProtoMeta, ReadText, SiteTable, SourceCode,
+};
 #[cfg(feature = "compiler")]
 use crate::compiler;
 use crate::convert;
@@ -29,11 +31,11 @@ pub(crate) struct CompileError {
 }
 
 /// Native stack that parsing and compiling may use per unit of [`nesting::bound`], measured with
-/// `bench/examples/stack_probe.rs`, with headroom. The costliest form per unit is a chain of prefix operators: 819 B a
-/// level in release builds and 12.9 KB in debug builds.
+/// `bench/examples/stack_probe.rs`, with headroom for platform-specific frame sizes.
 #[cfg(feature = "compiler")]
 pub const COMPILE_STACK_PER_LEVEL: usize = if cfg!(debug_assertions) {
-    16 << 10
+    // Chained calls exhaust 16 KiB per level with unoptimized aarch64 compiler frames.
+    32 << 10
 } else {
     1 << 10
 };
@@ -75,15 +77,20 @@ impl Compiled {
             ic: crate::bytecode::Ic::default(),
             code: Arc::from([Op::Undef, Op::Return]),
             meta: Arc::new(ProtoMeta {
-                pos: PosTable::from_dense(vec![0, 0]),
+                sites: SiteTable {
+                    pos: PosTable::from_dense(vec![0, 0]),
+                    callees: Box::new([]),
+                    members: Box::new([]),
+                }
+                .into(),
                 captures: Box::new([]),
-                callees: Box::new([]),
-                sites: Box::new([]),
                 text: None,
                 ic_len: 0,
                 length: 0,
                 is_module_entry: false,
                 implicit: false,
+                sloppy: false,
+                new_target: false,
             }),
             name,
             nparams: 0,
@@ -114,7 +121,7 @@ impl Compiled {
 
     /// The program's source.
     pub fn code(&self) -> &str {
-        &self.0.source.text
+        self.0.source.text.kept()
     }
 
     /// Whether the program was compiled in erasable TypeScript mode.
@@ -146,7 +153,7 @@ impl Compiled {
 impl std::fmt::Debug for Compiled {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Compiled")
-            .field("bytes", &self.0.source.text.len())
+            .field("bytes", &self.0.source.text.kept().len())
             .finish()
     }
 }
@@ -196,7 +203,7 @@ impl CompiledModule {
 
     /// The module's source text.
     pub fn code(&self) -> &str {
-        &self.0.source.source.text
+        self.0.source.source.text.kept()
     }
 
     /// Whether the module was compiled in erasable TypeScript mode.
@@ -287,7 +294,7 @@ impl std::fmt::Debug for CompiledModule {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CompiledModule")
             .field("name", &self.0.source.name)
-            .field("bytes", &self.0.source.source.text.len())
+            .field("bytes", &self.0.source.source.text.kept().len())
             .finish()
     }
 }
@@ -416,6 +423,25 @@ pub(crate) fn compile_module_with_budget(
     })))
 }
 
+#[cfg(feature = "compiler")]
+pub(crate) fn compile_dynamic(code: &str, budget: usize) -> Result<CompiledModule, CompileError> {
+    let mut atoms = Strings::fresh();
+    let program = run_with_compile_stack(code, false, budget, || {
+        compiler::compile_functions(code, &mut atoms)
+    })??;
+    let source = Arc::new(ModuleSource {
+        name: Arc::from("<eval>"),
+        source: SourceCode::new(code, 0, None),
+        typescript: false,
+        source_stripped: false,
+    });
+    Ok(CompiledModule(Arc::new(CompiledModuleInner {
+        source,
+        program,
+        atoms: ModuleStrings::from_strings(&atoms),
+    })))
+}
+
 pub(crate) fn compile_module_program(
     code: &str,
     typescript: bool,
@@ -432,7 +458,7 @@ pub(crate) fn compile_module_program(
     )
 }
 
-fn compile_diagnostic(
+pub(crate) fn compile_diagnostic(
     code: &str,
     name: Option<&str>,
     line_offset: u32,
@@ -727,9 +753,10 @@ pub fn start(
         vm.resolve_global_slots(global_base);
         vm.program = setup
             .program_lines
-            .map(|lines| program_range(&source.text, lines));
+            .map(|lines| program_range(source.text.kept(), lines));
         vm.source = source.clone();
         vm.locale = setup.locale.clone();
+        vm.configure_global(setup.global.as_ref());
         return Ok(Box::new(Running::new_with_entry(
             vm,
             source,
@@ -764,9 +791,10 @@ pub fn start(
     }
     vm.program = setup
         .program_lines
-        .map(|lines| program_range(&source.text, lines));
+        .map(|lines| program_range(source.text.kept(), lines));
     vm.source = source.clone();
     vm.locale = setup.locale.clone();
+    vm.configure_global(setup.global.as_ref());
     vm.load(program);
     Ok(Box::new(Running::new(vm, source, typescript)))
 }
@@ -843,7 +871,7 @@ pub fn start_for_resume(
         let source = SourceCode::new(code, line_offset, positions);
         vm.program = setup
             .program_lines
-            .map(|lines| program_range(&source.text, lines));
+            .map(|lines| program_range(source.text.kept(), lines));
         vm.source = source.clone();
         vm.locale = setup.locale.clone();
         return Ok(Resumed {
@@ -880,7 +908,7 @@ pub fn start_for_resume(
     let source = SourceCode::new(code, line_offset, positions);
     vm.program = setup
         .program_lines
-        .map(|lines| program_range(&source.text, lines));
+        .map(|lines| program_range(source.text.kept(), lines));
     vm.source = source.clone();
     vm.locale = setup.locale.clone();
     vm.load(program);
@@ -913,6 +941,7 @@ pub fn call_main(vm: &mut Vm, entry: usize) {
     let main = Value::Obj(vm.alloc(Obj::new(
         Some(fp),
         Kind::Closure(Box::new(Closure {
+            scope: 0,
             proto,
             upvals: vm.no_upvals.clone(),
             this: Slot::UNDEF,
@@ -935,7 +964,7 @@ pub fn call_main(vm: &mut Vm, entry: usize) {
 pub fn finish(r: Running) -> Outcome {
     let Running { mut vm, source, .. } = r;
     vm.host.tasks.clear();
-    outcome(&mut vm, &source.text)
+    outcome(&mut vm, source.text.kept())
 }
 
 /// The outcome of the run's program, or of a session's call, copied out of the VM: its result, warnings and logs.
@@ -1100,12 +1129,12 @@ pub(crate) fn fatal_diagnostic(
     let mut d = diagnostic(kind, message);
     d.location = vm.fatal_site.map(|site| {
         let (src_code, line_offset, positions) = if site.source() == 0 {
-            (code, vm.source.line_offset, vm.source.positions.as_deref())
+            (ReadText::Kept(code), vm.source.line_offset, vm.source.positions.as_deref())
         } else {
             let (_, src_code, line_offset, positions) = vm.source_info(site.source());
             (src_code, line_offset, positions)
         };
-        line_col_with_offset(src_code, site.offset(), line_offset, positions)
+        line_col_with_offset(&src_code, site.offset(), line_offset, positions)
     });
     d
 }
@@ -1162,7 +1191,7 @@ fn diagnose_text(vm: &mut Vm, e: &Value, code: &str) -> Diagnosed {
             let (file, src_code, line_offset, positions) = if f.source == 0 {
                 (
                     "<program>",
-                    code,
+                    ReadText::Kept(code),
                     vm.source.line_offset,
                     vm.source.positions.as_deref(),
                 )
@@ -1171,7 +1200,7 @@ fn diagnose_text(vm: &mut Vm, e: &Value, code: &str) -> Diagnosed {
             };
             let location = f
                 .offset
-                .map(|o| line_col_with_offset(src_code, o, line_offset, positions));
+                .map(|o| line_col_with_offset(&src_code, o, line_offset, positions));
             let trace = f
                 .trace
                 .clone()
@@ -1221,7 +1250,7 @@ fn diagnose_text(vm: &mut Vm, e: &Value, code: &str) -> Diagnosed {
                 let (file, src_code, line_offset, positions) = if thrown.source == 0 {
                     (
                         "<program>",
-                        code,
+                        ReadText::Kept(code),
                         vm.source.line_offset,
                         vm.source.positions.as_deref(),
                     )
@@ -1230,7 +1259,7 @@ fn diagnose_text(vm: &mut Vm, e: &Value, code: &str) -> Diagnosed {
                 };
                 let location = thrown
                     .offset
-                    .map(|o| line_col_with_offset(src_code, o, line_offset, positions));
+                    .map(|o| line_col_with_offset(&src_code, o, line_offset, positions));
                 let message = format!("{text}{}", frame_line_for(file, location));
                 (
                     DiagnosticKind::ExecutionFailure,
@@ -1260,7 +1289,7 @@ fn diagnose_text(vm: &mut Vm, e: &Value, code: &str) -> Diagnosed {
     let (file, src_code, line_offset, positions) = if thrown.source == 0 {
         (
             "<program>",
-            code,
+            ReadText::Kept(code),
             vm.source.line_offset,
             vm.source.positions.as_deref(),
         )
@@ -1269,7 +1298,7 @@ fn diagnose_text(vm: &mut Vm, e: &Value, code: &str) -> Diagnosed {
     };
     let location = thrown
         .offset
-        .map(|o| line_col_with_offset(src_code, o, line_offset, positions));
+        .map(|o| line_col_with_offset(&src_code, o, line_offset, positions));
     let trace = thrown
         .trace
         .unwrap_or_else(|| frame_line_for(file, location));

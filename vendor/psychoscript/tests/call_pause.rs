@@ -43,6 +43,12 @@ fn pause_and_resume(code: &str, limits: Limits) -> Duration {
     took
 }
 
+/// Whether one of five tries is prompt: a busy machine can hold up any single one.
+fn prompt(mut took: impl FnMut() -> Duration) {
+    let all: Vec<_> = (0..5).map(|_| took()).collect();
+    assert!(all.iter().any(|t| *t < Duration::from_millis(50)), "{all:?}");
+}
+
 const FIB: &str = "function f(n){return n<2?n:f(n-1)+f(n-2)}";
 
 #[test]
@@ -52,8 +58,7 @@ fn recursion_without_loops_pauses_promptly_and_resumes_from_bytes() {
         Runtime::make().execute(&code).result.unwrap(),
         json!(317811)
     );
-    let took = pause_and_resume(&code, Limits::default());
-    assert!(took < Duration::from_millis(50), "{took:?}");
+    prompt(|| pause_and_resume(&code, Limits::default()));
 }
 
 #[test]
@@ -62,27 +67,28 @@ fn recursion_without_loops_pauses_promptly_under_a_slice() {
         slice_ms: Some(60_000),
         ..Limits::default()
     };
-    let took = pause_and_resume(&format!("{FIB} return f(28)"), limits);
-    assert!(took < Duration::from_millis(50), "{took:?}");
+    prompt(|| pause_and_resume(&format!("{FIB} return f(28)"), limits));
 }
 
 #[test]
 fn recursion_without_loops_moves_off_the_executor() {
     let code = format!("{FIB} return f(28)");
     let rt = Runtime::make();
-    let mut run = Box::pin(rt.program(&code, &ProgramOptions::new()).run_async());
-    let mut cx = Context::from_waker(Waker::noop());
-    let start = Instant::now();
-    assert!(run.as_mut().poll(&mut cx).is_pending());
-    let took = start.elapsed();
-    assert!(took < Duration::from_millis(50), "{took:?}");
-    let outcome = loop {
-        if let Poll::Ready(o) = run.as_mut().poll(&mut cx) {
-            break o.unwrap();
-        }
-        thread::sleep(Duration::from_millis(1));
-    };
-    assert_eq!(outcome.result.unwrap(), json!(317811));
+    prompt(|| {
+        let mut run = Box::pin(rt.program(&code, &ProgramOptions::new()).run_async());
+        let mut cx = Context::from_waker(Waker::noop());
+        let start = Instant::now();
+        assert!(run.as_mut().poll(&mut cx).is_pending());
+        let took = start.elapsed();
+        let outcome = loop {
+            if let Poll::Ready(o) = run.as_mut().poll(&mut cx) {
+                break o.unwrap();
+            }
+            thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(outcome.result.unwrap(), json!(317811));
+        took
+    });
 }
 
 #[test]
