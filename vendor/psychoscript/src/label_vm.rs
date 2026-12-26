@@ -1071,7 +1071,13 @@ impl Vm {
     /// (`Mode::carry`).
     #[cold]
     #[inline(never)]
-    pub(crate) fn call_from_label_mode(&mut self, f: &Value, this: Value, args: &[Value]) -> Res {
+    pub(crate) fn call_from_label_mode(
+        &mut self,
+        f: &Value,
+        this: Value,
+        args: &[Value],
+        new_target: Option<Id>,
+    ) -> Res {
         // Another built-in runs in its own label mode, and gives back what it is given as it is.
         if self.is_builtin(f) {
             return self.call_direct(f, this, args);
@@ -1084,7 +1090,10 @@ impl Vm {
         let carry = self.union(m.carry, m.acc);
         let this = self.relabel(this, carry);
         let args: Vec<Value> = args.iter().map(|a| self.relabel(*a, carry)).collect();
-        let r = self.call(f, this, &args);
+        let r = match new_target {
+            Some(target) => self.construct_plain(f, this, &args, target),
+            None => self.call(f, this, &args),
+        };
         if let Some(l) = self.labels.as_deref() {
             l.depth.set(depth);
             l.mode.set(m);
@@ -1177,7 +1186,7 @@ impl Vm {
             // As an uncaught refusal would reach the host: its message, the stack where the decision was, its
             // location and suggestions.
             let source = self.source.clone();
-            let d = crate::run::diagnose_plain(self, &e, &source.text);
+            let d = crate::run::diagnose_plain(self, &e, &source.text.read());
             if let Some(l) = self.labels.as_deref() {
                 *l.aborted.borrow_mut() = Some(d);
             }
@@ -1374,7 +1383,7 @@ impl Vm {
         }
         let (offset, source) = self.call_site_code(Some(s))?;
         let lc = crate::run::line_col_with_offset(
-            &source.text,
+            &source.text.read(),
             offset,
             source.line_offset,
             source.positions.as_deref(),
@@ -1920,10 +1929,7 @@ impl Vm {
                 let a = self.key_of(&k)?;
                 // A computed key names the function when the literal runs, as `run_frames` names it.
                 if let Value::Obj(fid) = f {
-                    let shown = match a {
-                        0..=crate::strings::SYM_LAST => crate::ops::symbol_shown(a).to_owned(),
-                        _ => self.key_text(a),
-                    };
+                    let shown = self.key_shown(a);
                     let name = format!("{} {shown}", if setter { "set" } else { "get" });
                     let nv = self.str_val(&name);
                     let nk = self.names.name;
@@ -2486,7 +2492,7 @@ impl Vm {
                     // `k in o`: the key under the object.
                     Op::In => {
                         self.decide(DecisionKind::Key, sa, None)?;
-                        (self.has_property(&b, &a)?, "in")
+                        (self.in_operator(&b, &a)?, "in")
                     }
                     Op::InstanceOf => (self.instance_of(&a, &b)?, "instanceof"),
                     Op::StrictEq => (self.strict_eq(&a, &b), "==="),
@@ -2510,7 +2516,7 @@ impl Vm {
                 let ((k, sk), (o, so)) = (self.unlabel(&k0), self.unlabel(&o0));
                 self.decide(DecisionKind::Key, sk, None)?;
                 let a = self.key_of(&k)?;
-                let r = self.delete_computed(&o, a, true)?;
+                let r = self.delete_computed(&o, a, true, false)?;
                 let set = self.union(so, sk);
                 let r = self.derived("delete", &[o0, k0], Value::Bool(r), set)?;
                 self.push(r);
@@ -3505,7 +3511,7 @@ impl Vm {
         } else {
             self.prepare_labeled(class, id, &mut vals)?
         };
-        if self.native_depth >= crate::vm::MAX_NATIVE_DEPTH {
+        if self.native_depth >= self.max_native_depth() {
             return Err(self.range_error("Maximum call stack size exceeded"));
         }
         self.native_depth += 1;
