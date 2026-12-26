@@ -55,7 +55,41 @@ struct LocalFnSlot {
     func: Option<Rc<LocalFn>>,
 }
 
+pub(crate) fn install_host_class(live: u64, class: Rc<dyn crate::HostClass>) {
+    get_live_store(live)
+        .unwrap()
+        .borrow_mut()
+        .classes
+        .push(class);
+}
+
+#[inline]
+pub(crate) fn host_class(live: u64, index: usize) -> Option<Rc<dyn crate::HostClass>> {
+    LIVE_STORES
+        .try_with(|cell| {
+            let stores = cell.borrow();
+            let store = find_live_store(&stores, live)?;
+            store.borrow().classes.get(index).cloned()
+        })
+        .ok()
+        .flatten()
+}
+
+pub(crate) fn scope_host(id: u64) -> Option<Rc<dyn crate::ScopeHost>> {
+    LIVE_STORES.with(|cell| {
+        let stores = cell.borrow();
+        find_live_store(&stores, id)?.borrow().scope.clone()
+    })
+}
+pub(crate) fn replace_scope(id: u64, host: Rc<dyn crate::ScopeHost>) {
+    let store = get_live_store(id).unwrap();
+    let old = store.borrow_mut().scope.replace(host);
+    drop(old)
+}
+
 struct LiveStore {
+    scope: Option<Rc<dyn crate::ScopeHost>>,
+    classes: Vec<Rc<dyn crate::HostClass>>,
     /// Minimum generation assigned to newly pushed slots after tail truncation (ABA guard).
     min_gen: u32,
     /// Set once any slot generation wraps `u32::MAX -> 1`; disables tail truncation so slots
@@ -64,6 +98,7 @@ struct LiveStore {
     fns: Vec<LocalFnSlot>,
     fn_free: Vec<u32>,
     data: FxHashMap<TypeId, Box<dyn Any>>,
+    releases: Rc<Releases>,
 }
 
 impl Default for LiveStore {
@@ -71,9 +106,12 @@ impl Default for LiveStore {
         Self {
             min_gen: 1,
             gen_wrapped: false,
+            classes: Vec::new(),
+            scope: None,
             fns: Vec::new(),
             fn_free: Vec::new(),
             data: FxHashMap::default(),
+            releases: Rc::default(),
         }
     }
 }
@@ -115,6 +153,11 @@ thread_local! {
     static LIVE_STORES: RefCell<LiveStores> = RefCell::new(LiveStores::default());
 }
 
+/// Makes what this thread has for its sessions, which takes the loader's lock.
+pub(crate) fn ready() {
+    LIVE_STORES.with(|_| ());
+}
+
 fn register_live_store(live_id: u64) {
     let store = Rc::new(RefCell::new(LiveStore::default()));
     let prev = LIVE_STORES
@@ -140,6 +183,11 @@ fn unregister_live_store(live_id: u64) {
             (cached, from_map)
         })
         .ok();
+    if let Some((cached, from_map)) = &removed
+        && let Some(store) = from_map.as_ref().or(cached.as_ref())
+    {
+        store.borrow().releases.closed.set(true);
+    }
     // Drop the store (and all captured closures / typed host data) OUTSIDE the TLS RefCell borrow.
     drop(removed);
 }
@@ -334,11 +382,16 @@ pub(crate) fn live_store_bytes(live_id: u64) -> usize {
             };
             let mut bytes = crate::mem_stats::arc_overhead()
                 .saturating_add(std::mem::size_of::<RefCell<LiveStore>>())
+                .saturating_add(crate::mem_stats::vec_bytes(&s.classes))
                 .saturating_add(crate::mem_stats::vec_bytes(&s.fns))
                 .saturating_add(crate::mem_stats::vec_bytes(&s.fn_free))
                 .saturating_add(
                     crate::mem_stats::hash_table_bytes::<(TypeId, Box<dyn Any>)>(s.data.capacity()),
                 );
+            for c in &s.classes {
+                bytes = bytes
+                    .saturating_add(crate::mem_stats::arc_overhead() + std::mem::size_of_val(&**c));
+            }
             for slot in &s.fns {
                 if let Some(func) = &slot.func {
                     bytes = bytes
@@ -487,6 +540,277 @@ pub struct Root {
     generation: u32,
 }
 
+/// What the host let go of since the VM last looked. Pins and waits stay on the session's thread, and so does this
+/// (`LiveStore`): the VM itself is `Send`.
+#[derive(Default, Debug)]
+pub(crate) struct Releases {
+    roots: RefCell<Vec<Root>>,
+    waits: RefCell<Vec<u64>>,
+    closed: std::cell::Cell<bool>,
+}
+
+/// So many released roots wait for the next pin at most: a long call reuses their slots.
+const RELEASES_HELD: usize = 32;
+
+/// `f` with the release queue of a session of this thread.
+fn with_releases<R>(live_id: u64, f: impl FnOnce(&Rc<Releases>) -> R) -> Option<R> {
+    LIVE_STORES
+        .try_with(|cell| {
+            let stores = cell.borrow();
+            let store = find_live_store(&stores, live_id)?.try_borrow().ok()?;
+            Some(f(&store.releases))
+        })
+        .ok()
+        .flatten()
+}
+
+/// A script that waits for the outcome of a host call it made, see [`HostCtx::suspend`]. Without it the script never
+/// goes on: its frames are let go.
+#[derive(Debug)]
+pub struct Waiting {
+    pub(crate) id: u64,
+    pub(crate) live_id: u64,
+    queue: Option<Rc<Releases>>,
+}
+impl Waiting {
+    pub(crate) fn new(live: &mut LiveRoots, id: u64) -> Self {
+        let live_id = live.live_id;
+        Self {
+            id,
+            live_id,
+            queue: with_releases(live_id, Rc::clone),
+        }
+    }
+}
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        if let Some(queue) = self.queue.as_ref().filter(|q| !q.closed.get()) {
+            queue.waits.borrow_mut().push(self.id);
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Pin {
+    root: Root,
+    /// The heap object, whose number nothing else gets while this holds it.
+    object: Option<Id>,
+    host: bool,
+    queue: Rc<Releases>,
+}
+impl Drop for Pin {
+    fn drop(&mut self) {
+        if !self.queue.closed.get() {
+            self.queue.roots.borrow_mut().push(self.root);
+        }
+    }
+}
+
+/// A shared root released after its last clone drops. The queue drains on entry, before GC, and when it gets long.
+#[derive(Clone, Debug)]
+pub struct Pinned(Rc<Pin>);
+impl Pinned {
+    pub fn root(&self) -> Root {
+        self.0.root
+    }
+
+    /// Whether both hold the very same object. False for anything but objects.
+    pub fn same_object(&self, other: &Self) -> bool {
+        self.0.object.is_some()
+            && self.0.object == other.0.object
+            && self.0.root.live_id == other.0.root.live_id
+    }
+
+    /// Whether it holds an object of a [`HostClass`](crate::HostClass).
+    pub fn is_host_object(&self) -> bool {
+        self.0.host
+    }
+}
+impl Vm {
+    pub(crate) fn drain_releases(&mut self) {
+        let Some(live) = self.live.as_deref_mut() else {
+            return;
+        };
+        let waits = with_releases(live.live_id, |queue| {
+            live.release(queue);
+            let mut waits = queue.waits.borrow_mut();
+            if waits.is_empty() { Vec::new() } else { std::mem::take(&mut *waits) }
+        });
+        for id in waits.unwrap_or_default() {
+            self.forget_wait(id);
+        }
+    }
+}
+
+scoped_tls_hkt::scoped_thread_local!(static mut BORROWED_VM: Vm);
+
+/// Single-threaded owner. Its weak handles may be captured by host hooks.
+pub struct SharedSession(Rc<RefCell<LiveSession>>);
+
+#[derive(Clone)]
+pub struct SessionHandle {
+    session: std::rc::Weak<RefCell<LiveSession>>,
+    id: u64,
+}
+
+impl LiveSession {
+    pub fn shared(self) -> SharedSession {
+        SharedSession(Rc::new(RefCell::new(self)))
+    }
+}
+impl SharedSession {
+    /// Configure between entries, before scheduling the first reaction.
+    pub fn set_auto_drain_jobs(&self, enabled: bool) -> Result<(), Diagnostic> {
+        self.with_session(|s| s.set_auto_drain_jobs(enabled))
+    }
+
+    /// Configure between entries.
+    pub fn set_stack_budget(&self, bytes: usize) -> Result<(), Diagnostic> {
+        self.with_session(|s| s.set_stack_budget(bytes))
+    }
+
+    /// Query between turns. An active session cannot be polled.
+    pub fn has_jobs(&self) -> bool {
+        self.0.try_borrow().is_ok_and(|s| s.has_jobs())
+    }
+
+    /// Runs at most one JS job. Returns false if busy, idle or failed.
+    pub fn run_job(&self) -> bool {
+        self.try_run_job().unwrap_or(false)
+    }
+
+    pub fn try_run_job(&self) -> Result<bool, Diagnostic> {
+        self.0.try_borrow_mut().map_err(|_| busy())?.try_run_job()
+    }
+
+    pub fn handle(&self) -> SessionHandle {
+        SessionHandle {
+            id: self.0.borrow().live_id(),
+            session: Rc::downgrade(&self.0),
+        }
+    }
+    pub fn with<R>(&self, f: impl FnOnce(&mut HostCtx<'_>) -> R) -> Result<R, Diagnostic> {
+        self.0.try_borrow_mut().map_err(|_| busy())?.enter(f)
+    }
+    pub fn with_session<R>(&self, f: impl FnOnce(&mut LiveSession) -> R) -> Result<R, Diagnostic> {
+        Ok(f(&mut *self.0.try_borrow_mut().map_err(|_| busy())?))
+    }
+}
+fn busy() -> Diagnostic {
+    crate::run::diagnostic(
+        crate::DiagnosticKind::ExecutionFailure,
+        "Active host context must lend the VM with with_reentry".into(),
+    )
+}
+impl SessionHandle {
+    /// See [`HostCtx::depth`]. Zero outside a hook for this session.
+    pub fn depth(&self) -> usize {
+        if !BORROWED_VM.is_set() {
+            return 0;
+        }
+        BORROWED_VM.with(|vm| match &vm.live {
+            Some(live) if live.live_id == self.id => vm.frames.len(),
+            _ => 0,
+        })
+    }
+
+    /// Enters an idle session or reborrows the context lent by a host hook.
+    pub fn with<R>(&self, f: impl FnOnce(&mut HostCtx<'_>) -> R) -> Result<R, Diagnostic> {
+        // The usual case first: a hook of this session lent its VM, so the session is in use and not to be entered.
+        let f = if BORROWED_VM.is_set() {
+            let lent = BORROWED_VM.with(|vm| {
+                if vm.live.as_ref().is_none_or(|l| l.live_id != self.id) {
+                    return Err(f);
+                }
+                let span = vm.host_span();
+                let mut ctx = HostCtx::new(vm, span);
+                let r = f(&mut ctx);
+                let (vm, span) = ctx.into_parts();
+                vm.end_host_span(span);
+                Ok(r)
+            });
+            match lent {
+                Ok(r) => return Ok(r),
+                Err(f) => f,
+            }
+        } else {
+            f
+        };
+        let session = self.session.upgrade().ok_or_else(|| {
+            crate::run::diagnostic(
+                crate::DiagnosticKind::ExecutionFailure,
+                "Session closed".into(),
+            )
+        })?;
+        let mut session = session.try_borrow_mut().map_err(|_| busy())?;
+        session.enter(f)
+    }
+}
+
+/// A session to read from, without the bookkeeping of an entry: nothing can run or be made through it.
+#[derive(Clone, Copy)]
+pub struct Look<'v>(pub(crate) &'v Vm);
+
+impl SessionHandle {
+    /// Reads from an idle session, or from the one a host hook lent. `None` when it is busy or failed.
+    pub fn look<R>(&self, f: impl FnOnce(Look<'_>) -> R) -> Option<R> {
+        let f = if BORROWED_VM.is_set() {
+            let lent = BORROWED_VM.with(|vm| match &vm.live {
+                Some(live) if live.live_id == self.id => Ok(vm.fatal.is_none().then(|| f(Look(vm)))),
+                _ => Err(f),
+            });
+            match lent {
+                Ok(r) => return r,
+                Err(f) => f,
+            }
+        } else {
+            f
+        };
+        let session = self.session.upgrade()?;
+        let session = session.try_borrow().ok()?;
+        let vm = session.vm();
+        vm.fatal.is_none().then(|| f(Look(vm)))
+    }
+}
+
+impl Look<'_> {
+    /// See [`HostCtx::original_string_method`].
+    pub fn original_string_method(self, name: &str) -> bool {
+        crate::builtins::string::original_method(self.0, name)
+    }
+
+    /// See [`HostCtx::replace_text`]. `None` also for an expression that wasn't compiled yet.
+    pub fn replace_text(self, text: &str, pattern: &str, flags: &str, template: &str) -> Option<Option<String>> {
+        if !self.original_string_method("replace") {
+            return None;
+        }
+        crate::builtins::regexp::replace_text_again(self.0, text, pattern, flags, template)
+    }
+}
+
+impl<'a> HostCtx<'a> {
+    pub fn pin(&mut self, value: Val<'a>) -> Option<Pinned> {
+        let vm = self.vm_mut();
+        let live = vm.live.as_deref_mut()?;
+        let queue = with_releases(live.live_id, |queue| {
+            if queue.roots.borrow().len() >= RELEASES_HELD {
+                live.release(queue);
+            }
+            queue.clone()
+        })?;
+        let root = self.root(value)?;
+        let object = value.v.as_obj();
+        let host = object.is_some_and(|id| {
+            matches!(self.vm().heap[id as usize].kind, crate::object::Kind::HostObject(_))
+        });
+        Some(Pinned(Rc::new(Pin { root, object, host, queue })))
+    }
+    /// Wrap the transition from a hook to native code that may need SessionHandle::with.
+    /// The exclusive borrow prevents outstanding byte slices and strings from aliasing a nested VM call.
+    pub fn with_reentry<R>(&mut self, f: impl FnOnce() -> R) -> R {
+        BORROWED_VM.set(self.vm_mut(), f)
+    }
+}
 struct RootSlot {
     /// Non-zero generation of this slot (starts at 1, skips 0 on wrap).
     generation: u32,
@@ -499,6 +823,21 @@ const _: () = assert!(std::mem::size_of::<RootSlot>() <= 16);
 /// Cold per-`LiveSession` root table stored in `Vm::live: Option<Box<LiveRoots>>`.
 /// Remains `Send` so `Vm: Send` is preserved.
 pub(crate) struct LiveRoots {
+    auto_drain_jobs: bool,
+    stack_budget: usize,
+    pub(crate) tracked_entry: Option<u32>,
+    /// The source whose functions no `stack` shows.
+    pub(crate) hidden: Option<u32>,
+    /// See [`HostCtx::own_dates`].
+    pub(crate) date_owners: Option<Root>,
+    pub(crate) callback_proto: Option<std::sync::Arc<crate::bytecode::FuncProto>>,
+    pub(crate) error_sites: FxHashMap<Id, (u32, u32)>,
+    /// The errors made in functions of the host's: the file, line and column.
+    pub(crate) error_places: FxHashMap<Id, (String, u32, u32)>,
+    /// The texts of packed sources, for the rest of the host's call: an error reads one for each line of its `stack`.
+    pub(crate) texts: std::cell::RefCell<Vec<std::sync::Arc<String>>>,
+    pub(crate) suspension: crate::suspend::State,
+    pub classes: crate::host_object::Registry,
     pub(crate) live_id: u64,
     /// Minimum generation assigned to newly pushed root slots after tail truncation (ABA guard).
     min_gen: u32,
@@ -519,6 +858,17 @@ impl LiveRoots {
         let live_id = next_live_id();
         register_live_store(live_id);
         Self {
+            auto_drain_jobs: true,
+            stack_budget: crate::run::RUN_STACK_BUDGET,
+            tracked_entry: None,
+            hidden: None,
+            date_owners: None,
+            callback_proto: None,
+            error_sites: FxHashMap::default(),
+            error_places: FxHashMap::default(),
+            texts: Default::default(),
+            suspension: Default::default(),
+            classes: Default::default(),
             live_id,
             min_gen: 1,
             gen_wrapped: false,
@@ -559,7 +909,7 @@ impl LiveRoots {
         })
     }
 
-    fn get(&self, root: Root) -> Option<Value> {
+    pub(crate) fn get(&self, root: Root) -> Option<Value> {
         if root.live_id != self.live_id || root.generation == 0 {
             return None;
         }
@@ -568,6 +918,12 @@ impl LiveRoots {
             return None;
         }
         Some(entry.val.get())
+    }
+
+    fn release(&mut self, queue: &Releases) {
+        for root in queue.roots.borrow_mut().drain(..) {
+            self.remove(root);
+        }
     }
 
     fn remove(&mut self, root: Root) {
@@ -682,6 +1038,15 @@ impl LiveRoots {
 
     pub(crate) fn table_bytes(&self) -> usize {
         std::mem::size_of::<LiveRoots>()
+            .saturating_add(self.classes.table_bytes())
+            .saturating_add(crate::mem_stats::hash_table_bytes::<(Id, (u32, u32))>(
+                self.error_sites.capacity(),
+            ))
+            .saturating_add(
+                crate::mem_stats::hash_table_bytes::<(Id, (String, u32, u32))>(
+                    self.error_places.capacity(),
+                ),
+            )
             .saturating_add(crate::mem_stats::vec_bytes(&self.pinned))
             .saturating_add(crate::mem_stats::vec_bytes(&self.free))
             .saturating_add(crate::mem_stats::vec_bytes(&self.fn_free))
@@ -690,6 +1055,7 @@ impl LiveRoots {
 
 impl Drop for LiveRoots {
     fn drop(&mut self) {
+        self.classes.close(self.live_id);
         unregister_live_store(self.live_id);
     }
 }
@@ -845,7 +1211,21 @@ impl LiveSession {
     #[inline]
     fn run_live_entry<R>(
         vm: &mut Vm,
-        stack_base: usize,
+        f: impl FnOnce(&mut HostCtx<'_>) -> R,
+    ) -> Result<R, Diagnostic> {
+        let budget = vm
+            .live
+            .as_ref()
+            .map_or(crate::run::RUN_STACK_BUDGET, |l| l.stack_budget);
+        crate::native_stack::enter(budget, |room| {
+            vm.move_to(room);
+            Self::run_entry_here(vm, f)
+        })
+    }
+
+    #[inline]
+    fn run_entry_here<R>(
+        vm: &mut Vm,
         f: impl FnOnce(&mut HostCtx<'_>) -> R,
     ) -> Result<R, Diagnostic> {
         let span = if vm.limits.timeout_ms.is_some() || vm.limits.slice_ms.is_some() {
@@ -868,8 +1248,7 @@ impl LiveSession {
             None
         };
 
-        vm.stack_base = stack_base;
-        vm.stack_budget = crate::run::RUN_STACK_BUDGET;
+        vm.drain_releases();
         // Each entry gets the whole step budget, as it gets the whole timeout. Settle any
         // leftover budget from the prior entry before zeroing `steps` so `start_handover_fuel`
         // runs `rebudget()` once against a clean zeroed counter.
@@ -886,10 +1265,14 @@ impl LiveSession {
         // be torn, so it is not used again.
         let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut ctx = HostCtx::new(&mut *vm, span);
+            ctx.outermost = true;
             let r = f(&mut ctx);
             let (vm, span) = ctx.into_parts();
             vm.end_host_span(span);
-            if vm.fatal.is_none() && vm.has_pending_work() {
+            if vm.fatal.is_none()
+                && vm.live.as_ref().is_some_and(|l| l.auto_drain_jobs)
+                && vm.has_pending_work()
+            {
                 vm.drain_jobs();
             }
             r
@@ -920,7 +1303,7 @@ impl LiveSession {
         if let Some((kind, message)) = &vm.fatal {
             return Err(crate::run::fatal_diagnostic(
                 vm,
-                &vm.source.text,
+                vm.source.text.kept(),
                 kind.clone(),
                 message.clone(),
             ));
@@ -928,14 +1311,46 @@ impl LiveSession {
         Ok(result)
     }
 
+    /// Defaults to true. Set false before the first handler when the host
+    /// interleaves promise reactions with its event loop.
+    pub fn set_auto_drain_jobs(&mut self, enabled: bool) {
+        self.vm_mut().live.as_mut().unwrap().auto_drain_jobs = enabled;
+    }
+
+    /// The native stack an entry may use before calls fail with a RangeError. The caller's thread must have more.
+    pub fn set_stack_budget(&mut self, bytes: usize) {
+        self.vm_mut().live.as_mut().unwrap().stack_budget = bytes;
+    }
+
+    /// Whether there are queued JS jobs or ready host tasks to poll.
+    pub fn has_jobs(&self) -> bool {
+        self.vm().fatal.is_none() && self.vm().has_pending_work()
+    }
+
+    /// Run at most one JS job, even when automatic draining is enabled.
+    /// Returns false on an empty queue or fatal error. Use try_run_job to
+    /// distinguish a fatal error from an idle session.
+    pub fn run_job(&mut self) -> bool {
+        self.try_run_job().unwrap_or(false)
+    }
+
+    pub fn try_run_job(&mut self) -> Result<bool, Diagnostic> {
+        let auto = self.vm().live.as_ref().unwrap().auto_drain_jobs;
+        self.set_auto_drain_jobs(false);
+        let result = self.enter(|ctx| ctx.vm_mut().run_next_job());
+        self.set_auto_drain_jobs(auto);
+        result
+    }
+
     /// Runs `f` directly inside the live VM with no `'static` bound and no JS wrapper overhead.
     ///
     /// Resets per-entry limits (`timeout_ms`, `Clock::ThreadCpu`, `slice_ms`, native stack base),
-    /// runs `f(&mut ctx)`, drains ready microtasks/jobs when any are queued, runs exit GC and
+    /// runs `f(&mut ctx)`, drains ready jobs if automatic draining is enabled, runs exit GC and
     /// heap-limit accounting when not fatal, and returns `Ok(r)` or `Err(diag)` if a fatal
     /// limit/error occurred (which also sticks for all subsequent entries).
     ///
-    /// Garbage collection does not run while `f(&mut ctx)` executes (so unrooted [`Val`] locals
+    /// Garbage collection does not run while `f(&mut ctx)` executes, but in a call it allowed with
+    /// [`HostCtx::collect_in_next_call`] (so unrooted [`Val`] locals
     /// on the Rust stack stay valid, bounded by `Limits::max_objects` per single entry). On normal
     /// low-allocation entries with no queued microtasks, exit GC executes at most one bounded
     /// incremental step immediately after `f` returns; queued microtasks may also trigger
@@ -950,12 +1365,11 @@ impl LiveSession {
         if let Some((kind, message)) = &vm.fatal {
             return Err(crate::run::fatal_diagnostic(
                 vm,
-                &vm.source.text,
+                vm.source.text.kept(),
                 kind.clone(),
                 message.clone(),
             ));
         }
-        let probe = 0u8;
         let vm = self.vm_mut();
 
         // Resets any per-entry `CpuMeter` state without folding discarded exit totals however the
@@ -966,6 +1380,7 @@ impl LiveSession {
         }
         impl Drop for LeanEnterGuard<'_> {
             fn drop(&mut self) {
+                self.vm.end_reading();
                 if let Some(c) = &mut self.vm.cpu {
                     c.reset();
                 }
@@ -980,7 +1395,7 @@ impl LiveSession {
             }
         }
         let guard = LeanEnterGuard { vm };
-        let result = Self::run_live_entry(&mut *guard.vm, &probe as *const u8 as usize, f);
+        let result = Self::run_live_entry(&mut *guard.vm, f);
         drop(guard);
         result
     }
@@ -1006,12 +1421,11 @@ impl LiveSession {
         if let Some((kind, message)) = &vm.fatal {
             return Err(crate::run::fatal_diagnostic(
                 vm,
-                &vm.source.text,
+                vm.source.text.kept(),
                 kind.clone(),
                 message.clone(),
             ));
         }
-        let probe = 0u8;
         let previous = *self.vm().limits;
         let vm = self.vm_mut();
         // Settle any unsettled budget under the previous limits before saving step count and overriding limits.
@@ -1060,6 +1474,7 @@ impl LiveSession {
         }
         impl Drop for EnterGuard<'_> {
             fn drop(&mut self) {
+                self.vm.end_reading();
                 *self.vm.limits = self.previous;
                 self.vm.gc.apply_caps(&self.previous);
                 if let Some(saved) = self.saved_heap.take() {
@@ -1102,7 +1517,7 @@ impl LiveSession {
             previous_had_slice,
             previous_steps,
         };
-        let result = Self::run_live_entry(&mut *guard.vm, &probe as *const u8 as usize, f);
+        let result = Self::run_live_entry(&mut *guard.vm, f);
         drop(guard);
         result
     }
@@ -1188,7 +1603,35 @@ impl LiveSession {
 
     /// Runs one bounded incremental GC step when a cycle is running or due and the VM is not busy.
     pub fn gc_step(&mut self) {
+        self.vm_mut().drain_releases();
         self.vm_mut().gc_step_bounded();
+    }
+
+    /// For a host with nothing else to do: runs one step of a GC cycle that is running or worth it, if `go`, and says
+    /// whether there is more. From the first call on, the session leaves its collecting to these calls until much more
+    /// is in use than after the last cycle.
+    pub fn gc_while_idle(&mut self, go: bool) -> bool {
+        let vm = self.vm_mut();
+        if go {
+            vm.drain_releases();
+        }
+        vm.gc_while_idle(go)
+    }
+
+    /// Makes one more cycle worth it for [`gc_while_idle`](Self::gc_while_idle), however little was made since the last.
+    pub fn want_gc(&mut self) {
+        self.vm_mut().gc.wanted = true;
+    }
+
+    /// Gives back most of what long tables have left to grow. For a host that is going to be still.
+    pub fn tighten(&mut self) {
+        self.vm_mut().tighten();
+    }
+
+    /// Puts the first cycle off until as much is in use as makes a program that computes collect, or until
+    /// [`want_gc`](Self::want_gc) or [`collect_garbage`](Self::collect_garbage). For a host whose start makes objects that stay.
+    pub fn defer_first_gc(&mut self) {
+        self.vm_mut().gc.starting = true;
     }
 
     /// Finishes any in-progress GC cycle and runs one complete
@@ -1196,6 +1639,7 @@ impl LiveSession {
     /// objects and their associated [`HostCtx::local_fn`] closures.
     pub fn collect_garbage(&mut self) {
         let vm = self.vm_mut();
+        vm.drain_releases();
         vm.gc_collect_full();
         vm.reclaim_dead_shapes();
     }
@@ -1211,6 +1655,7 @@ impl LiveSession {
     /// conversion replay or native JSON walk.
     pub fn trim_idle(&mut self) {
         let vm = self.vm_mut();
+        vm.drain_releases();
         vm.gc_trim_idle();
         vm.reclaim_dead_shapes();
     }
@@ -1276,6 +1721,7 @@ impl<'a> HostCtx<'a> {
 
     /// Resolves a pinned [`Root`] back to a [`Val`] in O(1). Returns `None` if the root was
     /// unrooted, belongs to a different [`LiveSession`], or points to a doomed slot.
+    #[inline]
     pub fn get_root(&self, root: Root) -> Option<Val<'a>> {
         let vm = self.vm();
         let v = vm.live.as_deref()?.get(root)?;
@@ -1380,6 +1826,46 @@ mod tests {
     use super::*;
     #[cfg(feature = "compiler")]
     use crate::object::{FROZEN, Kind, Obj};
+
+    #[cfg(feature = "compiler")]
+    #[test]
+    fn a_packed_text_is_there_while_an_error_reads_it() {
+        use crate::{CompiledFunctions, FunctionBody, FunctionSpec, Resolution};
+        let body = "const deep = n => n ? deep(n - 1) : null.x;\ntry { deep(4) } catch (e) { return e.stack }";
+        let src = format!("// {}\n{body}", "é words ".repeat(100));
+        let at = src.len() - body.len();
+        let spec = FunctionSpec {
+            body: FunctionBody::Statements,
+            ..FunctionSpec::expression("stack", at..src.len())
+        };
+        let plain =
+            crate::compile_functions("f.qml", &src, &[spec], |_, _| Resolution::Global).unwrap();
+        let bytes = CompiledFunctions::pack(&plain.to_bytes()).unwrap().unwrap();
+        let packed = CompiledFunctions::from_shared_bytes(&bytes.into()).unwrap();
+        let stack = |code: &CompiledFunctions, texts: usize| {
+            let mut s = Runtime::make().live_session("undefined;", &ProgramOptions::new()).unwrap();
+            let set = s.enter(|ctx| ctx.load_functions(code, 1).unwrap()).unwrap();
+            let read = |s: &mut LiveSession| {
+                let stack = s.enter(|ctx| {
+                    let v = ctx.call_function(&set, 0, 0, Val::undefined(), &[]).unwrap();
+                    let live = ctx.vm_mut().live.as_ref().unwrap();
+                    // One for all lines.
+                    assert_eq!(live.texts.borrow().len(), texts);
+                    ctx.text(v).unwrap().to_string()
+                });
+                let live = s.vm_mut().live.as_mut().unwrap();
+                assert_eq!(live.texts.get_mut().capacity(), 0);
+                stack.unwrap()
+            };
+            let first = read(&mut s);
+            assert!(!code.source().is_inflated());
+            assert_eq!(read(&mut s), first);
+            first
+        };
+        let expected = stack(&plain, 0);
+        assert!(expected.lines().count() == 6 && expected.contains("f.qml:2"), "{expected}");
+        assert_eq!(stack(&packed, 1), expected);
+    }
 
     #[cfg(feature = "compiler")]
     #[test]

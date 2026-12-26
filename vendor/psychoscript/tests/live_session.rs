@@ -950,6 +950,21 @@ fn format_val_handles_cyclic_error_long_strings_and_empty_sparse_arrays() {
                 "nested should close truncated string: {nested}"
             );
 
+            let symbols = ctx
+                .eval_module(
+                    "return [Symbol('x'), Symbol.iterator, Symbol('a'.repeat(10000))];",
+                    "symbols.js",
+                )
+                .unwrap();
+            let [own, known, long] = ["0", "1", "2"].map(|i| {
+                let symbol = ctx.get(symbols, i).unwrap();
+                ctx.format_val(symbol)
+            });
+            assert_eq!(own, "Symbol(x)");
+            assert_eq!(known, "Symbol(Symbol.iterator)");
+            assert!(long.len() <= 4100 && long.ends_with("..."), "{}", long.len());
+            assert!(ctx.format_val(symbols).starts_with("[Symbol(x), Symbol(Symbol.iterator), "));
+
             // Sparse array with empty dense prefix should format as `[...]` rather than `[, ...]`.
             let sparse = ctx
                 .eval_module("const a = []; a[20_000_000] = 1; return a;", "sparse.js")
@@ -1323,12 +1338,12 @@ fn host_ctx_array_push_fast_and_fallback_and_gc_stress() {
             assert!(!ctx.array_push(s, Val::num(1.0)).unwrap());
             assert!(!ctx.array_push(obj, Val::num(1.0)).unwrap());
 
-            // Circular reference rejected.
-            assert!(ctx.array_push(arr, arr).is_err());
+            // Live arrays allow direct and indirect cycles.
+            assert!(ctx.array_push(arr, arr).unwrap());
             let wrapper = ctx.object();
             ctx.set(wrapper, "inner", arr).unwrap();
-            assert!(ctx.array_push(arr, wrapper).is_err());
-            assert_eq!(ctx.get(arr, "length").unwrap().as_f64(), Some(3.0));
+            assert!(ctx.array_push(arr, wrapper).unwrap());
+            assert_eq!(ctx.get(arr, "length").unwrap().as_f64(), Some(5.0));
         })
         .unwrap();
 
@@ -2149,4 +2164,51 @@ fn enter_sustained_object_and_pure_rust_string_bursts_do_not_oom() {
             .unwrap_or_else(|e| panic!("string burst OOM at frame {frame}: {}", e.message));
     }
     assert!(!session.is_fatal());
+}
+
+#[test]
+fn own_string_fields_include_hidden_values_and_skip_symbols() {
+    let rt = Runtime::make();
+    let mut session = rt.live_session("undefined;", &ProgramOptions::new()).unwrap();
+    session
+        .enter(|ctx| {
+            let obj = ctx
+                .eval_module("return Object.defineProperty({x:1, [Symbol.iterator]:9}, 'h', {value:2});", "record.js")
+                .unwrap();
+            let other = ctx
+                .eval_module("return Object.defineProperty({x:1, [Symbol.iterator]:8}, 'h', {value:3});", "record.js")
+                .unwrap();
+            assert_eq!(ctx.same_record(obj, other), Some(false));
+            assert_eq!(ctx.same_record(obj, obj), Some(true));
+            let mut keys = Vec::new();
+            ctx.for_each_own_string(obj, |key, _| {
+                keys.push(key.to_owned());
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(keys, ["x", "h"]);
+            keys.clear();
+            ctx.for_each_own(obj, |key, _| {
+                keys.push(key.to_owned());
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(keys, ["x"]);
+        })
+        .unwrap();
+}
+
+#[test]
+fn record_fields_never_calls_an_accessor() {
+    let rt = Runtime::make();
+    let mut session = rt.live_session("undefined;", &ProgramOptions::new()).unwrap();
+    session
+        .enter(|ctx| {
+            let obj = ctx
+                .eval_module("return {n:0, get x(){ return ++this.n }};", "access.js")
+                .unwrap();
+            assert_eq!(ctx.record_fields(obj, |_, _| Some(())), None);
+            assert_eq!(ctx.get_data(obj, "n").unwrap().as_f64(), Some(0.));
+        })
+        .unwrap();
 }

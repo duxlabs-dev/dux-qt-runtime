@@ -255,12 +255,13 @@ pub(crate) fn eval_compiled_in_session(vm: &mut Vm, module: &CompiledModule) {
     }
 }
 
-fn make_module_entry(vm: &mut Vm, entry_idx: usize) -> Value {
+pub(crate) fn make_module_entry(vm: &mut Vm, entry_idx: usize) -> Value {
     let proto = vm.protos[entry_idx].clone();
     let fp = vm.realm.function_proto;
     Value::Obj(vm.alloc(crate::object::Obj::new(
         Some(fp),
         Kind::Closure(Box::new(crate::object::Closure {
+            scope: 0,
             proto,
             upvals: vm.no_upvals.clone(),
             this: Slot::UNDEF,
@@ -451,7 +452,7 @@ fn shaped_slice(props: &crate::object::Props) -> Option<(crate::shape::ShapeId, 
 }
 
 #[inline]
-fn for_each_own_shaped<'a>(
+fn for_each_own_shaped<'a, const ALL: bool>(
     shape: crate::shape::ShapeId,
     values: &[Slot],
     shapes: &crate::shape::ShapeTable,
@@ -465,15 +466,15 @@ fn for_each_own_shaped<'a>(
     let len = desc.keys.len();
     if len > 1
         && desc.keys.iter().enumerate().any(|(i, &(k, ()))| {
-            k > crate::object::SYM_LAST
-                && desc.flags_at(i) & crate::object::ENUMERABLE != 0
+            !atoms.is_symbol(k)
+                && (ALL || desc.flags_at(i) & crate::object::ENUMERABLE != 0)
                 && atoms.index(k).is_some()
         })
     {
         return Ok(false);
     }
     for (i, (&(key, ()), &slot)) in desc.keys.iter().zip(&values[..len]).enumerate() {
-        if key <= crate::object::SYM_LAST || desc.flags_at(i) & crate::object::ENUMERABLE == 0 {
+        if atoms.is_symbol(key) || (!ALL && desc.flags_at(i) & crate::object::ENUMERABLE == 0) {
             continue;
         }
         emit_own_key(atoms, key, Val::of(slot.get()), f)?;
@@ -481,14 +482,28 @@ fn for_each_own_shaped<'a>(
     Ok(true)
 }
 
+/// A private, rooted example whose fields are undefined or the last short text there. Keeping a live shape
+/// owner lets the collector reclaim and reuse other shape numbers freely.
+#[derive(Clone)]
+pub struct LiteralTemplate(crate::Pinned);
+
+/// What a field of a literal is, for [`HostCtx::instantiate_literal`].
+pub enum LiteralField<'a, 't> {
+    Value(Val<'a>),
+    Text(&'t str),
+}
+
 /// The run a direct host function's call is in: it reads and makes the program's values in place, as the program's
 /// own code would.
 pub struct HostCtx<'a> {
     vm: &'a mut Vm,
     /// Where the host's time in the call started; the program's time in a call the host makes is the program's.
-    span: Option<crate::time::Instant>,
+    pub(crate) span: Option<crate::time::Instant>,
     /// 8-entry direct-mapped stack cache of ASCII property-key atoms (`EMPTY_ATOM_SLOT` = empty).
     atom_cache: [crate::strings::Atom; 8],
+    /// The session's own entry, not one within it: no other context holds values.
+    pub(crate) outermost: bool,
+    collect: bool,
 }
 
 pub(crate) type DirectFn =
@@ -519,18 +534,157 @@ pub(crate) fn call_direct(
     r.map(|v| v.v).map_err(|e| e.v)
 }
 
+/// After a host class has ruled out a member, check the wrapper and
+/// its usual two prototypes without invoking a getter or a proxy.
+pub(crate) fn absent_field(vm: &Vm, mut id: crate::value::Id, name: &str) -> bool {
+    if crate::strings::has_mark(name) || name == "stack" {
+        return false;
+    }
+    let key = vm.atoms.lookup(name);
+    for depth in 0..3 {
+        let o = &vm.heap[id as usize];
+        if !(matches!(o.kind, Kind::Ordinary) || depth == 0 && matches!(o.kind, Kind::HostObject(_)))
+            || key.is_some_and(|k| o.props.find(k, &vm.shapes).is_some())
+        {
+            return false;
+        }
+        let Some(next) = o.proto() else { return true };
+        id = next;
+    }
+    false
+}
+
+/// Whether nothing was written to a built-in prototype: the first write gives it property storage of its own.
+fn is_untouched(vm: &Vm, id: crate::value::Id) -> bool {
+    vm.heap.is_base_shared()
+        || matches!(vm.heap[id as usize].props, crate::object::Props::Shared(_) | crate::object::Props::Boot(_))
+}
+
+/// Whether an object is an ordinary one that inherits from nothing but the `Object.prototype` it came with.
+fn is_plain(vm: &Vm, id: crate::value::Id) -> bool {
+    let obj = &vm.heap[id as usize];
+    if !matches!(obj.kind, Kind::Ordinary) {
+        return false;
+    }
+    let Some(proto) = obj.proto() else { return true };
+    let root = &vm.heap[vm.realm.object_proto as usize];
+    proto == vm.realm.object_proto
+        && matches!(root.kind, Kind::Ordinary)
+        && root.proto().is_none()
+        && is_untouched(vm, proto)
+}
+
+/// A data property of a plain object, see [`HostCtx::get_data`].
+fn plain_data(vm: &Vm, id: crate::value::Id, key: crate::strings::Atom) -> Option<Value> {
+    if key == vm.names.stack {
+        return None;
+    }
+    let obj = &vm.heap[id as usize];
+    if let Some(p) = obj.props.prop(key, &vm.shapes) {
+        let is_data = p.flags & (crate::object::ACCESSOR | crate::object::PENDING_STACK) == 0;
+        return (is_data && !p.slot().is_uninit()).then(|| p.value());
+    }
+    let root = &vm.heap[vm.realm.object_proto as usize];
+    (obj.proto().is_none() || root.props.find(key, &vm.shapes).is_none()).then_some(Value::Undef)
+}
+
+/// What a [`Look`](crate::Look) sees of a value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Seen<'v> {
+    Undefined,
+    Null,
+    Bool(bool),
+    Number(f64),
+    Text(Cow<'v, str>),
+    /// One that has to be held to be used, and so needs an entry.
+    Object,
+}
+
+impl<'v> crate::live_session::Look<'v> {
+    /// See [`HostCtx::get_data`]; also the length of an array.
+    pub fn data(self, of: crate::Root, name: &str) -> Option<Seen<'v>> {
+        let vm = self.0;
+        let id = self.object(of)?;
+        if let Kind::Array(items) = &vm.heap[id as usize].kind {
+            let is_dense = vm.heap[id as usize].flags & crate::object::SPARSE == 0;
+            return (name == "length" && is_dense).then_some(Seen::Number(items.len() as f64));
+        }
+        if !is_plain(vm, id) {
+            return None;
+        }
+        match vm.atoms.lookup(name) {
+            _ if crate::strings::has_mark(name) => None,
+            Some(key) => self.seen(plain_data(vm, id, key)?),
+            None => Some(Seen::Undefined),
+        }
+    }
+
+    /// See [`HostCtx::array_item`].
+    pub fn array_item(self, of: crate::Root, index: u32) -> Option<Seen<'v>> {
+        let o = &self.0.heap[self.object(of)? as usize];
+        let Kind::Array(items) = &o.kind else { return None };
+        let item = items.get(index as usize).filter(|i| o.flags & crate::object::SPARSE == 0 && !i.is_uninit())?;
+        self.seen(item.get())
+    }
+
+    /// What a getter gives for a date with the time `ms`. `None` when the program has another one.
+    pub fn date_field(self, ms: f64, name: &str) -> Option<f64> {
+        crate::builtins::date::field(self.0, ms, name)
+    }
+
+    /// Whether two timestamps give the same local calendar fields, if all three getters are original.
+    pub fn same_calendar_day(self, a: f64, b: f64) -> Option<bool> {
+        crate::builtins::date::same_calendar_day(self.0, a, b)
+    }
+
+    /// Compare two plain dates using the same original getter. Neither call can replace the other method.
+    pub fn same_date_field(self, a: crate::Root, b: crate::Root, name: &str) -> Option<bool> {
+        use crate::builtins::date::{field_number, original_getter};
+        let (a, b) = (self.plain_date(a)?, self.plain_date(b)?);
+        let which = original_getter(self.0, name)?;
+        Some(field_number(self.0, a, which) == field_number(self.0, b, which))
+    }
+
+    /// The time of a date without properties of its own.
+    pub fn plain_date(self, of: crate::Root) -> Option<f64> {
+        crate::builtins::date::plain_time(self.0, self.object(of)?)
+    }
+
+    fn object(self, root: crate::Root) -> Option<crate::value::Id> {
+        let v = self.0.live.as_deref()?.get(root)?;
+        let Value::Obj(id) = v else { return None };
+        (!self.0.gc_is_doomed(v)).then_some(id)
+    }
+
+    fn seen(self, v: Value) -> Option<Seen<'v>> {
+        let vm = self.0;
+        Some(match v {
+            Value::Undef => Seen::Undefined,
+            Value::Null => Seen::Null,
+            Value::Bool(b) => Seen::Bool(b),
+            Value::Num(n) => Seen::Number(n),
+            Value::Str(s) if vm.atoms.is_ascii(s) => Seen::Text(Cow::Borrowed(vm.text(s))),
+            Value::Str(s) => Seen::Text(crate::strings::host_text(vm.text(s))),
+            _ => Seen::Object,
+        })
+    }
+}
+
 impl<'a> HostCtx<'a> {
     pub(crate) fn new(vm: &'a mut Vm, span: Option<crate::time::Instant>) -> Self {
+        vm.scope_values.clear();
         Self {
             vm,
             span,
             atom_cache: [EMPTY_ATOM_SLOT; 8],
+            outermost: false,
+            collect: false,
         }
     }
 
     /// A failure as the host gets it. A labeled value met where its labels can't go (`Vm::label_signal`) has no
     /// instruction here to finish it: the host gets the error it is.
-    fn failure(&mut self, e: Value) -> Val<'a> {
+    pub(crate) fn failure(&mut self, e: Value) -> Val<'a> {
         #[cfg(feature = "labels")]
         if let Value::Lbl(crate::label_vm::SIGNAL_ID) = e {
             self.vm.take_signal();
@@ -568,7 +722,7 @@ impl<'a> HostCtx<'a> {
         None
     }
 
-    fn key(&mut self, name: &str) -> crate::strings::Atom {
+    pub(crate) fn key(&mut self, name: &str) -> crate::strings::Atom {
         let slot = atom_cache_slot(name);
         if let Some(cand) = self.cached_atom(name, slot) {
             self.vm.gc_shade_atom(cand);
@@ -697,6 +851,22 @@ impl<'a> HostCtx<'a> {
         }
     }
 
+    /// Whether it is an object without internal state: a literal or an instance of a class, but no array, function,
+    /// date or the like.
+    pub fn is_ordinary(&self, v: Val<'a>) -> bool {
+        matches!(self.plain(v), Value::Obj(id) if matches!(self.vm.heap[id as usize].kind, Kind::Ordinary))
+    }
+
+    /// Whether both are the same object.
+    pub fn is_same_object(&self, a: Val<'a>, b: Val<'a>) -> bool {
+        matches!((self.plain(a), self.plain(b)), (Value::Obj(a), Value::Obj(b)) if a == b)
+    }
+
+    /// Whether both are the same string of the run, not only the same text.
+    pub fn is_same_string(&self, a: Val<'a>, b: Val<'a>) -> bool {
+        matches!((a.v, b.v), (Value::Str(a), Value::Str(b)) if a == b)
+    }
+
     pub fn string(&mut self, s: &str) -> Val<'a> {
         Val::of(match crate::strings::has_mark(s) {
             false => self.vm.string_of_str(s),
@@ -709,6 +879,106 @@ impl<'a> HostCtx<'a> {
     /// A new empty object.
     pub fn object(&mut self) -> Val<'a> {
         Val::of(Value::Obj(self.vm.new_object()))
+    }
+
+    /// A fresh object with ordinary own fields, defined in order as in a literal.
+    /// In particular a setter inherited from Object.prototype is never called.
+    pub fn object_literal<K: AsRef<str>>(&mut self, fields: &[(K, Val<'a>)]) -> Val<'a> {
+        let obj = self.object_with_capacity(fields.len());
+        let Value::Obj(id) = obj.v else { unreachable!() };
+        for (name, value) in fields {
+            let key = self.key(name.as_ref());
+            if self.vm.heap.marking {
+                self.vm.gc_shade_value(value.v);
+            }
+            self.vm.define(id, key, value.v);
+        }
+        obj
+    }
+
+    /// Prepare the own fields of a closed literal without retaining any of
+    /// its evaluated values. Repeated names and dictionary shapes use the
+    /// regular definition path.
+    pub fn literal_template<K: AsRef<str>>(&mut self, names: &[K]) -> Option<LiteralTemplate> {
+        self.record_template(names, 0)
+    }
+
+    /// Like a literal, with a prefix of non-enumerable, non-writable and
+    /// non-configurable own properties for host records.
+    pub fn record_template<K: AsRef<str>>(
+        &mut self,
+        names: &[K],
+        fixed: usize,
+    ) -> Option<LiteralTemplate> {
+        if !(2..=crate::shape::MAX_SHAPE_LEN).contains(&names.len()) || fixed > names.len() {
+            return None;
+        }
+        let obj = self.object_with_capacity(names.len());
+        let Value::Obj(id) = obj.v else { unreachable!() };
+        for (i, name) in names.iter().enumerate() {
+            let key = self.key(name.as_ref());
+            if i < fixed {
+                self.vm.define_flags(id, key, Value::Undef, crate::object::FIXED);
+            } else {
+                self.vm.define(id, key, Value::Undef);
+            }
+        }
+        let props = &self.vm.heap[id as usize].props;
+        if props.shape_id().is_none() || props.len(&self.vm.shapes) != names.len() {
+            return None;
+        }
+        self.pin(obj).map(LiteralTemplate)
+    }
+
+    /// A fresh object, including fresh writable storage, in literal order. None unless there is a value for each field.
+    ///
+    /// The template remembers its last short strings, for most fields of a literal that is evaluated again have the
+    /// same text.
+    pub fn instantiate_literal<T>(
+        &mut self,
+        template: &LiteralTemplate,
+        fields: &[T],
+        mut convert: impl for<'t> FnMut(&mut Self, &'t T) -> LiteralField<'a, 't>,
+    ) -> Option<Val<'a>> {
+        const LONGEST: usize = 64;
+        let Value::Obj(of) = self.get_root(template.0.root())?.v else {
+            return None;
+        };
+        let props = &self.vm.heap[of as usize].props;
+        if fields.len() != props.len(&self.vm.shapes) {
+            return None;
+        }
+        let mut props = props.clone();
+        let (_, values) = props.shaped_parts_mut()?;
+        for (i, (slot, field)) in values.iter_mut().zip(fields).enumerate() {
+            let v = match convert(self, field) {
+                LiteralField::Value(v) => v.v,
+                LiteralField::Text(s) => match slot.get() {
+                    Value::Str(last) if self.vm.atoms.get(last) == s && !crate::strings::has_mark(s) => {
+                        Value::Str(last)
+                    }
+                    _ => {
+                        let v = self.string(s).v;
+                        if s.len() <= LONGEST {
+                            if self.vm.heap.marking {
+                                self.vm.gc_shade_value(v);
+                            }
+                            let vm = &mut *self.vm;
+                            vm.heap[of as usize].props.set_value_at(i, v, &vm.shapes);
+                        }
+                        v
+                    }
+                },
+            };
+            if self.vm.heap.marking {
+                self.vm.gc_shade_value(v);
+            }
+            self.vm.heap.mark_contained(v);
+            *slot = Slot::pack(v);
+        }
+        let id = self.vm.new_object();
+        self.vm.heap[id as usize].props = props;
+        Some(Val::of(Value::Obj(id)))
     }
 
     /// A new empty object with pre-reserved capacity for up to `cap` own properties (clamped to
@@ -801,6 +1071,20 @@ impl<'a> HostCtx<'a> {
         Val::of(self.vm.new_array_marked_slots(slots))
     }
 
+    /// Convert a dense literal directly into its final backing slots.
+    pub fn array_from<T>(
+        &mut self,
+        items: &[T],
+        mut convert: impl FnMut(&mut Self, &T) -> Val<'a>,
+    ) -> Val<'a> {
+        let slots = items
+            .iter()
+            .map(|v| Slot::pack(convert(self, v).v))
+            .collect::<Vec<_>>();
+        self.vm.heap.mark_contained_slots(&slots);
+        Val::of(self.vm.new_array_marked_slots(slots))
+    }
+
     /// A new empty array with pre-reserved backing capacity for up to `cap` elements (clamped to
     /// 65,536 to prevent host allocation aborts; the array still grows normally past that).
     pub fn array_with_capacity(&mut self, cap: usize) -> Val<'a> {
@@ -833,6 +1117,20 @@ impl<'a> HostCtx<'a> {
         }
     }
 
+    /// Read an existing element of a dense array. A hole or a missing index
+    /// can resolve to an inherited getter, so leave both to normal lookup.
+    pub fn array_item(&self, array: Val<'a>, index: u32) -> Option<Val<'a>> {
+        let Value::Obj(id) = array.v else { return None };
+        if index as usize >= self.array_len(array)? {
+            return None;
+        }
+        let Kind::Array(items) = &self.vm.heap[id as usize].kind else {
+            return None;
+        };
+        let item = items[index as usize];
+        (!item.is_uninit()).then(|| Val::of(item.get()))
+    }
+
     /// `o[name]`, as the program reads it: a getter runs, and a failure is what it throws.
     pub fn get(&mut self, o: Val<'a>, name: &str) -> Result<Val<'a>, Val<'a>> {
         #[cfg(feature = "labels")]
@@ -841,78 +1139,171 @@ impl<'a> HostCtx<'a> {
             let v = self.get(Val::of(inner), name)?;
             return Ok(Val::of(self.vm.relabel(v.v, set)));
         }
+        if let Some(v) = self.get_data(o, name) {
+            return Ok(v);
+        }
+        let key = self.key(name);
+        let read = self.vm.op_read(&o.v, key).map_err(|e| self.failure(e))?;
+        self.read(o, read)
+    }
+
+    /// Read an ordinary data property without calling a getter or host hook.
+    /// An absent property is `Some(undefined)` only when the prototype rules it
+    /// out as well. `None` leaves the entire read to the caller.
+    pub fn get_data(&mut self, o: Val<'a>, name: &str) -> Option<Val<'a>> {
         if let Value::Obj(id) = o.v
             && (id as usize) < self.vm.heap.len()
             && !self.vm.gc_is_doomed(o.v)
         {
             let slot = atom_cache_slot(name);
             let cached = self.cached_atom(name, slot);
-            if cached.is_some() || !crate::strings::has_mark(name) {
-                let op_id = self.vm.realm.object_proto;
-                let (plain_ordinary, proto) = {
-                    let obj = &self.vm.heap[id as usize];
-                    let op_obj = &self.vm.heap[op_id as usize];
-                    let proto = obj.proto();
-                    (
-                        matches!(obj.kind, Kind::Ordinary)
-                            && (proto.is_none()
-                                || (proto == Some(op_id)
-                                    && matches!(op_obj.kind, Kind::Ordinary)
-                                    && op_obj.proto().is_none()
-                                    && (self.vm.heap.is_base_shared()
-                                        || matches!(
-                                            op_obj.props,
-                                            crate::object::Props::Shared(_)
-                                                | crate::object::Props::Boot(_)
-                                        )))),
-                        proto,
-                    )
-                };
-                if plain_ordinary {
-                    let key = match cached {
-                        Some(k) => k,
-                        None => match self.vm.atoms.lookup(name) {
-                            Some(k) => {
-                                if self.vm.atoms.is_ascii(self.vm.atoms.atom_str(k)) {
-                                    self.atom_cache[slot] = k;
-                                }
-                                k
+            if (cached.is_some() || !crate::strings::has_mark(name)) && is_plain(self.vm, id) {
+                let key = match cached {
+                    Some(k) => k,
+                    None => match self.vm.atoms.lookup(name) {
+                        Some(k) => {
+                            if self.vm.atoms.is_ascii(self.vm.atoms.atom_str(k)) {
+                                self.atom_cache[slot] = k;
                             }
-                            None => {
-                                // Atom does not exist in the VM, so neither `obj` nor
-                                // `Object.prototype` can have it; avoid interning
-                                // transient/optional prop names.
-                                return Ok(Val::undefined());
-                            }
-                        },
-                    };
-                    if key != self.vm.names.stack {
-                        let obj = &self.vm.heap[id as usize];
-                        if let Some(p) = obj.props.prop(key, &self.vm.shapes) {
-                            if p.flags & (crate::object::ACCESSOR | crate::object::PENDING_STACK)
-                                == 0
-                                && !p.slot().is_uninit()
-                            {
-                                return Ok(Val::of(p.value()));
-                            }
-                        } else if proto.is_none()
-                            || self.vm.heap[op_id as usize]
-                                .props
-                                .find(key, &self.vm.shapes)
-                                .is_none()
-                        {
-                            return Ok(Val::undefined());
+                            k
                         }
-                        self.vm.gc_shade_atom(key);
-                        let read = self.vm.op_read(&o.v, key).map_err(|e| self.failure(e))?;
-                        return self.read(o, read);
-                    }
-                }
+                        None => {
+                            // Atom does not exist in the VM, so neither `obj` nor
+                            // `Object.prototype` can have it; avoid interning
+                            // transient/optional prop names.
+                            return Some(Val::undefined());
+                        }
+                    },
+                };
+                return plain_data(self.vm, id, key).map(Val::of);
             }
         }
-        let key = self.key(name);
-        let read = self.vm.op_read(&o.v, key).map_err(|e| self.failure(e))?;
-        self.read(o, read)
+        None
+    }
+
+    /// A real Date with its normal identity. Refuse a replacement constructor
+    /// before consulting the session clock.
+    pub fn numeric_date(&mut self, ms: Option<f64>) -> Option<Val<'a>> {
+        crate::builtins::date::construct_numeric(self.vm, ms).map(Val::of)
+    }
+
+    /// An ordinary Date inheriting a specific host method. Do not look up
+    /// either the method or a global through user code.
+    pub fn has_date_method(&self, value: Val<'a>, name: &str, method: u64) -> bool {
+        let Value::Obj(id) = self.plain(value) else { return false };
+        let vm = &self.vm;
+        let o = &vm.heap[id as usize];
+        matches!(o.kind, Kind::Date(_))
+            && o.props.is_empty()
+            && o.proto() == Some(vm.realm.std.date)
+            && crate::builtins::native_method(vm, vm.realm.std.date, name)
+                .is_some_and(|(id, _)| vm.object_id(id) == Some(method))
+    }
+
+    /// Can the host omit construction of a temporary record that would use
+    /// Object.defineProperty and ordinary assignments? An inherited setter
+    /// or a changed global can make the construction observable.
+    pub fn pristine_record_writes(&self, object: u64, define: u64) -> bool {
+        let vm = &self.vm;
+        let Some(key) = vm.atoms.lookup("Object") else { return false };
+        let Some(&Value::Obj(id)) = vm.global_map.get(&key) else { return false };
+        let base = &vm.heap[vm.realm.object_proto as usize];
+        vm.object_id(id) == Some(object)
+            && matches!(base.kind, Kind::Ordinary)
+            && base.proto().is_none()
+            && is_untouched(vm, vm.realm.object_proto)
+            && crate::builtins::native_method(vm, id, "defineProperty")
+                .is_some_and(|(id, _)| vm.object_id(id) == Some(define))
+    }
+
+    /// A date, whatever became of the global `Date`.
+    pub fn date(&mut self, ms: f64) -> Val<'a> {
+        Val::of(crate::builtins::date::new_date(self.vm, crate::builtins::date::time_clip(ms)))
+    }
+
+    /// The time of a date.
+    pub fn date_ms(&self, value: Val<'a>) -> Option<f64> {
+        crate::builtins::date::time_of(self.vm, &value.v)
+    }
+
+    /// A date whose setters call `owner` with the new time. Needs [`HostCtx::own_dates`].
+    pub fn owned_date(&mut self, ms: f64, owner: Val<'a>) -> Val<'a> {
+        Val::of(crate::builtins::date::owned(self.vm, ms, owner.v))
+    }
+
+    /// Keeps the owners of dates in this `WeakMap`.
+    pub fn own_dates(&mut self, owners: &crate::Pinned) {
+        self.vm.live.as_mut().expect("pinned by a session").date_owners = Some(owners.root());
+    }
+
+    /// Calls a setter dates come with. `None` when the program has another one, the date has properties, or it is one
+    /// of [`HostCtx::own_dates`].
+    pub fn change_date(&mut self, value: Val<'a>, name: &str, args: &[f64]) -> Option<f64> {
+        let Value::Obj(id) = self.plain(value) else { return None };
+        crate::builtins::date::change(self.vm, id, name, args)
+    }
+
+    /// Check the method itself. A host can extend String.prototype without
+    /// replacing these methods. Never run an accessor to get the function.
+    pub fn original_string_method(&self, name: &str) -> bool {
+        crate::builtins::string::original_method(self.vm, name)
+    }
+
+    /// What `text.replace(new RegExp(pattern, flags), template)` gives, or none when nothing matches. `None` for all
+    /// that takes more than a short ASCII text, and when the program has another `replace`.
+    pub fn replace_text(
+        &mut self,
+        text: &str,
+        pattern: &str,
+        flags: &str,
+        template: &str,
+    ) -> Option<Option<String>> {
+        if !self.original_string_method("replace") {
+            return None;
+        }
+        crate::builtins::regexp::replace_text(self.vm, text, pattern, flags, template)
+    }
+
+    /// `array.find(item => item[field] === key)` on dense records only.
+    /// No getters, prototype hooks or calls may run before a refusal.
+    pub fn find_data(
+        &mut self,
+        array: Val<'a>,
+        field: &str,
+        key: Val<'a>,
+    ) -> Option<Val<'a>> {
+        let Value::Obj(id) = array.v else { return None };
+        let len = self.array_len(array)?;
+        let obj = &self.vm.heap[id as usize];
+        let proto = self.vm.realm.array_proto;
+        // Leave long loops to the VM's interrupt checks.
+        if len > 64
+            || obj.proto() != Some(proto)
+            || !obj.props.is_empty()
+            || !is_untouched(self.vm, proto)
+        {
+            return None;
+        }
+        for i in 0..len {
+            let Kind::Array(items) = &self.vm.heap[id as usize].kind else {
+                return None;
+            };
+            let slot = *items.get(i)?;
+            if slot.is_uninit() {
+                return None;
+            }
+            let item = Val::of(slot.get());
+            let value = self.get_data(item, field)?;
+            if self.vm.strict_eq(&value.v, &key.v) {
+                return Some(item);
+            }
+        }
+        Some(Val::undefined())
+    }
+
+    /// ToBoolean also handles heap primitives such as zero BigInt.
+    pub fn truthy(&self, value: Val<'a>) -> bool {
+        self.vm.truthy(&value.v)
     }
 
     /// `o[name] = v`, as the program writes it: a setter runs, a frozen object or a read-only property refuses it.
@@ -1011,7 +1402,7 @@ impl<'a> HostCtx<'a> {
         };
         let setter = self
             .vm
-            .op_write(&o.v, key, v.v)
+            .op_write(&o.v, key, v.v, false)
             .map_err(|e| self.failure(e))?;
         if let Some((id, before_len)) = before {
             self.vm.charge_props(id, before_len);
@@ -1093,7 +1484,7 @@ impl<'a> HostCtx<'a> {
             .map_err(|e| self.failure(e))?;
         let setter = self
             .vm
-            .op_write_elem(&o.v, &key, v.v)
+            .op_write_elem(&o.v, &key, v.v, false)
             .map_err(|e| self.failure(e))?;
         self.write(o, setter, v)
     }
@@ -1193,6 +1584,15 @@ impl<'a> HostCtx<'a> {
             .collect()
     }
 
+    /// Lets the next [`call`](Self::call) from here collect garbage while it runs, in the loops of the function called:
+    /// one that runs long keeps no more than it needs. The caller must not use a [`Val`] it had before the call
+    /// afterwards, not even one it passed: only the result is alive. Does nothing within another entry, whose values
+    /// nothing holds.
+    #[inline]
+    pub fn collect_in_next_call(&mut self) {
+        self.collect = self.outermost;
+    }
+
     /// Calls a program function, as the program would call it. The time it takes is the program's.
     pub fn call(
         &mut self,
@@ -1204,7 +1604,14 @@ impl<'a> HostCtx<'a> {
             return Err(Val::undefined());
         }
         let f = Val::of(self.plain(f));
-        let r = if args.len() <= 8 {
+        let collects = std::mem::take(&mut self.collect);
+        // Only a closure's own frames start the run: a host function would hand the permission to what it calls.
+        self.vm.collects_run = collects
+            && matches!(f.v, Value::Obj(id) if matches!(self.vm.heap[id as usize].kind, Kind::Closure(_)));
+        let r = if args.is_empty() {
+            self.vm.end_host_span(self.span.take());
+            self.vm.call(&f.v, this.v, &[])
+        } else if args.len() <= 8 {
             let mut stack_args = [Value::Undef; 8];
             for (dst, src) in stack_args.iter_mut().zip(args.iter()) {
                 *dst = src.v;
@@ -1216,6 +1623,10 @@ impl<'a> HostCtx<'a> {
             self.vm.end_host_span(self.span.take());
             self.vm.call(&f.v, this.v, &heap_args)
         };
+        if collects {
+            self.vm.collects_run = false;
+            self.atom_cache = [EMPTY_ATOM_SLOT; 8];
+        }
         self.span = self.vm.host_span();
         r.map(Val::of).map_err(|e| self.failure(e))
     }
@@ -1394,16 +1805,15 @@ impl<'a> HostCtx<'a> {
         Ok(())
     }
 
-    /// Walks the own enumerable string properties of `o` in JavaScript key order (skipping symbol
-    /// keys `<= SYM_LAST`), invoking getters where present and passing `(&str, Val)` to `f`.
-    ///
-    /// Takes a zero-allocation fast path for plain objects without accessors or integer keys.
-    /// The own enumerable members of a labeled object, each with its labels (`for_each_own`).
+    /// The own members of a labeled object, each with its labels (`for_each_own`).
     #[cfg(feature = "labels")]
-    fn labeled_own(&mut self, o: Val<'a>) -> Result<Vec<(String, Val<'a>)>, Val<'a>> {
+    fn labeled_own<const ALL: bool>(
+        &mut self,
+        o: Val<'a>,
+    ) -> Result<Vec<(String, Val<'a>)>, Val<'a>> {
         let (inner, set) = self.vm.unlabel(&o.v);
         let mut own = Vec::new();
-        self.for_each_own(Val::of(inner), |key, v| {
+        self.visit_own::<ALL>(Val::of(inner), |key, v| {
             own.push((key.to_owned(), v));
             Ok(())
         })?;
@@ -1413,7 +1823,91 @@ impl<'a> HostCtx<'a> {
             .collect())
     }
 
+    /// Visit own string fields in storage order, without running script. Discard
+    /// the result on None (a non-record, accessor, or unsupported field).
+    pub fn record_fields(
+        &self,
+        record: Val<'a>,
+        mut visit: impl FnMut(&str, Val<'a>) -> Option<()>,
+    ) -> Option<()> {
+        let Value::Obj(id) = record.v else { return None };
+        let obj = &self.vm.heap[id as usize];
+        if !matches!(obj.kind, Kind::Ordinary) {
+            return None;
+        }
+        let atoms = &self.vm.atoms;
+        for prop in obj.props.iter(&self.vm.shapes) {
+            if atoms.is_symbol(prop.key) {
+                continue;
+            }
+            if prop.flags & (crate::object::ACCESSOR | crate::object::PENDING_STACK) != 0
+                || prop.slot().is_uninit()
+            {
+                return None;
+            }
+            let name = self.text(Val::of(Value::Str(atoms.atom_str(prop.key))))?;
+            visit(&name, Val::of(prop.value()))?;
+        }
+        Some(())
+    }
+
+    /// Compare the primitive fields of two records sharing a data-only shape.
+    /// Stop at the first nested value, whose comparison may run user code.
+    pub fn same_record(&self, a: Val<'a>, b: Val<'a>) -> Option<bool> {
+        let (Value::Obj(a), Value::Obj(b)) = (a.v, b.v) else {
+            return None;
+        };
+        let (a, b) = (&self.vm.heap[a as usize], &self.vm.heap[b as usize]);
+        if !matches!(a.kind, Kind::Ordinary) || !matches!(b.kind, Kind::Ordinary) {
+            return None;
+        }
+        let (shape, left) = shaped_slice(&a.props)?;
+        let (other, right) = shaped_slice(&b.props)?;
+        if shape != other || shape.is_empty() {
+            return None;
+        }
+        for (i, &(key, ())) in self.vm.shapes.get(shape).keys.iter().enumerate() {
+            if self.vm.atoms.is_symbol(key) {
+                continue;
+            }
+            let same = match (left[i].get(), right[i].get()) {
+                (Value::Num(x), Value::Num(y)) => x == y,
+                (Value::Bool(x), Value::Bool(y)) => x == y,
+                (Value::Null, Value::Null) | (Value::Undef, Value::Undef) => true,
+                (Value::Str(x), Value::Str(y)) => {
+                    x == y
+                        || self.text(Val::of(Value::Str(x)))?
+                            == self.text(Val::of(Value::Str(y)))?
+                }
+                _ => return None,
+            };
+            if !same {
+                return Some(false);
+            }
+        }
+        Some(true)
+    }
+
+    /// Visit enumerable own string properties in JavaScript key order.
     pub fn for_each_own(
+        &mut self,
+        o: Val<'a>,
+        f: impl FnMut(&str, Val<'a>) -> Result<(), Val<'a>>,
+    ) -> Result<(), Val<'a>> {
+        self.visit_own::<false>(o, f)
+    }
+
+    /// Like `for_each_own`, including non-enumerable properties such as array length.
+    /// A throwing property reads as undefined so later fields can still be compared.
+    pub fn for_each_own_string(
+        &mut self,
+        o: Val<'a>,
+        f: impl FnMut(&str, Val<'a>) -> Result<(), Val<'a>>,
+    ) -> Result<(), Val<'a>> {
+        self.visit_own::<true>(o, f)
+    }
+
+    fn visit_own<const ALL: bool>(
         &mut self,
         o: Val<'a>,
         mut f: impl FnMut(&str, Val<'a>) -> Result<(), Val<'a>>,
@@ -1421,7 +1915,7 @@ impl<'a> HostCtx<'a> {
         // The members of a labeled object carry its labels, as `get` reads them.
         #[cfg(feature = "labels")]
         if let Value::Lbl(_) = o.v {
-            for (key, v) in self.labeled_own(o)? {
+            for (key, v) in self.labeled_own::<ALL>(o)? {
                 f(&key, v)?;
             }
             return Ok(());
@@ -1432,15 +1926,21 @@ impl<'a> HostCtx<'a> {
         let obj = &self.vm.heap[id as usize];
         if matches!(obj.kind, Kind::Ordinary | Kind::Error(_)) {
             if let Some((shape, values)) = shaped_slice(&obj.props) {
-                if for_each_own_shaped(shape, values, &self.vm.shapes, &self.vm.atoms, &mut f)? {
+                if for_each_own_shaped::<ALL>(
+                    shape,
+                    values,
+                    &self.vm.shapes,
+                    &self.vm.atoms,
+                    &mut f,
+                )? {
                     return Ok(());
                 }
             } else {
                 match &obj.props {
                     crate::object::Props::Empty => return Ok(()),
                     crate::object::Props::Inline1 { value, key, flags } => {
-                        if *flags & crate::object::ENUMERABLE == 0
-                            || *key <= crate::object::SYM_LAST
+                        if (!ALL && *flags & crate::object::ENUMERABLE == 0)
+                            || self.vm.atoms.is_symbol(*key)
                         {
                             return Ok(());
                         }
@@ -1457,8 +1957,8 @@ impl<'a> HostCtx<'a> {
                     }
                     _ => {
                         let fast = obj.props.iter(&self.vm.shapes).all(|p| {
-                            p.flags & crate::object::ENUMERABLE == 0
-                                || p.key <= crate::object::SYM_LAST
+                            (!ALL && p.flags & crate::object::ENUMERABLE == 0)
+                                || self.vm.atoms.is_symbol(p.key)
                                 || (p.flags
                                     & (crate::object::ACCESSOR | crate::object::PENDING_STACK)
                                     == 0
@@ -1467,8 +1967,8 @@ impl<'a> HostCtx<'a> {
                         });
                         if fast {
                             for p in obj.props.iter(&self.vm.shapes) {
-                                if p.flags & crate::object::ENUMERABLE == 0
-                                    || p.key <= crate::object::SYM_LAST
+                                if (!ALL && p.flags & crate::object::ENUMERABLE == 0)
+                                    || self.vm.atoms.is_symbol(p.key)
                                 {
                                     continue;
                                 }
@@ -1480,15 +1980,29 @@ impl<'a> HostCtx<'a> {
                 }
             }
         }
-        let is_ns = self.vm.is_namespace(id);
-        let keys = self.vm.own_keys(id).map_err(|e| self.failure(e))?;
+        let virtual_keys = self.vm.is_namespace(id) || matches!(obj.kind, Kind::HostObject(_));
+        let keys = if ALL {
+            self.vm.own_property_keys(id)
+        } else {
+            self.vm.own_keys(id)
+        }
+        .map_err(|e| self.failure(e))?;
         for key in keys {
-            if !is_ns && !self.vm.own_slot(id, key).is_some_and(|s| s.enumerable) {
+            if (ALL && self.vm.atoms.is_symbol(key))
+                || (!ALL
+                    && !virtual_keys
+                    && !self.vm.own_slot(id, key).is_some_and(|s| s.enumerable))
+            {
                 continue;
             }
-            let val = {
-                let read = self.vm.op_read(&o.v, key).map_err(|e| self.failure(e))?;
-                self.read(o, read)?
+            let value = self
+                .vm
+                .op_read(&o.v, key)
+                .map_err(|e| self.failure(e))
+                .and_then(|read| self.read(o, read));
+            let val = match value {
+                Err(_) if ALL && !self.is_fatal() => Val::undefined(),
+                result => result?,
             };
             emit_own_key(&self.vm.atoms, key, val, &mut f)?;
         }
@@ -1537,7 +2051,11 @@ pub(crate) fn format_val_readonly(vm: &Vm, v: Value) -> String {
             push_bounded(&mut out, &text, FORMAT_MAX_LEN);
             out
         }
-        Value::Sym(s) => crate::ops::symbol_text(s).to_owned(),
+        Value::Sym(s) => {
+            let mut out = String::new();
+            push_bounded(&mut out, &symbol_text(vm, s), FORMAT_MAX_LEN);
+            out
+        }
         Value::Token(_) => "{}".to_owned(),
         Value::Big(id) => {
             let mut out = String::new();
@@ -1577,6 +2095,10 @@ fn push_bounded(out: &mut String, s: &str, max_len: usize) {
     out.push_str("...");
 }
 
+fn symbol_text(vm: &Vm, s: crate::object::Atom) -> Cow<'_, str> {
+    crate::strings::host_text(vm.atoms.text(s))
+}
+
 fn format_readonly_inner(
     vm: &Vm,
     v: Value,
@@ -1614,7 +2136,7 @@ fn format_readonly_inner(
             }
             out.push('"');
         }
-        Value::Sym(s) => push_bounded(out, crate::ops::symbol_text(s), max_len),
+        Value::Sym(s) => push_bounded(out, &symbol_text(vm, s), max_len),
         Value::Token(_) => out.push_str("{}"),
         Value::Big(id) => {
             push_bounded(out, &vm.big_text(id), max_len);
@@ -1736,9 +2258,7 @@ fn format_readonly_inner(
                     out.push('{');
                     let mut first = true;
                     for p in obj.props.iter(&vm.shapes) {
-                        if p.flags & crate::object::ENUMERABLE == 0
-                            || p.key <= crate::object::SYM_LAST
-                        {
+                        if p.flags & crate::object::ENUMERABLE == 0 || vm.atoms.is_symbol(p.key) {
                             continue;
                         }
                         if out.len() >= max_len {
@@ -1849,6 +2369,7 @@ mod tests {
                     "never_interned_tooltip_prop_2",
                     "never_interned_aria_label_3",
                 ] {
+                    assert!(ctx.get_data(obj, missing).unwrap().is_undefined());
                     assert!(ctx.get(obj, missing).unwrap().is_undefined());
                     assert!(ctx.get(null_proto, missing).unwrap().is_undefined());
                 }
@@ -1922,6 +2443,8 @@ mod tests {
                     "mutate_object_proto.js",
                 )
                 .unwrap();
+                assert!(ctx.get_data(obj, "injected_proto_prop").is_none());
+                assert!(ctx.get_data(obj, "injected_proto_getter").is_none());
                 assert_eq!(
                     ctx.get(obj, "injected_proto_prop").unwrap().as_f64(),
                     Some(99.0)
@@ -1940,6 +2463,205 @@ mod tests {
     }
 
     #[test]
+    fn dates_are_read_and_changed_with_the_methods_they_come_with() {
+        let rt = Runtime::make();
+        let shared = rt.live_session("return undefined;", &ProgramOptions::new()).unwrap().shared();
+        let handle = shared.handle();
+        let field = |ms: f64, name: &str| handle.look(|js| js.date_field(ms, name)).unwrap();
+        let run = |code: &str| shared.with(|ctx| ctx.eval_module(code, "part.js").map(drop).unwrap()).unwrap();
+        run("new WeakMap(); new Date();");
+        let same = |a, b| handle.look(|js| js.same_calendar_day(a, b)).unwrap();
+        assert_eq!(same(0., 0.), Some(true));
+        assert_eq!(same(-172_800_000., 0.), Some(false));
+        assert_eq!(same(f64::NAN, f64::NAN), Some(false));
+        assert_eq!(same(9e15, 9e15), Some(false));
+        assert_eq!(field(0., "getUTCFullYear"), Some(1970.));
+        assert_eq!(field(-1., "getUTCDate"), Some(31.));
+        assert_eq!(field(7., "getTime"), Some(7.));
+        assert!(field(f64::NAN, "getMonth").unwrap().is_nan());
+        assert_eq!(field(0., "setTime"), None);
+        shared
+            .with(|ctx| {
+                let date = ctx.date(0.);
+                assert_eq!(ctx.change_date(date, "setUTCDate", &[3., 9.]), Some(172_800_000.));
+                assert_eq!(ctx.date_ms(date), Some(172_800_000.));
+                assert!(ctx.change_date(date, "setTime", &[f64::NAN]).unwrap().is_nan());
+                assert_eq!(ctx.change_date(date, "setUTCDate", &[3.]), None);
+                assert_eq!(ctx.change_date(date, "getTime", &[]), None);
+
+                let owners = ctx.eval_module("return new WeakMap();", "owners.js").unwrap();
+                let owners = ctx.pin(owners).unwrap();
+                ctx.own_dates(&owners);
+                let told = std::rc::Rc::new(std::cell::Cell::new(0.));
+                let tell = told.clone();
+                let owner = ctx
+                    .local_fn("told", move |_, args| {
+                        tell.set(args.get(0).as_f64().unwrap());
+                        Ok(Val::undefined())
+                    })
+                    .unwrap();
+                let owned = ctx.owned_date(5., owner);
+                assert_eq!(ctx.change_date(owned, "setTime", &[6.]), None);
+                let six = ctx.get(owned, "setTime").unwrap();
+                assert_eq!(ctx.call(six, owned, &[Val::num(6.)]).unwrap().as_f64(), Some(6.));
+                assert_eq!((told.get(), ctx.date_ms(owned)), (6., Some(6.)));
+            })
+            .unwrap();
+        run("Date.prototype.getFullYear = Date.prototype.getMonth; Date.prototype.setUTCDate = () => 1;");
+        assert_eq!(field(0., "getFullYear"), None);
+        assert_eq!(same(0., 0.), None);
+        assert_eq!(field(0., "getUTCFullYear"), Some(1970.));
+        shared
+            .with(|ctx| {
+                let date = ctx.date(0.);
+                assert_eq!(ctx.change_date(date, "setUTCDate", &[3.]), None);
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_look_sees_what_an_entry_reads() {
+        let rt = Runtime::make();
+        let shared = rt
+            .live_session("return undefined;", &ProgramOptions::new())
+            .unwrap()
+            .shared();
+        let handle = shared.handle();
+        let (o, list, class) = handle
+            .with(|ctx| {
+                let o = ctx
+                    .eval_module(
+                        r#"const o = {n: 1.5, t: "text", e: "\u00e9", b: false, z: null, u: undefined, o: {}, stack: 1};
+                        Object.defineProperty(o, "g", { get() { throw 1; } });
+                        o.list = [7, , "x", {}];
+                        o.list.extra = 1;
+                        o.own = Object.create({n: 1});
+                        return o;"#,
+                        "look.js",
+                    )
+                    .unwrap();
+                let (list, own) = (ctx.get(o, "list").unwrap(), ctx.get(o, "own").unwrap());
+                (ctx.pin(o).unwrap(), ctx.pin(list).unwrap(), ctx.pin(own).unwrap())
+            })
+            .unwrap();
+        let check = || {
+            let data = |name: &str| handle.look(|l| l.data(o.root(), name).map(|s| format!("{s:?}"))).unwrap();
+            for (name, seen) in [
+                ("n", "Number(1.5)"),
+                ("t", "Text(\"text\")"),
+                ("e", "Text(\"\u{e9}\")"),
+                ("b", "Bool(false)"),
+                ("z", "Null"),
+                ("u", "Undefined"),
+                ("nowhere", "Undefined"),
+                ("o", "Object"),
+            ] {
+                assert_eq!(data(name).as_deref(), Some(seen), "{name}");
+            }
+            for name in ["g", "stack", "toString"] {
+                assert_eq!(data(name), None, "{name}");
+            }
+            handle
+                .look(|l| {
+                    assert_eq!(l.data(class.root(), "n"), None);
+                    assert_eq!(l.data(list.root(), "length"), Some(Seen::Number(4.)));
+                    assert_eq!(l.data(list.root(), "extra"), None);
+                    assert_eq!(l.array_item(list.root(), 0), Some(Seen::Number(7.)));
+                    assert_eq!(l.array_item(list.root(), 1), None);
+                    assert_eq!(l.array_item(list.root(), 3), Some(Seen::Object));
+                    assert_eq!(l.array_item(list.root(), 4), None);
+                    assert_eq!(l.array_item(o.root(), 0), None);
+                    assert!(l.original_string_method("replace"));
+                })
+                .unwrap();
+        };
+        check();
+        // The same from code a hook called, which lends its session.
+        handle.with(|ctx| ctx.with_reentry(check)).unwrap();
+        // One in use can't be looked at.
+        handle.with(|_| assert!(handle.look(|_| ()).is_none())).unwrap();
+
+        let again = |text: &str| handle.look(|l| l.replace_text(text, "[?#].*$", "", "")).unwrap();
+        assert_eq!(again("a?b"), None, "not compiled yet");
+        handle.with(|ctx| ctx.replace_text("a?b", "[?#].*$", "", "")).unwrap();
+        assert_eq!(again("a?b"), Some(Some("a".into())));
+        assert_eq!(again("ab"), Some(None));
+        handle
+            .with(|ctx| {
+                ctx.eval_module(
+                    "Object.prototype.nowhere = 3; String.prototype.replace = () => 1; return 1;",
+                    "other.js",
+                )
+                .map(|_| ())
+                .unwrap();
+            })
+            .unwrap();
+        assert!(handle.look(|l| l.data(o.root(), "nowhere").is_none()).unwrap());
+        assert_eq!(again("a?b"), None);
+    }
+
+    #[test]
+    fn host_ctx_string_method_checks_each_property_without_calling_it() {
+        let rt = Runtime::make();
+        let mut session = rt
+            .live_session("return undefined;", &ProgramOptions::new())
+            .unwrap();
+        session
+            .enter(|ctx| {
+                assert!(ctx.original_string_method("charAt"));
+                assert!(ctx.original_string_method("toUpperCase"));
+                assert!(ctx.original_string_method("toLowerCase"));
+                assert!(!ctx.original_string_method("other"));
+                let seen = ctx
+                    .eval_module(
+                        r#"const seen = {hits: 0};
+                        const p = String.prototype;
+                        p.toLowerCase = p.toUpperCase;
+                        Object.defineProperty(p, "charAt", { get() { ++seen.hits; return p.toUpperCase; } });
+                        return seen;"#,
+                        "methods.js",
+                    )
+                    .unwrap();
+                assert!(!ctx.original_string_method("charAt"));
+                assert!(!ctx.original_string_method("toLowerCase"));
+                assert!(ctx.original_string_method("toUpperCase"));
+                assert_eq!(ctx.get(seen, "hits").unwrap().as_f64(), Some(0.0));
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn host_ctx_find_data_never_runs_script() {
+        let rt = Runtime::make();
+        let mut session = rt
+            .live_session("return undefined;", &ProgramOptions::new())
+            .unwrap();
+        session
+            .enter(|ctx| {
+                let pair = ctx
+                    .eval_module(
+                        r#"const seen = {hits: 0};
+                        return [seen, [{id: "x"}, { get id() { ++seen.hits; return "y"; } }]];"#,
+                        "rows.js",
+                    )
+                    .unwrap();
+                let seen = ctx.get_index(pair, 0).unwrap();
+                let data = ctx.get_index(pair, 1).unwrap();
+                let x = ctx.string("x");
+                let y = ctx.string("y");
+                assert!(ctx.find_data(data, "id", x).is_some());
+                assert!(ctx.find_data(data, "id", y).is_none());
+                assert_eq!(ctx.get(seen, "hits").unwrap().as_f64(), Some(0.0));
+                let hole = ctx.eval_module("return [,];", "hole.js").unwrap();
+                assert!(ctx.find_data(hole, "id", x).is_none());
+                ctx.eval_module("Array.prototype.find = () => null;", "replace.js")
+                    .unwrap();
+                assert!(ctx.find_data(data, "id", x).is_none());
+            })
+            .unwrap();
+    }
+
+    #[test]
     fn host_ctx_index_fast_paths_array_and_bytes() {
         let rt = Runtime::make();
         let mut session = rt
@@ -1948,6 +2670,11 @@ mod tests {
         session
             .enter(|ctx| {
                 let arr = ctx.eval_module("return [10, 20];", "arr.js").unwrap();
+                assert_eq!(ctx.array_item(arr, 0).unwrap().as_f64(), Some(10.0));
+                assert!(ctx.array_item(arr, 2).is_none());
+                let hole = ctx.eval_module("return [, undefined];", "hole.js").unwrap();
+                assert!(ctx.array_item(hole, 0).is_none());
+                assert!(ctx.array_item(hole, 1).unwrap().is_undefined());
                 assert_eq!(ctx.get_index(arr, 0).unwrap().as_f64(), Some(10.0));
                 assert_eq!(ctx.get_index(arr, 1).unwrap().as_f64(), Some(20.0));
                 assert!(ctx.get_index(arr, 2).unwrap().is_undefined());
