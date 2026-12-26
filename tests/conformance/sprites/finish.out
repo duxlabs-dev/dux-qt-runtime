@@ -1,0 +1,8 @@
+frame 0 true
+ready 3 0 6 4 true
+frame 1 true
+frame 2 true
+playing 0 false
+frame 2 false
+finished 2 false false
+frame 2 false
