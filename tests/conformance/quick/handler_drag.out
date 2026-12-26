@@ -1,0 +1,22 @@
+grab 1
+grab 16
+active true QVector2D(0, 0) QVector2D(0, 0) QPointF(25, 14) QPointF(10, 10)
+x 15 0
+y 15 4
+translation QVector2D(30, 20) QVector2D(30, 20) QVector2D(30, 20)
+x 30 4
+y 30 20
+active false QVector2D(0, 0) QVector2D(30, 20) QPointF(10, 10) QPointF(10, 10)
+grab 32
+grab 2
+grab 1
+grab 16
+active true QVector2D(0, 0) QVector2D(30, 20) QPointF(0, 70) QPointF(50, 50)
+x 10 20
+y 10 60
+active false QVector2D(0, 0) QVector2D(30, 20) QPointF(20, 30) QPointF(50, 50)
+grab 32
+grab 2
+rail true 0
+rail x 120
+rail false 0

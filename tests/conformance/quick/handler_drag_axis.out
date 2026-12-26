@@ -1,0 +1,6 @@
+true true true 1 1 1
+y true QVector2D(0, 0)
+y false QVector2D(0, 0)
+small true QVector2D(0, 0)
+QVector2D(6, 2)
+small false QVector2D(0, 0)

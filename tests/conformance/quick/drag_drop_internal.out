@@ -1,0 +1,24 @@
+active true
+one entered 5 16 [b] true true 2 7 false false
+one contains true
+target one
+one exited true QQuickRectangle(0xN, "box")
+one contains false
+target undefined
+one entered 5 26 [b] true true 2 7 false false
+one contains true
+target one
+one dropped 5 26 2 false true
+one contains false
+active false
+drop 1
+target one 100 20 false
+one entered 5 26 [b] true true 2 7 false false
+one contains true
+active true
+one position 75 26 75 26
+one dropped 75 26 2 false true
+one contains false
+active false
+drop 1
+target one 170 20 false

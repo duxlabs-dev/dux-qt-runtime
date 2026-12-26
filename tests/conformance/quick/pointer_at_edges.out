@@ -1,0 +1,26 @@
+in clipped 8 8
+  press clipped 20 100
+  press clipped 100 20
+  press clipped 100 100
+in behind 100.4 20
+  out clipped
+  press behind 100.4 20
+  press behind 101 20
+in row 3 20 10
+  handler 3 true
+  out behind
+  press row 3 20 10
+  tap 3
+  press row 3 20 9
+  tap 3
+in behind 220 101
+  out row 3
+  handler 3 false
+  press behind 220 101
+in row 3 0 10
+  handler 3 true
+  out behind
+  press row 3 0 10
+  tap 3
+  out row 3
+  handler 3 false

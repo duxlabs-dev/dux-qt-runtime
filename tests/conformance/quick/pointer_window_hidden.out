@@ -1,0 +1,27 @@
+entered
+handler true
+away
+exited
+handler false
+back
+entered
+handler true
+shift
+exited
+handler false
+entered
+handler true
+door has true
+door
+exited
+handler false
+door pressed true
+door released
+door pressed false
+back
+entered
+handler true
+door has false
+clicked
+exited
+handler false

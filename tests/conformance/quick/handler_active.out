@@ -1,0 +1,10 @@
+true false false false false QPointF(20, 20) QPointF(20, 20)
+grab 1
+true false true false false QPointF(20, 20) QPointF(20, 20)
+grab 16
+drag true
+true false false false true QPointF(60, 20) QPointF(60, 20)
+true false false false true QPointF(60, 20) QPointF(60, 20)
+drag false
+grab 32
+grab 2

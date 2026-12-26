@@ -1,0 +1,18 @@
+active true
+grab 16 QPointF(10, 10)
+active false
+grab 32 QPointF(10, 30)
+grab 16
+pressed true
+canceled
+grab 48
+pressed false
+canceled
+dragging true
+dragging false
+grab 1
+grab 16
+drag true
+drag false
+grab 32
+grab 2

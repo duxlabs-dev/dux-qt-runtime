@@ -1,0 +1,32 @@
+-- plain touch
+inner true
+inner false
+-- plain mouse
+inner true
+inner false
+-- of one kind touch
+inner true
+inner false
+-- of one kind mouse
+inner true
+inner false
+-- plain within another touch
+inner true
+inner false
+outer true
+outer false
+-- plain within another mouse
+inner true
+inner false
+outer true
+outer false
+-- another within plain touch
+inner true
+inner false
+outer true
+outer false
+-- another within plain mouse
+inner true
+inner false
+outer true
+outer false

@@ -1,0 +1,8 @@
+item size 50 50
+-- drag
+entered
+drag source true
+exited
+drag source false
+-- effect
+item size 60 50

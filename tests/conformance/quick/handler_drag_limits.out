@@ -1,0 +1,19 @@
+centroid QPointF(10, 10)
+centroid QPointF(40, 10)
+active true
+centroid QPointF(30, 60)
+axis 50 50
+50 0 QVector2D(50, 0) QVector2D(50, 0) 50 QPointF(10, 60)
+centroid QPointF(150, 10)
+axis 140 190
+150 0 QVector2D(190, 0) QVector2D(150, 0) 190 QPointF(50, 10)
+active false
+centroid QPointF(0, 0)
+150 0 QVector2D(0, 0) QVector2D(150, 0) 0 QPointF(0, 0)
+centroid QPointF(10, 10)
+centroid QPointF(40, 10)
+active true
+150 0 QVector2D(0, 0) QVector2D(150, 0) 0 QPointF(40, 10)
+active false
+centroid QPointF(0, 0)
+150 0 QVector2D(0, 0) QVector2D(150, 0) 0 QPointF(0, 0)

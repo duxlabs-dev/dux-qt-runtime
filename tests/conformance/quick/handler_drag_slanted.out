@@ -1,0 +1,163 @@
+-- [[20,12],[20,18]]
+clicked
+clicked
+-- [[14,14],[20,20]]
+canceled
+down true 0 0
+down false 0 0
+canceled
+down true 0 0
+down false 0 0
+-- [[13,14],[16,20]]
+canceled
+down true 0 0
+down false 0 0
+canceled
+down true 0 0
+down false 0 0
+-- [[14,13],[20,16]]
+clicked
+clicked
+-- [[9,12],[9,20]]
+canceled
+down true 0 0
+down false 0 0
+canceled
+down true 0 0
+down false 0 0
+-- [[12,9],[20,9]]
+clicked
+clicked
+-- [[30,5],[30,25],[30,40],[30,50]]
+canceled
+down true 0 0
+down false 0 0
+canceled
+down true 0 0
+down false 0 0
+-- [[60,14],[20,14],[5,14],[5,20]]
+canceled
+down true 0 0
+down false 0 0
+canceled
+down true 0 0
+down false 0 0
+-- [[2,14],[40,14],[80,14]]
+canceled
+down true 0 0
+down false 0 0
+canceled
+down true 0 0
+down false 0 0
+-- [[-20,-12],[-20,-30],[-20,-40]]
+canceled
+down true 0 0
+down false 0 0
+canceled
+down true 0 0
+down false 0 0
+-- [[90,17]]
+clicked
+clicked
+-- [[20,12],[20,18]]
+canceled
+across true 0 0
+across false 0 0
+canceled
+across true 0 0
+across false 0 0
+-- [[14,14],[20,20]]
+canceled
+across true 0 0
+across false 0 0
+canceled
+across true 0 0
+across false 0 0
+-- [[13,14],[16,20]]
+clicked
+clicked
+-- [[14,13],[20,16]]
+canceled
+across true 0 0
+across false 0 0
+canceled
+across true 0 0
+across false 0 0
+-- [[9,12],[9,20]]
+clicked
+clicked
+-- [[12,9],[20,9]]
+canceled
+across true 0 0
+across false 0 0
+canceled
+across true 0 0
+across false 0 0
+-- [[30,5],[30,25],[30,40],[30,50]]
+canceled
+across true 0 0
+across false 0 0
+canceled
+across true 0 0
+across false 0 0
+-- [[60,14],[20,14],[5,14],[5,20]]
+canceled
+across true 0 0
+across false 0 0
+canceled
+across true 0 0
+across false 0 0
+-- [[2,14],[40,14],[80,14]]
+canceled
+across true 0 0
+across false 0 0
+canceled
+across true 0 0
+across false 0 0
+-- [[-20,-12],[-20,-30],[-20,-40]]
+canceled
+across true 0 0
+across false 0 0
+canceled
+across true 0 0
+across false 0 0
+-- [[90,17]]
+canceled
+across true 0 0
+across false 0 0
+canceled
+across true 0 0
+across false 0 0
+-- [[20,12],[20,18]]
+clicked
+clicked
+-- [[14,14],[20,20]]
+clicked
+clicked
+-- [[13,14],[16,20]]
+clicked
+clicked
+-- [[14,13],[20,16]]
+clicked
+clicked
+-- [[9,12],[9,20]]
+clicked
+clicked
+-- [[12,9],[20,9]]
+clicked
+clicked
+-- [[30,5],[30,25],[30,40],[30,50]]
+clicked
+clicked
+-- [[60,14],[20,14],[5,14],[5,20]]
+clicked
+clicked
+-- [[2,14],[40,14],[80,14]]
+clicked
+clicked
+-- [[-20,-12],[-20,-30],[-20,-40]]
+clicked
+clicked
+-- [[90,17]]
+clicked
+clicked

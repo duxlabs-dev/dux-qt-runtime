@@ -1,0 +1,10 @@
+active true QPointF(10, 10) 1
+translation QVector2D(0, 0)
+point QPointF(10, 10) QPointF(10, 10) QPointF(10, 10) 1
+translation QVector2D(10, 10)
+point QPointF(20, 20) QPointF(20, 20) QPointF(10, 10) 1
+translation QVector2D(140, 10)
+point QPointF(150, 20) QPointF(150, 20) QPointF(10, 10) 1
+active false QPointF(150, 20) 0
+translation QVector2D(140, 10)
+point QPointF(0, 0) QPointF(0, 0) QPointF(0, 0) 0

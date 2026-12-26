@@ -1,0 +1,14 @@
+active true
+rotation 15
+wheel 10 10 0 120 true 15
+rotation 7.5
+wheel 10 10 0 -60 true 7.5
+rotation 7.5
+wheel 10 10 120 0 true 7.5
+active false
+y 30
+horizontal 120 0
+horizontal 0 120
+ctrl
+window 0 120 true
+window 0 120 true

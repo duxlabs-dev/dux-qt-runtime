@@ -1,0 +1,20 @@
+outer entered 50 [] [] false  7
+outer contains true
+outer exited
+outer contains false
+inner entered 20 [] [] false  7
+outer entered 120 [] [] false  7
+outer contains true
+outer exited
+outer contains false
+inner entered 25 [] [] false  7
+outer entered 125 [] [] false  7
+outer contains true
+outer exited
+outer contains false
+inner entered 30 [] [] false  7
+outer entered 130 [] [] false  7
+outer contains true
+outer dropped   2
+outer contains false
+drop 2 outer

@@ -1,0 +1,10 @@
+area pressed
+area canceled
+parent drag true
+parent drag false
+kept pressed
+kept released
+kept clicked
+stubborn pressed
+stubborn released
+stubborn clicked
