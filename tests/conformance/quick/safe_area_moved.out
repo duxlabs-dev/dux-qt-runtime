@@ -1,0 +1,64 @@
+  outer 30 8 0 0
+  inner 30 8 0 0
+1
+  outer changed
+  inner changed
+  outer 30 0 0 0
+  inner 30 0 0 0
+2
+  outer changed
+  inner changed
+  outer 0 0 0 0
+  inner 0 0 0 0
+3
+  outer changed
+  inner changed
+  outer 16 0 0 0
+  inner 16 0 0 0
+4
+  outer changed
+  inner changed
+  outer changed
+  inner changed
+  outer 30 8 0 0
+  inner 30 8 0 0
+5
+  outer changed
+  inner changed
+  outer 21 8 0 0
+  inner 21 8 0 0
+6
+  outer changed
+  inner changed
+  outer 21 5 0 0
+  inner 21 5 0 0
+7
+  outer changed
+  inner changed
+  outer 30 8 0 0
+  inner 30 8 0 0
+8
+  outer changed
+  inner changed
+  outer 15 8 0 0
+  inner 15 8 0 0
+9
+  outer changed
+  inner changed
+  outer 30 8 0 0
+  inner 30 8 0 0
+10
+  inner changed
+  outer 30 8 0 0
+  inner 25 14 0 0
+11
+  inner changed
+  outer 30 8 0 0
+  inner 24.5 14 0 0
+12
+  inner changed
+  outer 30 8 0 0
+  inner 29 8 0 0
+13
+  outer 30 8 0 0
+  inner 29 8 0 0

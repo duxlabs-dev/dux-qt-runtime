@@ -1,0 +1,13 @@
+aa true
+radius 10 10 true
+tl 10 10
+tr 10
+bl 10
+br 10
+tr 9
+radius 0 0 true
+tl 0 9
+bl 0
+br 0
+aa false
+tr 0

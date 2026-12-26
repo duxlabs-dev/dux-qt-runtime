@@ -1,0 +1,37 @@
+i changed #000000 #008000
+w changed #ff0000
+i changed #ff0000 #008000
+w changed #ff0000
+i changed #ff0000 #008000
+true false #ffffff #bebebe
+#000000
+start #ff0000 #ff0000 #ff0000 #ff0000 | #efefef #008000 #008000 #008000 | #111111 #ff0000 #ff0000
+w changed #0000ff
+i changed #0000ff #008000
+n changed #0000ff #008000
+c changed #0000ff #008000
+w.text #0000ff #0000ff #0000ff #0000ff | #efefef #008000 #008000 #008000 | #0000ff #0000ff #0000ff
+i changed #ffff00 #008000
+n changed #ffff00 #008000
+c changed #ffff00 #008000
+i.text #0000ff #ffff00 #ffff00 #ffff00 | #efefef #008000 #008000 #008000 | #ffff00 #ffff00 #ffff00
+i changed #0000ff #008000
+n changed #0000ff #008000
+c changed #0000ff #008000
+i reset #0000ff #0000ff #0000ff #0000ff | #efefef #008000 #008000 #008000 | #0000ff #0000ff #0000ff
+w changed #0000ff
+w.button #0000ff #0000ff #0000ff #0000ff | #ffc0cb #008000 #008000 #008000 | #0000ff #0000ff #0000ff
+n changed #0000ff #008000
+c changed #0000ff #008000
+i changed #0000ff #008000
+disabled #0000ff #0000ff #0000ff #0000ff | #ffc0cb #008000 #008000 #008000 | #0000ff #0000ff #0000ff
+n changed #0000ff #008000
+c changed #0000ff #008000
+i changed #0000ff #008000
+n changed #0000ff #ffc0cb
+reparent #0000ff #0000ff #0000ff #0000ff | #ffc0cb #008000 #ffc0cb #008000 | #0000ff #0000ff #0000ff
+#008000 #0000ff
+n changed #0000ff #008000
+assign #0000ff #0000ff #0000ff #0000ff | #ffc0cb #008000 #008000 #008000 | #0000ff #0000ff #0000ff
+n changed #0000ff #ffc0cb
+undefined #0000ff #0000ff #0000ff #0000ff | #ffc0cb #008000 #ffc0cb #008000 | #0000ff #0000ff #0000ff

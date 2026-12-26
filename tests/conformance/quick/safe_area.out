@@ -1,0 +1,34 @@
+one  30 8 0 0
+one  30 8 0 0
+one around 37 13 4 0
+one inner 0 13 94 0
+one wide 50 8 0 0
+one moved 24 6 0 0
+one small 60 16 0 0
+one turned 8 0 0 0
+one over 60 28 4 45
+one under 58 26 0 7
+one all 58 26 0 7
+two  30 8 0 0
+two  30 8 0 0
+two around 37 28 4 0
+two inner 0 28 94 0
+two wide 50 8 0 0
+two moved 22 6 0 0
+two small 60 16 0 0
+two turned 8 0 0 0
+two over 60 28 4 45
+two under 58 26 0 7
+two all 58 26 0 7
+negative 0
+three  0 8 0 0
+three  0 8 0 0
+three around 0 28 4 0
+three inner 0 18 99 0
+three wide 0 8 0 0
+three moved 0 6 0 0
+three small 0 16 0 0
+three turned 0 0 0 0
+three over 30 28 4 45
+three under 28 26 0 7
+three all 28 26 0 7

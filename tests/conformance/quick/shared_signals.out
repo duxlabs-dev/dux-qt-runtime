@@ -1,0 +1,24 @@
+input
+edit
+width
+height
+text true true
+a
+text true true
+width
+edit
+input
+metrics
+b
+text true true
+width
+height
+edit
+metrics
+input
+c
+painted 40 20
+metrics
+metrics
+d
+palette

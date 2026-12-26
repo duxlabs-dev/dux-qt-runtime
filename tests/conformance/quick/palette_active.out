@@ -1,0 +1,5 @@
+start false #aa0000 #00aa00 #0000aa #0000aa #123123 #123123
+i changed #aa0000
+shown true #aa0000 #aa0000 #0000aa #0000aa #123123 #123123
+set true #aa0000 #aa0000 #0000aa #0000aa #999999 #999999
+#999999 false

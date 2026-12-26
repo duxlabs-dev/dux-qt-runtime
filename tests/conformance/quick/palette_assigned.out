@@ -1,0 +1,30 @@
+#ff0000 #ff0000 #000000 #008000 #0000ff
+#000000 #121212
+#ff0000 #0000ff #000000 #008000
+#ff0000 #000000 false
+#008000
+#000000 #ffc0cb
+#000000 #000000 #ffc0cb
+#000000 #000000 #bebebe
+g changed
+#0000ff #efefef
+g changed
+#000000
+#ff0000 #008000
+#308cc6
+i changed #777777
+i changed #000000
+#010203 #000000 false #000000
+#010203
+W Color group should be a part of QQuickPalette.
+false #010203
+i changed #000000
+#111213 #010203
+i changed #000000
+#efefef
+i changed #000000
+#efefef #000000
+#efefef #000000
+W Palette cannot be null.
+Cannot assign int to QQuickPalette*
+[visible,palette,visibleChildren]
