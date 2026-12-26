@@ -1,0 +1,21 @@
+rows
+  host ends loader
+row
+  host ends loader
+off
+  - inactive loader object 1 false 1 loader
+none
+  - no component loader object 1 true 1 loader
+destroy
+later
+  - row document undefined 1 undefined undefined document
+  - row itself document undefined 1 undefined undefined document
+  host ends loader
+  - host destroyed document undefined 1 undefined undefined document
+  host ends loader
+  - host's parent destroyed document undefined 1 undefined undefined document
+  host ends loader
+  - kept elsewhere document undefined 1 undefined undefined document
+done
+  host ends loader
+  host ends loader

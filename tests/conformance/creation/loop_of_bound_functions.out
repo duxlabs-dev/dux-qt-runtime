@@ -1,0 +1,6 @@
+W file:///conformance/creation/loop_of_bound_functions.qml:2:1: QML Item: Binding loop detected for property "a":
+file:///conformance/creation/loop_of_bound_functions.qml:10:24
+W file:///conformance/creation/loop_of_bound_functions.qml:2:1: QML Item: Binding loop detected for property "a":
+file:///conformance/creation/loop_of_bound_functions.qml:10:24
+W file:///conformance/creation/loop_of_bound_functions.qml:2:1: QML Item: Binding loop detected for property "c":
+file:///conformance/creation/loop_of_bound_functions.qml:13:24

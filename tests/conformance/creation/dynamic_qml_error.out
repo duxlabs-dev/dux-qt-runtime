@@ -1,0 +1,2 @@
+"Error: Qt.createQmlObject(): failed to create object: \n    file:///conformance/creation/Broken.qml:1:24: Cannot assign to non-existent property \"wrongField\""
+Cannot assign to non-existent property "wrongField"

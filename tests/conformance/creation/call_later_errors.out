@@ -1,0 +1,9 @@
+Error: Qt.callLater: first argument not a function or signal
+Error: Qt.callLater: no arguments given
+bad
+W file:///conformance/creation/call_later_errors.qml:5: ReferenceError: undefinedName is not defined (exception occurred during delayed function evaluation)
+W file:///conformance/creation/call_later_errors.qml:6: Error: mine 3 (exception occurred during delayed function evaluation)
+W file:///conformance/creation/call_later_errors.qml:7: text (exception occurred during delayed function evaluation)
+s1 4
+W file:///conformance/creation/call_later_errors.qml:8: TypeError: Cannot read property 'c' of undefined
+W file:///conformance/creation/call_later_errors.qml:10: TypeError: Cannot read property 'x' of null (exception occurred during delayed function evaluation)

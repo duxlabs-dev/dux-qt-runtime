@@ -1,0 +1,28 @@
+-- stopped at once
+bound 1
+-- stopped and started
+triggered true 10000
+-- started twice
+triggered true 10000
+-- restarted
+triggered true 10000
+-- restarted while it runs
+triggered true 10000
+-- another interval
+-- another interval twice
+-- the same interval
+-- repeats
+-- started, another interval
+triggered true 20000
+-- the flag taken away
+-- the flag late
+triggered true 10000
+-- the flag while it runs
+-- gone
+triggered true 10000
+-- destroyed in a loader
+inner gone
+-- destroyed in a repeater
+inner gone
+-- stops itself
+triggered true 10000

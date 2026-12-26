@@ -1,0 +1,11 @@
+made 1
+W QQmlComponent: Cannot create new component instance before completing the previous
+inner null
+made 2
+W QQmlComponent: Cannot create new component instance before completing the previous
+inner null
+true true
+W QQmlComponent: Cannot create new component instance before completing the previous
+outer again null
+inner true
+true

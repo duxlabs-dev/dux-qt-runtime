@@ -1,0 +1,10 @@
+flush 1
+again 5 false object
+arrow false number
+ping
+flush 1
+again 5 false object
+arrow false number
+ping
+now function
+threw ReferenceError: n is not defined

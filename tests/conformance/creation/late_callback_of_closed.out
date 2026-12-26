@@ -1,0 +1,6 @@
+gone
+told [1]
+TypeError: Value is null and could not be converted to an object
+read object true
+read late
+ReferenceError: found is not defined

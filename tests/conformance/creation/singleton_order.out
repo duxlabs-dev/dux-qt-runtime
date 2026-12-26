@@ -1,0 +1,7 @@
+read
+init
+singleton complete
+root 3
+child 3
+root destroy
+singleton destroy

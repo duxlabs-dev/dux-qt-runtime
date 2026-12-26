@@ -1,0 +1,28 @@
+-- create
+made 5
+made in
+W file:///conformance/creation/refused_ends_quietly.qml:5:39: Required property n was not initialized
+unmade in
+unmade 5
+null
+-- create with
+made 5
+made in
+unmade in
+unmade 5
+-- repeater
+file:///conformance/creation/refused_ends_quietly.qml:5:5: QML Component: Cannot create delegate
+W file:///conformance/creation/refused_ends_quietly.qml:5:39: Required property n was not initialized
+-- list
+file:///conformance/creation/refused_ends_quietly.qml:5:5: QML Component: Cannot create delegate
+W file:///conformance/creation/refused_ends_quietly.qml:5:39: Required property n was not initialized
+file:///conformance/creation/refused_ends_quietly.qml:5:5: QML Component: Cannot create delegate
+W file:///conformance/creation/refused_ends_quietly.qml:5:39: Required property n was not initialized
+-- loader
+W file:///conformance/creation/refused_ends_quietly.qml:5:39: Required property n was not initialized
+-- instantiator
+file:///conformance/creation/refused_ends_quietly.qml:5:5: QML Component: Cannot create delegate
+W file:///conformance/creation/refused_ends_quietly.qml:5:39: Required property n was not initialized
+-- incubate
+3
+-- away

@@ -1,0 +1,19 @@
+text throws TypeError: Type error
+template throws TypeError: Type error
+inner throws TypeError: Type error
+typeof object
+truthy true
+null false
+strict false
+same false
+in false
+not in false
+keys false
+signal undefined
+call throws TypeError: Property 'twice' of object TypeError: Type error is not a function
+destroy throws TypeError: Property 'destroy' of object TypeError: Type error is not a function
+toString throws TypeError: Property 'toString' of object TypeError: Type error is not a function
+json [1,"b",false]
+typed null
+map undefined
+parent null

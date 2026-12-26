@@ -1,0 +1,81 @@
+## Low false
+Low.qml:2:8: Unknown is not a type
+
+## Low false
+Low.qml:2:8: Unknown is not a type
+
+## Root false
+Root.qml:2:1: Type Low unavailable
+Low.qml:2:8: Unknown is not a type
+
+## PropType true
+
+## PropList true
+
+## PropAndType false
+PropAndType.qml:2:17: Type Low unavailable
+Low.qml:2:8: Unknown is not a type
+
+## InComp false
+InComp.qml:2:20: Type Low unavailable
+Low.qml:2:8: Unknown is not a type
+
+## Inline false
+Inline.qml:2:21: Type Low unavailable
+Low.qml:2:8: Unknown is not a type
+
+## InlineProp false
+InlineProp.qml:2:28: Cannot assign to non-existent property "nope"
+
+## UseInline false
+UseInline.qml:2:8: Type InlineProp.I unavailable
+InlineProp.qml:2:28: Cannot assign to non-existent property "nope"
+
+## UseInline2 false
+UseInline2.qml:2:8: Type Inline.I unavailable
+Inline.qml:2:21: Type Low unavailable
+Low.qml:2:8: Unknown is not a type
+
+## InlineCycle false
+InlineCycle.qml: Inline components form a cycle!
+
+## UseSing false
+UseSing.qml: Type Sing unavailable
+sub/Sing.qml:3:27: Unknown is not a type
+
+## UseUse false
+UseUse.qml:2:8: Type UseSing unavailable
+UseSing.qml: Type Sing unavailable
+sub/Sing.qml:3:27: Unknown is not a type
+
+## Js false
+bad.js unavailable
+bad.js:2:1: Expected token `}'
+
+## UseJs false
+UseJs.qml:2:8: Type Js unavailable
+bad.js unavailable
+bad.js:2:1: Expected token `}'
+
+## SelfRef false
+SelfRef.qml:2:8: SelfRef is instantiated recursively
+
+## Twice false
+Twice.qml:2:8: Unknown is not a type
+
+## Syn false
+Syn.qml:2:17: Expected token `)'
+
+## PropSyn true
+
+## PropSyn2 false
+PropSyn2.qml:2:24: Type Syn unavailable
+Syn.qml:2:17: Expected token `)'
+
+## Missing false
+Missing.qml: No such file or directory
+
+W file:///conformance/creation/faults/UseUse.qml:2:8: Type UseSing unavailable
+W file:///conformance/creation/faults/UseSing.qml: Type Sing unavailable
+W file:///conformance/creation/faults/sub/Sing.qml:3:27: Unknown is not a type
+true

@@ -1,0 +1,26 @@
+Store 3
+Store.keep true
+enum 2
+Item 4
+Es 3
+Es.Plain 1
+Lib ! TypeError: Cannot call method 'f' of null
+Qt #ff0000
+console object
+root ! ReferenceError: root is not defined
+root.own ! ReferenceError: root is not defined
+own ! ReferenceError: own is not defined
+it null
+mine ! ReferenceError: mine is not defined
+method ! ReferenceError: method is not defined
+width ! ReferenceError: width is not defined
+typeof mine undefined
+typeof own undefined
+typeof Store object
+nothing ! ReferenceError: nothing is not defined
+set own ! Error: Invalid write to global property "own"
+set mine ! Error: Invalid write to global property "mine"
+this object
+Text 2
+new ! ReferenceError: c is not defined
+done own

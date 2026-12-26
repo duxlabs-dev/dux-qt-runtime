@@ -1,0 +1,10 @@
+createObject
+alpha undefined 0 a undefined
+beta undefined 3 a undefined
+mid undefined 3 a 2
+zeta 1 3 a 2
+incubateObject
+zeta 1 0  undefined
+alpha 1 0 a undefined
+mid 1 0 a 2
+beta 1 3 a 2

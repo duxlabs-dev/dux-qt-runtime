@@ -1,0 +1,9 @@
+W file:///conformance/creation/nested_document/Part.qml:4:5 Parameter "objectName" is not declared. Injection of parameters into signal handlers is deprecated. Use JavaScript functions with formal parameters instead.
+name outside
+root
+inner complete outside
+outer complete
+leaf
+root destroy
+inner destroy
+outer destroy

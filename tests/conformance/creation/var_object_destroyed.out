@@ -1,0 +1,35 @@
+typed count undefined
+computed count undefined
+bound model null
+bound count undefined
+assigned count undefined
+ model there
+initial count 3
+assigned model there
+assigned count 3
+bound model there
+bound count 3
+typed model there
+typed count 3
+ model there
+typedInitial count 3
+-- destroy
+computed model there
+computed count 3
+assigned model null
+assigned count undefined
+computed model null
+computed count undefined
+bound model null
+bound count undefined
+typed model null
+typed count undefined
+typedInitial model null
+typedInitial count undefined
+-- after
+count 3
+assigned count undefined object true true true TypeError: Cannot read property 'count' of null
+bound count undefined object true true true TypeError: Cannot read property 'count' of null
+computed count undefined object true true true TypeError: Cannot read property 'count' of null
+typed count undefined object true true true TypeError: Cannot read property 'count' of null
+typedInitial count undefined object true true true TypeError: Cannot read property 'count' of null

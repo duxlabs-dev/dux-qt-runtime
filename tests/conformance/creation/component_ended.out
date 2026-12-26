@@ -1,0 +1,36 @@
+list
+  kept QQmlComponent(0xN) true nested QQmlComponent(0xN) true
+   -
+W QQmlComponent: Cannot create a component in an invalid context
+W QQmlComponent: Cannot create a component in an invalid context
+  kept QQmlComponent(0xN) false nested QQmlComponent(0xN) false
+   later
+W QQmlComponent: Cannot create a component in an invalid context
+W QQmlComponent: Cannot create a component in an invalid context
+  kept QQmlComponent(0xN) false nested QQmlComponent(0xN) false
+repeater
+  kept QQmlComponent(0xN) true nested QQmlComponent(0xN) true
+   -
+W QQmlComponent: Cannot create a component in an invalid context
+W QQmlComponent: Cannot create a component in an invalid context
+  kept QQmlComponent(0xN) false nested QQmlComponent(0xN) false
+   later
+W QQmlComponent: Cannot create a component in an invalid context
+W QQmlComponent: Cannot create a component in an invalid context
+  kept QQmlComponent(0xN) false nested QQmlComponent(0xN) false
+loader
+  kept QQmlComponent(0xN) true nested QQmlComponent(0xN) true
+   -
+W QQmlComponent: Cannot create a component in an invalid context
+W QQmlComponent: Cannot create a component in an invalid context
+  kept QQmlComponent(0xN) false nested QQmlComponent(0xN) false
+   later
+W QQmlComponent: Cannot create a component in an invalid context
+W QQmlComponent: Cannot create a component in an invalid context
+  kept QQmlComponent(0xN) false nested QQmlComponent(0xN) false
+destroy
+   -
+  kept QQmlComponent(0xN) true nested QQmlComponent(0xN) true
+   later
+  kept QQmlComponent(0xN) true nested QQmlComponent(0xN) true
+  kept QQmlComponent(0xN) true nested QQmlComponent(0xN) true

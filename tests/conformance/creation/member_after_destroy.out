@@ -1,0 +1,15 @@
+plan ending
+flush number 1
+quiet false
+arrow ending false
+1
+plan ending
+arrow ending true
+W file:///conformance/creation/member_after_destroy.qml:15: ReferenceError: n is not defined (exception occurred during delayed function evaluation)
+now
+threw ReferenceError: n is not defined
+function undefined
+function undefined
+quiet true
+function undefined
+function undefined

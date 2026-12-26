@@ -1,0 +1,2 @@
+module Sub
+singleton Sing 1.0 Sing.qml

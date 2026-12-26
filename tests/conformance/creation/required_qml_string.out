@@ -1,0 +1,2 @@
+"Error: Qt.createQmlObject(): failed to create object: \n    file:///conformance/creation/Missing.qml:1:24: Required property n was not initialized"
+1 24 Required property n was not initialized

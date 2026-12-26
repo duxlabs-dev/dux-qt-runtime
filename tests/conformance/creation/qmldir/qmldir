@@ -1,0 +1,10 @@
+# types of this folder
+module some.thing
+singleton Named 1.0 in/Single.qml
+Versioned 1.0 in/Old.qml
+Versioned 2.0 in/New.qml
+Other 1.0 in/Old.qml
+internal Hidden in/New.qml
+Lib 1.0 in/lib.js
+NoVersion in/New.qml
+depends QtQuick

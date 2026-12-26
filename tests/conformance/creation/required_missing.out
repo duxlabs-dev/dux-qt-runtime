@@ -1,0 +1,4 @@
+created
+W file:///conformance/creation/required_missing.qml:4:34: Required property count was not initialized
+return null
+status 3 "file:///conformance/creation/required_missing.qml:4:34: Required property count was not initialized\n"
