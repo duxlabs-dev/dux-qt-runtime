@@ -9,7 +9,7 @@ arch=(x86_64 aarch64)
 url="https://github.com/duxlabs-dev/$_pkgname"
 license=(LGPL-3.0-only)
 depends=(cpptrace
-         gcc-libs
+         libgcc
          glib2
          libdrm
          libglvnd
