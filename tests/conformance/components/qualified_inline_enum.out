@@ -1,0 +1,3 @@
+TypeError: Cannot read property 'Off' of undefined
+0
+W file:///conformance/components/qualified_inline_enum/Holder.qml:5: TypeError: Cannot read property 'On' of undefined

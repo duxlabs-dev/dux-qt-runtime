@@ -1,0 +1,21 @@
+Bare_QMLTYPE_N Bare_QMLTYPE_N_QML_N OfBare_QMLTYPE_N Part Part_QML_N QQuickItem_QML_N
+Bare Bare_QMLTYPE_N
+Bound Bound_QMLTYPE_N
+Named Named_QMLTYPE_N
+Holding Holding_QMLTYPE_N
+Counting Counting_QMLTYPE_N
+OfBare OfBare_QMLTYPE_N
+small QQuickItem
+smallOfBare Bare_QMLTYPE_N_QML_N
+Plain Plain_QMLTYPE_N
+Looping
+W file:///conformance/components/file_types/Looping.qml:2:1: QML Looping: Binding loop detected for property "a":
+file:///conformance/components/file_types/Looping.qml:2:8
+Widening
+W file:///conformance/components/file_types/Widening.qml:2:8: QML Widening: Binding loop detected for property "width"
+OfLooping
+W file:///conformance/components/file_types/OfLooping.qml:2:1: QML OfLooping: Binding loop detected for property "a":
+file:///conformance/components/file_types/Looping.qml:2:8
+loopingSmall
+W file:///conformance/components/file_types/loopingSmall.qml:2:1: QML Looping: Binding loop detected for property "a":
+file:///conformance/components/file_types/Looping.qml:2:8
