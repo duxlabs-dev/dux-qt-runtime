@@ -1,0 +1,41 @@
+ascent 12.5 31.1
+descent 3.7 10.0
+height 16.3 41.1
+leading 0.0 0.0
+lineSpacing 16.3 41.1
+minimumLeftBearing -3.1 -5.8
+minimumRightBearing -9.1 -5.8
+maximumCharacterWidth 12.5 27.6
+xHeight 6.6 14.4
+averageCharacterWidth 7.5 16.8
+underlinePosition 2.1 2.3
+overlinePosition 13.5 32.1
+strikeOutPosition 4.2 10.4
+lineWidth 1.1 1.5
+capitalHeight 9.3 19.8
+'' 0.0 | 0.0 0.0 0.0 0.0
+' ' 6.5 | 0.0 -31.1 0.0 41.1
+'Hello' 68.2 | 0.7 -31.1 66.8 41.1
+'fi' 17.5 | 0.6 -31.1 16.2 41.1
+'gjpqy' 76.9 | 0.4 -31.1 76.1 41.1
+'Hello ' 74.7 | 0.7 -31.1 67.5 41.1
+ascent 19.3
+descent 5.7
+height 25.0
+leading 0.0
+lineSpacing 25.0
+minimumLeftBearing -4.7
+minimumRightBearing -14.0
+maximumCharacterWidth 19.3
+xHeight 10.2
+averageCharacterWidth 11.6
+underlinePosition 3.2
+overlinePosition 20.3
+strikeOutPosition 6.4
+lineWidth 1.7
+capitalHeight 14.3
+…r the lazy dog
+The quick bro…
+The qu…zy dog
+The quick brown fox jumps over the lazy dog
+The quick brown fox jumps over the lazy dog '' ''

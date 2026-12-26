@@ -1,0 +1,11 @@
+DM Serif Display 1 ../fonts/DMSerifDisplay-Regular.ttf DM Serif Display 400
+Google Sans Flex 1 Google Sans Flex 700 true
+Google Sans Flex 700
+'' 0 ''
+name 
+W file:///conformance/text/font_loader.qml:9:5: QML FontLoader: Cannot load font: "file:///conformance/text/missing.ttf"
+status 3
+'' 3
+name DM Serif Display
+status 1
+DM Serif Display 1
