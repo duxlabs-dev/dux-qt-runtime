@@ -1,0 +1,28 @@
+in c
+ready true
+step 0
+W file:///conformance/models/worker_errors/faults.js:3: ReferenceError: nothere is not defined
+W file:///conformance/models/worker_errors/faults.js:4: Error: mine
+W file:///conformance/models/worker_errors/faults.js:5: text
+W file:///conformance/models/worker_errors/faults.js:6: ReferenceError: root is not defined
+got md5
+got done 5
+got undefined
+step 1
+step 2
+ready false
+g
+W file:///conformance/models/worker_errors/thrown.js:1: Error: at load
+ready true
+step 3
+W file:///conformance/models/worker_errors/faults.js:5: text
+step 4
+ready false
+in c
+ready true
+step 5
+got done 7
+step 6
+ready false
+step 7
+got done 7

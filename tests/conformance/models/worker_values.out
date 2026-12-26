@@ -1,0 +1,29 @@
+root false echo.js
+sent undefined undefined
+completed false
+ready true
+1 number 1 | number 1
+2 string s | string s
+3 boolean true | boolean true
+4 null | null
+5 undefined undefined | undefined undefined
+6 arr[number 1,arr[number 2,string x]] | arr[number 1,arr[number 2,string x]]
+7 {a:number 1,b:{c:arr[]}} | {a:number 1,b:{c:arr[]}}
+8 date 5 | date 5
+9 re /a+/gi | re /a+/gi
+10 number NaN | number NaN
+11 number 0 | number 0
+12 number 1e+300 | number 1e+300
+13 undefined undefined | undefined undefined
+14 undefined undefined | undefined undefined
+15 {x:number 1,y:number 2} | {x:number 1,y:number 2}
+16 {r:number 1,g:number 0,b:number 0,a:number 1,hsvHue:number 0,hsvSaturation:number 1,hsvValue:number 1,hslHue:number 0,hslSaturation:number 1,hslLightness:number 0.5000076293945312,valid:boolean true,rgba:number -65536} | {r:number 1,g:number 0,b:number 0,a:number 1,hsvHue:number 0,hsvSaturation:number 1,hsvValue:number 1,hslHue:number 0,hslSaturation:number 1,hslLightness:number 0.5000076293945312,valid:boolean true,rgba:number -65536}
+17 {} | {}
+18 {f:undefined undefined,o:undefined undefined} | {f:undefined undefined,o:undefined undefined}
+19 {} | {}
+20 string é😀 | string é😀
+21 arr[undefined undefined,number 1] | arr[undefined undefined,number 1]
+22 {} | {}
+23 undefined undefined | undefined undefined
+24 undefined undefined | undefined undefined
+25 number 1 | number 1

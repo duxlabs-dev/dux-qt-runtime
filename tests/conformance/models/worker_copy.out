@@ -1,0 +1,5 @@
+before false
+after 1,2,3
+ready true
+1 1,2,9 500 undefined undefined
+2 1,2,3,9 500 undefined undefined

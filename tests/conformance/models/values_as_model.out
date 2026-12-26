@@ -1,0 +1,82 @@
+  instance 0
+url 0 object
+url 0 object
+url 0 object
+  instance "r"
+  instance "e"
+  instance "d"
+text 3 red
+  item "r"
+  item "e"
+  item "d"
+text 3 red
+  row "r"
+  row "e"
+  row "d"
+text 3 red
+empty 0 
+empty 0 
+empty 0 
+  instance 0
+yes 1 1
+  item 0
+yes 1 1
+  row 0
+yes 1 1
+no 0 0
+no 0 0
+no 0 0
+point 0 QPointF(1, 2)
+point 0 QPointF(1, 2)
+point 0 QPointF(1, 2)
+color 0 #ff0000
+color 0 #ff0000
+color 0 #ff0000
+  instance 0
+  instance 1
+  instance 2
+half 3 3
+  item 0
+  item 1
+  item 2
+half 3 3
+  row 0
+  row 1
+  row 2
+half 3 3
+W Model size of -1 is less than 0
+minus 0 -1
+W Model size of -1 is less than 0
+minus 0 -1
+W Model size of -1 is less than 0
+minus 0 -1
+nan 0 NaN
+nan 0 NaN
+nan 0 NaN
+  instance 0
+  instance 1
+  instance 2
+number 3 3
+  item 0
+  item 1
+  item 2
+number 3 3
+  row 0
+  row 1
+  row 2
+number 3 3
+nothing 0 null
+nothing 0 null
+nothing 0 null
+missing 0 undefined
+missing 0 undefined
+missing 0 undefined
+regexp 0 /a/
+regexp 0 /a/
+regexp 0 /a/
+  instance root
+object 1 object
+  item root
+object 1 object
+  row root
+object 1 object

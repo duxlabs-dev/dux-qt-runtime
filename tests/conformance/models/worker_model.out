@@ -1,0 +1,134 @@
+t a
++ 0 a
+t b
+i b 1
++ 1 b
+t c
+i c 2
++ 2 c
+-- edit
+w edit 3 a
+data 0 0 [0]
+t A
+ins 1 1
+i b 2
+i c 3
+t i
+i i 1
++ 1 i
+ins 4 4
+t z
+i z 4
++ 4 z
+count 5
+edited 5 | A,i,b,c,z 5 
+-- remove
+w remove 5 A
+rem 1 1
+i i -1
+i b 1
+i c 2
+i z 3
+- 1 i
+ins 4 4
+t y
+i y 4
++ 4 y
+removed 5 | A,b,c,z,y 5 
+-- move
+w move 5 A
+mov 1 1 0
+i A 1
+i b 0
+mov 2 2 1
+i A 2
+i c 1
+moved | b,c,A,z,y 5 
+-- nosync
+w nosync 5 b
+nosync 6 | b,c,A,z,y 5 
+-- look
+w look 6 b
+sees b,c,A,z,y,lost | b,c,A,z,y 5 
+-- role
+w role 6 b
+data 0 0 [0]
+t viaget
+ins 5 5
+t lost
+i lost 5
++ 5 lost
+ins 6 6
+t q
+i q 6
++ 6 q
+count 7
+role | viaget,c,A,z,y,lost,q 7 5
+-- main
+ins 7 7
+t main
+i main 7
++ 7 main
+count 8
+-- look
+w look 7 viaget
+sees viaget,c,A,z,y,lost,q | viaget,c,A,z,y,lost,q,main 8 0
+-- clear
+w clear 7 viaget
+rem 0 0
+i viaget -1
+i c 0
+i A 1
+i z 2
+i y 3
+i lost 4
+i q 5
+i main 6
+- 0 viaget
+rem 0 0
+i c -1
+i A 0
+i z 1
+i y 2
+i lost 3
+i q 4
+i main 5
+- 0 c
+rem 0 0
+i A -1
+i z 0
+i y 1
+i lost 2
+i q 3
+i main 4
+- 0 A
+rem 0 0
+i z -1
+i y 0
+i lost 1
+i q 2
+i main 3
+- 0 z
+rem 0 0
+i y -1
+i lost 0
+i q 1
+i main 2
+- 0 y
+rem 0 0
+i lost -1
+i q 0
+i main 1
+- 0 lost
+rem 0 0
+i q -1
+i main 0
+- 0 q
+rem 0 0
+i main -1
+- 0 main
+ins 0 0
+t new
++ 0 new
+count 1
+cleared | new 1 
