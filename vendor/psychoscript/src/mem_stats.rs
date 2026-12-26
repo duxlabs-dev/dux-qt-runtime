@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::bytecode::{Capture, FuncProto, ModuleSource, Op, ProtoMeta};
+use crate::bytecode::{Capture, FuncProto, ModuleSource, Op, ProtoMeta, SiteTable};
 use crate::conversion::Request as ConvertRequest;
 use crate::cross::{Cross, Step, Visit};
 use crate::data::Data;
@@ -432,6 +432,10 @@ fn obj_payload_bytes(
 ) -> usize {
     let props_bytes = o.props.heap_bytes(seen_shared);
     let kind_bytes = match &o.kind {
+        Kind::Registry(r) => {
+            size_of::<crate::builtins::object::weak::Registry>() + vec_bytes(&r.entries)
+        }
+        Kind::Boxed(_) | Kind::WeakRef(_) | Kind::Proxy(_) | Kind::HostObject(_) => 0,
         #[cfg(feature = "labels")]
         Kind::Labeled { .. } => 0,
         #[cfg(feature = "labels")]
@@ -576,11 +580,27 @@ fn proto_code_bytes(code: &Arc<[Op]>) -> usize {
 fn proto_meta_bytes(m: &ProtoMeta) -> usize {
     let mut bytes = arc_overhead()
         .saturating_add(size_of::<ProtoMeta>())
-        .saturating_add(m.pos.len().saturating_mul(size_of::<u32>()))
-        .saturating_add(m.captures.len().saturating_mul(size_of::<Capture>()))
-        .saturating_add(m.callees.len().saturating_mul(size_of::<(u32, Box<str>)>()))
-        .saturating_add(m.sites.len().saturating_mul(size_of::<(u32, [u32; 2])>()));
-    for (_, name) in &m.callees {
+        .saturating_add(m.captures.len().saturating_mul(size_of::<Capture>()));
+    if m.sites.unread().is_some() {
+        return bytes;
+    }
+    let sites = m.sites.get();
+    bytes = bytes
+        .saturating_add(size_of::<SiteTable>())
+        .saturating_add(sites.pos.len().saturating_mul(size_of::<u32>()))
+        .saturating_add(
+            sites
+                .callees
+                .len()
+                .saturating_mul(size_of::<(u32, Box<str>)>()),
+        )
+        .saturating_add(
+            sites
+                .members
+                .len()
+                .saturating_mul(size_of::<(u32, [u32; 2])>()),
+        );
+    for (_, name) in &sites.callees {
         bytes = bytes.saturating_add(name.len());
     }
     bytes
@@ -618,10 +638,12 @@ fn atoms_bytes(atoms: &Strings, seen_shared: &mut HashSet<usize>) -> usize {
         .map_or(0, |base| base_strings_bytes(base, seen_shared))
         .saturating_add(vec_bytes(&atoms.bufs))
         .saturating_add(vec_bytes(&atoms.grow))
+        .saturating_add(vec_bytes(&atoms.full_arenas))
         .saturating_add(atoms.wtf.heap_bytes())
         .saturating_add(atoms.map.allocation_size())
         .saturating_add(vec_bytes(&atoms.atom_str))
-        .saturating_add(vec_bytes(&atoms.atom_index));
+        .saturating_add(vec_bytes(&atoms.atom_index))
+        .saturating_add(atoms.keys.as_deref().map_or(0, size_of_val));
 
     for buf in &atoms.bufs {
         bytes = bytes.saturating_add(buf.owned_heap_bytes());
@@ -635,7 +657,7 @@ fn atoms_bytes(atoms: &Strings, seen_shared: &mut HashSet<usize>) -> usize {
 fn job_bytes(job: &Job) -> usize {
     match job {
         Job::Reaction { thrown, .. } => thrown.as_deref().map_or(0, thrown_bytes),
-        Job::Thenable { .. } => 0,
+        Job::Cleanup { .. } | Job::Thenable { .. } => 0,
     }
 }
 
@@ -656,7 +678,7 @@ fn source_code_bytes(
     if Arc::strong_count(src) == 1 || seen_shared.insert(arc_addr(src)) {
         let mut bytes = arc_overhead()
             .saturating_add(size_of::<crate::bytecode::SourceCode>())
-            .saturating_add(src.text.len());
+            .saturating_add(src.text.stored());
         if let Some(positions) = &src.positions {
             bytes = bytes.saturating_add(position_map_bytes(positions, seen_shared));
         }
@@ -1051,6 +1073,9 @@ pub(crate) fn measure_allocated(vm: &Vm, seen_shared: &mut HashSet<usize>) -> Al
         record_internal_proto(p, &mut internal_protos);
     }
     record_internal_proto(&vm.native_proto, &mut internal_protos);
+    if let Some(proto) = vm.live.as_ref().and_then(|l| l.callback_proto.as_ref()) {
+        record_internal_proto(proto, &mut internal_protos);
+    }
 
     // Pre-pass: count internal `Arc<[Op]>` and `Arc<ProtoMeta>` refs held by distinct VM-owned
     // `FuncProto`s.

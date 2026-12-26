@@ -186,6 +186,7 @@ fn weak_map_and_weak_set_chained_ephemerons_survive() {
 /// key), keeping peak live objects bounded well below total allocations.
 #[cfg(feature = "gc-stats")]
 #[test]
+#[cfg_attr(miri, ignore = "collects by itself only after tens of thousands of objects")]
 fn weak_map_and_weak_set_collect_dead_entries() {
     use std::sync::{Arc, Mutex};
 

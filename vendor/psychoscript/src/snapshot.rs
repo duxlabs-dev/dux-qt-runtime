@@ -491,7 +491,7 @@ pub fn bytecode_hash(program: &crate::bytecode::Program) -> String {
         text.push_str(&format!(
             "{:?}|{:?}|{}\n",
             LogicalCode(&p.code),
-            p.meta.pos,
+            p.meta.sites.get().pos,
             p.nlocals
         ));
     }
@@ -597,7 +597,7 @@ pub(crate) fn stripped_module_hash(
             | (u8::from(p.needs_extra) << 6)
             | (u8::from(p.meta.implicit) << 7);
         h.n(u64::from(flags));
-        h.n(u64::from(p.class));
+        h.n(u64::from(p.class) | (u64::from(p.meta.new_target) << 6));
         h.n(p.meta.captures.len() as u64);
         for cap in &p.meta.captures {
             match *cap {
@@ -611,14 +611,20 @@ pub(crate) fn stripped_module_hash(
                 }
             }
         }
-        let _ = write!(h, "{:?}|{:?};", LogicalCode(&p.code), p.meta.pos);
-        h.n(p.meta.callees.len() as u64);
-        for (pc, name) in &p.meta.callees {
+        let _ = write!(
+            h,
+            "{:?}|{:?};",
+            LogicalCode(&p.code),
+            p.meta.sites.get().pos
+        );
+        let sites = p.meta.sites.get();
+        h.n(sites.callees.len() as u64);
+        for (pc, name) in &sites.callees {
             h.n(u64::from(*pc));
             h.text(name);
         }
-        h.n(p.meta.sites.len() as u64);
-        for &(pc, [obj_off, key_off]) in &p.meta.sites {
+        h.n(sites.members.len() as u64);
+        for &(pc, [obj_off, key_off]) in &sites.members {
             h.n(u64::from(pc));
             h.n(u64::from(obj_off));
             h.n(u64::from(key_off));
@@ -847,7 +853,7 @@ pub fn capture(vm: &Vm, c: &Capture) -> Result<Snapshot, Refusal> {
     // What the run spent besides its active time, in microseconds, so that a resume goes on from it (`cpu::Carried`):
     // a round trip makes one, which would lose a stretch rounded to milliseconds.
     let us = |d: std::time::Duration| json!(d.as_micros() as u64);
-    // The run's time is its CPU time (`activeMs` too); a wall-clock run's header is as it always was.
+    // The run's time is its CPU time (`activeMs` too); a wall-clock run's header names no clock.
     if limits.clock == crate::Clock::ThreadCpu {
         header["limits"]["clock"] = json!("threadCpu");
         header["budget"]["totalUs"] = us(c.carried.total);
@@ -1070,6 +1076,13 @@ impl Enc<'_> {
         let vm = self.vm;
         let base = vm.snapshot_base;
         let (texts, atoms) = vm.atoms.save_from(base.bufs, base.atoms);
+        if atoms
+            .iter()
+            .flatten()
+            .any(|&id| vm.atoms.is_symbol_string(id))
+        {
+            return Err(SnapshotError::new("Cannot suspend dynamic symbols"));
+        }
         let baseline = baseline(vm, c.code, c.typescript)?;
         let mut changed = Vec::new();
         for (id, o) in vm.heap.iter().enumerate().take(base.heap) {
@@ -1179,17 +1192,17 @@ impl Enc<'_> {
                         if let Some(positions) = &s.source.positions {
                             json!([
                                 &*s.name,
-                                &*s.source.text,
+                                &*s.source.text.read(),
                                 s.typescript,
                                 s.source.line_offset,
                                 positions.to_parts()
                             ])
                         } else if s.source.line_offset > 0 {
-                            json!([&*s.name, &*s.source.text, s.typescript, s.source.line_offset])
+                            json!([&*s.name, &*s.source.text.read(), s.typescript, s.source.line_offset])
                         } else if s.typescript {
-                            json!([&*s.name, &*s.source.text, true])
+                            json!([&*s.name, &*s.source.text.read(), true])
                         } else {
-                            json!([&*s.name, &*s.source.text])
+                            json!([&*s.name, &*s.source.text.read()])
                         }
                     })
                     .collect::<Vec<_>>(),
@@ -1397,8 +1410,21 @@ impl Enc<'_> {
 
     fn kind(&mut self, id: Id, k: &Kind) -> R<J> {
         Ok(match k {
+            Kind::Boxed(s) => json!(["box", self.val(&s.get())]),
+            Kind::WeakRef(_) | Kind::Registry(_) => {
+                return Err(SnapshotError::new(
+                    "Cannot suspend a weak reference or registry",
+                ));
+            }
+            Kind::Proxy(_) => return Err(SnapshotError::new("Cannot suspend a proxy")),
+            Kind::HostObject(_) => {
+                return Err(SnapshotError::new("Live host objects cannot be suspended."));
+            }
             Kind::Ordinary => J::from("o"),
             Kind::Array(items) => json!(["a", self.slots(items)]),
+            Kind::Arguments(items) if items.iter().any(|s| s.mapped_cell().is_some()) => {
+                return Err(SnapshotError::new("Cannot suspend mapped arguments"));
+            }
             Kind::Arguments(items) => json!(["g", self.slots(items)]),
             Kind::Closure(c) => {
                 let proto = self.proto(&c.proto)?;
@@ -1693,6 +1719,9 @@ impl Enc<'_> {
                     Err(value.get())
                 };
                 json!(["r", self.reaction(reaction), self.outcome(&o), thrown(t)])
+            }
+            Job::Cleanup { callback, held } => {
+                json!(["cleanup", self.val(&callback.get()), self.val(&held.get())])
             }
             Job::Thenable {
                 promise,
@@ -3321,6 +3350,16 @@ impl Dec<'_> {
         let tag = at(j, 0)?.as_str().unwrap_or("").to_owned();
         let f = |i: usize| at(j, i);
         Ok(match tag.as_str() {
+            "box" => {
+                let v = self.val(f(1)?)?;
+                if !matches!(
+                    v,
+                    Value::Str(_) | Value::Bool(_) | Value::Num(_) | Value::Sym(_) | Value::Big(_)
+                ) {
+                    return Err(invalid("invalid primitive wrapper"));
+                }
+                Kind::Boxed(Slot::pack(v))
+            }
             "a" => Kind::Array(self.slot_vals(f(1)?)?),
             "g" => Kind::Arguments(self.slot_vals(f(1)?)?),
             "c" => {
@@ -3344,6 +3383,7 @@ impl Dec<'_> {
                     upvals.into()
                 };
                 Kind::Closure(Box::new(Closure {
+                    scope: 0,
                     proto: p,
                     upvals,
                     this: self.slot(f(3)?)?,
@@ -3719,6 +3759,10 @@ impl Dec<'_> {
                     ok,
                 }
             }
+            Some("cleanup") => Job::Cleanup {
+                callback: Slot::pack(self.val(at(j, 1)?)?),
+                held: Slot::pack(self.val(at(j, 2)?)?),
+            },
             Some("t") => Job::Thenable {
                 promise: self.id(at(j, 1)?)?,
                 thenable: Slot::pack(self.val(at(j, 2)?)?),
@@ -4969,10 +5013,10 @@ pub fn restore(vm: &mut Vm, snapshot: &Snapshot, program_hash: &str) -> R<()> {
                     let src = &restored_sources[idx as usize];
                     let mut mod_atoms = crate::strings::Strings::fresh();
                     let program = crate::run::compile_module_program(
-                        &src.source.text,
+                        src.source.text.kept(),
                         src.typescript,
                         &mut mod_atoms,
-                        src.source.text.len(),
+                        src.source.text.kept().len(),
                     )
                     .map_err(|_| {
                         SnapshotError::new(format!(

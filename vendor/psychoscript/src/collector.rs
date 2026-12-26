@@ -81,6 +81,9 @@ const IDLE_ROOM: usize = 8 * 1024;
 /// headroom (one full chunk of floating-garbage margin so steady interactive turns stay within 2–3
 /// chunks with zero chunk thrashing instead of climbing to `IDLE_ROOM`'s 9 chunks).
 const LIVE_EXIT_ROOM: usize = HEAP_CHUNK;
+/// Slots made since the last cycle before a host that collects while idle has to do so in between: what opening a
+/// large window makes.
+const HOST_ROOM: usize = 32 * 1024;
 /// The most slots in use for a whole cycle at a wait: beyond it a cycle takes longer than a wait should, and the
 /// run collects in steps as it allocates.
 const IDLE_MAX: usize = 256 * 1024;
@@ -100,7 +103,7 @@ const MOVE_WORK: usize = 4;
 /// What deleting a dead entry from a weak table costs on top of looking at its slot.
 const WEAK_DELETE: usize = 4;
 /// The short strings' buffer is retired at a cycle's start once it holds this many bytes.
-const ARENA_RETIRE: usize = 64 * 1024;
+const ARENA_RETIRE: usize = crate::strings::ARENA_FULL;
 /// Slots of one object traced at a time; a few in the stress mode, so objects are often traced in part.
 const CHUNK: usize = 4096;
 const STRESS_CHUNK: usize = 3;
@@ -628,6 +631,8 @@ pub struct Heap {
     /// one, which copies them all (`own_base`). Most runs never do. Object `i` past them is at `i - base.len()` in
     /// the chunks. Empty in a heap made from scratch, as the image's is.
     base: Base,
+    /// How many objects `base` has.
+    base_len: usize,
     len: usize,
     pub(crate) marking: bool,
     /// The run has made a `WeakMap` or `WeakSet`: marking looks for the tables it reaches and the keys values wait for,
@@ -892,6 +897,7 @@ struct Marks {
 /// A cycle's weak tables and the values waiting for their keys, made when marking reaches the first table.
 #[derive(Default)]
 pub(crate) struct Weak {
+    cleanup: Vec<crate::vm::Job>,
     /// The live `WeakMap`s and `WeakSet`s, in the order marking reached them: marking scans the maps' entries, and
     /// `SweepWeak` sweeps them all.
     tables: Vec<Id>,
@@ -928,6 +934,7 @@ impl Heap {
         Heap {
             chunks: vec![Vec::with_capacity(n.min(HEAP_CHUNK))],
             base: Base::Own(Vec::new()),
+            base_len: 0,
             len: 0,
             marking: false,
             weak: false,
@@ -946,6 +953,7 @@ impl Heap {
         );
         let objs = &self.chunks[0][..];
         heap.base = Base::Shared(objs);
+        heap.base_len = objs.len();
         heap.len = objs.len();
         heap
     }
@@ -977,6 +985,7 @@ impl Heap {
         let mut heap = Heap::with_capacity(34);
         heap.len = objs.len();
         heap.base = Base::Boot(objs.clone());
+        heap.base_len = objs.len();
         heap.weak = weak;
         heap
     }
@@ -1097,23 +1106,20 @@ impl Heap {
 
     #[inline(always)]
     fn slot(&self, i: usize) -> &Obj {
-        let base = self.base.get();
-        match base.get(i) {
-            Some(o) => o,
-            None => {
-                let i = i - base.len();
-                &self.chunks[i >> HEAP_CHUNK_BITS][i & HEAP_CHUNK_MASK]
-            }
+        // An object of the base is past every chunk here.
+        let own = i.wrapping_sub(self.base_len);
+        match self.chunks.get(own >> HEAP_CHUNK_BITS) {
+            Some(chunk) => &chunk[own & HEAP_CHUNK_MASK],
+            None => &self.base.get()[i],
         }
     }
 
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn slot_mut(&mut self, i: usize) -> &mut Obj {
-        let base = self.base.get().len();
-        if i < base {
+        if i < self.base_len {
             return &mut self.own_base()[i];
         }
-        let i = i - base;
+        let i = i - self.base_len;
         &mut self.chunks[i >> HEAP_CHUNK_BITS][i & HEAP_CHUNK_MASK]
     }
 
@@ -1356,6 +1362,32 @@ impl Heap {
                 continue;
             }
             let n = match &mut self.slot_mut(i).kind {
+                Kind::WeakRef(t) if color.get(i) == Some(BLACK) => {
+                    if t.is_some_and(|id| color.get(id as usize) != Some(BLACK)) {
+                        *t = None
+                    }
+                    0
+                }
+                Kind::Registry(r) if color.get(i) == Some(BLACK) => {
+                    work += r.entries.len();
+                    let callback = Slot::pack(r.callback);
+                    r.entries.retain_mut(|e| {
+                        if e.token
+                            .is_some_and(|t| color.get(t as usize) != Some(BLACK))
+                        {
+                            e.token = None
+                        }
+                        if color.get(e.target as usize) == Some(BLACK) {
+                            return true;
+                        }
+                        weak.cleanup.push(crate::vm::Job::Cleanup {
+                            callback,
+                            held: Slot::pack(e.held),
+                        });
+                        false
+                    });
+                    0
+                }
                 Kind::WeakMap(m) if color.get(i) == Some(BLACK) => {
                     let live = m.live;
                     let n = m.sweep_weak(&mut pos, chunk.min(budget - work), |k| {
@@ -1443,6 +1475,13 @@ pub struct Gc {
     /// Set when program/host code runs while a cycle is active (cleared at `gc_start` when idle),
     /// so `gc_trim_idle` knows when Yuasa floating garbage may have survived the cycle.
     floating: bool,
+    /// Entries leave the first cycle to `trigger`: what a program makes while it starts mostly stays.
+    pub(crate) starting: bool,
+    /// The host collects while it has nothing else to do (`Vm::gc_while_idle`), so its entries leave that to it for
+    /// as long as there is `HOST_ROOM`.
+    host_idles: bool,
+    /// The host asked for a cycle, which hasn't begun (`LiveSession::want_gc`).
+    pub(crate) wanted: bool,
     obj_sweep: (usize, usize),
     cell_sweep: (usize, usize),
     /// The cycle's last stage after a spike, while it runs (`Vm::gc_trim`).
@@ -1468,6 +1507,8 @@ struct GcCache {
     /// Cached `(protos.len(), consts.len(), templates.len())` watermark for incremental bytecode
     /// root indexing (`code_root_strs` / `code_root_objs`).
     code_cache_lens: (usize, usize, usize),
+    /// Protos below that watermark whose code came back since (`Vm::load_code_again`).
+    code_again: Vec<std::ops::Range<usize>>,
     /// Deduplicated non-base `StrId`s referenced by loaded bytecode (`protos`, `consts`,
     /// `templates`), built incrementally as bytecode tables append and cleared on `Full` trim.
     code_root_strs: Vec<StrId>,
@@ -1524,6 +1565,15 @@ impl Trim {
 }
 
 impl Gc {
+    /// The code at these places is other than what was looked through for its names.
+    pub(crate) fn code_came_back(&mut self, protos: std::ops::Range<usize>) {
+        if let Some(cache) = self.cache.as_deref_mut()
+            && protos.start < cache.code_cache_lens.0
+        {
+            cache.code_again.push(protos);
+        }
+    }
+
     /// Bytes reserved by GC free lists, cell colours, and active trim/weak scratch tables.
     pub(crate) fn table_bytes(&self) -> usize {
         let mut bytes = crate::mem_stats::vec_bytes(&self.free)
@@ -1550,7 +1600,8 @@ impl Gc {
                 .saturating_add(std::mem::size_of::<GcCache>())
                 .saturating_add(crate::mem_stats::vec_bytes(&c.shape_seen))
                 .saturating_add(crate::mem_stats::vec_bytes(&c.code_root_strs))
-                .saturating_add(crate::mem_stats::vec_bytes(&c.code_root_objs));
+                .saturating_add(crate::mem_stats::vec_bytes(&c.code_root_objs))
+                .saturating_add(crate::mem_stats::vec_bytes(&c.code_again));
         }
         bytes
     }
@@ -1589,6 +1640,9 @@ impl Gc {
             requested: false,
             owns_suspend: false,
             floating: false,
+            starting: false,
+            host_idles: false,
+            wanted: false,
             obj_sweep: (0, 0),
             cell_sweep: (0, 0),
             trim: None,
@@ -1685,6 +1739,8 @@ pub struct StrGc {
     color: ColorVec,
     /// Allocations not yet paid for; the VM reads it, as strings cannot ask for a safe point themselves.
     debt: usize,
+    /// Large owned strings cost one slot regardless of their backing allocation.
+    pub(crate) large_bytes: usize,
     /// Freed string slots reused since the last `heap_charge` (incremented only while `Strings::metered`).
     reused: usize,
     /// The VM should look at the debt or the threshold.
@@ -1695,7 +1751,7 @@ pub struct StrGc {
     /// The atoms the sweep looks at: those made after the fresh runtime and before marking ended.
     atom_sweep: (usize, usize),
     /// Per shared buffer as of the cycle's start: whether a live string points into it.
-    grow_live: Vec<bool>,
+    pub(crate) grow_live: Vec<bool>,
     /// Retired short-string buffers: their surviving strings are copied out at the sweep.
     retired: Vec<bool>,
     /// Whether any entry in `retired` is `true` for the active cycle (gates 32-slot `ALL_BLACK_WORD`
@@ -1717,6 +1773,7 @@ impl StrGc {
             free: Vec::new(),
             color: ColorVec::new(),
             debt: 0,
+            large_bytes: 0,
             reused: 0,
             wanted: false,
             sweep: (0, 0),
@@ -1908,6 +1965,7 @@ impl Strings {
                     1
                 };
                 self.release(d);
+                self.forget_key(i as StrId);
                 self.gc.free.push(i as StrId);
                 1 + work
             }
@@ -1933,6 +1991,7 @@ impl Strings {
         let base_bufs = self.base_bufs as usize;
         let gc = &mut self.gc;
         gc.phase = Phase::Mark;
+        gc.large_bytes = 0;
         self.gc_limit = 0;
         gc.color.resize(self.bufs.len(), WHITE);
         gc.grow_live.clear();
@@ -1949,19 +2008,21 @@ impl Strings {
         }
         let g = self.arena;
         if g != NO_GROW {
-            let idx = g as usize;
-            if self.grow[idx].len() >= ARENA_RETIRE
-                || (retire_any_arena && self.grow[idx].capacity() > 0)
-            {
+            let b = &self.grow[g as usize];
+            if b.len() >= ARENA_RETIRE || (retire_any_arena && b.capacity() > 0) {
                 self.arena = NO_GROW;
-                if self.gc.grow_live[idx] {
-                    // Permanently pinned by a pre-snapshot string: release trailing slack without
-                    // detaching into an un-reclaimable retired copy loop.
-                    self.grow[idx].shrink_to_fit();
-                } else {
-                    self.gc.retired[idx] = true;
-                    has_retired = true;
-                }
+                self.full_arenas.push(g);
+            }
+        }
+        for g in self.full_arenas.drain(..) {
+            let idx = g as usize;
+            if self.gc.grow_live[idx] {
+                // Permanently pinned by a pre-snapshot string: release trailing slack without
+                // detaching into an un-reclaimable retired copy loop.
+                self.grow[idx].shrink_to_fit();
+            } else {
+                self.gc.retired[idx] = true;
+                has_retired = true;
             }
         }
         self.gc.has_retired = has_retired;
@@ -1977,9 +2038,12 @@ impl Strings {
         if self.gc.color.get(ds) != Some(WHITE) {
             return 1;
         }
-        self.remove_map_atom(a as Atom, s as StrId);
+        if !self.is_symbol(a as Atom) {
+            self.remove_map_atom(a as Atom, s as StrId);
+        }
         self.atom_str[da] = NO_ATOM;
         self.atom_index[da] = u32::MAX;
+        self.keys = None;
         self.gc.atom_free.push(a as Atom);
         1 + FREE_WORK
     }
@@ -2285,7 +2349,10 @@ impl Marker<'_> {
         {
             w.release(id);
         }
-        if matches!(o.kind, Kind::WeakMap(_) | Kind::WeakSet(_)) {
+        if matches!(
+            o.kind,
+            Kind::WeakRef(_) | Kind::Registry(_) | Kind::WeakMap(_) | Kind::WeakSet(_)
+        ) {
             self.reached_weak(id);
         }
     }
@@ -2303,6 +2370,7 @@ impl Marker<'_> {
             #[cfg(feature = "labels")]
             Value::Lbl(id) => self.mark(Ref::Obj(id)),
             Value::Str(s) => self.mark(Ref::Str(s)),
+            Value::Sym(a) => self.mark(Ref::Atom(a)),
             _ => self.work += 1,
         }
     }
@@ -2361,7 +2429,7 @@ impl Marker<'_> {
 
     fn ephemeron(&mut self, k: Value, v: Value) {
         let parks = match v {
-            Value::Obj(_) | Value::Str(_) => true,
+            Value::Obj(_) | Value::Str(_) | Value::Sym(_) => true,
             #[cfg(feature = "labels")]
             Value::Lbl(_) => true,
             Value::Big(id) => crate::builtins::bigint::on_heap(id),
@@ -2534,6 +2602,7 @@ impl Vm {
             #[cfg(feature = "labels")]
             Value::Lbl(id) => self.gc_shade_value(Value::Obj(id)),
             Value::Str(s) => self.atoms.mark_str(s),
+            Value::Sym(a) => self.gc_shade_atom(a),
             _ => {}
         }
     }
@@ -3723,10 +3792,15 @@ impl Vm {
     pub(crate) fn gc_point(&mut self) -> bool {
         if self.gc.requested && !self.gc_busy() {
             self.gc.requested = false;
+            if self.collecting && self.gc.phase == Phase::Idle {
+                // The entry may last, and what the host let go of since would stay for all of it.
+                self.drain_releases();
+            }
             self.gc_step();
         }
         if !self.gc.owns_suspend {
-            return false;
+            // A host's call collects here, but cannot stop.
+            return self.collecting;
         }
         if !self.gc.requested {
             self.gc.owns_suspend = false;
@@ -3852,14 +3926,62 @@ impl Vm {
             self.gc_clear_suspend_if_idle();
             return;
         }
-        if self.gc.requested
-            || (used <= IDLE_MAX
-                && (self.gc.phase != Phase::Idle
-                    || used >= self.gc.live + LIVE_EXIT_ROOM.max(self.gc.live / 2)))
-        {
+        let due = if self.gc.host_idles {
+            used >= self.gc.live + HOST_ROOM.max(self.gc.live / 2)
+        } else {
+            self.gc.phase != Phase::Idle || self.gc_is_worth_it(used)
+        };
+        if self.gc.requested || (!self.gc.starting && used <= IDLE_MAX && due) {
             self.gc.shrink_mode.upgrade(GcShrinkMode::LiveExit);
             self.gc_run_step();
         }
+    }
+
+    /// Leaves the long tables an eighth of their length to grow, where they have much more. A table doubles when it is
+    /// full, and a cycle only shrinks one that is three quarters empty. For a host that will be still for long.
+    pub(crate) fn tighten(&mut self) {
+        if self.gc.phase != Phase::Idle || self.gc_busy() || self.atoms.gc.aux_trim.is_some() {
+            return;
+        }
+        fn tight<T>(v: &mut Vec<T>) {
+            let room = v.len() + v.len() / 8;
+            if v.capacity().saturating_sub(room) * size_of::<T>() >= 8 << 10 {
+                v.shrink_to(room)
+            }
+        }
+        tight(&mut self.atoms.bufs);
+        tight(&mut self.atoms.atom_str);
+        tight(&mut self.atoms.atom_index);
+        tight(&mut self.cells);
+        tight(&mut self.protos);
+        tight(&mut self.consts);
+        tight(&mut self.globals);
+        tight(&mut self.global_names);
+        tight(&mut self.gc.free);
+        if let Some(live) = self.live.as_deref_mut() {
+            // The map itself knows which sizes it can have.
+            live.classes.tighten()
+        }
+    }
+
+    /// Whether enough was made since the last cycle for another between two entries.
+    fn gc_is_worth_it(&self, used: usize) -> bool {
+        used >= self.gc.live + LIVE_EXIT_ROOM.max(self.gc.live / 2) || self.atoms.gc.large_bytes >= 4 << 20
+    }
+
+    /// One step of a cycle that is running or worth it, if `go`. Says whether there is more to do. From the first call
+    /// on, entries leave their steps to these.
+    pub(crate) fn gc_while_idle(&mut self, go: bool) -> bool {
+        self.gc.host_idles = true;
+        let due = |vm: &Self| {
+            !vm.gc_busy()
+                && (vm.gc.phase != Phase::Idle || vm.gc.wanted || !vm.gc.starting && vm.gc_is_worth_it(vm.gc_used()))
+        };
+        if go && due(self) {
+            self.gc.shrink_mode.upgrade(GcShrinkMode::LiveExit);
+            self.gc_run_step();
+        }
+        due(self)
     }
 
     fn gc_run_step(&mut self) {
@@ -3968,6 +4090,7 @@ impl Vm {
             || self.live.as_deref().is_some_and(|l| l.roots_removed)
             || (self.atoms.arena != NO_GROW
                 && self.atoms.grow[self.atoms.arena as usize].capacity() > 0)
+            || !self.atoms.full_arenas.is_empty()
     }
 
     /// Reclaims idle memory down to [`GcShrinkMode::Full`] floors without forcing a redundant
@@ -4125,6 +4248,8 @@ impl Vm {
     fn gc_start(&mut self) {
         // What was allocated while idle reused freed slots; this cycle pays for none of it.
         self.gc.debt = 0;
+        self.gc.starting = false;
+        self.gc.wanted = false;
         self.gc.floating = !self.stack.is_empty() || !self.frames.is_empty();
         self.gc.phase = Phase::Mark;
         self.gc.obj_limit = 0;
@@ -4147,6 +4272,7 @@ impl Vm {
             c.shape_seen.clear();
         }
         self.refresh_code_root_cache();
+        self.scope_values.clear();
         self.heap.marking = true;
         let base = self.snapshot_base.heap.min(self.heap.len());
         if self.heap.is_base_shared() {
@@ -4198,6 +4324,7 @@ impl Vm {
             return self.start_sweep();
         };
         let done = self.heap.sweep_weak(&mut weak, budget);
+        self.jobs.extend(weak.cleanup.drain(..));
         self.gc.weak = Some(weak);
         if done {
             self.start_sweep();
@@ -4238,12 +4365,12 @@ impl Vm {
             self.consts.len(),
             self.templates_ref().len(),
         );
-        let cached_lens = self
+        let (cached_lens, again) = self
             .gc
             .cache
-            .as_deref()
-            .map_or((0, 0, 0), |c| c.code_cache_lens);
-        if cached_lens == lens {
+            .as_deref_mut()
+            .map_or_else(Default::default, |c| (c.code_cache_lens, std::mem::take(&mut c.code_again)));
+        if cached_lens == lens && again.is_empty() {
             return;
         }
         let (from, mut strs, mut objs) =
@@ -4276,7 +4403,7 @@ impl Vm {
         let mut seen_objs: rustc_hash::FxHashSet<Id> = objs.iter().copied().collect();
         {
             let vm: &Vm = self;
-            crate::reach::roots_code_from(vm, from, &mut |r| match r {
+            let mut visit = |r| match r {
                 Ref::Str(s) => {
                     if (s as usize) >= base_bufs && seen_strs.insert(s) {
                         strs.push(s);
@@ -4297,7 +4424,11 @@ impl Vm {
                     }
                 }
                 Ref::Cell(_) | Ref::Shape(_) => {}
-            });
+            };
+            crate::reach::roots_code_from(vm, from, &mut visit);
+            for protos in again.into_iter().filter(|p| p.start < from.0) {
+                crate::reach::roots_protos(vm, protos, &mut visit);
+            }
         }
         let cache = self.gc.cache.get_or_insert_default();
         cache.code_root_strs = strs;
@@ -4362,6 +4493,9 @@ impl Vm {
     /// panicking user `Drop` impl cannot leave collector invariants half-updated.
     fn gc_sweep(&mut self, budget: usize) {
         let (reclaimed_locals, finished_mode) = self.gc_sweep_inner(budget);
+        if let Some(live) = self.live.as_mut() {
+            live.classes.finish(live.live_id)
+        }
         if !reclaimed_locals.is_empty() {
             crate::live_session::reclaim_local_fns(&reclaimed_locals);
             if let Some(GcShrinkMode::Full) = finished_mode
@@ -4406,6 +4540,15 @@ impl Vm {
                         ids.forget(at as Id);
                     }
                     match &self.heap[at].kind {
+                        Kind::Error(_) => {
+                            if let Some(live) = &mut self.live {
+                                live.error_sites.remove(&(at as Id));
+                                live.error_places.remove(&(at as Id));
+                            }
+                        }
+                        Kind::HostObject(obj) => {
+                            self.live.as_mut().unwrap().classes.sweep(*obj, at as Id)
+                        }
                         Kind::BigInt(n) => {
                             self.bigints.forget(at as Id, n);
                         }
@@ -5428,6 +5571,57 @@ mod tests {
             "mid-cycle gc_collect_full must upgrade Compute -> Full and trim 2 chunks (live == 1) to 1"
         );
         vm.pop();
+    }
+
+    #[test]
+    fn idle_collection_releases_large_strings_even_with_few_slots() {
+        let mut vm = test_vm();
+        vm.gc_collect_full();
+        let live = vm.gc_used();
+        for _ in 0..2 {
+            vm.atoms.alloc("x".repeat(4 << 20));
+            assert!(vm.gc_while_idle(false), "one large clipboard read should be enough");
+            for _ in 0..10000 {
+                if !vm.gc_while_idle(true) {
+                    break;
+                }
+            }
+            assert!(!vm.gc_while_idle(false));
+            assert!(vm.gc_used() <= live);
+        }
+    }
+
+    #[test]
+    fn a_host_that_idles_collects_between_entries() {
+        if stress() {
+            return;
+        }
+        let mut vm = test_vm();
+        vm.gc_collect_full();
+        let garbage = |vm: &mut Vm, n: usize| {
+            for _ in 0..n {
+                vm.alloc(Obj::new(None, Kind::Ordinary));
+            }
+        };
+        assert!(!vm.gc_while_idle(true), "nothing was made yet");
+        let live = vm.gc_used();
+        let before = vm.gc_used();
+        garbage(&mut vm, HOST_ROOM / 2);
+        vm.gc_live_exit(before);
+        assert!(vm.gc.phase == Phase::Idle, "the entry leaves it to the host");
+        assert!(vm.gc_while_idle(false), "it is due");
+        assert!(vm.gc.phase == Phase::Idle, "only asked");
+        let mut steps = 0;
+        while vm.gc_while_idle(true) {
+            steps += 1;
+            assert!(steps < 10_000);
+        }
+        assert!(steps > 1, "in steps");
+        assert!(vm.gc_used() <= live);
+        let before = vm.gc_used();
+        garbage(&mut vm, HOST_ROOM + STEP);
+        vm.gc_live_exit(before);
+        assert!(vm.gc.phase != Phase::Idle, "a host that is never idle can't let it pile up");
     }
 
     #[test]
@@ -8162,6 +8356,31 @@ mod tests {
     }
 
     #[test]
+    fn short_strings_go_on_in_another_buffer() {
+        let mut vm = test_vm();
+        let text = |i: usize| format!("a short text, number {i:06}");
+        // The arena is older than the cycle, and fills while it marks: what was made then has to stay.
+        let _ = vm.atoms.alloc_str("the first of the buffer");
+        vm.gc_start();
+        assert!(matches!(vm.atoms.gc.phase, Phase::Mark));
+        let kept: Vec<_> = (0..10_000).map(|i| vm.atoms.alloc_str(&text(i))).collect();
+        assert!(vm.atoms.full_arenas.len() >= 3);
+        vm.gc_finish_cycle();
+        for (i, &s) in kept.iter().enumerate() {
+            assert_eq!(vm.atoms.get(s), text(i));
+        }
+        // The next cycle finds them dead, but for one.
+        vm.push(Value::Str(kept[1]));
+        vm.gc_collect_full();
+        assert!(vm.atoms.full_arenas.is_empty());
+        assert_eq!(vm.atoms.get(kept[1]), text(1));
+        assert_eq!(vm.atoms.grow.iter().map(String::capacity).sum::<usize>(), 0);
+        for b in &vm.atoms.grow {
+            assert!(b.capacity() <= ARENA_RETIRE + 64);
+        }
+    }
+
+    #[test]
     fn full_gc_tightens_floors_and_seals_short_string_arena() {
         let mut vm = test_vm();
         assert!(vm.heap.is_base_shared());
@@ -8315,8 +8534,8 @@ mod tests {
             assert_eq!(vm.atoms.get(*id), text.as_str());
         }
 
-        // 3. Mid-cycle `gc_trim_idle()` with a `>= ARENA_RETIRE` arena and zero unroots must still
-        //    retire and drop the oversized arena in one call.
+        // 3. Mid-cycle `gc_trim_idle()` with a full arena behind the active one and zero unroots
+        //    must still retire and drop both in one call.
         vm.gc_start_for_test();
         let mid_keep = vm.atoms.alloc_str("mid_cycle_survivor");
         vm.push(Value::Str(mid_keep));
@@ -8324,7 +8543,7 @@ mod tests {
             let _ = vm.atoms.alloc_str("0123456789abcdef");
         }
         assert_ne!(vm.atoms.arena, NO_GROW);
-        assert!(vm.atoms.grow[vm.atoms.arena as usize].len() >= ARENA_RETIRE);
+        assert_eq!(vm.atoms.full_arenas.len(), 1);
         vm.gc_trim_idle();
         assert_eq!(vm.atoms.arena, NO_GROW);
         let grow_bytes_mid: usize = vm.atoms.grow.iter().map(String::capacity).sum();
@@ -8347,6 +8566,66 @@ mod tests {
         for _ in 0..(kept_full.len() + kept_idle.len() + 2) {
             vm.pop();
         }
+    }
+
+    #[cfg(feature = "compiler")]
+    /// A function decoded again costs a look at its own code, not at all code loaded after it.
+    #[test]
+    fn only_code_that_came_back_is_looked_through_again() {
+        use crate::{FunctionBody, FunctionSpec, Resolution};
+        let src = "first.name_of_first\nsecond.name_of_second\nthird.name_of_third";
+        let mut from = 0;
+        let specs: Vec<_> = src
+            .lines()
+            .map(|l| {
+                let range = from..from + l.len();
+                from += l.len() + 1;
+                FunctionSpec {
+                    params: "first, second, third",
+                    body: FunctionBody::Expression,
+                    ..FunctionSpec::expression("binding", range)
+                }
+            })
+            .collect();
+        let code =
+            crate::compile_functions("f.qml", src, &specs, |_, _| Resolution::Global).unwrap();
+        let rt = crate::Runtime::make();
+        let mut s = rt.live_session("undefined;", &crate::ProgramOptions::new()).unwrap();
+        let set = s.enter(|ctx| ctx.load_functions(&code, 1).unwrap()).unwrap();
+        let call = |s: &mut crate::LiveSession, i| {
+            s.enter(|ctx| {
+                let o = ctx.object();
+                ctx.call_function(&set, i, 0, crate::Val::undefined(), &[o; 3]).unwrap();
+            })
+            .unwrap()
+        };
+        let state = |s: &mut crate::LiveSession| {
+            let cache = s.vm_mut().gc.cache.as_deref().expect("gc cache");
+            (cache.code_cache_lens, cache.code_again.clone())
+        };
+        (0..3).for_each(|i| call(&mut s, i));
+        s.enter(|ctx| ctx.forget_calls(&set, true)).unwrap();
+        s.collect_garbage();
+        s.enter(|ctx| ctx.release_functions(&set)).unwrap();
+        assert_eq!(set.decoded(), 0);
+        // The names go with the code once the cache was dropped.
+        s.vm_mut().gc_trim_idle();
+        finish_cycle(s.vm_mut());
+        assert_eq!(s.vm_mut().atoms.lookup("name_of_second"), None);
+        let (lens, again) = state(&mut s);
+        assert!(again.is_empty());
+
+        call(&mut s, 1);
+        let (at, again) = state(&mut s);
+        assert_eq!(at, lens);
+        assert_eq!(again.iter().map(|r| r.len()).collect::<Vec<_>>(), [1]);
+        for _ in 0..2 {
+            finish_cycle(s.vm_mut());
+            assert_eq!(state(&mut s), (lens, vec![]));
+            assert!(s.vm_mut().atoms.lookup("name_of_second").is_some());
+        }
+        assert_eq!(s.vm_mut().atoms.lookup("name_of_third"), None);
+        call(&mut s, 1);
     }
 
     #[cfg(feature = "compiler")]

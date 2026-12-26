@@ -307,6 +307,7 @@ fn suspended_mid_walk(code: &str) -> Json {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "a suspend hardly ever finds the busy wait between two calls")]
 fn a_for_of_suspended_after_compaction_resumes_where_it_was() {
     let code = r#"
         const m = new Map()
@@ -329,6 +330,7 @@ fn a_for_of_suspended_after_compaction_resumes_where_it_was() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "a suspend hardly ever finds the busy wait between two calls")]
 fn a_for_each_suspended_after_compaction_resumes_where_it_was() {
     let code = r#"
         const s = new Set()
@@ -353,6 +355,7 @@ fn a_for_each_suspended_after_compaction_resumes_where_it_was() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "a suspend hardly ever finds the busy wait between two calls")]
 fn a_set_method_suspended_after_compaction_resumes_where_it_was() {
     let code = r#"
         const a = new Set()

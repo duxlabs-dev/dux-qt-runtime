@@ -41,20 +41,8 @@ pub fn roots_code_from(
     (from_protos, from_consts, from_templates): (usize, usize, usize),
     visit: &mut impl FnMut(Ref),
 ) {
+    roots_protos(vm, from_protos..vm.protos.len(), visit);
     let mut t = Tracer(visit);
-    // Built-in code (`Array.fromAsync`, no positions) and dynamically loaded named modules
-    // (`p.source != 0`): their atoms were made after the permanent ones, so they live by their
-    // code, without billing the run's heap limit.
-    let p_start = from_protos.max(vm.boot_protos_len as usize);
-    let protos_slice = vm.protos.get(p_start..).unwrap_or_default();
-    for p in protos_slice
-        .iter()
-        .filter(|p| p.meta.pos.is_empty() || p.source() != 0)
-    {
-        for a in p.atoms() {
-            t.atom(a);
-        }
-    }
     let c_start = from_consts.max(vm.boot_consts_len as usize);
     let consts_slice = vm.consts.get(c_start..).unwrap_or_default();
     t.slot_vals(consts_slice);
@@ -62,6 +50,24 @@ pub fn roots_code_from(
     for site in templates_slice {
         t.vals(site.cooked.iter().flatten());
         t.vals(site.raw.iter());
+    }
+}
+
+/// What the protos at these places name.
+pub fn roots_protos(vm: &Vm, places: std::ops::Range<usize>, visit: &mut impl FnMut(Ref)) {
+    let mut t = Tracer(visit);
+    // Built-in code (`Array.fromAsync`, no positions) and dynamically loaded named modules
+    // (`p.source != 0`): their atoms were made after the permanent ones, so they live by their
+    // code, without billing the run's heap limit.
+    let start = places.start.max(vm.boot_protos_len as usize);
+    let protos = vm.protos.get(start..places.end).unwrap_or_default();
+    for p in protos
+        .iter()
+        .filter(|p| p.source() != 0 || p.meta.sites.get().pos.is_empty())
+    {
+        for a in p.atoms() {
+            t.atom(a);
+        }
     }
 }
 
@@ -78,6 +84,12 @@ pub fn roots_non_code(vm: &Vm, visit: &mut impl FnMut(Ref)) {
         t.vals(s.exports.iter());
     }
     if let Some(live) = &vm.live {
+        for &k in &live.classes.keys {
+            t.atom(k)
+        }
+        for &id in &live.classes.prototypes {
+            t.id(id)
+        }
         for s in live.slots() {
             t.slot_val(s);
         }
@@ -96,6 +108,14 @@ pub fn roots_non_code(vm: &Vm, visit: &mut impl FnMut(Ref)) {
         for a in resolved.iter() {
             t.atom(*a);
         }
+    }
+    t.id(vm.realm.global_this);
+    #[cfg(feature = "compiler")]
+    if let Some(id) = vm.realm.eval {
+        t.id(id);
+    }
+    if let Some((id, _)) = vm.custom_global {
+        t.id(id);
     }
     let std = &vm.realm.std;
     for id in [
@@ -132,6 +152,10 @@ pub fn roots_non_code(vm: &Vm, visit: &mut impl FnMut(Ref)) {
             } => {
                 t.reaction(reaction);
                 t.slot_val(*value);
+            }
+            Job::Cleanup { callback, held } => {
+                t.slot_val(*callback);
+                t.slot_val(*held);
             }
             Job::Thenable {
                 promise,
@@ -435,7 +459,16 @@ fn bulk_kind<const EPHEMERONS: bool>(
     to: usize,
 ) {
     match kind {
-        Kind::Array(items) | Kind::Arguments(items) => t.slot_vals(range(items, from, to)),
+        Kind::Array(items) => t.slot_vals(range(items, from, to)),
+        Kind::Arguments(items) => {
+            for &s in range(items, from, to) {
+                if let Some(c) = s.mapped_cell() {
+                    (t.0)(Ref::Cell(c));
+                } else {
+                    t.slot_val(s);
+                }
+            }
+        }
         Kind::ListIter { items, .. } => t.vals(range(items, from, to)),
         Kind::Map(m) => {
             for &(k, v) in range(m.slots(), from, to) {
@@ -509,6 +542,7 @@ impl<F: FnMut(Ref)> Tracer<'_, F> {
             #[cfg(feature = "labels")]
             Value::Lbl(id) => (self.0)(Ref::Obj(*id)),
             Value::Str(s) => (self.0)(Ref::Str(*s)),
+            Value::Sym(s) => self.atom(*s),
             _ => {}
         }
     }
@@ -620,7 +654,22 @@ impl<F: FnMut(Ref)> Tracer<'_, F> {
             self.id(p);
         }
         match &o.kind {
-            Kind::Ordinary
+            Kind::Boxed(s) => self.slot_val(*s),
+            Kind::WeakRef(_) => {}
+            Kind::Registry(r) => {
+                self.val(&r.callback);
+                for e in &r.entries {
+                    self.val(&e.held)
+                }
+            }
+            Kind::Proxy(p) => {
+                if let Some(h) = p.handler {
+                    self.id(p.target);
+                    self.id(h)
+                }
+            }
+            Kind::HostObject(_)
+            | Kind::Ordinary
             | Kind::Array(_)
             | Kind::Arguments(_)
             | Kind::ListIter { .. }
