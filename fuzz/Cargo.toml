@@ -1,0 +1,86 @@
+# Apart from the main workspace: libfuzzer-sys compiles C++.
+[workspace]
+
+[package]
+name = "dux-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "LGPL-3.0-only"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+targets = ["dep:libfuzzer-sys"]
+
+[dependencies]
+dux-qml = { path = "../crates/dux-qml" }
+dux-qsb = { path = "../crates/dux-qsb" }
+flate2 = "1"
+libfuzzer-sys = { version = "0.4", optional = true }
+psychoscript = { path = "../vendor/psychoscript", default-features = false, features = ["compiler"] }
+serde_json = "1"
+xxhash-rust = { version = "0.8", default-features = false, features = ["xxh3"] }
+
+[patch.crates-io]
+regress = { path = "../vendor/regress" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+
+[profile.release]
+debug = "line-tables-only"
+
+[[bin]]
+name = "seeds"
+path = "src/seeds.rs"
+test = false
+
+[[bin]]
+name = "qml"
+path = "fuzz_targets/qml.rs"
+required-features = ["targets"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "unit_bytes"
+path = "fuzz_targets/unit_bytes.rs"
+required-features = ["targets"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "native"
+path = "fuzz_targets/native.rs"
+required-features = ["targets"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qsb"
+path = "fuzz_targets/qsb.rs"
+required-features = ["targets"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "js"
+path = "fuzz_targets/js.rs"
+required-features = ["targets"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "site"
+path = "fuzz_targets/site.rs"
+required-features = ["targets"]
+test = false
+doc = false
+bench = false
