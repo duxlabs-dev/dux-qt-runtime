@@ -1,0 +1,5 @@
+script,scriptName
+script,name
+target,parent,x,y,width,height,scale,rotation
+target,anchors
+object object object

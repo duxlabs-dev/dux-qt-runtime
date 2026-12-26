@@ -1,0 +1,3 @@
+W file:///conformance/animation/animation_negative.qml:4:5: QML NumberAnimation: Cannot set a duration of < 0
+W file:///conformance/animation/animation_negative.qml:5:5: QML PauseAnimation: Cannot set a duration of < 0
+250 250

@@ -1,0 +1,15 @@
+W file:///conformance/animation/animation_stop_paused.qml:5:5: QML NumberAnimation: setPaused() cannot be used when animation isn't running.
+idle false
+running true false
+paused true true
+paused false false
+stopped false false
+running false false
+stopped false
+running true false
+paused true true
+paused false false
+stopped false false
+running false false
+finished false false
+complete 1 false

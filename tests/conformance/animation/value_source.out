@@ -1,0 +1,7 @@
+started true 7
+running true 12
+true 12 false 0
+stopped false 42
+running false 42
+finished false 42
+false 42
