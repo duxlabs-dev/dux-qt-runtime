@@ -1,0 +1,11 @@
+label #000000 #0000ff
+offLabel #bebebe #0000ff
+ownLabel #ff0000 #0000ff
+inLabel #800080 #00ff00
+field #000000 #80000000 #308cc6 #ffffff #ffffff #ababab
+offField #bebebe #80000000 #919191 #ffffff #efefef #ababab
+ownField #ff0000 #80000000 #308cc6 #ffffff #ffff00 #b67600
+inField #ff0000 #ffc0cb #008000 #0000ff #ffff00 #b67600
+area #000000 #80000000 #308cc6 #ffffff #ffffff #ababab
+offArea #bebebe #80000000 #919191 #ffffff #efefef #ababab
+inArea #ff0000 #ffc0cb #008000 #0000ff #ffff00 #b67600

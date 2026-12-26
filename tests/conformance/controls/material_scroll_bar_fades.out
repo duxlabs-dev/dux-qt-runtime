@@ -1,0 +1,10 @@
+made 0/0 0/0 0.5/0 0.5/0 0.5/0.3 0.4/none
+coming 0/0 between/between 0.5/0 between/between 0.5/0.3 0.4/none
+idle 0/0 1/1 0.5/0 1/1 0.5/0.3 0.4/none
+active 0/0 1/1 0.5/0 1/1 0.5/0.3 0.4/none
+coming between/between 1/1 between/between 1/1 between/between 0.4/none
+there 1/1 1/1 1/1 1/1 1/1 0.4/none
+changed 1/1 1/1 0.6/1 0.6/1 0.6/1 0.4/none
+left 1/1 1/1 1/1 0.6/1 1/1 0.4/none
+still 1/1 1/1 1/1 0.6/1 1/1 0.4/none
+gone 0/0 1/1 0/0 0.6/1 0/0 0.4/none
