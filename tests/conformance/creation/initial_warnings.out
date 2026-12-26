@@ -1,0 +1,45 @@
+part 1
+initial_warnings/Part.qml initial_warnings/Part.qml
+W file:///conformance/creation/initial_warnings.qml:21: Error: Cannot assign to non-existent property "no"
+part 4
+status 1
+no 4
+W file:///conformance/creation/initial_warnings.qml: Cannot resolve property "a.b".
+part 1
+a.b 1
+W file:///conformance/creation/initial_warnings.qml:21: Error: Cannot assign QString to int
+part 1
+w 1
+W file:///conformance/creation/initial_warnings.qml: Cannot resolve property "w.x".
+part 1
+w.x 1
+part 1
+anchors.nope 1
+W file:///conformance/creation/initial_warnings.qml:21: Error: Cannot assign to non-existent property "nope"
+part 1
+parent.nope 1
+W file:///conformance/creation/initial_warnings.qml:21: Error: Cannot assign to non-existent property "nope"
+W file:///conformance/creation/initial_warnings.qml:21: Error: Cannot assign to non-existent property "nope2"
+part 1
+nope 1
+part 5
+w 5
+true
+part 1
+initial_warnings/Part.qml
+W file:///conformance/creation/initial_warnings.qml:16:5: QML Loader: setSource: value is not an object
+W file:///conformance/creation/initial_warnings.qml:34: Error: Cannot assign QString to int
+W file:///conformance/creation/initial_warnings/Needy.qml:4:5: Required property q was not initialized
+status 3
+false
+Error: Unable to determine callable overload.  Candidates are:
+    setSource(QUrl)
+    setSource(QUrl,QJSValue)
+part 1
+status 1
+status 0
+0 false
+W file:///conformance/creation/initial_warnings.qml:41: Error: Cannot assign to non-existent property "no"
+W file:///conformance/creation/initial_warnings.qml: Cannot resolve property "a.b".
+made 2 7
+1 7

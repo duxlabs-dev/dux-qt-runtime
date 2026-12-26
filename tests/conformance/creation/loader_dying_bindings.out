@@ -1,0 +1,10 @@
+read 1
+before 1
+writer 1
+reader 1
+start 1 1 true
+read 2
+outside 2
+end 2 2
+outside -1
+after -1

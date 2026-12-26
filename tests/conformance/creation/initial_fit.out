@@ -1,0 +1,277 @@
+made
+nope number true undefined
+made
+gone
+a.b number false 
+made
+gone
+n. number false 
+made
+gone
+.n number false 
+made
+gone
+f..bold number false 
+made
+anchors.nope number true undefined
+W file:///conformance/creation/initial_fit.qml: Could not set initial property anchors.margins
+made
+gone
+anchors.margins string false 
+made
+gone
+g.x number false 
+made
+gone
+n.x number false 
+made
+gone
+it.x number false 
+made
+f.bold boolean true undefined
+made
+f.nope number true undefined
+W file:///conformance/creation/initial_fit.qml: Could not set initial property f.pixelSize
+made
+gone
+f.pixelSize string false 
+W file:///conformance/creation/initial_fit.qml:24: Error: Cannot assign to non-existent property "nope"
+made
+gone
+parent.nope number false 
+made
+it object true 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property it
+made
+gone
+it number false 
+made
+it object true 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property onDone
+made
+gone
+onDone number false 
+made
+onNope number true undefined
+W file:///conformance/creation/initial_fit.qml: Could not set initial property onWidthChanged
+made
+gone
+onWidthChanged number false 
+made
+done number true 
+made
+children number true 
+made
+n number true 3
+made
+d number true 3
+made
+b number true true
+made
+width number true 3
+made
+n number true 2
+made
+d number true 1.5
+made
+b number true true
+made
+width number true 1.5
+made
+n string true 4
+made
+d string true 4
+made
+b string true true
+made
+width string true 4
+W file:///conformance/creation/initial_fit.qml: Could not set initial property n
+made
+gone
+n string false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property d
+made
+gone
+d string false 
+made
+b string true true
+W file:///conformance/creation/initial_fit.qml: Could not set initial property width
+made
+gone
+width string false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property n
+made
+gone
+n string false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property d
+made
+gone
+d string false 
+made
+b string true false
+W file:///conformance/creation/initial_fit.qml: Could not set initial property width
+made
+gone
+width string false 
+made
+n string true 5
+made
+d string true 5
+made
+b string true true
+made
+width string true 5
+W file:///conformance/creation/initial_fit.qml: Could not set initial property n
+made
+gone
+n string false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property d
+made
+gone
+d string false 
+made
+b string true true
+W file:///conformance/creation/initial_fit.qml: Could not set initial property width
+made
+gone
+width string false 
+made
+n boolean true 1
+made
+d boolean true 1
+made
+b boolean true true
+made
+width boolean true 1
+W file:///conformance/creation/initial_fit.qml: Could not set initial property n
+made
+gone
+n object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property d
+made
+gone
+d object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property b
+made
+gone
+b object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property width
+made
+gone
+width object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property n
+made
+gone
+n undefined false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property d
+made
+gone
+d undefined false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property b
+made
+gone
+b undefined false 
+made
+width undefined true 0
+W file:///conformance/creation/initial_fit.qml: Could not set initial property n
+made
+gone
+n object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property d
+made
+gone
+d object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property b
+made
+gone
+b object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property width
+made
+gone
+width object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property n
+made
+gone
+n object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property d
+made
+gone
+d object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property b
+made
+gone
+b object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property width
+made
+gone
+width object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property n
+made
+gone
+n object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property d
+made
+gone
+d object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property b
+made
+gone
+b object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property width
+made
+gone
+width object false 
+W file:///conformance/creation/initial_fit.qml: Could not set initial property n
+made
+gone
+n number false 
+made
+d number true NaN
+made
+b number true false
+made
+width number true 0
+made
+5
+W file:///conformance/creation/initial_fit.qml: Could not set initial property q
+needy 0 1
+null
+needy 1 2
+null
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone
+gone

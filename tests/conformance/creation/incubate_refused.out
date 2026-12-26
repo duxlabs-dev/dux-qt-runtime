@@ -1,0 +1,14 @@
+sync
+3 null
+async
+2 null
+status 3 null
+forced 3 null
+values
+W file:///conformance/creation/incubate_refused.qml:10: Error: Cannot assign QString to int
+W file:///conformance/creation/incubate_refused.qml:10: Error: Cannot assign to non-existent property "zz"
+made d
+1 QQuickItem
+late 3
+W file:///conformance/creation/incubate_refused.qml:5: ReferenceError: nope is not defined
+unmade d

@@ -1,0 +1,6 @@
+evaluate false
+complete false
+forward
+loaded 0
+W file:///conformance/creation/loader_unrecovered_binding.qml:15: TypeError: Cannot read property 'y' of undefined
+W file:///conformance/creation/loader_unrecovered_binding.qml:13: TypeError: Cannot read property 'edge' of null
