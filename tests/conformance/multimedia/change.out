@@ -1,0 +1,52 @@
+one
+ status 1
+ hasVideo true
+ playing true
+ state 1
+ status 4
+ status 5
+ playing false
+ state 0
+ status 6
+again
+ playing true
+ state 1
+ status 5
+ playing false
+ state 0
+ status 6
+another
+ status 1
+ playing true
+ state 1
+ status 4
+ status 5
+pause
+ playing false
+ state 2
+move
+on
+ playing true
+ state 1
+ status 5
+missing
+ playing false
+ state 0
+ status 1
+ failed 1 1 true
+ error 1
+ hasVideo false
+ status 7
+back
+ error 0
+ status 1
+ hasVideo true
+ playing true
+ state 1
+ status 4
+ status 5
+none
+ playing false
+ state 0
+ hasVideo false
+ status 0

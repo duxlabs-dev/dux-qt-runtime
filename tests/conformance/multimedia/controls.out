@@ -1,0 +1,11 @@
+W SoundEffect: loops should be SoundEffect.Infinite, 0 or positive integer
+set -1 1 -1 0 -1 0
+set 0 1 -1 0 0 0
+set 2 2 2 1 2 2
+set 0.5 1 2 0.5 0.5 0.5
+0 0 0 false
+rotation 90 64 40
+rotation -90 64 40
+rotation -90 64 40
+rotation 450 64 40
+rotation 0 64 40
