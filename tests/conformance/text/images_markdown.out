@@ -1,0 +1,5 @@
+"a ![x](images/red.png) b" 45.0 17.0 45.0 17.0 12.5 1
+"![x](images/red.png \"title\")" 24.0 10.0 24.0 10.0 10.0 1
+"- ![x](images/red.png)" 64.0 10.0 64.0 10.0 10.0 1
+"a ![](images/red.png)" 10.1 17.0 10.1 17.0 12.5 1
+"a\n\n![](images/red.png)\n\nb" 8.0 34.0 8.0 34.0 12.5 1

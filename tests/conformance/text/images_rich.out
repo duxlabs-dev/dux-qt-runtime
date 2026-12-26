@@ -1,0 +1,120 @@
+a <img src="images/red.png"> b
+  free 45.0 17.0 45.0 17.0 12.5 1
+  narrow 45.0 34.0 40.0 34.0 12.5 1
+  tight 45.0 17.0 45.0 17.0 12.5 1
+  big 72.6 38.0 72.6 38.0 29.0 1
+<img src="images/red.png">
+  free 24.0 10.0 24.0 10.0 10.0 1
+  narrow 24.0 10.0 40.0 10.0 10.0 1
+  tight 24.0 10.0 40.0 10.0 10.0 1
+  big 24.0 10.0 24.0 10.0 10.0 1
+<img src="images/red.png"/>
+  free 24.0 10.0 24.0 10.0 10.0 1
+  narrow 24.0 10.0 40.0 10.0 10.0 1
+  tight 24.0 10.0 40.0 10.0 10.0 1
+  big 24.0 10.0 24.0 10.0 10.0 1
+a<img src="images/red.png">b
+  free 39.2 17.0 39.2 17.0 12.5 1
+  narrow 39.2 17.0 40.0 17.0 12.5 1
+  tight 39.2 17.0 40.0 17.0 12.5 1
+  big 59.2 38.0 59.2 38.0 29.0 1
+a <img src="images/red.png" width="48"> b
+  free 69.0 24.0 69.0 24.0 20.0 1
+  narrow 69.0 53.0 48.0 53.0 12.5 1
+  tight 69.0 24.0 69.0 24.0 20.0 1
+  big 96.6 38.0 96.6 38.0 29.0 1
+a <img src="images/red.png" height="40"> b
+  free 117.0 44.0 117.0 44.0 40.0 1
+  narrow 117.0 73.0 96.0 73.0 12.5 1
+  tight 117.0 44.0 117.0 44.0 40.0 1
+  big 144.6 49.0 144.6 49.0 40.0 1
+a <img src="images/red.png" width="6" height="40"> b
+  free 27.0 44.0 27.0 44.0 40.0 1
+  narrow 27.0 44.0 40.0 44.0 40.0 1
+  tight 27.0 44.0 40.0 44.0 40.0 1
+  big 54.6 49.0 54.6 49.0 40.0 1
+a <img src="images/red.png" width="12" height="4"> b
+  free 33.0 17.0 33.0 17.0 12.5 1
+  narrow 33.0 17.0 40.0 17.0 12.5 1
+  tight 33.0 17.0 40.0 17.0 12.5 1
+  big 60.6 38.0 60.6 38.0 29.0 1
+a <img src="images/red.png" height="40" align="top"> b
+  free 117.0 40.0 117.0 40.0 24.4 1
+  narrow 117.0 74.0 96.0 74.0 12.5 1
+  tight 117.0 40.0 117.0 40.0 24.4 1
+  big 144.6 40.0 144.6 40.0 30.2 1
+a <img src="images/red.png" height="40" align="middle"> b
+  free 117.0 40.0 117.0 40.0 21.8 1
+  narrow 117.0 73.0 96.0 73.0 12.5 1
+  tight 117.0 40.0 117.0 40.0 21.8 1
+  big 144.6 46.0 144.6 46.0 29.0 1
+a <img src="images/red.png" height="40" align="bottom"> b
+  free 117.0 44.0 117.0 44.0 40.0 1
+  narrow 117.0 73.0 96.0 73.0 12.5 1
+  tight 117.0 44.0 117.0 44.0 40.0 1
+  big 144.6 49.0 144.6 49.0 40.0 1
+a <img src="images/red.png" align="top"> b
+  free 45.0 17.0 45.0 17.0 12.5 1
+  narrow 45.0 34.0 40.0 34.0 12.5 1
+  tight 45.0 17.0 45.0 17.0 12.5 1
+  big 72.6 38.0 72.6 38.0 29.0 1
+a <img src="images/red.png" align="middle"> b
+  free 45.0 17.0 45.0 17.0 12.5 1
+  narrow 45.0 34.0 40.0 34.0 12.5 1
+  tight 45.0 17.0 45.0 17.0 12.5 1
+  big 72.6 38.0 72.6 38.0 29.0 1
+a <img src="images/red.png" height="13" align="middle"> b
+  free 52.0 18.0 52.0 18.0 12.5 1
+  narrow 52.0 46.0 40.0 46.0 12.5 1
+  tight 52.0 18.0 52.0 18.0 12.5 1
+  big 79.6 38.0 79.6 38.0 29.0 1
+a <img src="images/red.png" height="40" align="middle"> b <img src="images/red.png" height="60"> c
+  free 274.0 79.0 274.0 79.0 60.0 1
+  narrow 274.0 149.0 144.0 149.0 12.5 1
+  tight 274.0 79.0 274.0 79.0 60.0 1
+  big 318.5 77.0 318.5 77.0 60.0 1
+a <img src="images/red.png"><img src="images/red.png"> b
+  free 69.0 17.0 69.0 17.0 12.5 1
+  narrow 69.0 34.0 40.0 34.0 12.5 1
+  tight 69.0 17.0 69.0 17.0 12.5 1
+  big 96.6 38.0 96.6 38.0 29.0 1
+a <img src="images/red.png"> <img src="images/red.png"> b
+  free 71.9 17.0 71.9 17.0 12.5 1
+  narrow 71.9 34.0 40.0 34.0 12.5 1
+  tight 71.9 17.0 71.9 17.0 12.5 1
+  big 103.3 38.0 103.3 38.0 29.0 1
+<a href="x">a <img src="images/red.png"> b</a>
+  free 45.0 17.0 45.0 17.0 12.5 1
+  narrow 45.0 34.0 40.0 34.0 12.5 1
+  tight 45.0 17.0 45.0 17.0 12.5 1
+  big 72.6 38.0 72.6 38.0 29.0 1
+<h1>a <img src="images/red.png"> b</h1>
+  free 67.8 33.0 67.8 33.0 25.1 1
+  narrow 67.8 75.0 40.0 75.0 25.1 1
+  tight 67.8 33.0 67.8 33.0 25.1 1
+  big 125.1 76.0 125.1 76.0 58.0 1
+a <img width="30" height="30"> b
+  free 51.0 34.0 51.0 34.0 30.0 1
+  narrow 51.0 63.0 40.0 63.0 12.5 1
+  tight 51.0 34.0 51.0 34.0 30.0 1
+  big 78.6 39.0 78.6 39.0 30.0 1
+a <img src="images/red.png" width="50%"> b
+  free 45.0 17.0 45.0 17.0 12.5 1
+  narrow 45.0 34.0 40.0 34.0 12.5 1
+  tight 45.0 17.0 45.0 17.0 12.5 1
+  big 72.6 38.0 72.6 38.0 29.0 1
+a <img src="images/red.png" width=50> b
+  free 71.0 25.0 71.0 25.0 21.0 1
+  narrow 71.0 54.0 50.0 54.0 12.5 1
+  tight 71.0 25.0 71.0 25.0 21.0 1
+  big 98.6 38.0 98.6 38.0 29.0 1
+a<br><img src="images/red.png" height="30"><br>b
+  free 72.0 67.0 72.0 67.0 12.5 1
+  narrow 72.0 67.0 72.0 67.0 12.5 1
+  tight 72.0 67.0 72.0 67.0 12.5 1
+  big 72.0 114.0 72.0 114.0 29.0 1
+<img src="images/red.png" height="30" align="middle"><br><img src="images/red.png" height="30" align="top">
+  free 72.0 59.0 72.0 59.0 16.8 1
+  narrow 72.0 59.0 72.0 59.0 16.8 1
+  tight 72.0 59.0 72.0 59.0 16.8 1
+  big 72.0 71.0 72.0 71.0 29.0 1

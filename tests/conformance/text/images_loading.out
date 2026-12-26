@@ -1,0 +1,12 @@
+W file:///conformance/text/images_loading.qml:15:5: QML Text: Invalid image provider: image://none/x
+W file:///conformance/text/images_loading.qml:13:5: QML Text: Cannot open: file:///conformance/text/gone.png
+W file:///conformance/text/images_loading.qml:13:5: QML Text: Cannot open: file:///conformance/text/gone.png
+W file:///conformance/text/images_loading.qml:13:5: QML Text: Cannot open: file:///conformance/text/other.png
+images/ file:///conformance/text/images_loading.qml
+styled 47.0 17.0 12.5
+rich 45.0 17.0 12.5
+warned 12.8 17.0 12.5
+auto 47.0 17.0 12.5
+W file:///conformance/text/images_loading.qml:12:5: QML T: Cannot open: file:///conformance/text/nowhere/images/red.png
+moved 20.0 17.0 12.5
+back 47.0 17.0 12.5

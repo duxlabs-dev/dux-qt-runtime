@@ -1,0 +1,18 @@
+d text 0 21 false true 21 true 21 false 1
+a 50 50 21 true false 21 false 21 true 1
+a 0 again 0 21 true false 21 true 21 true 0
+f 0 0 21 true false 21 true 21 true 0
+f other 0 21 true false 21 false 21 false 1
+a none 0 21 true false 21 false 21 false 1
+a right 0 21 true false 21 true 21 true 0
+g 20 0 0 false true 26 true 26 false 1
+h height 21
+h other 0 0 false true 21 true 21 false 1
+h done 0 21 false true 21 true 21 false 1
+g done 0 26 false true 26 true 26 false 1
+f done 0 21 true false 21 false 21 false 1
+e done 0 21 true false 21 false 21 false 1
+d done 0 21 false true 21 true 21 false 1
+c done 0 30 false true 21 true 21 false 1
+b done 0 21 true false 21 false 21 false 1
+a done 0 21 true false 21 true 21 true 0

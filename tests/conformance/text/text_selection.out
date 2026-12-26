@@ -1,0 +1,39 @@
+20 1 #000000
+at first 0 0 "" editor 0 0 0
+selected 2 5 "llo" editor 5 2 5
+start past the end 6 6 "" editor 6 6 6
+end 6 9 "big" editor 9 6 9
+replaced 9 9 "" editor 9 9 9
+without a document -1 -1 "" editor 9 9 9
+document
+true
+own 0 0 "" editor 9 9 9
+end 0 5 "hello" editor 9 9 9
+replaced 3 3 "" editor 7 7 7
+"HEY BIG world\nsecond line here\nthird"
+NextCharacter true 3 4 " " editor 7 7 7
+NextWord true 3 8 " BIG " editor 7 7 7
+EndOfWord true 3 13 " BIG world" editor 7 7 7
+EndOfLine false 3 13 " BIG world" editor 7 7 7
+NextBlock true 3 14 " BIG world " editor 7 7 7
+EndOfBlock true 3 30 " BIG world second line here" editor 7 7 7
+End true 3 36 " BIG world second line here third" editor 7 7 7
+PreviousWord true 3 31 " BIG world second line here " editor 7 7 7
+PreviousCharacter true 3 30 " BIG world second line here" editor 7 7 7
+StartOfBlock true 3 14 " BIG world " editor 7 7 7
+PreviousBlock true 0 3 "HEY" editor 7 7 7
+StartOfWord false 0 3 "HEY" editor 7 7 7
+Start false 0 3 "HEY" editor 7 7 7
+Down true 3 14 " BIG world " editor 7 7 7
+Up true 0 3 "HEY" editor 7 7 7
+Right true 1 3 "EY" editor 7 7 7
+WordRight true 3 4 " " editor 7 7 7
+WordLeft true 0 3 "HEY" editor 7 7 7
+Left false 0 3 "HEY" editor 7 7 7
+StartOfLine false 0 3 "HEY" editor 7 7 7
+NoMove true 0 3 "HEY" editor 7 7 7
+NextCell false 0 3 "HEY" editor 7 7 7
+true 13 13 "" editor 7 7 7
+false 13 36 " second line here third" editor 7 7 7
+moved along 15 38 " second line here third" editor 9 9 9
+partly removed 0 18 "nd line here third" editor 0 0 0

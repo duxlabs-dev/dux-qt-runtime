@@ -1,0 +1,139 @@
+0
+a h 0 lines 0 true ch 21 false bl true
+a   ih 21 21
+a   iw false 21 21 1 false 21 false
+c h 0 lines 0 true ch 21 false bl true
+c   ih 21 21
+c   iw false 21 21 1 false 21 false
+d h 0 lines 0 true ch 21 false bl true
+d   ih 21 21
+d   iw false 21 21 1 false 21 false
+f h 21 lines 1 false ch 21 true bl true
+f   ih 21 21
+f   iw true 21 21 1 false 21 true
+g h 21 lines 1 false ch 21 true bl true
+g   ih 21 21
+g   iw true 21 21 1 false 21 true
+j h 0 lines 0 true ch 21 false bl true
+j   ih 21 21
+j   iw false 21 21 1 false 21 false
+k h 0 lines 0 true ch 21 false bl true
+k   ih 21 21
+k   iw true 21 21 1 false 21 true
+l h 0 lines 0 true ch 21 false bl true
+l   ih 27 27
+l   iw false 27 27 1 false 21 false
+m h 0 lines 0 true ch 21 false bl true
+m   ih 21 21
+m   iw false 21 21 1 false 21 false
+n h 0 lines 0 true ch 21 false bl true
+n   ih 21 21
+n   iw false 21 21 1 false 21 false
+o h 21 lines 1 false ch 21 true bl true
+o   ih 21 21
+o   iw true 21 21 1 false 21 true
+q h 0 lines 0 true ch 21 false bl true
+q   ih 21 21
+q   iw false 21 21 1 false 21 false
+s h 21 lines 1 true ch 21 true bl true
+s   ih 21 21
+s   iw true 21 21 1 true 21 true
+t h 0 lines 0 true ch 21 false bl true
+t   ih 21 0
+t   iw false 21 0 1 false 21 false
+u h 0 lines 0 true ch 21 false bl true
+u   ih 21 21
+u   iw false 21 21 1 false 21 false
+v h 0 lines 1 false ch 21 true bl true
+v   ih 21 0
+v   iw true 21 0 1 false 21 true
+w h 0 lines 0 true ch 21 false bl true
+w   ih 21 0
+w   iw true 21 0 1 false 21 true
+x h 0 lines 0 true ch 21 false bl true
+x   ih 21 21
+x   iw false 21 21 1 false 21 false
+y h 0 lines 0 true ch 21 false bl true
+y   ih 21 21
+y   iw false 21 21 1 false 21 false
+z h 0 lines 0 true ch 21 false bl true
+z   ih 21 21
+z   iw false 21 21 1 false 21 false
+0
+---
+a h 21 lines 1 false ch 21 true bl true
+a   ih 21 21
+a   iw true 21 21 1 false 21 true
+c h 21 lines 1 false ch 21 true bl true
+c   ih 21 21
+c   iw true 21 21 1 false 21 true
+d h 21 lines 1 false ch 21 true bl true
+d   ih 21 21
+d   iw true 21 21 1 false 21 true
+f h 21 lines 1 false ch 21 true bl true
+f   ih 21 21
+f   iw true 21 21 1 false 21 true
+g h 21 lines 1 false ch 21 true bl true
+g   ih 21 21
+g   iw true 21 21 1 false 21 true
+j h 21 lines 1 false ch 21 true bl true
+j   ih 21 21
+j   iw true 21 21 1 false 21 true
+k h 21 lines 1 false ch 21 true bl true
+k   ih 21 21
+k   iw true 21 21 1 false 21 true
+l h 27 lines 1 false ch 21 true bl true
+l   ih 27 27
+l   iw true 27 27 1 false 21 true
+m h 21 lines 1 false ch 21 true bl true
+m   ih 21 21
+m   iw true 21 21 1 false 21 true
+n h 21 lines 1 false ch 21 true bl true
+n   ih 21 21
+n   iw true 21 21 1 false 21 true
+o h 21 lines 1 false ch 21 true bl true
+o   ih 21 21
+o   iw true 21 21 1 false 21 true
+q h 21 lines 1 false ch 21 true bl true
+q   ih 21 21
+q   iw true 21 21 1 false 21 true
+s h 21 lines 1 false ch 21 true bl true
+s   ih 21 21
+s   iw true 21 21 1 false 21 true
+t h 0 lines 1 false ch 21 true bl true
+t   ih 21 0
+t   iw true 21 0 1 false 21 true
+u h 21 lines 1 false ch 21 true bl true
+u   ih 21 21
+u   iw true 21 21 1 false 21 true
+v h 0 lines 1 false ch 21 true bl true
+v   ih 21 0
+v   iw true 21 0 1 false 21 true
+w h 0 lines 1 false ch 21 true bl true
+w   ih 21 0
+w   iw true 21 0 1 false 21 true
+x h 21 lines 1 false ch 21 true bl true
+x   ih 21 21
+x   iw true 21 21 1 false 21 true
+y h 21 lines 1 false ch 21 true bl true
+y   ih 21 21
+y   iw true 21 21 1 false 21 true
+---
+a h 21 lines 1 false ch 21 true bl true
+a   ih 21 21
+a   iw true 21 21 1 false 21 true
+a h 21 lines 0 true ch 21 false bl true
+a   ih 21 21
+a   iw true 21 21 0 true 21 false
+s h 21 lines 1 false ch 21 true bl true
+s   ih 21 21
+s   iw true 21 21 1 false 21 true
+s h 21 lines 0 true ch 21 false bl true
+s   ih 21 21
+s   iw true 21 21 0 true 21 false
+o h 21 lines 1 false ch 21 true bl true
+o   ih 21 21
+o   iw true 21 21 1 false 21 true
+o h 21 lines 1 false ch 21 true bl true
+o   ih 21 21
+o   iw true 21 21 1 false 21 true
