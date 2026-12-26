@@ -1,0 +1,16 @@
+W file:///conformance/quick/grid_too_many.qml:5:2: QML Grid: Grid contains more visible items (2) than rows*columns (1)
+b pos 2 5
+item
+added
+item
+added
+item
+added
+W file:///conformance/quick/grid_too_many.qml:4:2: QML Grid: Grid contains more visible items (3) than rows*columns (1)
+pos 4 5
+root
+b grid 5
+b item
+b item
+grid 5
+rep
