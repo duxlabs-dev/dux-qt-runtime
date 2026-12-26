@@ -1,0 +1,27 @@
+handler true
+opened true
+handler false
+inside true
+inside false
+opened false
+handler true
+-- modal false dim true
+opened true
+handler wheel
+area true
+area pressed
+inside true
+handler false
+handler true
+inside false
+opened false
+-- modal false dim false
+opened true
+handler wheel
+area pressed
+inside true
+handler false
+handler true
+inside false
+opened false
+handler false

@@ -1,0 +1,14 @@
+mine [1] 3 4 90 [1,2] updated
+state x
+hovered
+0 true
+false true false false null 2 true true true
+states: [] Cannot assign to non-existent property "states"
+layer.enabled: true Cannot assign to non-existent property "layer"
+transform: [] Cannot assign to non-existent property "transform"
+children: [] Cannot assign to non-existent property "children"
+onStateChanged: { } Cannot assign to non-existent property "onStateChanged"
+onChildrenChanged: { } Cannot assign to non-existent property "onChildrenChanged"
+smooth: true Cannot assign to non-existent property "smooth"
+data: [] Cannot assign to non-existent property "data"
+objectName: 'x' made

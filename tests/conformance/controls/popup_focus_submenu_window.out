@@ -1,0 +1,27 @@
+open second content
+  first closed content
+  second closed content
+child closes both content
+open second content
+  first closed content
+  second closed content
+from a row content
+open second content
+  first closed content
+  second closed content
+  third closed content
+three content
+open second content
+  first closed second content
+parent first second content
+  second closed button
+then the child button
+open second content
+  second closed first row
+child alone first row
+  first closed field
+then the parent field
+open second content
+  second closed field
+  first closed field
+parent closes both field

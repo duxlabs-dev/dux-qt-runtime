@@ -1,0 +1,19 @@
+closed false 0 0 95
+closed 0 0 150 90 at 0 0 150 90 visible false false
+open 4 32 150 90 at 44 57 150 90 visible true true
+open true 1 0 95
+moved 4 32 150 90 at 74 97 150 90 visible true true
+x 20 32 150 90 at 90 97 150 90 visible true true
+parent 20 32 150 90 at 50 132 150 90 visible true true
+closed 20 32 150 90 at 50 132 150 90 visible false false
+modal 170 130 60 40 at 170 130 60 40 visible true true
+modal true 2 0 95
+not dim true 1 0 95
+none false 0 0 95
+centred 20 -5 60 40 at 90 60 60 40 visible true true
+wide -60 0 380 20 at 10 65 380 20 visible true true
+big -175 0 500 20 at -105 65 500 20 visible true true
+far 250 290 80 20 at 320 355 80 20 visible true true
+tip 30 -13 40 10 at 100 52 40 10 visible true true
+parent hidden 20 32 150 90 at 50 132 150 90 visible true true
+closed 20 32 150 90 at 50 132 150 90 visible false false

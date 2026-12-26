@@ -1,0 +1,86 @@
+-- two that close
+one shows
+one visible true
+one true
+two shows
+two visible true
+two true
+two hides
+two false
+two visible false
+behind
+one hides
+one false
+one visible false
+-- a tip over a modal one
+one shows
+one visible true
+one true
+tip shows
+tip visible true
+tip true
+one hides
+one false
+one visible false
+tip false
+tip visible false
+-- a tip over one that closes
+one shows
+one visible true
+one true
+tip shows
+tip visible true
+tip true
+one hides
+one false
+one visible false
+behind
+tip false
+tip visible false
+-- one that closes over a modal one
+one shows
+one visible true
+one true
+two shows
+two visible true
+two true
+two hides
+two false
+two visible false
+one hides
+one false
+one visible false
+-- a modal one over one that closes
+one shows
+one visible true
+one true
+two shows
+two visible true
+two true
+two hides
+two false
+two visible false
+one hides
+one false
+one visible false
+behind
+-- both, pressed outside both
+one shows
+one visible true
+one true
+two shows
+two visible true
+two true
+two hides
+two false
+two visible false
+one hides
+one false
+one visible false
+-- while a modal one goes
+slow shows
+slow visible true
+slow true
+slow false
+slow visible false
+behind

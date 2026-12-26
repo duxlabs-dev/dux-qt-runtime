@@ -1,0 +1,6 @@
+show true true
+opened true true
+after open true true
+hide true false
+closed false false
+after close false false

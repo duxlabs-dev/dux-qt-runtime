@@ -1,0 +1,29 @@
+outer
+row false false true false true false
+inner
+field false false true false false true
+leave
+list false false false true true false
+list false false false true true false
+shut
+a true false false true false false
+slow
+outer
+inner
+field false false true false false true
+leave
+list false false false true true false
+list false false false true true false
+shut
+a true false false true false false
+outer
+inner
+only
+row false false true false true false
+shut
+a true false true false false false
+inner
+field false false true false false true
+elsewhere
+b false true true false false false
+b false true true false false false

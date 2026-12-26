@@ -1,0 +1,20 @@
+in item parent QQuickOverlay(0xN)
+in item parent QQuickOverlay(0xN)
+in window parent QQuickOverlay(0xN)
+in window parent QQuickOverlay(0xN)
+in item completed QQuickOverlay(0xN)
+in window completed QQuickOverlay(0xN)
+loaded parent QQuickOverlay(0xN)
+loaded parent QQuickOverlay(0xN)
+loaded completed QQuickOverlay(0xN)
+plain window true
+plain parent QQuickLoader(0xN)
+true 0 0
+made parent QQuickOverlay(0xN)
+made parent QQuickOverlay(0xN)
+made completed QQuickOverlay(0xN)
+true
+made completed null
+null
+true true
+null

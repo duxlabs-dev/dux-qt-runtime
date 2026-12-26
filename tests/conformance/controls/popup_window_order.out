@@ -1,0 +1,20 @@
+window false visible false
+visible false window false
+by visible
+window true visible false
+visible true window true
+about to show
+opened
+about to hide
+window false visible true
+visible false window false
+closed
+by call
+window true visible false
+visible true window true
+about to show
+opened
+about to hide
+window false visible true
+visible false window false
+closed

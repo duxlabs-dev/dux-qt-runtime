@@ -1,0 +1,53 @@
+plain about to show visible true opened true
+plain visible changed visible true opened false
+plain opened changed visible true opened true
+plain opened visible true opened true
+plain after open visible true opened true
+plain about to hide visible true opened false
+plain opened changed visible true opened false
+plain visible changed visible false opened false
+plain closed visible false opened false
+plain after close visible false opened false
+plain about to show visible true opened true
+plain visible changed visible true opened false
+plain opened changed visible true opened true
+plain opened visible true opened true
+plain about to hide visible true opened false
+plain opened changed visible true opened false
+plain visible changed visible false opened false
+plain closed visible false opened false
+moving about to show visible true opened true
+moving visible changed visible true opened false
+moving enter starts visible true opened false
+moving after open visible true opened false
+moving opened changed visible true opened true
+moving opened visible true opened true
+moving about to hide visible true opened false
+moving opened changed visible true opened false
+moving exit starts visible true opened false
+moving after close visible true opened false
+moving visible changed visible false opened false
+moving closed visible false opened false
+moving about to show visible true opened true
+moving visible changed visible true opened false
+moving enter starts visible true opened false
+moving about to hide visible true opened false
+moving opened changed visible true opened false
+moving exit starts visible true opened false
+moving both visible true opened false
+moving visible changed visible false opened false
+moving closed visible false opened false
+moving about to show visible true opened true
+moving visible changed visible true opened false
+moving enter starts visible true opened false
+moving again visible true opened false
+moving about to hide visible true opened false
+moving opened changed visible true opened false
+moving exit starts visible true opened false
+moving cut short visible true opened false
+moving about to show visible true opened false
+moving visible changed visible true opened false
+moving enter starts visible true opened false
+moving back visible true opened false
+moving opened changed visible true opened true
+moving opened visible true opened true

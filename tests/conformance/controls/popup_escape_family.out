@@ -1,0 +1,31 @@
+- item false
+closed
+- window false
+closed
+window
+- item false
+closed
+item
+- child false
+child
+child
+closed
+- window true
+closed
+window
+- child true
+child
+child
+closed
+- window child true
+child
+child
+child
+closed
+- popup false
+popup
+popup
+closed
+- app false
+app
+app

@@ -1,0 +1,15 @@
+open second content
+child closes both content
+  first closed content
+  second closed content
+then content
+open second content
+from a row content
+  first closed content
+  second closed content
+then content
+open second content
+parent closes both content
+  second closed button
+  first closed button
+then button
