@@ -1,0 +1,145 @@
+  > text abc
+Window Name='Main' [0 0 400 300] active
+  Button Name='both' [0 0 20 10] focusable does Press, Set Focus, Toggle
+  Button Name='clicked' [0 0 20 10] focusable does Press, Set Focus
+  Button Name='handler' [0 0 20 10] focusable does Press, Set Focus
+  Button Name='nothing' [0 0 20 10] focusable does Press, Set Focus
+  CheckBox Name='box' [0 0 20 10] checkable focusable does Toggle, Press, Set Focus
+  CheckBox Name='bound' [0 0 20 10] checkable focusable does Toggle, Press, Set Focus
+  RadioButton Name='radio' [0 0 20 10] checkable focusable does Toggle, Press, Set Focus
+  Slider Name='slider' [0 0 20 10] range 3 1 6 2 does Increase, Decrease
+  Slider Name='bare' [0 0 20 10] range 3 1 6 2 does Increase, Decrease
+  Pane Name='pages' [0 0 20 10] does Show on Screen, Scroll Up, Scroll Down, Scroll Left, Scroll Right, Previous Page, Next Page
+  Button Name='off' [0 0 20 10] disabled does Press
+  EditableText Name='input' Value='abc' [0 0 50 20] editable focusable does Set Focus
+  EditableText Name='edit' Value='abc' [0 0 50 20] editable focusable does Set Focus
+  EditableText Name='fixed' Value='abc' [0 0 50 20] editable focusable readOnly does Set Focus
+  Button Name='far' [100 200 20 10] focusable does Press, Set Focus, Show on Screen
+  Button Name='far without' [100 300 20 10] focusable offscreen does Press, Set Focus
+focus -
+
+! press both
+  > press
+
+! toggle both
+  > toggle
+
+! press clicked
+
+! press handler
+  > fn press
+
+! press nothing
+
+! press box
+  > checked true
+-   CheckBox Name='box' [0 0 20 10] checkable focusable does Toggle, Press, Set Focus
++   CheckBox Name='box' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
+
+! toggle box
+  > checked false
+-   CheckBox Name='box' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
++   CheckBox Name='box' [0 0 20 10] checkable focusable does Toggle, Press, Set Focus
+
+! press bound
+  > press
+-   CheckBox Name='bound' [0 0 20 10] checkable focusable does Toggle, Press, Set Focus
++   CheckBox Name='bound' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
+
+! toggle bound
+  > toggle
+-   CheckBox Name='bound' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
++   CheckBox Name='bound' [0 0 20 10] checkable focusable does Toggle, Press, Set Focus
+
+! press radio
+  > checked true
+-   RadioButton Name='radio' [0 0 20 10] checkable focusable does Toggle, Press, Set Focus
++   RadioButton Name='radio' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
+
+! toggle radio
+  > checked false
+-   RadioButton Name='radio' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
++   RadioButton Name='radio' [0 0 20 10] checkable focusable does Toggle, Press, Set Focus
+
+! increase slider
+  > increase
+
+! decrease slider
+  > decrease
+
+! value slider 5
+  > value 5
+-   Slider Name='slider' [0 0 20 10] range 3 1 6 2 does Increase, Decrease
++   Slider Name='slider' [0 0 20 10] range 5 1 6 2 does Increase, Decrease
+
+! increase bare
+  > value 5
+-   Slider Name='bare' [0 0 20 10] range 3 1 6 2 does Increase, Decrease
++   Slider Name='bare' [0 0 20 10] range 5 1 6 2 does Increase, Decrease
+
+! decrease bare
+  > value 3
+-   Slider Name='bare' [0 0 20 10] range 5 1 6 2 does Increase, Decrease
++   Slider Name='bare' [0 0 20 10] range 3 1 6 2 does Increase, Decrease
+
+! value bare 5
+  > value 5
+-   Slider Name='bare' [0 0 20 10] range 3 1 6 2 does Increase, Decrease
++   Slider Name='bare' [0 0 20 10] range 5 1 6 2 does Increase, Decrease
+
+! value bare 9
+  > value 9
+-   Slider Name='bare' [0 0 20 10] range 5 1 6 2 does Increase, Decrease
++   Slider Name='bare' [0 0 20 10] range 9 1 6 2 does Increase, Decrease
+
+! up pages
+  > up
+
+! down pages
+  > down
+
+! left pages
+  > left
+
+! right pages
+  > right
+
+! next pages
+  > next
+
+! previous pages
+  > previous
+
+! show pages
+  > show
+
+! press off
+  > press off
+
+! focus both
+-   Button Name='both' [0 0 20 10] focusable does Press, Set Focus, Toggle
+- focus -
++   Button Name='both' [0 0 20 10] focusable focused does Press, Set Focus, Toggle
++ focus both
+
+! focus input
+  > focus true
+-   Button Name='both' [0 0 20 10] focusable focused does Press, Set Focus, Toggle
+-   EditableText Name='input' Value='abc' [0 0 50 20] editable focusable does Set Focus
+- focus both
++   Button Name='both' [0 0 20 10] focusable does Press, Set Focus, Toggle
++   EditableText Name='input' Value='abc' [0 0 50 20] editable focusable focused does Set Focus
++ focus input
+
+! text input new text
+  > text new text
+-   EditableText Name='input' Value='abc' [0 0 50 20] editable focusable focused does Set Focus
++   EditableText Name='input' Value='new text' [0 0 50 20] editable focusable focused does Set Focus
+
+! text edit new text
+  > text new text
+-   EditableText Name='edit' Value='abc' [0 0 50 20] editable focusable does Set Focus
++   EditableText Name='edit' Value='new text' [0 0 50 20] editable focusable does Set Focus
+
+! show far
+  > show far

@@ -1,0 +1,21 @@
+Window Name='Texts' [0 0 400 300] active
+  StaticText Name='name' [0 0 50 10] focusable does Set Focus
+  StaticText Description='about' [0 0 50 10] focusable does Set Focus
+  Heading [0 0 50 10]
+  StaticText [0 0 50 10] focusable readOnly does Set Focus
+  StaticText Name='off' [0 0 50 10] disabled
+  EditableText Value='input' [0 0 50 10] editable focusable focused does Set Focus
+  EditableText Name='In' Value='named input' [0 0 50 10] editable focusable does Set Focus
+  EditableText Value='●●●●●●' [0 0 50 10] editable focusable passwordEdit does Set Focus
+  EditableText [0 0 50 10] editable focusable passwordEdit does Set Focus
+  EditableText Value='fixed' [0 0 50 10] editable focusable readOnly does Set Focus
+  EditableText Value='12/  ' [0 0 50 10] editable focusable does Set Focus
+  SpinBox [0 0 50 10] focusable range - - - - does Increase, Decrease, Set Focus
+  EditableText Value='edit\nmore' [0 0 50 30] editable focusable does Set Focus
+  EditableText Value='fixed' [0 0 50 30] editable focusable readOnly does Set Focus
+  EditableText Value='off' [0 0 50 30] disabled editable
+focus EditableText
+
+! e input.text = "other"
+-   EditableText Value='input' [0 0 50 10] editable focusable focused does Set Focus
++   EditableText Value='other' [0 0 50 10] editable focusable focused does Set Focus

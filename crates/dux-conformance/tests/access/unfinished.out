@@ -1,0 +1,91 @@
+Window Name='Popups' [0 0 600 500] active
+  Client [0 0 600 500]
+    Button Name='Behind' [0 0 60 20] focusable does Press, Set Focus
+    ComboBox Name='one' [300 300 100 30] focusable does Set Focus
+      EditableText Value='one' [300 300 60 30] disabled editable
+focus -
+
+! e popup.enter = null; popup.exit = null; popup.open()
++   Dialog [100 0 100 40]
++     StaticText Name='in popup' [112 12 76 16] focusable readOnly does Set Focus
+
+! e popup.close(); dialog.enter = null; dialog.exit = null; dialog.open()
+-   Dialog [100 0 100 40]
+-     StaticText Name='in popup' [112 12 76 16] focusable readOnly does Set Focus
+- focus -
++   Dialog Name='Dialog' [100 100 200 150] focused
++     Grouping [100 186 200 64] focused
++       Button Name='OK' [112 198 88 40] focusable focused does Press, Set Focus
++       Button Name='Cancel' [201 198 88 40] focusable does Press, Set Focus
++     StaticText Name='Dialog' [100 100 200 41] focusable readOnly does Set Focus
++     StaticText Name='in dialog' [112 153 60 20] focusable readOnly does Set Focus
++ focus OK
+
+! press Cancel
+-   Dialog Name='Dialog' [100 100 200 150] focused
+-     Grouping [100 186 200 64] focused
+-       Button Name='OK' [112 198 88 40] focusable focused does Press, Set Focus
+-       Button Name='Cancel' [201 198 88 40] focusable does Press, Set Focus
+-     StaticText Name='Dialog' [100 100 200 41] focusable readOnly does Set Focus
+-     StaticText Name='in dialog' [112 153 60 20] focusable readOnly does Set Focus
+- focus OK
++ focus -
+
+! e dialog.modal = true; dialog.open()
+- focus -
++   Dialog Name='Dialog' [100 100 200 150] focused modal
++     Grouping [100 186 200 64] focused
++       Button Name='OK' [112 198 88 40] focusable focused does Press, Set Focus
++       Button Name='Cancel' [201 198 88 40] focusable does Press, Set Focus
++     StaticText Name='Dialog' [100 100 200 41] focusable readOnly does Set Focus
++     StaticText Name='in dialog' [112 153 60 20] focusable readOnly does Set Focus
++ focus OK
+
+! e dialog.close(); menu.enter = null; menu.exit = null; menu.popup(300, 100)
+-   Dialog Name='Dialog' [100 100 200 150] focused modal
+-     Grouping [100 186 200 64] focused
+-       Button Name='OK' [112 198 88 40] focusable focused does Press, Set Focus
+-       Button Name='Cancel' [201 198 88 40] focusable does Press, Set Focus
+-     StaticText Name='Dialog' [100 100 200 41] focusable readOnly does Set Focus
+-     StaticText Name='in dialog' [112 153 60 20] focusable readOnly does Set Focus
+- focus OK
++   PopupMenu [300 100 100 133] focused
++     MenuItem Name='One' [300 100 100 40] focusable does Press, Set Focus
++     MenuItem Name='Two' [300 140 100 40] checkable focusable does Press, Set Focus
++     Separator [300 180 100 13]
++     MenuItem Name='Sub' [300 193 100 40] focusable does Press, Set Focus
++     Indicator [394 100 6 133]
++ focus PopupMenu
+
+! press Two
+  > two
+-   PopupMenu [300 100 100 133] focused
+-     MenuItem Name='One' [300 100 100 40] focusable does Press, Set Focus
+-     MenuItem Name='Two' [300 140 100 40] checkable focusable does Press, Set Focus
+-     Separator [300 180 100 13]
+-     MenuItem Name='Sub' [300 193 100 40] focusable does Press, Set Focus
+-     Indicator [394 100 6 133]
+- focus PopupMenu
++ focus -
+
+! e tip.enter = null; tip.exit = null; tip.open()
++   ToolTip Name='tip text' [10 300 60 20]
+
+! e tip.close(); combo.popup.enter = null; combo.popup.exit = null; combo.popup.open()
+-       EditableText Value='one' [300 300 60 30] disabled editable
+-   ToolTip Name='tip text' [10 300 60 20]
++       EditableText Value='one' [300 300 60 30] disabled editable readOnly
++   Dialog [300 330 100 82]
++     ListItem Name='one' [300 330 100 41]
++     ListItem Name='two' [300 371 100 41]
++     Indicator [394 330 6 82]
+
+! press two
+-     ComboBox Name='one' [300 300 100 30] focusable does Set Focus
+-       EditableText Value='one' [300 300 60 30] disabled editable readOnly
+-   Dialog [300 330 100 82]
+-     ListItem Name='one' [300 330 100 41]
+-     ListItem Name='two' [300 371 100 41]
+-     Indicator [394 330 6 82]
++     ComboBox Name='two' [300 300 100 30] focusable does Set Focus
++       EditableText Value='two' [300 300 60 30] disabled editable

@@ -1,0 +1,44 @@
+Window Name='Popups' [0 0 600 500] active
+  Client [0 0 600 500]
+    Button Name='Behind' [0 0 60 20] focusable does Press, Set Focus
+focus -
+
+! e popup.enter = null; popup.exit = null; popup.open()
++   Dialog [100 0 100 40] modal
++     StaticText Name='in popup' [112 12 76 16] focusable readOnly does Set Focus
+
+! e popup.close(); dialog.enter = null; dialog.exit = null; dialog.open()
+-   Dialog [100 0 100 40] modal
+-     StaticText Name='in popup' [112 12 76 16] focusable readOnly does Set Focus
+- focus -
++   Dialog Name='Dialog' [100 100 200 150] focused modal
++     Button Name='Done' [112 112 60 20] focusable focused does Press, Set Focus
++ focus Done
+
+! press Done
+-   Dialog Name='Dialog' [100 100 200 150] focused modal
+-     Button Name='Done' [112 112 60 20] focusable focused does Press, Set Focus
+- focus Done
++ focus -
+
+! e menu.enter = null; menu.exit = null; menu.popup(300, 100)
+- focus -
++   PopupMenu [300 100 100 93] focused modal
++     MenuItem Name='One' [300 100 100 40] focusable does Press, Set Focus
++     Separator [300 140 100 13]
++     MenuItem Name='Two' [300 153 100 40] checkable focusable does Press, Set Focus
++     Indicator [394 100 6 93]
++ focus PopupMenu
+
+! press Two
+  > two
+-   PopupMenu [300 100 100 93] focused modal
+-     MenuItem Name='One' [300 100 100 40] focusable does Press, Set Focus
+-     Separator [300 140 100 13]
+-     MenuItem Name='Two' [300 153 100 40] checkable focusable does Press, Set Focus
+-     Indicator [394 100 6 93]
+- focus PopupMenu
++ focus -
+
+! e tip.enter = null; tip.exit = null; tip.open()
++   ToolTip Name='tip text' [10 300 60 20] modal

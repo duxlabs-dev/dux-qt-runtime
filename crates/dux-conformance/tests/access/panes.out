@@ -1,0 +1,66 @@
+Window Name='Panes' [0 0 600 500] active
+  MenuBar [0 0 600 40]
+    MenuBar Name='File' [0 0 49 40]
+    MenuBar Name='Edit' [49 0 51 40]
+  ToolBar [0 40 600 40]
+    Button Name='Tool' [0 40 40 20] focusable does Press, Set Focus
+  Client [0 0 600 500]
+    Pane [0 80 100 40]
+      StaticText Name='in pane' [12 92 40 20] focusable readOnly does Set Focus
+    Border [0 120 100 40]
+      StaticText Name='in frame' [12 132 40 20] focusable readOnly does Set Focus
+    Grouping Name='Group' [0 160 100 60]
+      StaticText Name='in group' [12 195 40 10] focusable readOnly does Set Focus
+    Grouping Name='own' [0 220 100 60]
+    Pane Name='Page' [0 280 100 60]
+      StaticText Name='page header' [0 280 100 10] focusable readOnly does Set Focus
+      StaticText Name='in page' [0 290 40 10] focusable readOnly does Set Focus
+    Pane [100 80 100 40]
+      StaticText Name='in scroll view' [100 80 40 20] focusable readOnly does Set Focus
+      ScrollBar [190 80 10 40] focusable range 0 0 100 0 does Increase, Decrease, Set Focus
+      ScrollBar [100 110 100 10] focusable range 0 0 0 0 does Increase, Decrease, Set Focus
+    PageTabList [100 120 100 40] focusable does Set Focus
+      StaticText Name='swipe 1' [100 120 100 40] focusable readOnly does Set Focus
+      StaticText Name='swipe 2' [200 120 100 40] focusable readOnly does Set Focus
+    LayeredPane [100 160 100 40]
+      StaticText Name='stacked' [100 160 100 40] focusable readOnly does Set Focus
+    Pane [100 200 100 40]
+      StaticText Name='left' [100 200 40 40] focusable readOnly does Set Focus
+      StaticText Name='right' [146 200 54 40] focusable readOnly does Set Focus
+    Separator [200 80 10 40]
+    Separator [200 120 40 10]
+    Client [200 140 40 10]
+      StaticText Name='in control' [200 140 40 10] focusable readOnly does Set Focus
+    PageTab Name='Lone tab' [200 180 60 20] checkable focusable does Set Focus
+    MenuItem Name='Lone item' [200 200 60 20] checkable focusable does Press, Set Focus
+    MenuItem Name='With menu' [200 220 60 20] focusable does Press, Set Focus
+  PageTabList [0 460 600 40]
+    PageTab Name='A' [0 470 40 20] checkable checked focusable does Set Focus
+    PageTab Name='B' [41 470 40 20] checkable focusable does Set Focus
+focus -
+
+! press A
+-   PageTabList [0 460 600 40]
+-     PageTab Name='A' [0 470 40 20] checkable checked focusable does Set Focus
+- focus -
++   PageTabList [0 460 600 40] focused
++     PageTab Name='A' [0 470 40 20] checkable checked focusable focused does Set Focus
++ focus A
+
+! press B
+-     PageTab Name='A' [0 470 40 20] checkable checked focusable focused does Set Focus
+-     PageTab Name='B' [41 470 40 20] checkable focusable does Set Focus
+- focus A
++     PageTab Name='A' [0 470 40 20] checkable focusable does Set Focus
++     PageTab Name='B' [41 470 40 20] checkable checked focusable focused does Set Focus
++ focus B
+
+! press Lone item
+-     MenuItem Name='Lone item' [200 200 60 20] checkable focusable does Press, Set Focus
+-   PageTabList [0 460 600 40] focused
+-     PageTab Name='B' [41 470 40 20] checkable checked focusable focused does Set Focus
+- focus B
++     MenuItem Name='Lone item' [200 200 60 20] checkable checked focusable focused does Press, Set Focus
++   PageTabList [0 460 600 40]
++     PageTab Name='B' [41 470 40 20] checkable checked focusable does Set Focus
++ focus Lone item

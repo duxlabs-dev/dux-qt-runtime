@@ -1,0 +1,63 @@
+Window Name='Limits' [0 0 400 300] active
+  EditableText Value='hidden' [0 0 20 10] editable focusable passwordEdit does Set Focus
+  EditableText Value='●●●' [0 0 50 10] editable focusable passwordEdit does Set Focus
+  ComboBox Name='marked' [0 0 20 10] focusable focused does Set Focus
+  ComboBox Name='two states' [0 0 20 10] checkStateMixed editable focusable does Set Focus
+  Slider Name='near' [0 0 20 10] range 5 0 6 2 does Increase, Decrease
+  Slider Name='low' [0 0 20 10] range 1 0 6 2 does Increase, Decrease
+  Slider Name='endless' [0 0 20 10] range 5 - - 2 does Increase, Decrease
+  Slider Name='whole' [0 0 20 10] range 5 - - 2 does Increase, Decrease
+  Button Name='Action name' Description='of the action' [0 0 80 20] focusable does Press, Set Focus
+  Button Name='Own name' Description='from action' [0 0 80 20] focusable does Press, Set Focus
+  Button [0 0 20 10] focusable does Press, Set Focus
+  Client Name='plain' [0 0 20 10]
+  Button Name='Read' [0 0 80 20] focusable does Press, Set Focus
+  CheckBox Name='Tick' [0 0 80 20] checkable checked focusable does Toggle, Press, Set Focus
+focus -
+
+! increase near
+-   Slider Name='near' [0 0 20 10] range 5 0 6 2 does Increase, Decrease
++   Slider Name='near' [0 0 20 10] range 6 0 6 2 does Increase, Decrease
+
+! increase near
+
+! decrease low
+-   Slider Name='low' [0 0 20 10] range 1 0 6 2 does Increase, Decrease
++   Slider Name='low' [0 0 20 10] range 0 0 6 2 does Increase, Decrease
+
+! decrease low
+
+! increase endless
+-   Slider Name='endless' [0 0 20 10] range 5 - - 2 does Increase, Decrease
++   Slider Name='endless' [0 0 20 10] range 7 - - 2 does Increase, Decrease
+
+! increase whole
+-   Slider Name='whole' [0 0 20 10] range 5 - - 2 does Increase, Decrease
++   Slider Name='whole' [0 0 20 10] range 7 - - 2 does Increase, Decrease
+
+! press Action name
+  > triggered
+-   Button Name='Action name' Description='of the action' [0 0 80 20] focusable does Press, Set Focus
+- focus -
++   Button Name='Action name' Description='of the action' [0 0 80 20] focusable focused does Press, Set Focus
++ focus Action name
+
+! e console.log(read.Accessible.focusable, read.Accessible.readOnly, read.Accessible.role, plain.Accessible.role, plain.Accessible.focusable)
+  > true false 43 0 false
+
+! e read.Accessible.role = Accessible.StaticText; console.log(read.Accessible.focusable, read.Accessible.readOnly)
+  > true true
+-   Button [0 0 20 10] focusable does Press, Set Focus
++   StaticText [0 0 20 10] focusable readOnly does Set Focus
+
+! e read.Accessible.role = Accessible.Pane; console.log(read.Accessible.focusable, read.Accessible.readOnly)
+  > true true
+-   StaticText [0 0 20 10] focusable readOnly does Set Focus
++   Pane [0 0 20 10] focusable readOnly does Set Focus
+
+! e console.log(plain.Accessible.stripHtml("<b>a</b> &amp; b<br>c"), plain.Accessible.announce("said"))
+  > a & b
+c undefined
+
+! e thing.Accessible.name = "x"
+  > :22:5: QML QtObject: Accessible attached property must be attached to an object deriving from Item or Action

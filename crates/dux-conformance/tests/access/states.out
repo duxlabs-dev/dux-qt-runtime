@@ -1,0 +1,50 @@
+Window Name='Main' [0 0 400 300] active
+  CheckBox Name='set' Identifier='part' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
+  CheckBox Name='own' Identifier='part' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
+  RadioButton Name='radio' Identifier='part' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
+  Switch Name='switch' Identifier='part' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
+  Button Name='button' Identifier='part' [0 0 20 10] focusable does Press, Set Focus
+  Button Name='toggle' Identifier='part' [0 0 20 10] checkable focusable does Press, Set Focus
+  MenuItem Name='menu item' Identifier='part' [0 0 20 10] focusable does Press, Set Focus
+  ListItem Name='row' Identifier='part' [0 0 20 10] selectable selected
+  PageTab Name='tab' Identifier='part' [0 0 20 10] focusable does Set Focus
+  Link Name='link' Identifier='part' [0 0 20 10] does Press
+  List Name='list' Identifier='part' [0 0 20 10]
+  Dialog Name='dialog' Identifier='part' [0 0 20 10]
+  StaticText Name='text' Identifier='part' [0 0 20 10] focusable readOnly does Set Focus
+  StaticText Identifier='part' [0 0 20 10] focusable readOnly does Set Focus
+  EditableText Name='field' Value='typed' Identifier='part' [0 0 20 10] editable focusable does Set Focus
+  EditableText Name='fixed' Identifier='part' [0 0 20 10] editable focusable readOnly does Set Focus
+  Graphic Name='image' Identifier='part' [0 0 20 10] focusable does Set Focus
+  Heading Name='heading' Identifier='part' [0 0 20 10]
+  PopupMenu Name='menu' Identifier='part' [0 0 20 10]
+  ToolTip Name='tip' Identifier='part' [0 0 20 10]
+  Client Name='none' Identifier='part' [0 0 20 10]
+  ComboBox Identifier='part' [0 0 20 10] checkStateMixed defaultButton editable expandable expanded focusable focused multiLine passwordEdit pressed readOnly searchEdit selectable selectableText selected does Set Focus
+  ComboBox Name='closed' Identifier='part' [0 0 20 10] expandable focusable does Set Focus
+  Slider Name='slider' Identifier='part' [0 0 20 10] range 3 1 6 2 does Increase, Decrease
+  Slider Name='from to' Identifier='part' [0 0 20 10] range 3 1 6 - does Increase, Decrease
+  SpinBox Name='spin' Identifier='part' [0 0 20 10] focusable range 3 - - - does Increase, Decrease, Set Focus
+  ProgressBar Name='progress' Identifier='part' [0 0 20 10] readOnly range 0.5 - - -
+  ScrollBar Name='bar' Identifier='part' [0 0 20 10] focusable range 0.5 - - - does Increase, Decrease, Set Focus
+  Dial Name='dial' Identifier='part' [0 0 20 10] range 0.5 - - -
+  Button Name='focus' Identifier='part' [0 0 20 10] focusable focused does Press, Set Focus
+  Button Name='by tab' Identifier='part' [0 0 20 10] focusable does Press, Set Focus
+  Button Name='labelled' Identifier='part' [0 0 20 10] focusable does Press, Set Focus
+focus focus
+
+! e tabbed.forceActiveFocus()
+-   Button Name='focus' Identifier='part' [0 0 20 10] focusable focused does Press, Set Focus
+-   Button Name='by tab' Identifier='part' [0 0 20 10] focusable does Press, Set Focus
+- focus focus
++   Button Name='focus' Identifier='part' [0 0 20 10] focusable does Press, Set Focus
++   Button Name='by tab' Identifier='part' [0 0 20 10] focusable focused does Press, Set Focus
++ focus by tab
+
+! e box.checked = false
+-   CheckBox Name='own' Identifier='part' [0 0 20 10] checkable checked focusable does Toggle, Press, Set Focus
++   CheckBox Name='own' Identifier='part' [0 0 20 10] checkable focusable does Toggle, Press, Set Focus
+
+! e slider.value = 4
+-   Slider Name='slider' Identifier='part' [0 0 20 10] range 3 1 6 2 does Increase, Decrease
++   Slider Name='slider' Identifier='part' [0 0 20 10] range 4 1 6 2 does Increase, Decrease

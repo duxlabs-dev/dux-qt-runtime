@@ -1,0 +1,31 @@
+Window Name='Views' [0 0 400 300] active
+  Client Name='Bare 0' [0 0 100 20]
+  Client Name='Bare 1' [0 20 100 20]
+  Client Name='Bare 2' [0 40 100 20]
+  StaticText Name='Text 0' [100 0 100 20] focusable does Set Focus
+  StaticText Name='Text 1' [100 20 100 20] focusable does Set Focus
+  List Name='List' [200 0 100 50]
+    ListItem Name='Row 0' [200 5 100 20]
+    ListItem Name='Row 1' [200 25 100 20]
+  Client Name='Framed' [300 0 100 20]
+    Button Name='In row' [300 0 50 10] focusable does Press, Set Focus
+  Client Name='Framed' [300 20 100 20]
+    Button Name='In row' [300 20 50 10] focusable does Press, Set Focus
+  Client Name='Cell' [0 60 50 50]
+  Client Name='Cell' [50 60 50 50]
+  StaticText Name='Rep' [300 60 50 10] focusable does Set Focus
+  StaticText Name='Rep' [300 70 50 10] focusable does Set Focus
+  Client Name='loaded' [0 120 10 10]
+  Client Name='content' [0 140 10 90]
+  Button Name='scoped' [0 210 5 5] focusable does Press, Set Focus
+focus -
+
+! e list.contentY = 60
+-   Client Name='Bare 0' [0 0 100 20]
+-   Client Name='Bare 1' [0 20 100 20]
+-   Client Name='Bare 2' [0 40 100 20]
++   Client Name='Bare 0' [0 -60 100 20] offscreen
++   Client Name='Bare 2' [0 -20 100 20] offscreen
++   Client Name='Bare 3' [0 0 100 20]
++   Client Name='Bare 4' [0 20 100 20]
++   Client Name='Bare 5' [0 40 100 20]

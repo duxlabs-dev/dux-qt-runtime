@@ -1,0 +1,41 @@
+Window Name='Main' [0 0 400 300] active
+  Client Name='first' [0 0 20 10]
+  Client Name='second' [0 10 20 10]
+  Client Name='behind' [0 20 20 10]
+  Client Name='off' [0 50 20 10] disabled
+    Button Name='in off' [0 50 20 10] disabled does Press
+  Client Name='in ignored' [5 60 20 10]
+  Client Name='in bare' [35 60 20 10]
+  Client Name='outer' [0 70 20 10]
+    Client Name='inner' [4 70 20 10]
+      Client Name='innermost' [4 70 20 10]
+  Client Name='empty' [60 5 400 300]
+  Client Name='empty in sized' [61 7 50 40]
+  Client Name='flat' [61 7 50 40]
+  Client Name='implied' [60 50 7 8]
+  Client Name='scaled' [90 95 40 20]
+  Client Name='turned' [155 95 10 20]
+  Client Name='fraction' [1 100 11 11]
+  Client Name='outside' [500 0 20 10] offscreen
+  Client Name='partly outside' [395 0 20 10]
+  Client Name='in clip' [200 100 20 10]
+  Client Name='partly in clip' [200 145 20 10]
+  Client Name='out of clip' [200 160 20 10]
+  Client Name='<b>rich</b> &amp; name' Description='about it' Identifier='ident' [300 0 20 10]
+focus -
+
+! e later.Accessible.name = "later"
++   Client Name='later' [300 20 20 10]
+
+! e later.Accessible.name = "changed"; later.Accessible.role = Accessible.Button
+-   Client Name='later' [300 20 20 10]
++   Button Name='changed' [300 20 20 10] focusable does Press, Set Focus
+
+! e later.Accessible.ignored = true
+-   Button Name='changed' [300 20 20 10] focusable does Press, Set Focus
+
+! e later.Accessible.ignored = false; later.x = 310
++   Button Name='changed' [310 20 20 10] focusable does Press, Set Focus
+
+! e later.visible = false
+-   Button Name='changed' [310 20 20 10] focusable does Press, Set Focus

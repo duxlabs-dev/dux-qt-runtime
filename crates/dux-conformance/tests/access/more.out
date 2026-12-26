@@ -1,0 +1,64 @@
+Window Name='More' [0 0 600 500] active
+  Client [0 0 140 40] focusable does Set Focus
+    EditableText Value='find' [28 0 84 40] editable focusable does Set Focus
+  SpinBox [0 0 140 40] focusable range 1.5 0 99.99 1 does Increase, Decrease, Set Focus
+    EditableText Value='1.50' [40 0 60 40] editable focusable readOnly does Set Focus
+  ListItem Name='Pressed' [0 0 80 20]
+  ListItem Name='Toggled' [0 0 80 20] checkable
+  Button Name='unfocused' [0 0 80 20] focusable does Press, Set Focus
+  Button Name='off' [0 0 80 20] disabled does Press
+  CheckBox Name='off box' [0 0 80 20] checkable disabled does Toggle, Press
+  Slider Name='off slider' [0 0 80 20] disabled range 0 0 5 1 does Increase, Decrease
+  ScrollBar Name='bar' [0 0 10 80] focusable range 50 0 100 12.5 does Increase, Decrease, Set Focus
+  Dial Name='dial' [0 0 40 40] focusable range 0 0 10 1 does Set Focus
+  Heading Name='head' [0 0 80 20]
+  Button [0 0 80 20] focusable does Press, Set Focus
+  CheckBox Name='said' [0 0 80 20] checkable checked focusable does Toggle, Press, Set Focus
+  Slider Name='range' [0 0 80 20] focusable range - 0 5 1 does Increase, Decrease, Set Focus
+focus -
+
+! press Pressed
+  > item clicked
+
+! press Toggled
+  > toggled true
+-   ListItem Name='Toggled' [0 0 80 20] checkable
++   ListItem Name='Toggled' [0 0 80 20] checkable checked
+
+! press unfocused
+  > clicked
+
+! press off
+
+! press off box
+
+! increase bar
+  > position 0.500
+-   ScrollBar Name='bar' [0 0 10 80] focusable range 50 0 100 12.5 does Increase, Decrease, Set Focus
++   ScrollBar Name='bar' [0 0 10 80] focusable range 62.5 0 100 12.5 does Increase, Decrease, Set Focus
+
+! decrease bar
+  > position 0.400
+-   ScrollBar Name='bar' [0 0 10 80] focusable range 62.5 0 100 12.5 does Increase, Decrease, Set Focus
++   ScrollBar Name='bar' [0 0 10 80] focusable range 50 0 100 12.5 does Increase, Decrease, Set Focus
+
+! value bar 100
+  > position 0.800
+-   ScrollBar Name='bar' [0 0 10 80] focusable range 50 0 100 12.5 does Increase, Decrease, Set Focus
++   ScrollBar Name='bar' [0 0 10 80] focusable range 100 0 100 12.5 does Increase, Decrease, Set Focus
+
+! value bar 0
+  > position 0.000
+-   ScrollBar Name='bar' [0 0 10 80] focusable range 100 0 100 12.5 does Increase, Decrease, Set Focus
++   ScrollBar Name='bar' [0 0 10 80] focusable range 0 0 100 12.5 does Increase, Decrease, Set Focus
+
+! value dial 4
+  > dial 4
+-   Dial Name='dial' [0 0 40 40] focusable range 0 0 10 1 does Set Focus
++   Dial Name='dial' [0 0 40 40] focusable range 4 0 10 1 does Set Focus
+
+! focus said
+-   CheckBox Name='said' [0 0 80 20] checkable checked focusable does Toggle, Press, Set Focus
+- focus -
++   CheckBox Name='said' [0 0 80 20] checkable checked focusable focused does Toggle, Press, Set Focus
++ focus said

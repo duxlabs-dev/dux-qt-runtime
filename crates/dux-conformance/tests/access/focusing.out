@@ -1,0 +1,51 @@
+Window Name='Focusing' [0 0 400 300] active
+  Pane Name='by tab' [0 0 20 10] focusable does Set Focus
+  Pane Name='policy' [0 0 20 10] focusable does Set Focus
+  Pane Name='click' [0 0 20 10]
+  Pane Name='said' [0 0 20 10] focusable does Set Focus
+  Pane Name='said, off' [0 0 20 10] disabled
+  Button Name='not' [0 0 20 10] does Press
+  Button Name='not before' [0 0 20 10] does Press
+  StaticText Name='writable' [0 0 20 10] focusable does Set Focus
+  Button Name='no focus' [0 0 20 10] focusable does Press, Set Focus
+  Button Name='tab focus' [0 0 20 10] focusable does Press, Set Focus
+  ListItem Name='delegate' [0 0 20 10] focusable does Set Focus
+  ListItem Name='marked' [0 0 20 10]
+  Pane Name='scope' [0 0 20 10]
+    Button Name='inner' [0 0 20 10] focusable does Press, Set Focus
+  Client Name='outside' [0 0 20 10]
+focus -
+
+! e inner.forceActiveFocus()
+-   Pane Name='scope' [0 0 20 10]
+-     Button Name='inner' [0 0 20 10] focusable does Press, Set Focus
+- focus -
++   Pane Name='scope' [0 0 20 10] focused
++     Button Name='inner' [0 0 20 10] focusable focused does Press, Set Focus
++ focus inner
+
+! e unseen.forceActiveFocus()
+-   Pane Name='scope' [0 0 20 10] focused
+-     Button Name='inner' [0 0 20 10] focusable focused does Press, Set Focus
+-   Client Name='outside' [0 0 20 10]
+- focus inner
++   Pane Name='scope' [0 0 20 10]
++     Button Name='inner' [0 0 20 10] focusable does Press, Set Focus
++   Client Name='outside' [0 0 20 10] focused
++ focus -
+
+! focus by tab
+-   Pane Name='by tab' [0 0 20 10] focusable does Set Focus
+-   Client Name='outside' [0 0 20 10] focused
+- focus -
++   Pane Name='by tab' [0 0 20 10] focusable focused does Set Focus
++   Client Name='outside' [0 0 20 10]
++ focus by tab
+
+! focus said
+-   Pane Name='by tab' [0 0 20 10] focusable focused does Set Focus
+-   Pane Name='said' [0 0 20 10] focusable does Set Focus
+- focus by tab
++   Pane Name='by tab' [0 0 20 10] focusable does Set Focus
++   Pane Name='said' [0 0 20 10] focusable focused does Set Focus
++ focus said

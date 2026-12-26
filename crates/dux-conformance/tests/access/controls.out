@@ -1,0 +1,172 @@
+Window Name='Controls' [0 0 600 900] active
+  Button Name='Save & go' [0 0 80 20] focusable does Press, Set Focus
+  CheckBox Name='Checkable' [0 0 80 20] checkable checked focusable does Toggle, Press, Set Focus
+  Button Name='Down' [0 0 80 20] focusable does Press, Set Focus
+  Button Name='Flat' [0 0 80 20] disabled does Press
+  Button Name='Other' Description='about' [0 0 80 20] focusable does Press, Set Focus
+  Link Name='Linked' [0 0 80 20] focusable does Press, Set Focus
+  Button Name='Before' [0 0 80 20] focusable does Press, Set Focus
+  CheckBox Name='Action' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
+  Button Name='Round' [0 0 80 20] focusable does Press, Set Focus
+  Button Name='Tool' [0 0 80 20] focusable does Press, Set Focus
+  CheckBox Name='Delay' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
+  CheckBox Name='Check' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
+  RadioButton Name='Radio' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
+  CheckBox Name='Switch' [0 0 80 20] checkable checked focusable does Toggle, Press, Set Focus
+  ListItem Name='Item' [0 0 80 20]
+  CheckBox Name='Check item' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
+  RadioButton Name='Radio item' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
+  ListItem Name='Switch item' [0 0 80 20] checkable
+  ListItem Name='Swipe item' [0 0 80 20]
+  Slider [0 0 80 20] focusable range 3 0 10 2 does Increase, Decrease, Set Focus
+  Slider Name='smooth' [0 0 80 20] focusable range 0.5 0 1 0 does Increase, Decrease, Set Focus
+  Slider [0 0 80 20] focusable range - 0 10 0 does Increase, Decrease, Set Focus
+  Dial [0 0 80 80] focusable range 0.5 0 1 0 does Set Focus
+  SpinBox [0 0 140 40] focusable range 3 0 10 2 does Increase, Decrease, Set Focus
+    EditableText Value='3' [40 0 60 40] editable focusable readOnly does Set Focus
+  SpinBox Name='editable' [0 0 140 40] editable focusable range 0 0 99 1 does Increase, Decrease, Set Focus
+    EditableText Value='0' [40 0 60 40] editable focusable does Set Focus
+  ComboBox Name='one' [0 0 140 40] focusable does Set Focus
+    EditableText Value='one' [0 0 100 40] disabled editable
+  ComboBox Name='own' [0 0 140 40] editable focusable does Set Focus
+    EditableText Value='one' [0 0 100 40] editable focusable does Set Focus
+  EditableText Description='hint' Value='field' [0 0 140 40] editable focusable does Set Focus
+  EditableText Description='only hint' [0 0 140 40] editable focusable does Set Focus
+  EditableText Name='named field' Description='own words' [0 0 140 40] editable focusable does Set Focus
+  EditableText Description='area hint' Value='area' [0 0 140 40] editable focusable does Set Focus
+  StaticText Name='Label' [0 0 80 20] focusable readOnly does Set Focus
+  StaticText Name='<b>Rich</b> &amp; label' [0 0 80 20] focusable readOnly does Set Focus
+  StaticText Name='Named' [0 0 80 20] focusable readOnly does Set Focus
+  ProgressBar [0 0 80 10] readOnly range 0.4 0 1 -
+  ProgressBar Name='busy bar' [0 0 80 10] readOnly range 0 0 1 -
+  Indicator [0 0 40 40]
+  Indicator [0 0 40 10]
+  ScrollBar [0 0 10 80] focusable range 50 0 100 0 does Increase, Decrease, Set Focus
+  Indicator [0 0 10 80]
+  Client [0 0 40 80] focusable does Set Focus
+focus -
+
+! press Save & go
+  > pressed
+  > released
+  > clicked
+-   Button Name='Save & go' [0 0 80 20] focusable does Press, Set Focus
+- focus -
++   Button Name='Save & go' [0 0 80 20] focusable focused does Press, Set Focus
++ focus Save & go
+
+! press Checkable
+  > toggled false
+  > clicked false
+-   Button Name='Save & go' [0 0 80 20] focusable focused does Press, Set Focus
+-   CheckBox Name='Checkable' [0 0 80 20] checkable checked focusable does Toggle, Press, Set Focus
+- focus Save & go
++   Button Name='Save & go' [0 0 80 20] focusable does Press, Set Focus
++   CheckBox Name='Checkable' [0 0 80 20] checkable focusable focused does Toggle, Press, Set Focus
++ focus Checkable
+
+! press Before
+-   CheckBox Name='Checkable' [0 0 80 20] checkable focusable focused does Toggle, Press, Set Focus
+-   Button Name='Before' [0 0 80 20] focusable does Press, Set Focus
+- focus Checkable
++   CheckBox Name='Checkable' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
++   Button Name='Before' [0 0 80 20] focusable focused does Press, Set Focus
++ focus Before
+
+! e renamed.text = "&After"
+-   Button Name='Before' [0 0 80 20] focusable focused does Press, Set Focus
+- focus Before
++   Button Name='After' [0 0 80 20] focusable focused does Press, Set Focus
++ focus After
+
+! press After
+
+! toggle Check
+  > clicked 2
+-   Button Name='After' [0 0 80 20] focusable focused does Press, Set Focus
+-   CheckBox Name='Check' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
+- focus After
++   Button Name='After' [0 0 80 20] focusable does Press, Set Focus
++   CheckBox Name='Check' [0 0 80 20] checkable checked focusable focused does Toggle, Press, Set Focus
++ focus Check
+
+! press Check
+  > clicked 0
+-   CheckBox Name='Check' [0 0 80 20] checkable checked focusable focused does Toggle, Press, Set Focus
++   CheckBox Name='Check' [0 0 80 20] checkable focusable focused does Toggle, Press, Set Focus
+
+! press Radio
+  > toggled true
+-   CheckBox Name='Check' [0 0 80 20] checkable focusable focused does Toggle, Press, Set Focus
+-   RadioButton Name='Radio' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
+- focus Check
++   CheckBox Name='Check' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
++   RadioButton Name='Radio' [0 0 80 20] checkable checked focusable focused does Toggle, Press, Set Focus
++ focus Radio
+
+! toggle Switch
+  > toggled false
+-   RadioButton Name='Radio' [0 0 80 20] checkable checked focusable focused does Toggle, Press, Set Focus
+-   CheckBox Name='Switch' [0 0 80 20] checkable checked focusable does Toggle, Press, Set Focus
+- focus Radio
++   RadioButton Name='Radio' [0 0 80 20] checkable checked focusable does Toggle, Press, Set Focus
++   CheckBox Name='Switch' [0 0 80 20] checkable focusable focused does Toggle, Press, Set Focus
++ focus Switch
+
+! increase Slider
+  > value 5
+-   Slider [0 0 80 20] focusable range 3 0 10 2 does Increase, Decrease, Set Focus
++   Slider [0 0 80 20] focusable range 5 0 10 2 does Increase, Decrease, Set Focus
+
+! decrease Slider
+  > value 3
+-   Slider [0 0 80 20] focusable range 5 0 10 2 does Increase, Decrease, Set Focus
++   Slider [0 0 80 20] focusable range 3 0 10 2 does Increase, Decrease, Set Focus
+
+! value Slider 9
+  > value 9
+-   Slider [0 0 80 20] focusable range 3 0 10 2 does Increase, Decrease, Set Focus
++   Slider [0 0 80 20] focusable range 9 0 10 2 does Increase, Decrease, Set Focus
+
+! increase smooth
+
+! increase SpinBox
+  > value 5
+-   SpinBox [0 0 140 40] focusable range 3 0 10 2 does Increase, Decrease, Set Focus
+-     EditableText Value='3' [40 0 60 40] editable focusable readOnly does Set Focus
++   SpinBox [0 0 140 40] focusable range 5 0 10 2 does Increase, Decrease, Set Focus
++     EditableText Value='5' [40 0 60 40] editable focusable readOnly does Set Focus
+
+! decrease SpinBox
+  > value 3
+-   SpinBox [0 0 140 40] focusable range 5 0 10 2 does Increase, Decrease, Set Focus
+-     EditableText Value='5' [40 0 60 40] editable focusable readOnly does Set Focus
++   SpinBox [0 0 140 40] focusable range 3 0 10 2 does Increase, Decrease, Set Focus
++     EditableText Value='3' [40 0 60 40] editable focusable readOnly does Set Focus
+
+! value SpinBox 8
+  > value 8
+-   SpinBox [0 0 140 40] focusable range 3 0 10 2 does Increase, Decrease, Set Focus
+-     EditableText Value='3' [40 0 60 40] editable focusable readOnly does Set Focus
++   SpinBox [0 0 140 40] focusable range 8 0 10 2 does Increase, Decrease, Set Focus
++     EditableText Value='8' [40 0 60 40] editable focusable readOnly does Set Focus
+
+! e combo.currentIndex = 1
+-   ComboBox Name='one' [0 0 140 40] focusable does Set Focus
+-     EditableText Value='one' [0 0 100 40] disabled editable
++   ComboBox Name='two' [0 0 140 40] focusable does Set Focus
++     EditableText Value='two' [0 0 100 40] disabled editable
+
+! press Label
+
+! focus Save & go
+-   Button Name='Save & go' [0 0 80 20] focusable does Press, Set Focus
+-   CheckBox Name='Switch' [0 0 80 20] checkable focusable focused does Toggle, Press, Set Focus
+- focus Switch
++   Button Name='Save & go' [0 0 80 20] focusable focused does Press, Set Focus
++   CheckBox Name='Switch' [0 0 80 20] checkable focusable does Toggle, Press, Set Focus
++ focus Save & go
+
+! e label.text = "Changed"
+-   StaticText Name='Label' [0 0 80 20] focusable readOnly does Set Focus
++   StaticText Name='Changed' [0 0 80 20] focusable readOnly does Set Focus
