@@ -1,0 +1,39 @@
+-- down
+pressed
+slide grab 1
+selecting
+released true false
+slide grab 2
+pressed
+slide grab 1
+selecting
+released true false
+slide grab 2
+-- across
+pressed
+slide grab 1
+canceled false true
+slide grab 16
+slide true
+slide false
+slide grab 32
+slide grab 2
+pressed
+slide grab 1
+canceled false true
+slide grab 16
+slide true
+slide false
+slide grab 32
+slide grab 2
+-- slanted
+pressed
+slide grab 1
+selecting
+released true false
+slide grab 2
+pressed
+slide grab 1
+selecting
+released true false
+slide grab 2

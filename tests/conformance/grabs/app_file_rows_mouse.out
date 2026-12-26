@@ -1,0 +1,39 @@
+-- click
+band pressed false
+0 pressed 1
+0 grab 1
+0 clicked 1
+0 grab 2
+-- across
+band pressed false
+1 pressed 1
+1 grab 1
+1 canceled
+1 grab 16
+1 drag true
+1 drag false
+1 grab 32
+1 grab 2
+-- empty
+band pressed true
+1 grab 1
+band 201
+band 202
+band 204
+band 205
+band 208
+band 210
+band released
+1 grab 2
+-- down
+band pressed false
+1 pressed 1
+1 grab 1
+1 canceled
+list dragging true
+list dragging false
+1 grab 16
+1 drag true
+1 drag false
+1 grab 32
+1 grab 2

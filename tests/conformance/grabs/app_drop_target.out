@@ -1,0 +1,16 @@
+-- drag
+pressed
+Drag.active true
+entered box
+released true 126 72
+dropped 46 32
+Drag.active false
+page dragging true
+page dragging false
+-- click
+pressed
+released false 0 0
+clicked
+pressed
+released false 0 0
+clicked

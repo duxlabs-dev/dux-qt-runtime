@@ -1,0 +1,38 @@
+-- button
+0 button pressed
+0 grab 1
+0 button canceled
+0 grab 16
+0 swipe true
+0 swipe false
+0 grab 32
+0 grab 2
+-- button
+0 button pressed
+0 grab 1
+0 button canceled
+0 grab 16
+0 swipe true
+0 swipe false
+0 grab 32
+0 grab 2
+-- slanted
+1 pressed
+1 grab 1
+1 canceled
+list dragging true
+list dragging false
+1 grab 16
+1 swipe true
+1 swipe false
+1 grab 32
+1 grab 2
+-- slanted
+1 pressed
+1 grab 1
+1 canceled
+1 grab 16
+1 swipe true
+1 swipe false
+1 grab 32
+1 grab 2

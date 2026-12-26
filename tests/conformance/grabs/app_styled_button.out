@@ -1,0 +1,26 @@
+-- click
+0 pressed
+0 released
+0 clicked
+0 pressed
+0 menu
+0 released
+0 clicked
+-- right
+0 grab 1
+0 menu
+0 canceled
+0 grab 2
+-- moved
+0 grab 1
+0 canceled
+0 grab 16
+0 grab 32
+0 menu
+0 grab 2
+-- middle
+0 grab 1
+0 canceled
+0 grab 16
+0 grab 32
+0 grab 2

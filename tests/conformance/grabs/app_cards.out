@@ -1,0 +1,38 @@
+-- click
+0 grab 1
+0 pressed
+0 clicked
+0 grab 2
+0 grab 1
+0 pressed
+0 clicked
+0 grab 2
+-- right
+0 pressed
+0 clicked
+-- handle
+1 handle grab 1
+1 handle grab 16
+1 handle true
+1 handle false
+1 handle grab 32
+1 handle grab 2
+1 handle grab 1
+1 handle grab 16
+1 handle true
+1 handle false
+1 handle grab 32
+1 handle grab 2
+-- drag
+1 grab 1
+1 pressed
+1 canceled
+1 grab 16
+1 drag true
+1 drag false
+1 grab 48
+page dragging true
+page dragging false
+1 grab 2
+page dragging true
+page dragging false

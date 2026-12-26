@@ -1,0 +1,34 @@
+-- range
+range grab 1
+range grab 16
+range true QPointF(20, 80)
+range false QPointF(20, 80)
+range grab 32
+range grab 2
+range grab 1
+range grab 16
+range true QPointF(20, 80)
+range false QPointF(20, 80)
+range grab 32
+range grab 2
+-- tap
+range grab 1
+0 tapped
+range grab 2
+range grab 1
+0 tapped
+range grab 2
+-- event
+0 event pressed
+0 event drag
+0 event released true
+0 event pressed
+0 event drag
+0 event released true
+-- click
+0 event pressed
+0 event released false
+0 event clicked
+0 event pressed
+0 event released false
+0 event clicked

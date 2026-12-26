@@ -1,0 +1,21 @@
+-- click
+0 pressed
+0 grab 1
+0 clicked
+0 grab 2
+-- across
+0 pressed
+0 grab 1
+0 canceled
+0 grab 16
+0 swipe true
+0 swipe false
+0 grab 32
+0 grab 2
+-- down
+1 pressed
+1 grab 1
+list dragging true
+1 canceled
+list dragging false
+1 grab 2

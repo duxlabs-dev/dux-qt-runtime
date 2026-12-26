@@ -1,0 +1,25 @@
+-- tile
+tile pressed
+page grab 1
+tile canceled
+page grab 16
+page drag true
+page drag false
+page grab 32
+page grab 2
+-- click
+tile pressed
+page grab 1
+tile clicked
+page grab 2
+-- down
+tile pressed
+page grab 1
+page grab 2
+-- empty
+page grab 1
+page grab 16
+page drag true
+page drag false
+page grab 32
+page grab 2

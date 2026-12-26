@@ -1,0 +1,28 @@
+-- slider
+slider pressed
+page grab 1
+slider 46
+slider 52
+slider 61
+slider 70
+slider 85
+slider 100
+slider released
+page grab 2
+slider pressed
+page grab 1
+slider 46
+slider 52
+slider 61
+slider 70
+slider 85
+slider 100
+slider released
+page grab 2
+-- edit
+tile pressed
+page grab 1
+tile canceled
+tile drag true
+tile drag false
+page grab 2

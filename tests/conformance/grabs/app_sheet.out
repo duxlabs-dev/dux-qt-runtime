@@ -1,0 +1,27 @@
+-- handle
+grab 1
+grab 16
+handle true 12
+handle false 60
+grab 32
+grab 2
+grab 1
+sheet pressed
+sheet canceled
+grab 16
+handle true 12
+handle false 60
+grab 32
+grab 2
+-- body
+sheet pressed
+sheet clicked
+sheet pressed
+sheet clicked
+-- click
+grab 1
+grab 2
+grab 1
+sheet pressed
+sheet clicked
+grab 2

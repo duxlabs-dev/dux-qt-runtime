@@ -1,0 +1,17 @@
+-- held
+1 pressed
+1 holding
+1 moving
+1 released true
+-- finger
+1 pressed
+1 holding
+1 moving
+1 released true
+-- quick
+1 pressed
+strip dragging true
+1 canceled
+strip dragging false
+strip dragging true
+strip dragging false

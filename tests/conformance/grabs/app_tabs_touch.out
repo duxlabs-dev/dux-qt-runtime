@@ -1,0 +1,25 @@
+-- click
+0 grab 1
+0 pressed
+0 right
+0 middle
+0 clicked
+0 grab 2
+-- across
+0 grab 1
+0 pressed
+0 canceled
+0 grab 16
+0 drag true
+0 drag false
+0 grab 32
+0 grab 2
+-- down
+0 grab 1
+0 pressed
+0 canceled
+0 grab 2
+-- close
+0 grab 1
+0 close
+0 grab 2
