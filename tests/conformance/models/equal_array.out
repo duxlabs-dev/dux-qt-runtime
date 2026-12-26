@@ -1,0 +1,110 @@
+repeater model
+path model
+grid model
+list model
+made repeater {"deep":[1,"a"],"n":1}
+made repeater {"n":2}
+made path {"deep":[1,"a"],"n":1}
+made path {"n":2}
+made grid {"deep":[1,"a"],"n":1}
+made grid {"n":2}
+made list {"deep":[1,"a"],"n":1}
+made list {"n":2}
+== equal
+== other
+gone repeater
+gone repeater
+made repeater {"deep":[1,"b"],"n":1}
+made repeater {"n":2}
+repeater model
+gone path
+gone path
+made path {"deep":[1,"b"],"n":1}
+made path {"n":2}
+path model
+gone grid
+gone grid
+made grid {"deep":[1,"b"],"n":1}
+made grid {"n":2}
+grid model
+gone list
+gone list
+made list {"deep":[1,"b"],"n":1}
+made list {"n":2}
+list model
+== plain
+gone repeater
+gone repeater
+made repeater "a"
+made repeater 2
+made repeater null
+repeater model
+gone path
+gone path
+made path "a"
+made path 2
+made path null
+path model
+gone grid
+gone grid
+made grid "a"
+made grid 2
+grid model
+gone list
+gone list
+made list "a"
+made list 2
+made list null
+list model
+== plain again
+== functions
+gone repeater
+gone repeater
+gone repeater
+made repeater undefined
+repeater model
+gone path
+gone path
+gone path
+made path undefined
+path model
+gone grid
+gone grid
+made grid undefined
+grid model
+gone list
+gone list
+gone list
+made list undefined
+list model
+== functions again
+gone repeater
+made repeater undefined
+repeater model
+gone path
+made path undefined
+path model
+gone grid
+made grid undefined
+grid model
+gone list
+made list undefined
+list model
+== objects
+gone repeater
+W file:///conformance/models/equal_array.qml:15: TypeError: Cannot convert circular structure to JSON
+repeater model
+gone path
+W file:///conformance/models/equal_array.qml:15: TypeError: Cannot convert circular structure to JSON
+path model
+gone grid
+W file:///conformance/models/equal_array.qml:15: TypeError: Cannot convert circular structure to JSON
+grid model
+gone list
+W file:///conformance/models/equal_array.qml:15: TypeError: Cannot convert circular structure to JSON
+list model
+== objects again
+gone list
+gone grid
+gone path
+gone repeater

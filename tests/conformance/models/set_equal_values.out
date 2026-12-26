@@ -1,0 +1,76 @@
+v changed [{"a":1},{"a":2}]
+copy
+v changed [{"a":1},{"a":2}]
+copy changed
+v changed [{"a":5},{"a":2}]
+same
+same changed
+numbers
+v changed [1,2]
+numbers copy
+v changed [1,2]
+numbers equal
+v changed [1,2]
+lv
+lv changed [{"a":6},{"a":2}]
+lv copy
+lv changed [{"a":6},{"a":2}]
+lv changed
+lv changed [{"a":7},{"a":2}]
+list
+model changed
+list copy
+list same
+list changed
+model changed
+list numbers
+model changed
+list number
+model changed
+list real
+list str
+list 1
+model changed
+list true
+list null
+model changed
+list undefined
+model changed
+list ['1']
+model changed
+list [1]
+list ['01']
+model changed
+list ['1.0']
+model changed
+list [1]
+model changed
+list ['a']
+model changed
+list [0]
+model changed
+list ['']
+model changed
+list [true]
+model changed
+list [null]
+model changed
+list ['']
+model changed
+list [color]
+model changed
+list ['#ff0000']
+model changed
+list {}
+model changed
+list {} same
+list {} other
+model changed
+list []
+model changed
+list []
+list [[]]
+model changed
+list [{}]
+model changed
+list [new Map]

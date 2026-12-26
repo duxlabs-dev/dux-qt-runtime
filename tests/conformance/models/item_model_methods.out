@@ -1,0 +1,56 @@
+parent QModelIndex()
+sibling QModelIndex(0,0,0x0,QQmlListModel(0xN))
+sibling bad QModelIndex()
+hasChildren true
+hasChildren i false
+setData true
+after 9b
+setData invalid false
+headerData 1
+headerData1 2
+headerData bad 10
+fetchMore undefined
+canFetchMore false
+flags bad 0
+flags none throws Error: Insufficient arguments
+checkIndex throws TypeError: Property 'checkIndex' of object QQmlListModel(0xN) is not a function
+rowCount i 0
+rowCount 2
+columnCount i 0
+match [QModelIndex(1,0,0x0,QQmlListModel(0xN))]
+match exact []
+match cs []
+match all [QModelIndex(0,0,0x0,QQmlListModel(0xN))]
+match wrap [QModelIndex(0,0,0x0,QQmlListModel(0xN))]
+match nowrap []
+contains [QModelIndex(0,0,0x0,QQmlListModel(0xN)),QModelIndex(1,0,0x0,QQmlListModel(0xN))]
+ends [QModelIndex(1,0,0x0,QQmlListModel(0xN))]
+fixed [QModelIndex(1,0,0x0,QQmlListModel(0xN))]
+regexp [QModelIndex(0,0,0x0,QQmlListModel(0xN)),QModelIndex(1,0,0x0,QQmlListModel(0xN))]
+wildcard [QModelIndex(0,0,0x0,QQmlListModel(0xN)),QModelIndex(1,0,0x0,QQmlListModel(0xN))]
+wildcard none []
+insertRow false
+insertRows false
+removeRow false
+removeRows false
+moveRow false
+submit true
+revert undefined
+sort undefined
+roleNames throws TypeError: Property 'roleNames' of object QQmlListModel(0xN) is not a function
+itemData throws TypeError: Property 'itemData' of object QQmlListModel(0xN) is not a function
+data all 9
+data default undefined
+i.parent QModelIndex()
+i.model true
+i.data b
+i.flags undefined
+i.internalId 0
+i.internalPointer undefined
+reset undefined
+index no args throws Error: Unable to determine callable overload.  Candidates are:
+    index(int,int)
+    index(int,int,QModelIndex)
+index1 throws Error: Unable to determine callable overload.  Candidates are:
+    index(int,int)
+    index(int,int,QModelIndex)

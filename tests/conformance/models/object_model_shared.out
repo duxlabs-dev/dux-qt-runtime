@@ -1,0 +1,13 @@
+added 0 a
+i added 0 a
+added 1 b
+i added 1 b
+i removed 0 a
+i removed 1 b
+i added 0 a
+i added 1 b
+2 2 true
+null a
+Error: Insufficient arguments
+null null
+gone a

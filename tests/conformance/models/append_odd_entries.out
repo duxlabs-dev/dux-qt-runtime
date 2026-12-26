@@ -1,0 +1,29 @@
+first undefined
+1 {"n":1,"s":"a"}
+number inside undefined
+4 {"n":1,"s":"a"} {"n":5,"s":""} {"n":0,"s":""} {"n":6,"s":""}
+text inside undefined
+7 {"n":1,"s":"a"} {"n":5,"s":""} {"n":0,"s":""} {"n":6,"s":""} {"n":0,"s":""} {"n":0,"s":""} {"n":0,"s":""}
+empty undefined
+7 {"n":1,"s":"a"} {"n":5,"s":""} {"n":0,"s":""} {"n":6,"s":""} {"n":0,"s":""} {"n":0,"s":""} {"n":0,"s":""}
+W file:///conformance/models/append_odd_entries.qml:3:5: QML ListModel: append: value is not an object
+number undefined
+7 {"n":1,"s":"a"} {"n":5,"s":""} {"n":0,"s":""} {"n":6,"s":""} {"n":0,"s":""} {"n":0,"s":""} {"n":0,"s":""}
+W file:///conformance/models/append_odd_entries.qml:3:5: QML ListModel: append: value is not an object
+text undefined
+7 {"n":1,"s":"a"} {"n":5,"s":""} {"n":0,"s":""} {"n":6,"s":""} {"n":0,"s":""} {"n":0,"s":""} {"n":0,"s":""}
+W file:///conformance/models/append_odd_entries.qml:3:5: QML ListModel: append: value is not an object
+null undefined
+7 {"n":1,"s":"a"} {"n":5,"s":""} {"n":0,"s":""} {"n":6,"s":""} {"n":0,"s":""} {"n":0,"s":""} {"n":0,"s":""}
+W file:///conformance/models/append_odd_entries.qml:3:5: QML ListModel: append: value is not an object
+nothing undefined
+7 {"n":1,"s":"a"} {"n":5,"s":""} {"n":0,"s":""} {"n":6,"s":""} {"n":0,"s":""} {"n":0,"s":""} {"n":0,"s":""}
+insert undefined
+9 {"n":1,"s":"a"} {"n":9,"s":""} {"n":0,"s":""} {"n":5,"s":""} {"n":0,"s":""} {"n":6,"s":""} {"n":0,"s":""} {"n":0,"s":""} {"n":0,"s":""}
+W file:///conformance/models/append_odd_entries.qml:3:5: QML ListModel: insert: value is not an object
+insert number undefined
+9 {"n":1,"s":"a"} {"n":9,"s":""} {"n":0,"s":""} {"n":5,"s":""} {"n":0,"s":""} {"n":6,"s":""} {"n":0,"s":""} {"n":0,"s":""} {"n":0,"s":""}
+W file:///conformance/models/append_odd_entries.qml:3:5: QML ListModel: insert: index 99 out of range
+insert beyond undefined
+9 {"n":1,"s":"a"} {"n":9,"s":""} {"n":0,"s":""} {"n":5,"s":""} {"n":0,"s":""} {"n":6,"s":""} {"n":0,"s":""} {"n":0,"s":""} {"n":0,"s":""}
+undefined 2 {}

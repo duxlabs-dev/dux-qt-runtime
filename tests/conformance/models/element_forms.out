@@ -1,0 +1,28 @@
+ListElement { x: 3 } | 1 false number 3
+ListElement { x: -3 } | 1 false number -3
+ListElement { x: "a" } | 1 false string a
+ListElement { x: true } | 1 false boolean true
+ListElement { x: Qt.red } | 1 false number 7
+ListElement { x: Text.AlignRight } | 1 false number 2
+ListElement { x: [] } | 1 false object 0
+ListElement { x: ListElement { y: 1 } } | 1 false object 1
+ListElement { x: [ListElement { y: 1 }, ListElement { y: 2 }] } | 1 false object 2
+ListElement { x: 1 + 2 } | 2:27 ListElement: cannot use script for property value
+ListElement { x: undefined } | 2:27 ListElement: cannot use script for property value
+ListElement { x: [1] } | 2:27 ListElement: cannot use script for property value
+ListElement { x: {} } | 2:27 ListElement: cannot use script for property value
+ListElement { x: -(4) } | 2:27 ListElement: cannot use script for property value
+ListElement { x: Item {} } | 2:30 ListElement: cannot contain nested elements
+ListElement { x: [ListElement {}, Item {}] } | 2:47 ListElement: cannot contain nested elements
+ListElement { x.y: 3 } | 2:27 ListElement: cannot contain nested elements
+ListElement { Item {} } | 2:27 ListElement: cannot contain nested elements
+ListElement { ListElement {} } | 2:27 ListElement: cannot contain nested elements
+nope: 3; ListElement { x: 3 } | 2:13 ListModel: undefined property 'nope'
+onNope: x() | 2:13 ListModel: undefined property 'onNope'
+Item {} | 2:13 ListElement: cannot contain nested elements
+W file:///conformance/models/made:2:1: QML ListModel: All ListElement declarations are empty, no roles can be created unless dynamicRoles is set.
+ListElement {} ListElement {} | 2 false undefined undefined
+W <Unknown File>: Can't assign to existing role 'x' of different type [String -> Number]
+W file:///conformance/models/made:2:1: QML ListModel: unable to enable dynamic roles as this model is not empty
+dynamicRoles: true; ListElement { x: 1 } ListElement { x: "a"; y: 2 } | 2 false number 1
+ListElement { x: 1 } dynamicRoles: false | 1 false number 1

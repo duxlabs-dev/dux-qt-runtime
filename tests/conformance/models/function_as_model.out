@@ -1,0 +1,24 @@
+start object 2 object 2 object 2 object 2 object 2
+bound object 2 object 2 object 2 object 2 object 2
+W file:///conformance/models/function_as_model.qml:6:23: Unable to assign a function to a property of any type other than var.
+W file:///conformance/models/function_as_model.qml:7:23: Unable to assign a function to a property of any type other than var.
+W file:///conformance/models/function_as_model.qml:8:23: Unable to assign a function to a property of any type other than var.
+W file:///conformance/models/function_as_model.qml:9:27: Unable to assign a function to a property of any type other than var.
+W file:///conformance/models/function_as_model.qml:10:28: Unable to assign a function to a property of any type other than var.
+W file:///conformance/models/function_as_model.qml:10:28: Unable to assign a function to a property of any type other than var.
+W file:///conformance/models/function_as_model.qml:9:27: Unable to assign a function to a property of any type other than var.
+W file:///conformance/models/function_as_model.qml:8:23: Unable to assign a function to a property of any type other than var.
+W file:///conformance/models/function_as_model.qml:7:23: Unable to assign a function to a property of any type other than var.
+W file:///conformance/models/function_as_model.qml:6:23: Unable to assign a function to a property of any type other than var.
+refused object 2 object 2 object 2 object 2 object 2
+again object 1 object 1 object 1 object 1 object 1
+list Cannot assign JavaScript function to QVariant
+list object 1 object 1 object 1 object 1 object 1
+repeater Cannot assign JavaScript function to QVariant
+repeater object 1 object 1 object 1 object 1 object 1
+path Cannot assign JavaScript function to QVariant
+path object 1 object 1 object 1 object 1 object 1
+inst Cannot assign JavaScript function to QVariant
+inst object 1 object 1 object 1 object 1 object 1
+delegates Cannot assign JavaScript function to QVariant
+delegates object 1 object 1 object 1 object 1 object 1

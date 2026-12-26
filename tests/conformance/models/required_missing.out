@@ -1,0 +1,3 @@
+file:///conformance/models/required_missing.qml:7:19: QML Component: Cannot create delegate
+W file:///conformance/models/required_missing.qml:7:26: Required property absent was not initialized
+1 null

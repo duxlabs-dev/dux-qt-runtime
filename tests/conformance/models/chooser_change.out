@@ -1,0 +1,24 @@
+added 0 A1
+added 1 B2
+added 3 A4
+start 4 [A1,B2,null,A4]
+removed 0 A1
+gone A1
+added 0 B1
+role changed 4 [B1,B2,null,A4]
+n 4 [B1,B9,null,A4]
+added 0 A7
+inserted 5 [A7,B1,B9,null,A4]
+role 5 [A7,B1,B9,null,A4]
+3 a -1 -1 -1
+removed 0 A7
+gone A7
+removed 0 B1
+removed 0 B9
+removed 0 null
+removed 0 A4
+gone A4
+added 2 A9
+added 3 third
+value 5 [null,null,A9,third,null]
+gone A9
