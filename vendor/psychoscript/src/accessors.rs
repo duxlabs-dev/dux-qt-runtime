@@ -213,6 +213,7 @@ impl Vm {
             return false;
         }
         let mut cur = Some(id);
+        let mut links = 0;
         while let Some(c) = cur {
             if c == self.realm.symbol_proto {
                 return true;
@@ -224,7 +225,7 @@ impl Vm {
             {
                 return false;
             }
-            cur = self.heap[c as usize].proto();
+            cur = self.climb(&mut links, self.heap[c as usize].proto());
         }
         false
     }
@@ -345,12 +346,13 @@ impl Vm {
     /// Whether `id` or an object on its chain ever had a program accessor (the reference's `accessorsOnChain`).
     pub(crate) fn accessors_on_chain(&self, id: Id) -> bool {
         let mut cur = Some(id);
+        let mut links = 0;
         while let Some(c) = cur {
             let o = &self.heap[c as usize];
             if o.flags & ACCESSORS != 0 {
                 return true;
             }
-            cur = o.proto();
+            cur = self.climb(&mut links, o.proto());
         }
         false
     }
@@ -358,6 +360,7 @@ impl Vm {
     /// The accessor property `key` on `id`'s chain, if the first property found there is one: its halves.
     pub(crate) fn accessor_on_chain(&self, id: Id, key: Atom) -> Option<Accessor> {
         let mut cur = Some(id);
+        let mut links = 0;
         while let Some(c) = cur {
             let o = &self.heap[c as usize];
             if let Some(p) = o.props.prop(key, &self.shapes) {
@@ -366,7 +369,7 @@ impl Vm {
             if self.has_own(c, key) {
                 return None;
             }
-            cur = o.proto();
+            cur = self.climb(&mut links, o.proto());
         }
         None
     }
@@ -418,6 +421,7 @@ impl Vm {
     /// A property as display shows it, own or inherited: a program accessor by its label (`shownProperty`).
     pub(crate) fn shown_property(&mut self, id: Id, key: Atom) -> Result<Value, &'static str> {
         let mut cur = Some(id);
+        let mut links = 0;
         while let Some(c) = cur {
             if let Some(p) = self.heap[c as usize].props.prop(key, &self.shapes) {
                 if p.flags & ACCESSOR != 0 && self.is_program_accessor(p.value()) {
@@ -428,7 +432,7 @@ impl Vm {
             if self.has_own(c, key) {
                 break;
             }
-            cur = self.heap[c as usize].proto();
+            cur = self.climb(&mut links, self.heap[c as usize].proto());
         }
         Ok(self.peek(id, key))
     }
@@ -576,11 +580,14 @@ pub(crate) fn copy_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Step, Va
         fr.set_index(vm, C_KEY_I, ki + 1);
         let k = key_atom(vm, kv)?;
         let strings_only = matches!(mode, COPY_ENTRIES | COPY_VALUES);
-        // The reference's `$OwnKeys`: strings, or strings and the iterator symbols.
-        if (k <= SYM_LAST && (strings_only || k > SYM_ASYNC_ITERATOR)) || excluded(vm, fr, k)? {
+        // The reference's `$OwnKeys`: strings, or strings and symbols.
+        if (vm.atoms.is_symbol(k) && strings_only) || excluded(vm, fr, k)? {
             continue;
         }
-        if !vm.own_slot(s, k).is_some_and(|x| x.enumerable) {
+        // Host keys already enumerate the public fields. They have no heap slots.
+        if !matches!(vm.heap[s as usize].kind, Kind::HostObject(_))
+            && !vm.own_slot(s, k).is_some_and(|x| x.enumerable)
+        {
             continue;
         }
         match vm.get_stepping(s, k)? {
@@ -799,6 +806,14 @@ impl Vm {
     /// `get_calling` with `receiver` as the `this` a program getter is called with (labeled when the read came
     /// through a labeled value).
     pub(crate) fn get_calling_with(&mut self, id: Id, key: Atom, receiver: Value) -> Res {
+        if matches!(self.heap[id as usize].kind, Kind::Proxy(_)) {
+            return self.proxy_get(id, key, receiver);
+        }
+        if let Kind::HostObject(obj) = self.heap[id as usize].kind
+            && let Some(v) = self.host_get(obj, key)?
+        {
+            return Ok(v);
+        }
         // Restored after, for the instruction whose read this is part of (a key's conversion).
         let outer = self.op_access;
         self.op_access = true;
@@ -853,6 +868,14 @@ impl Vm {
     /// code calls a function, from a frame of its own. So the getter can wait for a host call and be suspended, as the
     /// reference's getters, which its bytecode calls, can. The step's next input is the getter's result.
     pub(crate) fn get_stepping(&mut self, id: Id, key: Atom) -> Result<Got, Value> {
+        if matches!(self.heap[id as usize].kind, Kind::Proxy(_)) {
+            return self.proxy_get(id, key, Value::Obj(id)).map(Got::Value);
+        }
+        if let Kind::HostObject(obj) = self.heap[id as usize].kind
+            && let Some(v) = self.host_get(obj, key)?
+        {
+            return Ok(Got::Value(v));
+        }
         let outer = self.op_access;
         self.op_access = true;
         let v = self.get_obj(id, key);
@@ -911,6 +934,7 @@ impl Vm {
             return false;
         }
         let mut cur = Some(id);
+        let mut links = 0;
         while let Some(c) = cur {
             let o = &self.heap[c as usize];
             if let Some(p) = o.props.prop(key, &self.shapes) {
@@ -919,7 +943,7 @@ impl Vm {
             if self.has_own(c, key) {
                 return false;
             }
-            cur = o.proto();
+            cur = self.climb(&mut links, o.proto());
         }
         false
     }
@@ -944,9 +968,10 @@ impl Vm {
         o: &Value,
         key: Atom,
         v: Value,
+        sloppy: bool,
     ) -> Result<Option<Value>, Value> {
         self.op_access = true;
-        let r = self.set(o, key, v);
+        let r = self.set_computed(o, key, v, false, sloppy);
         self.op_access = false;
         r?;
         Ok(self.setter_hit.take())
@@ -963,7 +988,7 @@ impl Vm {
         computed: bool,
     ) -> Result<Option<Value>, Value> {
         self.op_access = true;
-        let r = self.set_computed(o, key, v, computed);
+        let r = self.set_computed(o, key, v, computed, false);
         self.op_access = false;
         r?;
         Ok(self.setter_hit.take())
@@ -976,9 +1001,10 @@ impl Vm {
         o: &Value,
         k: &Value,
         v: Value,
+        sloppy: bool,
     ) -> Result<Option<Value>, Value> {
         self.op_access = true;
-        let r = self.set_elem(o, k, v);
+        let r = self.write_elem(o, k, v, sloppy);
         self.op_access = false;
         r?;
         Ok(self.setter_hit.take())
@@ -1038,11 +1064,12 @@ pub(crate) fn companion_set(vm: &mut Vm, this: Value, args: &[Value], callee: Id
 fn inherits(vm: &Vm, v: &Value, owner: Id) -> bool {
     let Value::Obj(id) = v else { return false };
     let mut cur = vm.heap[*id as usize].proto();
+    let mut links = 0;
     while let Some(p) = cur {
         if p == owner {
             return true;
         }
-        cur = vm.heap[p as usize].proto();
+        cur = vm.climb(&mut links, vm.heap[p as usize].proto());
     }
     false
 }
@@ -1084,11 +1111,20 @@ impl Vm {
     /// reference's `own`): an array's live elements and `length`, a function's `name` and `length`, a built-in
     /// accessor (whose halves become its companions), or an ordinary property.
     pub(crate) fn own_slot(&mut self, id: Id, key: Atom) -> Option<OwnSlot> {
+        if key == self.names.prototype && self.plain_constructor(id) {
+            self.get_obj(id, self.names.prototype);
+        }
         let flags = self.heap[id as usize].flags;
         let index = self.atoms.index(key);
         let fixed_all = flags & (FROZEN | SEALED) != 0;
         let frozen = flags & FROZEN != 0;
         match &self.heap[id as usize].kind {
+            Kind::Array(_)
+                if index.is_some()
+                    && self.heap[id as usize]
+                        .props
+                        .find(key, &self.shapes)
+                        .is_some() => {}
             Kind::Array(items) => {
                 let (w, e, c) = self.element_attrs(id);
                 if let Some(i) = index {
@@ -1121,7 +1157,7 @@ impl Vm {
                     && !s.is_uninit()
                 {
                     return Some(OwnSlot {
-                        value: SlotValue::Data(s.get()),
+                        value: SlotValue::Data(self.argument_slot(s).get()),
                         writable: !frozen,
                         enumerable: true,
                         configurable: !fixed_all,
@@ -1161,7 +1197,15 @@ impl Vm {
             .get_at(i, &self.shapes)
             .is_some_and(|p| p.flags & PENDING_STACK != 0)
         {
-            self.fix_stack(id, key);
+            let v = self.read_stack(id, key);
+            if self.live.is_some() {
+                return Some(OwnSlot {
+                    value: SlotValue::Data(v),
+                    writable: !frozen,
+                    enumerable: false,
+                    configurable: !fixed_all,
+                });
+            }
         }
         let p = self.heap[id as usize]
             .props
@@ -1233,9 +1277,28 @@ impl Vm {
         (get, set)
     }
 
+    /// Every own key, with those of a host object that are not enumerable, which only listings ask for.
+    pub(crate) fn listed_keys(&mut self, id: Id) -> Result<Vec<Atom>, Value> {
+        let mut keys = self.own_property_keys(id)?;
+        if let Kind::HostObject(obj) = self.heap[id as usize].kind {
+            let hidden = self.class(obj.class).hidden_keys();
+            keys.extend(hidden.iter().map(|k| self.atoms.intern_static(k)));
+        }
+        Ok(keys)
+    }
+
     /// Every own key of `id`, in the reference's `ownKeys` order: elements, an array's `length`, a function's `length`
-    /// and `name`, then integer keys ascending, other strings in insertion order, and the iterator symbols.
+    /// and `name`, then integer keys ascending, other strings in insertion order, and symbols.
     pub(crate) fn own_property_keys(&mut self, id: Id) -> Result<Vec<Atom>, Value> {
+        if self.plain_constructor(id) {
+            self.get_obj(id, self.names.prototype);
+        }
+        if matches!(self.heap[id as usize].kind, Kind::Proxy(_)) {
+            return self.proxy_keys(id, false);
+        }
+        if let Kind::HostObject(obj) = self.heap[id as usize].kind {
+            return self.host_keys(obj);
+        }
         if self.is_namespace(id) {
             return self.namespace_names(id);
         }
@@ -1304,27 +1367,30 @@ impl Vm {
         let mut strs = Vec::new();
         let mut syms = Vec::new();
         for p in props.iter(&self.shapes) {
-            if leading.contains(&p.key) {
+            if leading.contains(&p.key) || self.atoms.is_private(p.key) {
                 continue;
             }
-            if p.key <= SYM_LAST {
+            if self.atoms.is_symbol(p.key) {
                 syms.push(p.key);
                 continue;
             }
             match self.atoms.index(p.key) {
                 // A sparse array's far elements are listed with its elements.
-                Some(_) if is_array => {}
+                Some(_) if is_array && flags & SPARSE != 0 => {}
                 Some(i) => ints.push((i, p.key)),
                 None => strs.push(p.key),
             }
         }
         ints.sort_unstable_by_key(|(i, _)| *i);
         // A function's integer keys come before its `length` and `name`.
-        if is_fn {
+        if is_fn || is_array {
             out.truncate(out.len() - leading.len());
         }
         out.extend(ints.into_iter().map(|(_, k)| k));
-        if is_fn {
+        if is_array && flags & ACCESSORS != 0 {
+            out.sort_by_key(|k| self.atoms.index(*k));
+        }
+        if is_fn || is_array {
             out.extend(leading.iter().copied());
         }
         out.extend(strs);
@@ -1475,9 +1541,7 @@ impl Vm {
         Err(self.type_error(&format!("Cannot redefine property: {k}")))
     }
 
-    /// ValidateAndApplyPropertyDescriptor for an own property, as the reference's `defineOwnProperty`: false where the
-    /// spec answers false, and a TypeError for what the object model cannot hold (an accessor on an array element,
-    /// elements whose attributes differ from their array's shared ones). Everything is checked before anything changes.
+    /// ValidateAndApplyPropertyDescriptor for an own property.
     pub(crate) fn define_own_property(
         &mut self,
         id: Id,
@@ -1513,12 +1577,12 @@ impl Vm {
                     && slot.writable
                     && slot.enumerable
                     && slot.configurable;
-                if let (true, SlotValue::Data(v)) = (plain, slot.value)
-                    && let Kind::Arguments(items) = &mut self.heap[id as usize].kind
-                {
-                    items[i] = Slot::pack(v);
+                if let SlotValue::Data(v) = slot.value {
+                    self.put_argument(id, i, v);
                     self.heap.mark_contained(v);
-                    return Ok(true);
+                    if plain {
+                        return Ok(true);
+                    }
                 }
                 if let Kind::Arguments(items) = &mut self.heap[id as usize].kind {
                     items[i] = Slot::UNINIT;
@@ -1682,7 +1746,7 @@ impl Vm {
         self.guard(id, key);
     }
 
-    /// An array element: elements have no slots, so only data with the array's own attributes fits.
+    /// Dense elements keep shared attributes. Other descriptors use ordinary property slots.
     fn define_element(
         &mut self,
         id: Id,
@@ -1690,21 +1754,27 @@ impl Vm {
         current: Option<OwnSlot>,
         desc: &Descriptor,
     ) -> Result<bool, Value> {
-        if desc.is_accessor() {
-            return Err(self.type_error(
-                "Accessor properties are not supported on array elements; store the value or use a plain object.",
-            ));
-        }
-        let (bw, be, bc) = current.map_or((false, false, false), |c| {
-            (c.writable, c.enumerable, c.configurable)
-        });
-        let writable = desc.writable.unwrap_or(bw);
-        let enumerable = desc.enumerable.unwrap_or(be);
-        let configurable = desc.configurable.unwrap_or(bc);
-        if (writable, enumerable, configurable) != self.element_attrs(id) {
-            return Err(self.type_error(
-                "Array elements share their attributes; only writable, enumerable and configurable equal to the array's are supported.",
-            ));
+        let slot = self.applied(current.as_ref(), desc);
+        let key = self.intern_key(&i.to_string())?;
+        if matches!(slot.value, SlotValue::Accessor(..))
+            || (slot.writable, slot.enumerable, slot.configurable) != self.element_attrs(id)
+            || self.heap[id as usize]
+                .props
+                .find(key, &self.shapes)
+                .is_some()
+        {
+            // A descriptor-backed index occupies a hole in the dense prefix.
+            if i >= self.array_len(id) {
+                self.set_obj(id, self.names.length, Value::Num((i + 1) as f64))?;
+            }
+            if let Kind::Array(items) = &mut self.heap[id as usize].kind
+                && let Some(s) = items.get_mut(i)
+            {
+                *s = Slot::UNINIT;
+            }
+            self.heap[id as usize].flags |= ACCESSORS;
+            self.write_slot(id, key, slot);
+            return Ok(true);
         }
         if current.is_none() || desc.value.is_some() {
             let key = self.intern_key(&i.to_string())?;

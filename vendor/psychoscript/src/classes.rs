@@ -83,7 +83,19 @@ impl Vm {
         self.constructing = true;
         let r = self.enter_closure(ctor, fpos, argc);
         self.constructing = false;
-        r
+        r?;
+        self.set_new_target(ctor, fpos, new_target);
+        Ok(())
+    }
+
+    /// Gives the frame of `ctor`, just pushed at `fpos`, its `new.target` if its code reads it.
+    pub(crate) fn set_new_target(&mut self, ctor: Id, fpos: usize, new_target: Id) {
+        if let Kind::Closure(c) = &self.heap[ctor as usize].kind
+            && c.proto.meta.new_target
+        {
+            let slot = fpos + 2 + c.proto.nparams as usize;
+            self.stack[slot] = Slot::pack(Value::Obj(new_target));
+        }
     }
 
     /// `Op::Class`: the constructor on top gets its prototype, and with a parent inherits from it.
@@ -102,7 +114,7 @@ impl Vm {
         let proto_of_proto = match parent {
             Some(p) => {
                 let pk = self.names.prototype;
-                match self.get_obj(p, pk) {
+                match self.get_calling(p, pk)? {
                     Value::Obj(pp) => Some(pp),
                     _ => Some(self.realm.object_proto),
                 }
@@ -130,11 +142,7 @@ impl Vm {
         let parent = self.pop();
         match parent {
             Value::Null => Err(self.type_error("Classes extending null are not supported.")),
-            Value::Obj(id)
-                if self.class_of(&parent) != 0 || self.error_ctor_proto(id).is_some() =>
-            {
-                Ok(id)
-            }
+            Value::Obj(id) if self.constructible(parent) => Ok(id),
             Value::Obj(id)
                 if matches!(self.heap[id as usize].kind, Kind::Native { ctor: true, .. }) =>
             {
@@ -157,6 +165,7 @@ impl Vm {
     }
 
     /// Whether `id` is an error type's constructor (`is_error_ctor`), as `Some(id)`.
+    #[cfg(feature = "labels")]
     pub(crate) fn error_ctor_proto(&mut self, id: Id) -> Option<Id> {
         crate::builtins::object::is_error_ctor(self, id).then_some(id)
     }
@@ -213,11 +222,14 @@ impl Vm {
         Ok(())
     }
 
-    /// A key as a function's name: `[Symbol.iterator]` for the iterator symbols.
+    /// A key as a function's name: `[x]` for `Symbol("x")`, empty for `Symbol()`.
     pub(crate) fn key_shown(&self, key: Atom) -> String {
-        match key {
-            0..=SYM_LAST => crate::ops::symbol_shown(key).to_owned(),
-            _ => self.key_text(key),
+        if !self.atoms.is_symbol(key) {
+            return self.key_text(key);
+        }
+        match self.atoms.symbol_desc(key) {
+            None | Some("") => String::new(),
+            Some(text) => format!("[{text}]"),
         }
     }
 
@@ -349,11 +361,18 @@ impl Vm {
                 self.construct_class(p, new_target, fpos, args.len())?;
                 Ok(true)
             }
-            Some(p) if self.error_ctor_proto(p).is_some() => {
+            Some(p) if self.constructible(Value::Obj(p)) => {
                 self.stack[fpos] = Slot::pack(Value::Obj(p));
                 self.new_target = Some(new_target);
                 let r = self.construct_op(args.len());
                 self.new_target = None;
+                if matches!(r, Ok(false))
+                    && let Some(o) = self.top().as_obj()
+                    && let Value::Obj(proto) = self.get_obj(new_target, self.names.prototype)
+                    && matches!(self.heap[p as usize].kind, Kind::Native { .. })
+                {
+                    self.set_prototype(o, Some(proto))?;
+                }
                 r
             }
             _ => {
@@ -447,6 +466,7 @@ impl Vm {
     #[cfg_attr(feature = "labels", inline(always))]
     fn read_with_receiver(&mut self, proto: Id, key: Atom, receiver: Value) -> Value {
         let mut cur = Some(proto);
+        let mut links = 0;
         while let Some(c) = cur {
             if let Some(p) = self.heap[c as usize].props.prop(key, &self.shapes) {
                 if p.flags & ACCESSOR == 0 {
@@ -465,7 +485,7 @@ impl Vm {
             if self.has_own(c, key) {
                 return self.get_obj(c, key);
             }
-            cur = self.heap[c as usize].proto();
+            cur = self.climb(&mut links, self.heap[c as usize].proto());
         }
         Value::Undef
     }
@@ -532,6 +552,7 @@ impl Vm {
     /// The accessor first found for `key` on `id`'s chain: its pair, or a built-in accessor (`true`).
     fn slot_on_chain(&self, id: Id, key: Atom) -> Option<(Value, bool)> {
         let mut cur = Some(id);
+        let mut links = 0;
         while let Some(c) = cur {
             if let Some(p) = self.heap[c as usize].props.prop(key, &self.shapes) {
                 if p.flags & ACCESSOR != 0 {
@@ -542,7 +563,7 @@ impl Vm {
             if self.has_own(c, key) {
                 return None;
             }
-            cur = self.heap[c as usize].proto();
+            cur = self.climb(&mut links, self.heap[c as usize].proto());
         }
         None
     }
@@ -599,8 +620,8 @@ impl Vm {
         let desc = crate::accessors::Descriptor {
             value: Some(v),
             writable: Some(true),
-            enumerable: Some(true),
-            configurable: Some(true),
+            enumerable: Some(!self.atoms.is_private(key)),
+            configurable: Some(!self.atoms.is_private(key)),
             ..Default::default()
         };
         if !self.define_own_property(id, key, &desc)? {
@@ -915,6 +936,7 @@ impl Vm {
         receiver: Value,
     ) -> (Value, bool) {
         let mut cur = Some(proto);
+        let mut links = 0;
         while let Some(c) = cur {
             if let Some(p) = self.heap[c as usize].props.prop(key, &self.shapes) {
                 if p.flags & ACCESSOR == 0 {
@@ -934,7 +956,7 @@ impl Vm {
             if self.has_own(c, key) {
                 return (self.get_obj(c, key), false);
             }
-            cur = self.heap[c as usize].proto();
+            cur = self.climb(&mut links, self.heap[c as usize].proto());
         }
         (Value::Undef, false)
     }

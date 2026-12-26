@@ -7,6 +7,8 @@ use crate::ops::Hint;
 use crate::value::{Id, Slot, Value, parse_float_prefix, to_int32};
 use crate::vm::{Res, Vm};
 
+pub(crate) mod reflect;
+pub(crate) mod weak;
 pub fn setup(vm: &mut Vm) {
     let op = vm.realm.object_proto;
     let object = vm.ctor("Object", 1, object_ctor, op, Value::Undef);
@@ -26,6 +28,7 @@ pub fn setup(vm: &mut Vm) {
             ("isSealed", 1, object_is_sealed),
             ("isExtensible", 1, object_is_extensible),
             ("getPrototypeOf", 1, object_get_prototype_of),
+            ("setPrototypeOf", 2, object_set_prototype_of),
             ("create", 2, object_create),
             ("defineProperty", 3, object_define_property),
             ("defineProperties", 2, object_define_properties),
@@ -45,6 +48,10 @@ pub fn setup(vm: &mut Vm) {
     vm.methods(
         op,
         &[
+            ("__defineGetter__", 2, legacy_getter),
+            ("__defineSetter__", 2, legacy_setter),
+            ("__lookupGetter__", 1, lookup_getter),
+            ("__lookupSetter__", 1, lookup_setter),
             ("hasOwnProperty", 1, proto_has_own_property),
             ("isPrototypeOf", 1, proto_is_prototype_of),
             ("propertyIsEnumerable", 1, proto_property_is_enumerable),
@@ -54,6 +61,24 @@ pub fn setup(vm: &mut Vm) {
         ],
     );
 
+    let proto = vm.atoms.intern_static("__proto__");
+    let get = vm.native_fn("get __proto__", 0, proto_get, Value::Undef);
+    let set = vm.native_fn("set __proto__", 1, proto_set, Value::Undef);
+    vm.define_accessor_half(op, proto, false, get, false);
+    vm.define_accessor_half(op, proto, true, set, false);
+    #[cfg(feature = "compiler")]
+    {
+        let eval = vm.native_fn("eval", 1, eval_global, Value::Undef);
+        if let Value::Obj(id) = eval {
+            vm.realm.eval = Some(id);
+        }
+        vm.global("eval", eval);
+    }
+    let global = vm.plain(op);
+    vm.realm.global_this = global;
+    vm.global("globalThis", Value::Obj(global));
+    let key = vm.atoms.intern_static("globalThis");
+    vm.define_hidden(global, key, Value::Obj(global));
     let fp = vm.realm.function_proto;
     vm.methods(
         fp,
@@ -124,6 +149,15 @@ pub fn setup(vm: &mut Vm) {
     }
     let ep = vm.realm.error_proto;
     vm.method(ep, "toString", 0, error_to_string);
+    for (i, name) in ["fileName", "lineNumber", "columnNumber"]
+        .iter()
+        .copied()
+        .enumerate()
+    {
+        let getter = vm.native_fn(name, 0, error_location, Value::Num(i as f64));
+        let k = vm.atoms.intern_static(name);
+        vm.define_accessor_half(ep, k, false, getter, false);
+    }
 
     let bp = vm.realm.boolean_proto;
     vm.ctor("Boolean", 1, boolean_ctor, bp, Value::Undef);
@@ -147,7 +181,8 @@ pub fn setup(vm: &mut Vm) {
         .insert(pk, Value::Obj(sp), FIXED, &mut vm.shapes);
     vm.define_hidden(sp, ck, Value::Obj(symbol));
     vm.global("Symbol", Value::Obj(symbol));
-    vm.heap[symbol as usize].flags |= NOT_CALLBACK;
+    vm.method(symbol, "for", 1, symbol_for);
+    vm.method(symbol, "keyFor", 1, symbol_key_for);
     vm.constant(symbol, "asyncIterator", Value::Sym(SYM_ASYNC_ITERATOR));
     vm.constant(symbol, "iterator", Value::Sym(SYM_ITERATOR));
     vm.methods(sp, &[("toString", 0, symbol_to_string)]);
@@ -180,8 +215,14 @@ pub fn setup(vm: &mut Vm) {
     let parse_float = vm.native_fn("parseFloat", 1, global_parse_float, Value::Undef);
     vm.global("parseInt", parse_int);
     vm.global("parseFloat", parse_float);
-    let is_nan = vm.native_fn("isNaN", 1, global_is_nan, Value::Undef);
-    let is_finite = vm.native_fn("isFinite", 1, global_is_finite, Value::Undef);
+    let is_nan = vm.native_fn_fast("isNaN", 1, global_is_nan, Value::Undef, FastMath::IsNaN);
+    let is_finite = vm.native_fn_fast(
+        "isFinite",
+        1,
+        global_is_finite,
+        Value::Undef,
+        FastMath::IsFinite,
+    );
     vm.global("isNaN", is_nan);
     vm.global("isFinite", is_finite);
 }
@@ -193,16 +234,49 @@ fn object_ctor(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
         Value::Undef | Value::Null => Ok(Value::Obj(vm.new_object())),
         Value::Obj(id) if !vm.is_namespace(id) => Ok(Value::Obj(id)),
         v @ Value::Token(_) => Ok(v),
-        // The reference names the host's typeof, which is "object" for a namespace.
-        v => {
-            let t = match v {
-                Value::Obj(_) => "object",
-                v => vm.type_of(&v),
-            };
-            Err(vm.type_error(&format!(
-                "Object({t}) wrapper objects are not supported; use the primitive value directly."
-            )))
+        v => vm.box_value(v),
+    }
+}
+
+impl Vm {
+    pub(crate) fn unbox(&self, v: Value) -> Value {
+        if let Value::Obj(id) = v
+            && let Kind::Boxed(s) = self.heap[id as usize].kind
+        {
+            return s.get();
         }
+        v
+    }
+    pub(crate) fn box_value(&mut self, v: Value) -> Res {
+        let p = match v {
+            Value::Str(_) => self.realm.string_proto,
+            Value::Num(_) => self.realm.number_proto,
+            Value::Bool(_) => self.realm.boolean_proto,
+            Value::Sym(_) => self.realm.symbol_proto,
+            Value::Big(_) => self.bigint_proto(),
+            _ => return Ok(v),
+        };
+        let id = self.alloc(Obj::new(Some(p), Kind::Boxed(Slot::pack(v))));
+        if let Value::Str(s) = v {
+            let n = self.text(s).encode_utf16().count();
+            if n > self.gc.max_array_len as usize {
+                return Err(self.range_error("Invalid string length"));
+            }
+            self.heap[id as usize].props.insert(
+                self.names.length,
+                Value::Num(n as f64),
+                FIXED,
+                &mut self.shapes,
+            );
+            for i in 0..n {
+                let k = self.intern_key(&i.to_string())?;
+                let x = self.get_elem(&v, &Value::Num(i as f64))?;
+                self.heap[id as usize]
+                    .props
+                    .insert(k, x, FIXED | ENUMERABLE, &mut self.shapes);
+            }
+        }
+        Ok(Value::Obj(id))
     }
 }
 
@@ -284,6 +358,12 @@ fn object_keys(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     Ok(vm.new_array(items))
 }
 
+// A QML sequence lists indices, but has no own descriptors for them or
+// length. Operations that check descriptors therefore skip the indices.
+fn qml_list(vm: &Vm, v: Value) -> bool {
+    matches!(v, Value::Obj(id) if matches!(vm.heap[id as usize].kind, Kind::HostObject(o) if o.list))
+}
+
 fn object_values(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     if let Some(r) = entries_by_frame(
         vm,
@@ -293,10 +373,14 @@ fn object_values(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     ) {
         return r;
     }
-    let items = entries_of(vm, "Object.values(...)", &arg(args, 0))?
-        .into_iter()
-        .map(|(_, v)| v)
-        .collect();
+    let mut items: Vec<_> = entries_of(vm, "Object.values(...)", &arg(args, 0))?.into_iter().map(|(_, v)| v).collect();
+    // Qt's values iterator repeats the final item at the hidden length
+    // key. Empty lists and Object.entries do not have this extra value.
+    if qml_list(vm, arg(args, 0))
+        && let Some(&last) = items.last()
+    {
+        items.push(last);
+    }
     Ok(vm.new_array(items))
 }
 
@@ -333,6 +417,12 @@ fn object_assign(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     let target = arg(args, 0);
     let t = match target {
         Value::Obj(t) if !vm.is_namespace(t) => t,
+        v if vm.live.is_some() => {
+            super::refuse_nullish(vm, &v)?;
+            let boxed = vm.box_value(v)?;
+            let Value::Obj(t) = boxed else { return Ok(boxed) };
+            t
+        }
         _ => {
             let d = super::describe_value(vm, &target);
             return Err(vm.type_error(&format!(
@@ -347,13 +437,16 @@ fn object_assign(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     }
     // Program getters on a source or setters on the target's chain: Get then Set, key by key (the reference's
     // `objectAssign`).
-    let calling = vm.accessors_on_chain(t)
-        || args
-            .iter()
-            .skip(1)
-            .any(|s| matches!(s, Value::Obj(id) if vm.heap[*id as usize].flags & ACCESSORS != 0));
+    let on_chain = vm.accessors_on_chain(t);
+    let calling = args.iter().skip(1).any(|s| match s {
+        Value::Obj(id) => {
+            vm.heap[*id as usize].flags & ACCESSORS != 0 || on_chain && !vm.assigns_data(t, *id)
+        }
+        Value::Undef | Value::Null => false,
+        _ => on_chain,
+    });
     if calling {
-        let sources = args.iter().skip(1).copied().collect();
+        let sources = args.iter().skip(1).copied().filter(|v| !qml_list(vm, *v)).collect();
         return vm.copy_by_frame(crate::accessors::COPY_ASSIGN, target, sources, &[]);
     }
     let before = vm.heap[t as usize].props.len(&vm.shapes);
@@ -366,10 +459,16 @@ fn object_assign(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
 /// `Object.assign`'s copy from each source into `t`, when no program getter or setter runs.
 fn assign_sources(vm: &mut Vm, t: Id, args: &[Value]) -> Result<(), Value> {
     for src in args.iter().skip(1) {
-        if src.is_nullish() {
+        if src.is_nullish() || qml_list(vm, *src) {
             continue;
         }
         if let Value::Obj(s) = src {
+            if (vm.live.is_some() || !vm.heap.is_contained(t))
+                && vm.assigns_data(t, *s)
+                && vm.clone_shaped(t, *s)
+            {
+                continue;
+            }
             let mut entries = vm.own_entries(*s)?;
             entries.extend(vm.own_symbol_entries(*s));
             // The reference sets the fields as they are, on a promise too.
@@ -530,7 +629,7 @@ fn object_has_own(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     fuel::with_primitives(vm, &[Hint::String], [arg(args, 1)], false, |vm, [key]| {
         let k = vm.key_of(&key)?;
         Ok(Value::Bool(match o {
-            Value::Obj(id) => vm.has_own(id, k),
+            Value::Obj(id) => !qml_list(vm, o) && vm.host_has(id, k)?,
             // A string reads as the array of its characters.
             Value::Str(s) => {
                 k == vm.names.length
@@ -702,6 +801,13 @@ fn object_define_property(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> R
     let id = require_target(vm, &arg(args, 0), "defineProperty")?;
     let key = vm.key_of(&arg(args, 1))?;
     let d = arg(args, 2);
+    if matches!(vm.heap[id as usize].kind, Kind::Proxy(_)) {
+        let v = vm.reflect("defineProperty", args)?;
+        if !vm.truthy(&v) {
+            return Err(vm.type_error("Property definition rejected"));
+        }
+        return Ok(Value::Obj(id));
+    }
     vm.reading(|vm| {
         let desc = vm.property_descriptor(&d)?;
         if vm.reads_pending() {
@@ -794,6 +900,9 @@ fn object_get_own_property_descriptor(vm: &mut Vm, _this: Value, args: &[Value],
     require_coercible(vm, &v, "getOwnPropertyDescriptor")?;
     let key = vm.key_of(&arg(args, 1))?;
     let slot = match v {
+        Value::Obj(id) if matches!(vm.heap[id as usize].kind, Kind::Proxy(_)) => {
+            return vm.reflect("getOwnPropertyDescriptor", args);
+        }
         Value::Obj(id) => vm.own_slot(id, key),
         _ => primitive_slot(vm, &v, key),
     };
@@ -851,12 +960,12 @@ fn object_get_own_property_names(vm: &mut Vm, _this: Value, args: &[Value], _: I
     }
     require_coercible(vm, &v, "getOwnPropertyNames")?;
     let keys = match v {
-        Value::Obj(id) => vm.own_property_keys(id)?,
+        Value::Obj(id) => vm.listed_keys(id)?,
         _ => primitive_keys(vm, &v)?,
     };
     let names: Vec<Value> = keys
         .into_iter()
-        .filter(|k| *k > SYM_LAST)
+        .filter(|k| !vm.atoms.is_symbol(*k))
         .map(|k| vm.atom_val(k))
         .collect();
     Ok(vm.new_array(names))
@@ -869,7 +978,7 @@ fn object_get_own_property_symbols(vm: &mut Vm, _this: Value, args: &[Value], _:
         Value::Obj(id) => vm
             .own_property_keys(id)?
             .into_iter()
-            .filter(|k| *k <= SYM_LAST)
+            .filter(|k| vm.atoms.is_symbol(*k))
             .map(Value::Sym)
             .collect(),
         _ => Vec::new(),
@@ -879,6 +988,9 @@ fn object_get_own_property_symbols(vm: &mut Vm, _this: Value, args: &[Value], _:
 
 fn object_get_prototype_of(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     Ok(match arg(args, 0) {
+        Value::Obj(id) if matches!(vm.heap[id as usize].kind, Kind::Proxy(_)) => {
+            return vm.reflect("getPrototypeOf", args);
+        }
         Value::Obj(id) if !vm.is_namespace(id) => vm.heap[id as usize]
             .proto()
             .map(Value::Obj)
@@ -934,26 +1046,20 @@ fn own_check(
     this: Value,
     args: &[Value],
     method: &str,
-    body: impl FnOnce(&mut Vm, Atom) -> bool,
+    body: impl FnOnce(&mut Vm, Atom) -> Result<bool, Value>,
 ) -> Res {
     fuel::with_primitives(vm, &[Hint::String], [arg(args, 0)], false, |vm, [key]| {
         let k = vm.key_of(&key)?;
         require_coercible(vm, &this, method)?;
-        Ok(Value::Bool(body(vm, k)))
+        Ok(Value::Bool(body(vm, k)?))
     })
 }
 
 fn proto_has_own_property(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
-    own_check(
-        vm,
-        this,
-        args,
-        "prototype.hasOwnProperty",
-        |vm, k| match this {
-            Value::Obj(id) => vm.has_own(id, k),
-            _ => primitive_slot(vm, &this, k).is_some(),
-        },
-    )
+    own_check(vm, this, args, "prototype.hasOwnProperty", |vm, k| match this {
+        Value::Obj(id) => Ok(!qml_list(vm, this) && vm.host_has(id, k)?),
+        _ => Ok(primitive_slot(vm, &this, k).is_some()),
+    })
 }
 
 /// `tag_of` of a labeled value's value, its labels seen; apart, so `tag_of` doesn't call itself.
@@ -977,6 +1083,7 @@ pub fn tag_of(vm: &Vm, v: &Value) -> &'static str {
         Value::Big(_) => "BigInt",
         Value::Token(_) => "Object",
         Value::Obj(id) => match &vm.heap[*id as usize].kind {
+            Kind::Boxed(s) => tag_of(vm, &s.get()),
             Kind::Array(_) => "Array",
             Kind::Arguments(_) => "Arguments",
             Kind::Closure(_) | Kind::Native { .. } | Kind::Bound(_) => "Function",
@@ -1033,11 +1140,12 @@ pub fn class_tag(vm: &Vm, v: &Value) -> &'static str {
         ),
     ];
     let mut cur = Some(id);
+    let mut links = 0;
     while let Some(c) = cur {
         if let Some((_, tag)) = tags.iter().find(|(t, _)| *t == Some(c)) {
             return tag;
         }
-        cur = vm.heap[c as usize].proto();
+        cur = vm.climb(&mut links, vm.heap[c as usize].proto());
     }
     match &vm.heap[id as usize].kind {
         Kind::Error(_) => "Error",
@@ -1070,6 +1178,11 @@ fn proto_to_string(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
     }
     let t = match tag {
         Value::Str(s) => format!("[object {}]", vm.text(s)),
+        _ if let Value::Obj(id) = this
+            && let Kind::HostObject(o) = vm.heap[id as usize].kind =>
+        {
+            format!("[object {}]", vm.host_tag(o)?)
+        }
         _ => format!("[object {}]", class_tag(vm, &this)),
     };
     Ok(vm.static_str(&t))
@@ -1099,11 +1212,12 @@ fn proto_is_prototype_of(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res
         Value::Token(_) => Some(vm.realm.object_proto),
         _ => None,
     };
+    let mut links = 0;
     while let Some(next) = cur {
         if next == p {
             return Ok(Value::Bool(true));
         }
-        cur = vm.heap[next as usize].proto();
+        cur = vm.climb(&mut links, vm.heap[next as usize].proto());
     }
     Ok(Value::Bool(false))
 }
@@ -1111,24 +1225,40 @@ fn proto_is_prototype_of(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res
 fn proto_property_is_enumerable(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     own_check(vm, this, args, "prototype.propertyIsEnumerable", |vm, k| {
         let Value::Obj(id) = this else {
-            return primitive_slot(vm, &this, k).is_some_and(|s| s.enumerable);
+            return Ok(primitive_slot(vm, &this, k).is_some_and(|s| s.enumerable));
         };
+        if matches!(vm.heap[id as usize].kind, Kind::Proxy(_)) {
+            let d = vm.reflect(
+                "getOwnPropertyDescriptor",
+                &[this, crate::conversion::key_value(vm, k)],
+            )?;
+            let Some(d) = d.as_obj() else {
+                return Ok(false);
+            };
+            let key = vm.atoms.intern_static("enumerable");
+            let v = vm.get_calling(d, key)?;
+            return Ok(vm.truthy(&v));
+        }
+        if let Kind::HostObject(obj) = vm.heap[id as usize].kind {
+            return Ok(!obj.list && vm.host_keys(obj)?.contains(&k));
+        }
         let o = &vm.heap[id as usize];
         // A sparse array's far elements are properties, read below.
         if let Kind::Array(items) = &o.kind
             && let Some(i) = vm.atoms.index(k)
             && items.get(i as usize).is_some_and(|s| !s.is_uninit())
         {
-            return true;
+            return Ok(true);
         }
-        o.props
+        Ok(o.props
             .prop(k, &vm.shapes)
-            .is_some_and(|p| p.flags & ENUMERABLE != 0)
+            .is_some_and(|p| p.flags & ENUMERABLE != 0))
     })
 }
 
 // ---------- Function ----------
 
+#[cfg(not(feature = "compiler"))]
 fn function_ctor(vm: &mut Vm, _this: Value, _args: &[Value], _: Id) -> Res {
     Err(vm.type_error("The Function constructor is not supported; write the function inline."))
 }
@@ -1154,23 +1284,31 @@ fn function_to_string(vm: &mut Vm, this: Value, _: &[Value], _: Id) -> Res {
 }
 
 /// A program function's source text as written; a built-in, host or bound function has none, so it gets the spec's
-/// NativeFunction form. `Function.prototype.toString` and conversions such as `String(fn)` give it.
+/// NativeFunction form, which in a live session all have, as in Qt. `Function.prototype.toString` and conversions
+/// such as `String(fn)` give it.
 pub(crate) fn function_text(vm: &mut Vm, id: Id) -> String {
     let (span, source) = match &vm.heap[id as usize].kind {
-        Kind::Closure(c) => (c.proto.meta.text, c.proto.source()),
+        Kind::Closure(c) if vm.live.is_none() => (c.proto.meta.text, c.proto.source()),
         _ => (None, 0),
     };
-    if let Some(text) =
-        span.and_then(|[start, end]| vm.source_code(source).get(start as usize..end as usize))
-    {
-        return text.to_owned();
+    let text = |[start, end]: [u32; 2]| {
+        Some(vm.source_code(source).get(start as usize..end as usize)?.to_owned())
+    };
+    if let Some(text) = span.and_then(text) {
+        return text;
     }
     let nk = vm.names.name;
-    let name = match vm.get_obj(id, nk) {
-        Value::Str(s) => vm.text(s).to_owned(),
-        _ => String::new(),
+    let name = if let Kind::HostObject(host) = vm.heap[id as usize].kind {
+        vm.host_name(host).unwrap_or_default()
+    } else {
+        match vm.get_obj(id, nk) {
+            Value::Str(s) => vm.text(s).to_owned(),
+            _ => String::new(),
+        }
     };
-    format!("function {name}() {{ [native code] }}")
+    // Qt's engine puts no space there.
+    let space = if name.is_empty() && vm.live.is_some() { "" } else { " " };
+    format!("function{space}{name}() {{ [native code] }}")
 }
 
 fn function_call(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
@@ -1246,14 +1384,23 @@ pub fn array_like(vm: &mut Vm, v: &Value) -> Result<Vec<Value>, Value> {
     let Value::Obj(id) = v else {
         return Ok(Vec::new());
     };
-    if let Kind::Array(_) = &vm.heap[*id as usize].kind {
+    if let Kind::Array(_) = &vm.heap[*id as usize].kind
+        && vm.heap[*id as usize].flags & ACCESSORS == 0
+    {
         vm.densify(*id)?;
         if let Kind::Array(items) = &vm.heap[*id as usize].kind {
             return Ok(crate::ops::without_holes(items));
         }
     }
     let lk = vm.names.length;
-    let len = vm.get_obj(*id, lk);
+    // apply uses the resumable prefetch path. Reflect and proxy traps
+    // can also call this helper outside a prefetch frame.
+    let prefetch = vm.reads.depth != 0;
+    let len = if prefetch {
+        vm.get(v, lk)?
+    } else {
+        vm.get_calling(*id, lk)?
+    };
     if_labels! {
         let len = vm.count_labeled(len, "Function.prototype.apply")?;
     }
@@ -1261,7 +1408,13 @@ pub fn array_like(vm: &mut Vm, v: &Value) -> Result<Vec<Value>, Value> {
         as usize;
     let mut out = Vec::with_capacity(n);
     for i in 0..n {
-        out.push(vm.get_elem(v, &Value::Num(i as f64))?);
+        let index = Value::Num(i as f64);
+        if prefetch {
+            out.push(vm.get_elem(v, &index)?);
+        } else {
+            let key = vm.key_of(&index)?;
+            out.push(vm.get_calling(*id, key)?);
+        }
     }
     Ok(out)
 }
@@ -1298,6 +1451,36 @@ fn function_bind(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
 }
 
 // ---------- Error ----------
+
+fn error_location(vm: &mut Vm, this: Value, _: &[Value], callee: Id) -> Res {
+    let Value::Obj(id) = this else {
+        return Ok(Value::Undef);
+    };
+    let Kind::Error(failure) = &vm.heap[id as usize].kind else {
+        return Ok(Value::Undef);
+    };
+    let field = vm.native_data(callee).as_num() as usize;
+    if let Some((file, line, column)) = (vm.live.as_ref()).and_then(|l| l.error_places.get(&id)) {
+        return Ok(match field {
+            0 => vm.string_val(file.clone()),
+            1 => Value::Num(f64::from(*line)),
+            _ => Value::Num(f64::from(*column)),
+        });
+    }
+    let site = failure
+        .as_ref()
+        .and_then(|f| f.offset.map(|at| (f.source, at)))
+        .or_else(|| vm.live.as_ref()?.error_sites.get(&id).copied());
+    let Some((source, at)) = site else {
+        return Ok(Value::Undef);
+    };
+    let (file, code, lines, map) = vm.source_info(source);
+    if field == 0 {
+        return Ok(vm.string_val(file.to_owned()));
+    }
+    let (line, column) = crate::run::line_col_with_offset(&code, at, lines, map);
+    Ok(Value::Num(if field == 1 { line } else { column } as f64))
+}
 
 fn make_error_from(vm: &mut Vm, proto: Id, message: &Value, options: &Value) -> Res {
     let id = vm.alloc(Obj::new(Some(proto), Kind::Error(None)));
@@ -1342,6 +1525,7 @@ fn error_proto(vm: &mut Vm, callee: Id, fallback: Id) -> Id {
 }
 
 /// Whether `id` is an error type's constructor, which a class may extend.
+#[cfg(feature = "labels")]
 pub(crate) fn is_error_ctor(vm: &Vm, id: Id) -> bool {
     matches!(&vm.heap[id as usize].kind, Kind::Native { f, .. }
         if std::ptr::fn_addr_eq(*f, error_ctor as crate::vm::NativeFn)
@@ -1458,15 +1642,13 @@ fn error_to_string(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
 
 fn boolean_ctor(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     if let Value::Uninit = this {
-        return Err(vm.type_error(
-            "new Boolean(...) is not supported; call Boolean(...) without new instead.",
-        ));
+        return vm.box_value(Value::Bool(vm.truthy(&arg(args, 0))));
     }
     Ok(Value::Bool(vm.truthy(&arg(args, 0))))
 }
 
 fn this_bool(vm: &mut Vm, this: &Value) -> Result<bool, Value> {
-    match this {
+    match &vm.unbox(*this) {
         Value::Bool(b) => Ok(*b),
         _ => Err(vm.type_error("Boolean.prototype method called on an incompatible receiver")),
     }
@@ -1481,15 +1663,47 @@ fn boolean_value_of(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
     Ok(Value::Bool(this_bool(vm, &this)?))
 }
 
-fn symbol_ctor(vm: &mut Vm, _this: Value, _args: &[Value], _: Id) -> Res {
-    Err(vm.type_error(
-        "Symbol is not callable; only Symbol.asyncIterator, Symbol.iterator, Symbol.toPrimitive and Symbol.toStringTag are available.",
-    ))
+fn symbol_ctor(vm: &mut Vm, _: Value, args: &[Value], _: Id) -> Res {
+    let desc = match arg(args, 0) {
+        Value::Undef => None,
+        Value::Sym(_) => return Err(vm.type_error("Cannot convert a Symbol value to a string")),
+        v => {
+            let s = vm.string_of(&v)?;
+            Some(vm.text(s).to_owned())
+        }
+    };
+    Ok(Value::Sym(vm.atoms.symbol(desc.as_deref())))
+}
+fn symbol_for(vm: &mut Vm, _: Value, args: &[Value], _: Id) -> Res {
+    let v = arg(args, 0);
+    if matches!(v, Value::Sym(_)) {
+        return Err(vm.type_error("Cannot convert a Symbol value to a string"));
+    }
+    let s = vm.string_of(&v)?;
+    let desc = vm.text(s).to_owned();
+    for (&a, &v) in &vm.global_map {
+        if matches!(v,Value::Sym(k) if k==a) && vm.atoms.symbol_desc(a) == Some(desc.as_str()) {
+            return Ok(v);
+        }
+    }
+    let a = vm.atoms.symbol(Some(&desc));
+    vm.global_map.insert(a, Value::Sym(a));
+    Ok(Value::Sym(a))
+}
+fn symbol_key_for(vm: &mut Vm, _: Value, args: &[Value], _: Id) -> Res {
+    let Value::Sym(a) = arg(args, 0) else {
+        return Err(vm.type_error("Expected a symbol"));
+    };
+    Ok(if vm.global_map.contains_key(&a) {
+        symbol_description(vm, a)
+    } else {
+        Value::Undef
+    })
 }
 
 /// The symbol a `Symbol.prototype` method is called on.
 pub(crate) fn this_symbol(vm: &mut Vm, this: &Value, name: &str) -> Result<Atom, Value> {
-    match this {
+    match &vm.unbox(*this) {
         Value::Sym(s) => Ok(*s),
         _ => Err(vm.type_error(&format!(
             "Symbol.prototype.{name} requires that 'this' be a Symbol."
@@ -1512,8 +1726,10 @@ fn symbol_to_primitive(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res 
 
 /// A symbol's `description`: `Symbol.iterator` for `Symbol(Symbol.iterator)`.
 pub(crate) fn symbol_description(vm: &mut Vm, s: Atom) -> Value {
-    let text = crate::ops::symbol_text(s);
-    vm.static_str(&text["Symbol(".len()..text.len() - 1])
+    let Some(desc) = vm.atoms.symbol_desc(s).map(str::to_owned) else {
+        return Value::Undef;
+    };
+    vm.string_val(desc)
 }
 
 /// The members `Symbol`, `Symbol.prototype` and `Object` gained with the well-known symbols, after the others: made
@@ -1522,6 +1738,25 @@ pub(crate) fn setup_symbols(vm: &mut Vm) {
     let sp = vm.realm.symbol_proto;
     let ck = vm.names.constructor;
     if let Value::Obj(symbol) = vm.get_obj(sp, ck) {
+        for (i, name) in [
+            "hasInstance",
+            "isConcatSpreadable",
+            "match",
+            "matchAll",
+            "replace",
+            "search",
+            "species",
+            "split",
+            "unscopables",
+            "dispose",
+            "asyncDispose",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let a = i as u32 + 4;
+            vm.constant(symbol, name, Value::Sym(a));
+        }
         vm.constant(symbol, "toPrimitive", Value::Sym(SYM_TO_PRIMITIVE));
         vm.constant(symbol, "toStringTag", Value::Sym(SYM_TO_STRING_TAG));
     }
@@ -1588,7 +1823,9 @@ fn json_parse(vm: &mut Vm, _this: Value, args: &[Value], callee: Id) -> Res {
 fn parse(vm: &mut Vm, c: &mut fuel::Conversions, args: &[Value], callee: Id) -> Res {
     // A plain object or an array is a value that was parsed already: it is returned unchanged, rather than its text
     // parsed ("[object Object]", or the array's elements joined).
+    // A live session parses the text, as JavaScript does.
     if let Value::Obj(id) = arg(args, 0)
+        && vm.live.is_none()
         && matches!(vm.heap[id as usize].kind, Kind::Array(_) | Kind::Ordinary)
     {
         return Ok(Value::Obj(id));
@@ -1685,7 +1922,7 @@ pub(crate) fn revive_step(
             };
             let k = vm.key_of(&k)?;
             if let Value::Undef = nv {
-                vm.delete(&val, k)?;
+                vm.delete_computed(&val, k, false, true)?;
             } else if let Value::Obj(id) = val {
                 vm.set_obj(id, k, nv)?;
             }
@@ -2065,6 +2302,7 @@ fn is_opaque(vm: &Vm, v: &Value) -> bool {
     !matches!(
         vm.heap[*id as usize].kind,
         Kind::Ordinary
+            | Kind::HostObject(_)
             | Kind::HostItems(_)
             | Kind::Error(_)
             | Kind::Arguments(_)
@@ -2089,6 +2327,7 @@ fn table_values(
     v: &Value,
     columns: &Option<Vec<String>>,
 ) -> Result<Vec<(String, Value)>, Value> {
+    vm.check_time()?;
     if let Value::Obj(id) = v
         && !matches!(vm.heap[*id as usize].kind, Kind::Array(_))
     {
@@ -2214,6 +2453,7 @@ fn console_table(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     let rows: Vec<(String, Vec<(String, Value)>)> = rows
         .into_iter()
         .map(|(index, cells)| {
+            vm.check_time()?;
             let keys = record_keys(cells.iter().map(|(k, _)| k.clone()).collect());
             let cells = keys
                 .into_iter()
@@ -2222,9 +2462,9 @@ fn console_table(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
                     (k, v.unwrap_or_default())
                 })
                 .collect();
-            (index, cells)
+            Ok((index, cells))
         })
-        .collect();
+        .collect::<Result<_, Value>>()?;
     let keys = match &columns {
         Some(c) => c.clone(),
         None => {
@@ -2317,6 +2557,17 @@ pub fn global_parse_float(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> R
     })
 }
 
+/// The tag of `isNaN` and `isFinite`, whose functions these are.
+pub(crate) fn fast_math_of(f: crate::vm::NativeFn) -> FastMath {
+    if std::ptr::fn_addr_eq(f, global_is_nan as crate::vm::NativeFn) {
+        FastMath::IsNaN
+    } else if std::ptr::fn_addr_eq(f, global_is_finite as crate::vm::NativeFn) {
+        FastMath::IsFinite
+    } else {
+        FastMath::None
+    }
+}
+
 fn global_is_nan(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     fuel::with_primitives(vm, &[Hint::Number], [arg(args, 0)], false, |vm, [v]| {
         Ok(Value::Bool(vm.number_of(&v)?.is_nan()))
@@ -2376,4 +2627,105 @@ pub(crate) fn restricted(vm: &mut Vm, _this: Value, _args: &[Value], _: Id) -> R
     Err(vm.type_error(
         "'caller' and 'arguments' are restricted function properties and cannot be accessed in this context.",
     ))
+}
+
+fn legacy_define(vm: &mut Vm, this: Value, args: &[Value], setter: bool) -> Res {
+    let id = require_target(vm, &this, "defineProperty")?;
+    let f = arg(args, 1);
+    if !vm.is_callable(&f) {
+        return Err(vm.type_error("Expected an accessor function"));
+    }
+    let k = vm.key_of(&arg(args, 0))?;
+    let desc = crate::accessors::Descriptor {
+        get: (!setter).then_some(f),
+        set: setter.then_some(f),
+        enumerable: Some(true),
+        configurable: Some(true),
+        ..Default::default()
+    };
+    vm.define_or_throw(id, k, &desc)?;
+    Ok(Value::Undef)
+}
+fn legacy_getter(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
+    legacy_define(vm, this, args, false)
+}
+fn legacy_setter(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
+    legacy_define(vm, this, args, true)
+}
+fn lookup_getter(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
+    let id = require_target(vm, &this, "__lookupGetter__")?;
+    let k = vm.key_of(&arg(args, 0))?;
+    Ok(vm
+        .accessor_on_chain(id, k)
+        .map(|a| a.get)
+        .unwrap_or_default())
+}
+fn lookup_setter(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
+    let id = require_target(vm, &this, "__lookupSetter__")?;
+    let k = vm.key_of(&arg(args, 0))?;
+    Ok(vm
+        .accessor_on_chain(id, k)
+        .map(|a| a.set)
+        .unwrap_or_default())
+}
+fn proto_get(vm: &mut Vm, this: Value, _: &[Value], id: Id) -> Res {
+    object_get_prototype_of(vm, Value::Undef, &[this], id)
+}
+fn proto_set(vm: &mut Vm, this: Value, args: &[Value], id: Id) -> Res {
+    let p = arg(args, 0);
+    if matches!(p, Value::Obj(_) | Value::Null) {
+        object_set_prototype_of(vm, Value::Undef, &[this, p], id)?;
+    }
+    Ok(Value::Undef)
+}
+fn object_set_prototype_of(vm: &mut Vm, _: Value, args: &[Value], _: Id) -> Res {
+    let o = arg(args, 0);
+    require_coercible(vm, &o, "setPrototypeOf")?;
+    let p = match arg(args, 1) {
+        Value::Null => None,
+        Value::Obj(p) => Some(p),
+        _ => return Err(vm.type_error("Expected an object or null")),
+    };
+    if let Value::Obj(id) = o {
+        if matches!(vm.heap[id as usize].kind, Kind::Proxy(_)) {
+            if !matches!(vm.reflect("setPrototypeOf", args)?, Value::Bool(true)) {
+                return Err(vm.type_error("Prototype change rejected"));
+            }
+        } else {
+            vm.set_prototype(id, p)?;
+        }
+    }
+    Ok(o)
+}
+#[cfg(feature = "compiler")]
+fn evaluate(vm: &mut Vm, code: &str) -> Res {
+    if code.trim().is_empty() {
+        return Ok(Value::Undef);
+    }
+    let module = crate::run::compile_dynamic(code, vm.stack_remaining())
+        .map_err(|e| vm.syntax_error(&e.message))?;
+    let entry = vm.load_module(&module)?;
+    let f = crate::session::make_module_entry(vm, entry);
+    vm.call(&f, Value::Undef, &[])
+}
+#[cfg(feature = "compiler")]
+fn eval_global(vm: &mut Vm, _: Value, args: &[Value], _: Id) -> Res {
+    let v = arg(args, 0);
+    let Value::Str(s) = v else { return Ok(v) };
+    let source = vm.text(s).to_owned();
+    evaluate(vm, &source)
+}
+#[cfg(feature = "compiler")]
+fn function_ctor(vm: &mut Vm, _: Value, args: &[Value], _: Id) -> Res {
+    let mut parts = Vec::new();
+    for v in args {
+        let s = vm.string_of(v)?;
+        parts.push(vm.text(s).to_owned());
+    }
+    let body = parts.pop().unwrap_or_default();
+    let params = parts.join(",");
+    evaluate(
+        vm,
+        &format!("(function anonymous({params}\n) {{\n{body}\n}})"),
+    )
 }

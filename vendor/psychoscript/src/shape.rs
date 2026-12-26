@@ -1,9 +1,9 @@
-//! Hidden-class (`Shape`) table for compact, O(1)-indexed JS object properties.
+//! Hidden-class (`Shape`) table for compact JS object properties.
 //!
 //! Each `Shape` describes an immutable insertion-ordered sequence of `(Atom, flags)` slots for plain
 //! data properties (`flags & (ACCESSOR | PENDING_STACK) == 0`, value != `Slot::UNINIT`). Objects
 //! sharing the same shape store only `8 B` [`Slot`](crate::value::Slot) values in `Props::Shaped*`
-//! while sharing key/flag metadata and any hash index once in `Vm::shapes`.
+//! while sharing key/flag metadata once in `Vm::shapes`.
 //!
 //! Transitions, total shape count, and total native byte footprint are strictly bounded
 //! ([`MAX_SHAPES`], [`MAX_SHAPE_LEN`], [`MAX_TRANSITIONS`], [`MAX_ROOT_TRANSITIONS`],
@@ -22,7 +22,7 @@
 //! 2. `Shape` descriptors store only `Atom` integer IDs (never string payloads), and live `Atom`s
 //!    are bijective with live interned strings. A shape is only entered from `ShapeId::EMPTY` via
 //!    transitions on currently-live `Atom`s, so any live object reaching a shape sees exclusively
-//!    those live `Atom`s in exact insertion order with a matching `index`.
+//!    those live `Atom`s in exact insertion order.
 //! 3. Dead shapes whose `Atom`s were freed are unreachable from any live object until those exact
 //!    `Atom` IDs are re-assigned to new live strings and traversed again from `ShapeId::EMPTY` (or
 //!    until `reclaim_dead_shapes` frees them).
@@ -39,8 +39,9 @@ pub const MAX_SHAPES: usize = 4096;
 
 /// Maximum native heap bytes owned by a VM's [`ShapeTable`] before falling back to `Dict`.
 /// Prevents adversarial dynamic-key scripts under tight `Limits::max_heap_bytes` from amplifying
-/// unbilled shape-table memory with deep shapes + hash indices.
-pub const MAX_SHAPE_BYTES: usize = 512 * 1024;
+/// unbilled shape-table memory with deep shapes. A large program has some 2000 shapes in 300 KB, and is slow once
+/// this is full: from then on each new object lists its keys itself.
+pub const MAX_SHAPE_BYTES: usize = 1024 * 1024;
 
 /// Maximum outgoing transition edges on a non-root shape before falling back to `Dict`.
 pub const MAX_TRANSITIONS: usize = 32;
@@ -49,9 +50,6 @@ pub const MAX_TRANSITIONS: usize = 32;
 /// back to `Dict`. Higher than `MAX_TRANSITIONS` so programs with many distinct object-literal
 /// shapes all get shapes, while dynamic first-key loops remain strictly bounded.
 pub const MAX_ROOT_TRANSITIONS: usize = 512;
-
-/// Slot count above which a shape builds an `FxHashMap<Atom, u16>` shared by all instances.
-const SHAPE_INDEX_THRESHOLD: usize = 12;
 
 /// Bits reserved for `Atom` in [`ShapeSlot`] (`key < (1 << 29)`).
 const SLOT_KEY_BITS: u32 = 29;
@@ -143,9 +141,6 @@ pub struct Shape {
     flags: Option<Box<ShapeFlags>>,
     /// Parent shape (`ShapeId::EMPTY` for 1-slot shapes), walked during dead-shape reclamation.
     pub parent: ShapeId,
-    /// Hash lookup index built once `keys.len() > SHAPE_INDEX_THRESHOLD`, shared across all
-    /// instances of this shape.
-    pub index: Option<Box<FxHashMap<Atom, u16>>>,
     /// Outgoing transition edges `(ShapeSlot, child_shape)` (`8 B/edge`, `-33%` vs
     /// `(Atom, u8, ShapeId)`, capped at [`MAX_TRANSITIONS`]).
     pub transitions: Vec<(ShapeSlot, ShapeId)>,
@@ -158,7 +153,6 @@ impl Shape {
             keys: Box::default(),
             flags: None,
             parent: ShapeId::EMPTY,
-            index: None,
             transitions: Vec::new(),
         }
     }
@@ -186,6 +180,15 @@ impl Shape {
         }
     }
 
+    /// Whether every slot has the default flags.
+    #[inline(always)]
+    pub fn is_plain(&self) -> bool {
+        match self.flags.as_deref() {
+            None => true,
+            Some(f) => (0..self.len()).all(|i| f.get(i) == DEFAULT_FLAGS),
+        }
+    }
+
     #[inline(always)]
     pub fn slot_at(&self, idx: usize) -> Option<(Atom, u8)> {
         self.keys.get(idx).map(|&(k, ())| (k, self.flags_at(idx)))
@@ -193,10 +196,17 @@ impl Shape {
 
     #[inline]
     pub fn find(&self, key: Atom) -> Option<usize> {
-        if let Some(idx) = &self.index {
-            return idx.get(&key).map(|&i| i as usize);
-        }
-        self.keys.iter().position(|&(k, ())| k == key)
+        // There are few enough to look at all, several at a time. An index would cost each shape on the way to a
+        // large one more than its keys do.
+        const AT_ONCE: usize = 8;
+        self.keys
+            .chunks(AT_ONCE)
+            .position(|keys| keys.iter().fold(false, |found, &(k, ())| found | (k == key)))
+            .and_then(|chunk| {
+                let from = chunk * AT_ONCE;
+                let within = self.keys[from..].iter().position(|&(k, ())| k == key)?;
+                Some(from + within)
+            })
     }
 }
 
@@ -365,12 +375,6 @@ impl ShapeTable {
         } else {
             0
         };
-        let index_bytes = if new_len > SHAPE_INDEX_THRESHOLD {
-            std::mem::size_of::<FxHashMap<Atom, u16>>()
-                .saturating_add(crate::mem_stats::hash_table_bytes::<(Atom, u16)>(new_len))
-        } else {
-            0
-        };
         let shapes_vec_growth =
             if self.free.is_empty() && self.shapes.len() == self.shapes.capacity() {
                 self.shapes
@@ -382,7 +386,6 @@ impl ShapeTable {
             };
         slots_bytes
             .saturating_add(flags_bytes)
-            .saturating_add(index_bytes)
             .saturating_add(shapes_vec_growth)
     }
 
@@ -440,7 +443,6 @@ impl ShapeTable {
                     keys: Box::new([(key, ())]),
                     flags: shape_flags,
                     parent: ShapeId::EMPTY,
-                    index: None,
                     transitions: Vec::new(),
                 },
                 extra_bytes,
@@ -496,39 +498,20 @@ impl ShapeTable {
             None
         };
 
-        let index = if keys.len() > SHAPE_INDEX_THRESHOLD {
-            let map: FxHashMap<Atom, u16> = keys
-                .iter()
-                .enumerate()
-                .map(|(i, &(k, ()))| (k, i as u16))
-                .collect();
-            Some(Box::new(map))
-        } else {
-            None
-        };
         let slots_bytes = keys.len().saturating_mul(std::mem::size_of::<(Atom, ())>());
         let flags_bytes = if shape_flags.is_some() {
             std::mem::size_of::<ShapeFlags>()
         } else {
             0
         };
-        let index_bytes = index.as_ref().map_or(0, |idx| {
-            std::mem::size_of::<FxHashMap<Atom, u16>>().saturating_add(
-                crate::mem_stats::hash_table_bytes::<(Atom, u16)>(idx.capacity()),
-            )
-        });
-
         let new_id = self.alloc_shape(
             Shape {
                 keys: keys.into_boxed_slice(),
                 flags: shape_flags,
                 parent: from,
-                index,
                 transitions: Vec::new(),
             },
-            slots_bytes
-                .saturating_add(flags_bytes)
-                .saturating_add(index_bytes),
+            slots_bytes.saturating_add(flags_bytes),
         );
 
         let old_trans_cap = self.shapes[parent_idx].transitions.capacity();
@@ -627,13 +610,6 @@ impl ShapeTable {
                 .saturating_add(crate::mem_stats::vec_bytes(&s.transitions));
             if s.flags.is_some() {
                 bytes = bytes.saturating_add(std::mem::size_of::<ShapeFlags>());
-            }
-            if let Some(idx) = &s.index {
-                bytes = bytes
-                    .saturating_add(std::mem::size_of::<FxHashMap<Atom, u16>>())
-                    .saturating_add(crate::mem_stats::hash_table_bytes::<(Atom, u16)>(
-                        idx.capacity(),
-                    ));
             }
         }
         bytes

@@ -72,6 +72,8 @@ const INDEX_THRESHOLD: usize = 12;
 pub struct DictProps {
     pub items: Vec<Prop>,
     pub index: Option<FxHashMap<Atom, u32>>,
+    /// Counts the changes, so that what was found out about them can be kept.
+    pub(crate) edits: u32,
 }
 
 impl DictProps {
@@ -80,6 +82,7 @@ impl DictProps {
         Self {
             items: Vec::with_capacity(cap),
             index: None,
+            edits: 0,
         }
     }
 
@@ -108,7 +111,7 @@ impl DictProps {
         } else {
             None
         };
-        Self { items, index }
+        Self { items, index, edits: 0 }
     }
 
     #[inline]
@@ -119,8 +122,16 @@ impl DictProps {
         self.items.iter().position(|p| p.key == key)
     }
 
+    /// An item to change.
+    #[inline]
+    fn item(&mut self, i: usize) -> &mut Prop {
+        self.edits = self.edits.wrapping_add(1);
+        &mut self.items[i]
+    }
+
     #[inline]
     fn push_new_slot(&mut self, key: Atom, slot: Slot, flags: u8) {
+        self.edits = self.edits.wrapping_add(1);
         let i = self.items.len();
         if self.items.capacity() == 0 {
             self.items.reserve_exact(2);
@@ -156,6 +167,7 @@ impl DictProps {
             return false;
         };
         self.items.remove(i);
+        self.edits = self.edits.wrapping_add(1);
         if self.index.is_some() {
             self.rebuild_index();
         }
@@ -391,8 +403,19 @@ impl Props {
         }
     }
 
+    /// The properties of an object that lists them with their keys, as the built-in ones do.
     #[inline(always)]
-    fn shaped_parts(&self) -> Option<(crate::shape::ShapeId, &[Slot])> {
+    pub(crate) fn listed(&self) -> &[Prop] {
+        match self {
+            Props::Shared(d) => &d.items,
+            Props::Boot(b) => &b.items,
+            Props::Dict(d) => &d.items,
+            _ => &[],
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn shaped_parts(&self) -> Option<(crate::shape::ShapeId, &[Slot])> {
         match self {
             Props::Shaped2 { shape, values } => Some((*shape, &values[..])),
             Props::Shaped4 { shape, values } => Some((*shape, &values[..])),
@@ -404,8 +427,13 @@ impl Props {
         }
     }
 
+    /// The values behind a shape, and room for more; none if these have no shape.
+    pub(crate) fn shaped_values(&self) -> &[Slot] {
+        self.shaped_parts().map_or(&[], |(_, values)| values)
+    }
+
     #[inline(always)]
-    fn shaped_parts_mut(&mut self) -> Option<(crate::shape::ShapeId, &mut [Slot])> {
+    pub(crate) fn shaped_parts_mut(&mut self) -> Option<(crate::shape::ShapeId, &mut [Slot])> {
         match self {
             Props::Shaped2 { shape, values } => Some((*shape, &mut values[..])),
             Props::Shaped4 { shape, values } => Some((*shape, &mut values[..])),
@@ -566,6 +594,23 @@ impl Props {
         }
     }
 
+    /// The same again only while keys and flags are the same, and values too unless they have a shape.
+    #[inline]
+    pub(crate) fn stamp(&self) -> Option<(crate::shape::ShapeId, u32)> {
+        match self {
+            Props::Dict(d) => Some((Default::default(), d.edits)),
+            // These become a dictionary with the first change.
+            Props::Shared(_) | Props::Boot(_) => Some((Default::default(), u32::MAX)),
+            _ => Some((self.shaped_parts()?.0, u32::MAX - 1)),
+        }
+    }
+
+    /// The value at a place in a shape, if these have one.
+    #[inline]
+    pub(crate) fn shaped_at(&self, i: usize) -> Option<Slot> {
+        self.shaped_parts()?.1.get(i).copied()
+    }
+
     #[inline]
     pub fn get_at(&self, i: usize, shapes: &crate::shape::ShapeTable) -> Option<Prop> {
         if let Some((shape, values)) = self.shaped_parts() {
@@ -644,6 +689,7 @@ impl Props {
                         DictProps {
                             items,
                             index: d.index.clone(),
+                            edits: 0,
                         }
                     }
                     Props::Boot(b) => {
@@ -652,6 +698,7 @@ impl Props {
                         DictProps {
                             items,
                             index: b.index.clone(),
+                            edits: 0,
                         }
                     }
                     Props::Dict(_)
@@ -722,8 +769,9 @@ impl Props {
                     return;
                 }
                 let d = self.make_dict_with_extra(0, shapes);
-                d.items[i].set_slot(slot);
-                d.items[i].flags = DEFAULT_FLAGS;
+                let p = d.item(i);
+                p.set_slot(slot);
+                p.flags = DEFAULT_FLAGS;
                 return;
             }
             self.push_new_slot(key, slot, DEFAULT_FLAGS, shapes);
@@ -752,8 +800,9 @@ impl Props {
             Props::Shared(_) | Props::Boot(_) | Props::Dict(_) => {
                 if let Some(i) = self.find(key, shapes) {
                     let d = self.make_dict_with_extra(0, shapes);
-                    d.items[i].set_slot(slot);
-                    d.items[i].flags = DEFAULT_FLAGS;
+                    let p = d.item(i);
+                    p.set_slot(slot);
+                    p.flags = DEFAULT_FLAGS;
                     return;
                 }
             }
@@ -813,6 +862,11 @@ impl Props {
         shapes: &mut crate::shape::ShapeTable,
     ) {
         self.push_new_slot(key, Slot::pack(value), flags, shapes);
+    }
+
+    /// Adds a plain property these don't have.
+    pub(crate) fn add_slot(&mut self, key: Atom, slot: Slot, shapes: &mut crate::shape::ShapeTable) {
+        self.push_new_slot(key, slot, DEFAULT_FLAGS, shapes);
     }
 
     fn push_new_slot(
@@ -998,9 +1052,9 @@ impl Props {
         match self {
             Props::Empty => unreachable!("set_slot_at on Empty"),
             Props::Inline1 { value, .. } => *value = slot,
-            Props::Dict(d) => d.items[i].set_slot(slot),
+            Props::Dict(d) => d.item(i).set_slot(slot),
             _ => {
-                self.make_dict_with_extra(0, shapes).items[i].set_slot(slot);
+                self.make_dict_with_extra(0, shapes).item(i).set_slot(slot);
             }
         }
     }
@@ -1036,12 +1090,12 @@ impl Props {
                 *flags &= !PENDING_STACK;
             }
             Props::Dict(d) => {
-                let p = &mut d.items[i];
+                let p = d.item(i);
                 p.set_slot(slot);
                 p.flags &= !PENDING_STACK;
             }
             _ => {
-                let p = &mut self.make_dict_with_extra(0, shapes).items[i];
+                let p = self.make_dict_with_extra(0, shapes).item(i);
                 p.set_slot(slot);
                 p.flags &= !PENDING_STACK;
             }
@@ -1074,11 +1128,12 @@ impl Props {
                 *f = flags;
             }
             Props::Dict(d) => {
-                d.items[i].set_slot(slot);
-                d.items[i].flags = flags;
+                let p = d.item(i);
+                p.set_slot(slot);
+                p.flags = flags;
             }
             _ => {
-                let p = &mut self.make_dict_with_extra(0, shapes).items[i];
+                let p = self.make_dict_with_extra(0, shapes).item(i);
                 p.set_slot(slot);
                 p.flags = flags;
             }
@@ -1098,6 +1153,7 @@ impl Props {
             return self.push_new(key, value, flags, shapes);
         };
         let d = self.make_dict_with_extra(1, shapes);
+        d.edits = d.edits.wrapping_add(1);
         d.items.insert(i, Prop::new(key, value, flags));
         d.rebuild_index();
     }
@@ -1408,6 +1464,7 @@ pub struct Thrown {
 
 #[derive(Clone)]
 pub struct Closure {
+    pub scope: u64,
     pub proto: Arc<FuncProto>,
     pub upvals: Arc<[u32]>,
     pub this: Slot,
@@ -2286,6 +2343,20 @@ pub enum FastMath {
     MapGet,
     MapHas,
     SetHas,
+    Pow,
+    Atan2,
+    Sign,
+    StrStartsWith,
+    StrEndsWith,
+    StrIncludes,
+    StrIndexOf,
+    StrCharAt,
+    StrToLower,
+    StrToUpper,
+    ToString,
+    DateGetTime,
+    IsFinite,
+    IsNaN,
 }
 
 #[cfg(feature = "labels")]
@@ -2333,6 +2404,11 @@ impl FastMath {
 }
 
 pub enum Kind {
+    Boxed(Slot),
+    WeakRef(Option<Id>),
+    Registry(Box<crate::builtins::object::weak::Registry>),
+    Proxy(crate::builtins::object::reflect::Proxy),
+    HostObject(crate::host_object::HostObject),
     Ordinary,
     Array(Vec<Slot>),
     Arguments(Vec<Slot>),
@@ -2746,6 +2822,11 @@ impl Obj {
                 pos: *pos,
             },
             Kind::Namespace(n) => Kind::Namespace(*n),
+            Kind::Boxed(v) => Kind::Boxed(*v),
+            Kind::WeakRef(w) => Kind::WeakRef(*w),
+            Kind::Registry(r) => Kind::Registry(r.clone()),
+            Kind::Proxy(p) => Kind::Proxy(*p),
+            Kind::HostObject(obj) => Kind::HostObject(*obj),
             Kind::HostItems(hooks) => Kind::HostItems(hooks.clone()),
             Kind::Resolvers { promise, done } => Kind::Resolvers {
                 promise: *promise,
@@ -2811,6 +2892,8 @@ impl Obj {
         match &self.kind {
             Kind::Closure(_) | Kind::Native { .. } | Kind::Bound(_) => true,
             Kind::Namespace(n) => !n.is_root(),
+            Kind::Proxy(p) => p.callable,
+            Kind::HostObject(obj) => obj.callable,
             _ => false,
         }
     }
