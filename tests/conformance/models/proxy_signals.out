@@ -1,0 +1,64 @@
+sourceModelChanged
+reset
+modelChanged
+rem 2 2
+layabout [] 1
+lay [] 1
+0 pear,banana,Apple
+ins 1 1
+append pear,kiwi,banana,Apple
+append 2 pear,kiwi,banana,Apple
+layabout [QPersistentModelIndex()] 1
+lay [QPersistentModelIndex()] 1
+dat 3 3 [1]
+set n kiwi,banana,Apple,pear
+dat 3 3 [0]
+set name kiwi,banana,Apple,PEAR
+rem 3 3
+set filtered kiwi,banana,Apple
+ins 0 0
+set unfiltered PEAR,kiwi,banana,Apple
+layabout [QPersistentModelIndex()] 0
+lay [QPersistentModelIndex()] 0
+move PEAR,kiwi,banana,Apple
+remove PEAR,kiwi,banana,Apple
+ins 4 4
+ins 2 2
+insert 2 PEAR,kiwi,x,banana,Apple,y
+rem 2 2
+ins 0 0
+layabout [] 1
+lay [] 1
+value two,PEAR,kiwi,banana,Apple,y
+rem 0 5
+ins 0 0
+layabout [] 1
+lay [] 1
+inverted x
+ins 1 3
+ins 0 2
+layabout [] 1
+lay [] 1
+enabled two,PEAR,kiwi,x,banana,Apple,y
+layabout [] 1
+lay [] 1
+order y,Apple,banana,x,kiwi,PEAR,two
+layabout [] 1
+lay [] 1
+role y,x,two,kiwi,banana,PEAR,Apple
+layabout [] 1
+lay [] 1
+sorter off x,y,Apple,PEAR,banana,kiwi,two
+dynChanged
+layabout [] 1
+lay [] 1
+sorter on y,x,two,kiwi,banana,PEAR,Apple
+ins 7 7
+static append y,x,two,kiwi,banana,PEAR,Apple,aaa
+dat 1 1 [0]
+static set y,zzz,two,kiwi,banana,PEAR,Apple,aaa
+layabout [] 1
+lay [] 1
+invalidate zzz,y,two,kiwi,banana,aaa,PEAR,Apple
+dynChanged
+dyn zzz,y,two,kiwi,banana,aaa,PEAR,Apple

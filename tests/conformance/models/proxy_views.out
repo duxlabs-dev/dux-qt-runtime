@@ -1,0 +1,138 @@
+n  pear
++ pear
+n  Apple
+i Apple 1
++ Apple
+n  fig
+i fig 2
++ fig
+n  banana
+i banana 3
++ banana
+n  pear
++ pear
+n  Apple
+i Apple 1
++ Apple
+n  fig
+i fig 2
++ fig
+n  banana
+i banana 3
++ banana
+n pear fig
+n Apple pear
+n fig banana
+n banana Apple
+n pear fig
+n Apple pear
+n fig banana
+n banana Apple
+L 0:fig(pear)0 1:pear(Apple)10 2:banana(fig)20 3:Apple(banana)30
+R 0:fig(pear)0 1:pear(Apple)10 2:banana(fig)20 3:Apple(banana)30
+=== step 0
+n pear Apple
+n Apple banana
+n fig pear
+n banana fig
+n pear Apple
+n Apple banana
+n fig pear
+n banana fig
+L 0:Apple(pear)0 1:banana(Apple)10 2:pear(fig)20 3:fig(banana)30
+R 0:Apple(pear)0 1:banana(Apple)10 2:pear(fig)20 3:fig(banana)30
+=== step 1
+n pear pear
+n Apple Apple
+n fig banana
+n pear pear
+n Apple Apple
+n fig banana
+L 0:pear(pear)0 1:Apple(Apple)10 2:banana(fig)20 3:fig(banana)30
+R 0:pear(pear)0 1:Apple(Apple)10 2:banana(fig)20 3:fig(banana)30
+=== step 2
+i Apple -1
+i banana 1
+i fig 2
+- Apple
+i Apple -1
+i banana 1
+i fig 2
+L 0:pear(pear)0 -1:Apple(Apple)10 1:banana(fig)20
+R 0:pear(pear)0 1:banana(fig)20 2:fig(banana)30
+=== step 3
+i pear -1
+i banana -1
+i fig -1
+- banana
+- fig
+- pear
+n  pear
++ pear
+n  banana
+i banana 1
++ banana
+n  fig
+i fig 2
++ fig
+i pear -1
+i banana -1
+i fig -1
+- Apple
+- fig
+- banana
+- pear
+n  pear
++ pear
+n  banana
+i banana 1
++ banana
+n  fig
+i fig 2
++ fig
+L 0:pear(pear)0 1:banana(banana)10 2:fig(fig)20
+R 0:pear(pear)0 1:banana(banana)0 2:fig(fig)0
+=== step 4
+n pear banana
+n banana pear
+n pear banana
+n banana pear
+L 0:banana(pear)0 1:pear(banana)10 2:fig(fig)20
+R 0:banana(pear)0 1:pear(banana)0 2:fig(fig)0
+=== step 5
+i banana -1
+i pear -1
+i fig -1
+- fig
+- banana
+- pear
+n  banana
++ banana
+n  pear
+i pear 1
++ pear
+n  fig
+i fig 2
++ fig
+i banana -1
+i pear -1
+i fig -1
+- banana
+- fig
+- pear
+n  banana
++ banana
+n  pear
+i pear 1
++ pear
+n  fig
+i fig 2
++ fig
+L 0:banana(banana)0 1:pear(pear)10 2:fig(fig)20
+R 0:banana(banana)0 1:pear(pear)0 2:fig(fig)0
+- fig
+- pear
+- banana
+- fig
+- pear
+- banana

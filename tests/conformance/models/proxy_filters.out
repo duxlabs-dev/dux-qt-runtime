@@ -1,0 +1,83 @@
+QQmlValueFilter(0xN) n -1 false => 
+QQmlValueFilter(0xN) n -1 false => 
+QQmlValueFilter(0xN) n -1 false => c3,a1,b2,3
+W Provided role name display doesn't exist in the model
+QQmlValueFilter(0xN) display -1 false => 
+W Provided role name zip doesn't exist in the model
+QQmlValueFilter(0xN) zip -1 false => 
+W Provided role name zip doesn't exist in the model
+QQmlValueFilter(0xN) zip -1 true => c3,a1,b2,3
+W Provided role name display doesn't exist in the model
+QQmlRangeFilter(0xN) display -1 false => 
+W Provided role name zip doesn't exist in the model
+QQmlRangeFilter(0xN) zip -1 false => 
+QQmlRangeFilter(0xN) n -1 false => c3,3
+QQmlRangeFilter(0xN) n -1 false => b2
+W Provided role name display doesn't exist in the model
+QQmlRegExpFilter(0xN) display -1 false => 
+QQmlRegExpFilter(0xN) name -1 false => c3,a1,b2
+QQmlRegExpFilter(0xN) name -1 true => c3,b2,3
+QQmlFunctionFilter(0xN) undefined -1 false => c3,a1,b2,3
+W file:///conformance/models/proxy_filters.qml:17:57: QML AllOfFilter: column is not supported on composite filters; it is always -1
+QQmlAllOfFilter(0xN) undefined -1 false => c3,a1,b2,3
+W file:///conformance/models/proxy_filters.qml:17:80: QML AnyOfFilter: column is not supported on composite filters; it is always -1
+QQmlAnyOfFilter(0xN) undefined -1 false => c3,a1,b2,3
+W file:///conformance/models/proxy_filters.qml:17:103: QML AnyOfFilter: column is not supported on composite filters; it is always -1
+QQmlAnyOfFilter(0xN) undefined -1 false => c3,a1,b2,3
+W file:///conformance/models/proxy_filters.qml:18:5: QML AllOfFilter: column is not supported on composite filters; it is always -1
+QQmlAllOfFilter(0xN) undefined -1 false => c3
+W file:///conformance/models/proxy_filters.qml:18:114: QML AllOfFilter: column is not supported on composite filters; it is always -1
+QQmlAllOfFilter(0xN) undefined -1 false => c3,a1,b2,3
+W file:///conformance/models/proxy_filters.qml:19:5: QML AnyOfFilter: column is not supported on composite filters; it is always -1
+QQmlAnyOfFilter(0xN) undefined -1 false => a1
+W file:///conformance/models/proxy_filters.qml:20:5: QML AnyOfFilter: column is not supported on composite filters; it is always -1
+QQmlAnyOfFilter(0xN) undefined -1 true => c3,a1,b2,3
+W Provided role name zip doesn't exist in the model
+W file:///conformance/models/proxy_filters.qml:21:5: QML AnyOfFilter: column is not supported on composite filters; it is always -1
+QQmlAnyOfFilter(0xN) undefined -1 false => 
+W Provided role name display doesn't exist in the model
+QQmlRoleSorter(0xN) display 0 => c3,a1,b2,3
+W Provided role name zip doesn't exist in the model
+QQmlRoleSorter(0xN) zip 0 => c3,a1,b2,3
+QQmlStringSorter(0xN) n 0 => a1,b2,c3,3
+QQmlFunctionSorter(0xN) undefined 0 => c3,a1,b2,3
+undefined undefined null undefined /(?:)/ C
+c3,3
+c3,3
+c3,a1,b2,3
+Error: Cannot assign [undefined] to QString
+n function push() { [native code] } 1
+W Provided role name zip doesn't exist in the model
+2
+ic QQmlValueFilter(0xN)
+im
+ec
+vc
+im
+rc
+im
+ic QQmlValueFilter(0xN)
+im
+ec
+vc
+im
+im
+im
+ic QQmlValueFilter(0xN)
+im
+ic QQmlRoleSorter(0xN)
+im
+pc
+ic QQmlRoleSorter(0xN)
+im
+oc
+ic QQmlRoleSorter(0xN)
+im
+ic QQmlRoleSorter(0xN)
+im
+pc
+ic QQmlRoleSorter(0xN)
+im
+oc
+ic QQmlRoleSorter(0xN)
+im

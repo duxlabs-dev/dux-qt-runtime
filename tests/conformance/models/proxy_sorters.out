@@ -1,0 +1,26 @@
+W Provided role name nope doesn't exist in the model
+W Provided role name display doesn't exist in the model
+two A2,B1,a10,a-2,b2,é
+numeric A2,B1,a10,a-2,b2,é
+punct A2,B1,a10,a-2,b2,é
+insens a10,A2,B1,a-2,b2,é
+sens A2,B1,a10,a-2,b2,é
+desc a10,B1,A2,é,b2,a-2
+prio é,b2,a10,a-2,B1,A2 2147483647 -1
+q é,A2,B1,a-2,a10,b2
+primary changed
+primary A2,B1,a10,é,a-2,b2 1 0
+primary changed
+null é,A2,B1,a-2,a10,b2
+primary changed
+other é,A2,B1,a-2,a10,b2
+bad  |  |  | a-2
+rg a-2,B1,A2,é
+ex 3 a-2,B1,A2,é
+max a-2,B1,A2
+ex 5 a-2,B1,A2
+no min b2,a10,a-2,B1,A2 undefined
+min 3 a-2,B1,A2
+over 
+text 
+6 0é

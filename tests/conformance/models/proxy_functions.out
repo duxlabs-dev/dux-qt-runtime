@@ -1,0 +1,44 @@
+W file:///conformance/models/proxy_functions.qml:33:56: QML FunctionSorter: "compare" must return int data type.
+W file:///conformance/models/proxy_functions.qml:30:56: QML FunctionSorter: "compare" parameters need to have matching types.
+W file:///conformance/models/proxy_functions.qml:29: Error: no
+W file:///conformance/models/proxy_functions.qml:29: Error: no
+W file:///conformance/models/proxy_functions.qml:29: Error: no
+W file:///conformance/models/proxy_functions.qml:29: Error: no
+W file:///conformance/models/proxy_functions.qml:29: Error: no
+true
+false
+true
+true
+false
+W file:///conformance/models/proxy_functions.qml:27:56: QML FunctionSorter: "compare" requires two parameters.
+W file:///conformance/models/proxy_functions.qml:25:56: QML FunctionSorter: The 'sort' method is deprecated and will be removed in a future version. Rename it to 'compare'.
+W file:///conformance/models/proxy_functions.qml:24:56: QML FunctionSorter: "compare" parameters must be type annotated.
+W file:///conformance/models/proxy_functions.qml:19:56: QML FunctionFilter: Parameter specified in the filter method "zz" doesn't exist in the model
+W file:///conformance/models/proxy_functions.qml:18:56: QML FunctionFilter: Parameter specified in the filter method "data" doesn't exist in the model
+a 2 pear,Apple
+b 5 pear,Apple,fig,banana,apple
+c 5 pear,Apple,fig,banana,apple
+d 5 pear,Apple,fig,banana,apple
+e 0 
+f 4 pear,Apple,banana,apple
+g 5 apple,fig,pear,banana,Apple
+h 5 pear,Apple,fig,banana,apple
+i 5 Apple,banana,pear,fig,apple
+j 5 pear,Apple,fig,banana,apple
+k 5 pear,Apple,fig,banana,apple
+l 5 pear,Apple,fig,banana,apple
+m 0 
+n 5 pear,Apple,fig,banana,apple
+o 5 pear,Apple,fig,banana,apple
+p 5 Apple,apple,banana,fig,pear
+q 5 pear,Apple,fig,banana,apple
+Apple,banana,pear,fig,apple
+pear,Apple
+Apple
+W file:///conformance/models/proxy_functions.qml:29: Error: no
+true
+Apple
+pear,Apple,fig,apple,four
+W file:///conformance/models/proxy_functions.qml:29: Error: no
+true
+Apple,fig,apple,four

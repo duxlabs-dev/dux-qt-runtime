@@ -1,0 +1,113 @@
+sourceModelChanged
+reset
+modelChanged
+z lay [] 1
+rem? 2 2 pear,Apple,fig,banana
+rem 2 2
+lay [] 1
+-- value
+rem? 0 0 pear,Apple,banana
+rem 0 0
+ins? 1 1 Apple,banana
+ins 1 1
+lay [] 1
+Apple,fig,banana
+-- same
+-- unused
+ins? 0 0 Apple,fig,banana
+ins 0 0
+lay [] 1
+-- invalidate
+lay [] 1
+-- invalidateSorter
+lay [] 1
+-- set in order
+src dat 0 [1]
+z dat 1 1 [1]
+dat 0 0 [1]
+fig,pear,banana,Apple
+-- set out of order
+src dat 0 [1]
+z lay [QPersistentModelIndex()] 1
+z dat 0 0 [1]
+dat 0 0 [1]
+pear,fig,banana,Apple
+-- set same
+-- set two
+src dat 1 [1,0]
+z lay [QPersistentModelIndex()] 1
+z dat 0 0 [1,0]
+dat 1 1 [1,0]
+both,pear,fig,banana
+-- remove 2
+src rem? 1 2
+z rem 2 2
+z rem 0 0
+rem? 1 2 pear,both,fig,banana
+rem 1 2
+src rem 1 2
+pear,banana
+-- insert
+src ins 1 4
+z ins 2 2
+z ins 1 2
+z ins 0 0
+ins? 1 4 pear,banana
+ins 1 4
+zero,pear,five,six,banana,fifty pear,five,zero,six,fifty,banana
+-- static insert
+src ins 1 2
+z ins 0 1
+ins? 1 2 pear,five,zero,six,fifty,banana
+ins 1 2
+s1,s2,zero,pear,five,six,banana,fifty
+-- static insert 0
+src ins 0 0
+z ins 0 0
+ins? 0 0 pear,s1,s2,five,zero,six,fifty,banana
+ins 0 0
+s3,s1,s2,zero,pear,five,six,banana,fifty
+-- static remove
+src rem? 2 4
+z rem 5 5
+z rem 1 2
+rem? 2 4 s3,pear,s1,s2,five,zero,six,fifty,banana
+rem 2 4
+src rem 2 4
+s3,zero,pear,six,banana,fifty
+-- off
+z lay [] 1
+s3,pear,zero,six,fifty,banana
+-- static filter value
+lay [] 1
+s3,pear,zero,six,fifty,banana
+-- static filter set
+src dat 1 [1]
+z dat 1 1 [1]
+dat 1 1 [1]
+s3,pear,zero,six,fifty,banana
+-- static filter append
+src ins 6 6
+z ins 6 6
+s3,pear,zero,six,fifty,banana
+-- static move
+z lay [QPersistentModelIndex()] 0
+lay [QPersistentModelIndex()] 0
+s3,zero,six,fifty,banana pear,s3,zero,six,fifty,banana,e5
+-- clear
+src rem? 0 6
+z rem 0 6
+rem? 0 4 s3,zero,six,fifty,banana
+rem 0 4
+src rem 0 6
+-- writes
+src ins 0 0
+z ins 0 0
+src ins 1 1
+z ins 1 1
+ins? 0 0 
+ins 0 0
+src dat 1 [0]
+z dat 1 1 [0]
+dat 0 0 [0]
+true w e5,w
