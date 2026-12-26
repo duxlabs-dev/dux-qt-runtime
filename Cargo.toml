@@ -11,6 +11,7 @@ members = [
     "crates/dux-controls",
     "crates/dux-qt-labs",
     "crates/dux-multimedia",
+    "crates/dux-pdf",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
