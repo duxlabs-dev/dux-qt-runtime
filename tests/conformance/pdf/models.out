@@ -1,0 +1,19 @@
+size 2 1
+0 string 1
+256 string 1
+257 object 200,300
+size 1 1
+0 string https://example.org/
+256 object https://example.org/
+257 object 70,20
+258 object https://example.org/
+259 number -1
+260 object 0,0
+261 number 1
+size 1 1
+0 string Second page
+256 string Second page
+257 number 0
+258 number 1
+259 object 40,50
+260 number 1

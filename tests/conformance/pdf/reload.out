@@ -1,0 +1,12 @@
+status 1 0 no error
+status 2 2 no error
+1 false 0
+selected Hello PDF
+empty 0
+status 3 2 no error
+status 0 0 no error
+status 1 0 no error
+status 4 0 incorrect password
+status 1 0 incorrect password
+status 2 2 no error
+reopened 2 2 Example

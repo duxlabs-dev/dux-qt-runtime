@@ -1,0 +1,69 @@
+%PDF-1.6
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R /Dests 5 0 R /Names << /Dests 11 0 R >> /PageLabels 14 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 15 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Annots [ << /Type /Annot /Subtype /Link /Rect [10 10 20 20] /A << /S /GoTo /D /old#20name >> >> << /Type /Annot /Subtype /Link /Rect [10 30 20 40] /A << /S /GoTo /D (section.2) >> >> << /Type /Annot /Subtype /Link /Rect [10 50 20 60] /Dest (section.1) >> << /Type /Annot /Subtype /Link /Rect [10 70 20 80] /A << /S /GoToR /F (other.pdf) /D (section.1) >> >> << /Type /Annot /Subtype /Link /Rect [10 90 20 99] /Dest (nowhere) >> ] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 150] >>
+endobj
+5 0 obj
+<< /old#20name [4 0 R /XYZ 40 100 2] >>
+endobj
+6 0 obj
+<< /Type /Outlines /First 7 0 R /Last 8 0 R /Count 2 >>
+endobj
+7 0 obj
+<< /Title (Named) /Parent 6 0 R /Next 8 0 R /Dest (section.2) >>
+endobj
+8 0 obj
+<< /Title (Lost) /Parent 6 0 R /Prev 7 0 R /Dest (nowhere) >>
+endobj
+9 0 obj
+<< /Limits [(section.1) (section.1)] /Names [(section.1) [4 0 R /FitH 100]] >>
+endobj
+10 0 obj
+<< /Limits [(section.2) (section.2)] /Names [(section.2) 13 0 R] >>
+endobj
+11 0 obj
+<< /Kids [9 0 R 10 0 R 12 0 R] >>
+endobj
+12 0 obj
+<< /Limits [(section.3) (section.3)] /Kids [11 0 R] >>
+endobj
+13 0 obj
+<< /D [15 0 R /Fit] >>
+endobj
+14 0 obj
+<< /Nums [0 << /S /r /St 3 >> 2 << /S /D /P (A-) >>] >>
+endobj
+15 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>
+endobj
+xref
+0 16
+0000000000 65535 f 
+0000000009 00000 n 
+0000000133 00000 n 
+0000000203 00000 n 
+0000000705 00000 n 
+0000000776 00000 n 
+0000000831 00000 n 
+0000000902 00000 n 
+0000000982 00000 n 
+0000001059 00000 n 
+0000001153 00000 n 
+0000001237 00000 n 
+0000001287 00000 n 
+0000001358 00000 n 
+0000001397 00000 n 
+0000001469 00000 n 
+trailer
+<< /Size 16 /Root 1 0 R >>
+startxref
+1541
+%%EOF
