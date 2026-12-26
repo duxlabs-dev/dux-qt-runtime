@@ -1,0 +1,417 @@
+# Qt 6.12.1, offscreen. Written by rich.py
+D	html	plain
+B	plain	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	one <b>two</b> <i>three</i> <u>u</u> <s>s</s> <strong>st</strong> <em>em</em> <del>d</del> <strike>k</strike>
+B	one two three u s st em d k	0 0 0 0 0 0 left 0	-	0 34 0
+F	two	13 700 0 0 0 0 0	-	-	-	-
+F	three	13 400 1 0 0 0 0	-	-	-	-
+F	u	13 400 0 1 0 0 0	-	-	-	-
+F	s	13 400 0 0 1 0 0	-	-	-	-
+F	st	13 700 0 0 0 0 0	-	-	-	-
+F	em	13 400 1 0 0 0 0	-	-	-	-
+F	d	13 400 0 0 1 0 0	-	-	-	-
+D	html	<p>one</p><p>two</p>
+B	one	12 12 0 0 0 0 left 0	-	0 17 0
+B	two	12 12 0 0 0 0 left 0	-	29 17 0
+D	html	<p>one</p>two<p>three</p>
+B	one	12 12 0 0 0 0 left 0	-	0 17 0
+B	two	0 0 0 0 0 0 left 0	-	29 17 0
+B	three	12 12 0 0 0 0 left 0	-	58 17 0
+D	html	a<br/>b<br><br>c
+B	a\lb\l\lc	0 0 0 0 0 0 left 0	-	0 68 0
+D	html	<p>a<br></p>b
+B	a\l	12 12 0 0 0 0 left 0	-	0 34 0
+B	b	0 0 0 0 0 0 left 0	-	46 17 0
+D	html	a<br>
+B	a\l	0 0 0 0 0 0 left 0	-	0 34 0
+D	html	<br>a
+B	\la	0 0 0 0 0 0 left 0	-	0 34 0
+D	html	<h1>A</h1>text<h2>B</h2><h3>C</h3><h4>D</h4><h5>E</h5><h6>F</h6>
+B	A	18 12 0 0 0 0 left 0	-	0 33 0
+F	A	26 700 0 0 0 0 0	-	-	-	-
+B	text	0 0 0 0 0 0 left 0	-	45 17 0
+B	B	16 12 0 0 0 0 left 0	-	78 26 0
+F	B	19.5 700 0 0 0 0 0	-	-	-	-
+B	C	14 12 0 0 0 0 left 0	-	118 21 0
+F	C	15.6 700 0 0 0 0 0	-	-	-	-
+B	D	12 12 0 0 0 0 left 0	-	151 17 0
+F	D	13 700 0 0 0 0 0	-	-	-	-
+B	E	12 4 0 0 0 0 left 0	-	180 13 0
+F	E	10.4 700 0 0 0 0 0	-	-	-	-
+B	F	0 0 0 0 0 0 left 0	-	197 17 0
+D	html	<ul><li>one</li><li>two</li></ul>
+B	one	12 0 0 0 0 1 left 0	disc	0 17 40
+B	two	0 12 0 0 0 1 left 0	disc	17 17 40
+D	html	before<ul><li>one</li><li>two</li></ul>after
+B	before	0 0 0 0 0 0 left 0	-	0 17 0
+B	one	12 0 0 0 0 1 left 0	disc	29 17 40
+B	two	0 12 0 0 0 1 left 0	disc	46 17 40
+B	after	0 0 0 0 0 0 left 0	-	75 17 0
+D	html	<p>before</p><ol><li>one</li><li>two</li></ol><p>after</p>
+B	before	12 12 0 0 0 0 left 0	-	0 17 0
+B	one	12 0 0 0 0 1 left 0	1.	29 17 40
+B	two	0 12 0 0 0 1 left 0	2.	46 17 40
+B	after	12 12 0 0 0 0 left 0	-	75 17 0
+D	html	<ul><li>a<ul><li>b</li><li>c</li></ul></li><li>d</li></ul>
+B	a	12 0 0 0 0 1 left 0	disc	0 17 40
+B	b	0 0 0 0 0 2 left 0	disc	17 17 80
+B	c	0 0 0 0 0 2 left 0	disc	34 17 80
+B	d	0 12 0 0 0 1 left 0	disc	51 17 40
+D	html	<ul><li>a</li><ul><li>b<ul><li>c</li></ul></li></ul></ul>x
+B	a	12 0 0 0 0 1 left 0	disc	0 17 40
+B	b	0 0 0 0 0 2 left 0	disc	17 17 80
+B	c	0 0 0 0 0 3 left 0	disc	34 17 120
+B	x	0 0 0 0 0 0 left 0	-	51 17 0
+D	html	<ol type="a"><li>x</li><li>y</li></ol><ol type="I"><li>x</li></ol><ul type="square"><li>x</li></ul>
+B	x	12 0 0 0 0 1 left 0	a.	0 17 40
+B	y	0 12 0 0 0 1 left 0	b.	17 17 40
+B	x	12 12 0 0 0 1 left 0	I.	46 17 40
+B	x	12 12 0 0 0 1 left 0	square	75 17 40
+D	html	<ol start="4"><li>x</li><li>y</li></ol>
+B	x	12 0 0 0 0 1 left 0	4.	0 17 40
+B	y	0 12 0 0 0 1 left 0	5.	17 17 40
+D	html	<ul><li><p>one</p></li><li><p>two</p><p>three</p></li></ul>
+B	one	12 12 0 0 0 1 left 0	disc	0 17 40
+B	two	12 12 0 0 0 1 left 0	disc	29 17 40
+B	three	12 12 0 0 0 1 left 0	-	58 17 40
+D	html	<ul><li></li><li>x</li></ul>
+B	x	12 12 0 0 0 1 left 0	disc	0 17 40
+D	html	<a href="x">link</a> after
+B	link after	0 0 0 0 0 0 left 0	-	0 17 0
+F	link	13 400 0 1 0 0 0	#ff0000ff	-	x	-
+D	html	<a href="x?a=1&amp;b" style="text-decoration:none; color:#ff0000;">link</a> after
+B	link after	0 0 0 0 0 0 left 0	-	0 17 0
+F	link	13 400 0 0 0 0 0	#ffff0000	-	x?a=1&b	-
+D	html	<a name="x">anchor</a>
+B	anchor	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	<span style="color:red">c</span><span style="font-weight:bold">b</span><span style="font-weight:600">w</span><span style="font-style:italic">i</span>
+B	cbwi	0 0 0 0 0 0 left 0	-	0 17 0
+F	c	13 400 0 0 0 0 0	#ffff0000	-	-	-
+F	b	13 700 0 0 0 0 0	-	-	-	-
+F	w	13 600 0 0 0 0 0	-	-	-	-
+F	i	13 400 1 0 0 0 0	-	-	-	-
+D	html	<span style="font-size:22px">px</span><span style="font-size:15pt">pt</span><span style="font-size:large">l</span><span style="font-size:x-small">s</span>
+B	pxptls	0 0 0 0 0 0 left 0	-	0 28 0
+F	px	22 400 0 0 0 0 0	-	-	-	-
+F	pt	20 400 0 0 0 0 0	-	-	-	-
+F	l	15.6 400 0 0 0 0 0	-	-	-	-
+D	html	<span style="text-decoration:underline">u</span><span style="text-decoration:line-through">s</span><span style="background-color:#ffff00">bg</span>
+B	usbg	0 0 0 0 0 0 left 0	-	0 17 0
+F	u	13 400 0 1 0 0 0	-	-	-	-
+F	s	13 400 0 0 1 0 0	-	-	-	-
+F	bg	13 400 0 0 0 0 0	-	#ffffff00	-	-
+D	html	<span style="font-family:'DM Serif Display'">f</span><font face="DM Serif Display">g</font>
+B	fg	0 0 0 0 0 0 left 0	-	0 18 0
+D	html	<font color="#00ff00" size="5">big</font><font size="+1">p</font><font size="1">s</font><font size=2>two</font>
+B	bigpstwo	0 0 0 0 0 0 left 0	-	0 26 0
+F	big	19.5 400 0 0 0 0 0	#ff00ff00	-	-	-
+F	p	15.6 400 0 0 0 0 0	-	-	-	-
+F	s	9.1 400 0 0 0 0 0	-	-	-	-
+F	two	10.4 400 0 0 0 0 0	-	-	-	-
+D	html	<div>a</div><div>b</div>
+B	a	0 0 0 0 0 0 left 0	-	0 17 0
+B	b	0 0 0 0 0 0 left 0	-	17 17 0
+D	html	<div>a<div>b</div>c</div>
+B	a	0 0 0 0 0 0 left 0	-	0 17 0
+B	bc	0 0 0 0 0 0 left 0	-	17 17 0
+D	html	<div><p>a</p></div><div>b</div>
+B	a	12 12 0 0 0 0 left 0	-	0 17 0
+B	b	0 0 0 0 0 0 left 0	-	29 17 0
+D	html	  a   b  
+B	a b 	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	<b> a </b> b
+B	a b	0 0 0 0 0 0 left 0	-	0 17 0
+F	a 	13 700 0 0 0 0 0	-	-	-	-
+D	html	a<b> b </b>c
+B	a b c	0 0 0 0 0 0 left 0	-	0 17 0
+F	 b 	13 700 0 0 0 0 0	-	-	-	-
+D	html	<p> a </p> <p> b </p>
+B	a 	12 12 0 0 0 0 left 0	-	0 17 0
+B	b 	12 12 0 0 0 0 left 0	-	29 17 0
+D	html	<p></p>
+B		0 0 0 0 0 0 left 0	-	0 17 0
+D	html	a<p></p>b
+B	a	0 0 0 0 0 0 left 0	-	0 17 0
+B	b	0 0 0 0 0 0 left 0	-	17 17 0
+D	html	<p>&nbsp;</p>x
+B	\s	12 12 0 0 0 0 left 0	-	0 17 0
+B	x	0 0 0 0 0 0 left 0	-	29 17 0
+D	html	<pre>a  b\nc</pre>
+B	a  b	12 0 0 0 0 0 left 1	-	0 16 0
+B	c	0 12 0 0 0 0 left 1	-	16 16 0
+D	html	x<pre>a\n</pre>y
+B	x	0 0 0 0 0 0 left 0	-	0 17 0
+B	a	12 12 0 0 0 0 left 1	-	29 16 0
+B	y	0 0 0 0 0 0 left 0	-	57 17 0
+D	html	<code>a</code> <tt>b</tt> <kbd>c</kbd>
+B	a b c	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	a<hr>b
+B	a	0 0 0 0 0 0 left 0	-	0 17 0
+B		0 0 0 0 0 0 left 0	-	17 17 0
+B	b	0 0 0 0 0 0 left 0	-	34 17 0
+D	html	<hr>
+B		0 0 0 0 0 0 left 0	-	0 17 0
+D	html	<blockquote>q</blockquote>
+B	q	12 12 40 40 0 0 left 0	-	0 17 40
+D	html	a<blockquote>q<p>r</p></blockquote>b
+B	a	0 0 0 0 0 0 left 0	-	0 17 0
+B	q	12 12 40 40 0 0 left 0	-	29 17 40
+B	r	12 12 40 40 0 0 left 0	-	58 17 40
+B	b	0 0 0 0 0 0 left 0	-	87 17 0
+D	html	<center>c</center><p align="right">r</p><p style="text-align:center">s</p><div align="center">d</div>
+B	c	0 0 0 0 0 0 center 0	-	0 17 0
+B	r	12 12 0 0 0 0 right 0	-	29 17 0
+B	s	12 12 0 0 0 0 center 0	-	58 17 0
+B	d	0 0 0 0 0 0 center 0	-	87 17 0
+D	html	x<sup>2</sup><sub>3</sub>
+B	x23	0 0 0 0 0 0 left 0	-	0 17 0
+F	2	13 400 0 0 0 0 0	-	-	-	super
+F	3	13 400 0 0 0 0 0	-	-	-	sub
+D	html	<big>b</big><small>s</small>
+B	bs	0 0 0 0 0 0 left 0	-	0 21 0
+F	b	15.6 400 0 0 0 0 0	-	-	-	-
+F	s	10.4 400 0 0 0 0 0	-	-	-	-
+D	html	&lt;tag&gt; &amp; &quot;q&quot; &copy; &hellip; &#65; &unknown; &euro; AT&T a & b
+B	<tag> & "q" © … A &unknown; € AT&T a & b	0 0 0 0 0 0 left 0	-	0 51 0
+D	html	a<!-- c -->b
+B	ab	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	<foo>x</foo><script>no</script><style>p{color:red}</style>y
+B	xy	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	<html><head><title>t</title></head><body>x</body></html>
+B	x	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	<p style="margin-top:0px;margin-bottom:5px;margin-left:10px">a</p><p style="margin:2px">b</p>
+B	a	0 5 10 0 0 0 left 0	-	0 17 10
+B	b	2 2 2 2 0 0 left 0	-	22 17 2
+D	html	<dl><dt>t</dt><dd>d</dd></dl>
+B	t	8 0 0 0 0 0 left 0	-	0 17 0
+B	d	0 8 30 0 0 0 left 0	-	17 17 30
+D	html	<b>unclosed <i>both</b> x</i> y
+B	unclosed both x y	0 0 0 0 0 0 left 0	-	0 17 0
+F	unclosed 	13 700 0 0 0 0 0	-	-	-	-
+F	both	13 700 1 0 0 0 0	-	-	-	-
+D	html	<p>one<p>two
+B	one	12 12 0 0 0 0 left 0	-	0 17 0
+B	two	12 12 0 0 0 0 left 0	-	29 17 0
+D	html	<li>x</li>
+B	x	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	<h1>a <a href="u">b</a></h1>
+B	a b	18 12 0 0 0 0 left 0	-	0 33 0
+F	a 	26 700 0 0 0 0 0	-	-	-	-
+F	b	26 700 0 1 0 0 0	#ff0000ff	-	u	-
+D	html	a\nb
+B	a b	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	a&#10;b
+B	a b	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	<a href="x"><b>l</b></a>
+B	l	0 0 0 0 0 0 left 0	-	0 17 0
+F	l	13 700 0 1 0 0 0	#ff0000ff	-	x	-
+D	html	<b>x<p>y</p></b>z
+B	x	0 0 0 0 0 0 left 0	-	0 17 0
+F	x	13 700 0 0 0 0 0	-	-	-	-
+B	y	12 12 0 0 0 0 left 0	-	29 17 0
+F	y	13 700 0 0 0 0 0	-	-	-	-
+B	z	0 0 0 0 0 0 left 0	-	58 17 0
+D	html	<p>The quick brown fox jumps over</p><p>the lazy dog</p>
+B	The quick brown fox jumps over	12 12 0 0 0 0 left 0	-	0 34 0
+B	the lazy dog	12 12 0 0 0 0 left 0	-	46 17 0
+D	html	<ul><li>The quick brown fox jumps over</li></ul>
+B	The quick brown fox jumps over	12 12 0 0 0 1 left 0	disc	0 51 40
+D	html	<span>a</span> <span>b</span>
+B	a b	0 0 0 0 0 0 left 0	-	0 17 0
+D	html	<p>a</p>\n\n<p>b</p>
+B	a 	12 12 0 0 0 0 left 0	-	0 17 0
+B	b	12 12 0 0 0 0 left 0	-	29 17 0
+D	html	<br/><p>x</p>
+B	\l	0 0 0 0 0 0 left 0	-	0 34 0
+B	x	12 12 0 0 0 0 left 0	-	46 17 0
+D	html	<u>a <a href="q" style="text-decoration:none">b</a></u>
+B	a b	0 0 0 0 0 0 left 0	-	0 17 0
+F	a 	13 400 0 1 0 0 0	-	-	-	-
+F	b	13 400 0 0 0 0 0	#ff0000ff	-	q	-
+D	html	<table><tr><td>a</td><td>b</td></tr></table>
+B		0 0 0 0 0 0 left 0	-	0 17 0
+B	a	0 0 0 0 0 0 left 0	-	2 17 0
+B	b	0 0 0 0 0 0 left 0	-	2 17 0
+B		0 0 0 0 0 0 left 0	-	4 17 23
+D	html	<span style="color:rgb(255, 0, 0)">r</span><span style="color:rgba(0,0,255,0.5)">a</span><span style="COLOR:Blue">b</span>
+B	rab	0 0 0 0 0 0 left 0	-	0 17 0
+F	r	13 400 0 0 0 0 0	#ffff0000	-	-	-
+F	a	13 400 0 0 0 0 0	#7f0000ff	-	-	-
+F	b	13 400 0 0 0 0 0	#ff0000ff	-	-	-
+D	html	<p style="line-height:150%">x</p>
+B	x	12 12 0 0 0 0 left 0	-	0 17 0
+D	html	<img src="x.png" width="20" height="10">y
+B	￼y	0 0 0 0 0 0 left 0	-	0 17 0
+D	md	plain
+B	plain	0 0 0 0 0 0 left 0	-	0 17 0
+D	md	one **two** *three* _four_ __five__ ***six*** ~~seven~~
+B	one two three four five six seven	0 0 0 0 0 0 left 0	-	0 34 0
+F	two	13 700 0 0 0 0 0	-	-	-	-
+F	three	13 400 1 0 0 0 0	-	-	-	-
+F	four	13 400 0 1 0 0 0	-	-	-	-
+F	five	13 400 0 1 0 0 0	-	-	-	-
+F	six	13 700 1 0 0 0 0	-	-	-	-
+F	seven	13 400 0 0 1 0 0	-	-	-	-
+D	md	one\n\ntwo
+B	one	0 0 0 0 0 0 left 0	-	0 17 0
+B	two	0 0 0 0 0 0 left 0	-	17 17 0
+D	md	one\ntwo
+B	one two	0 0 0 0 0 0 left 0	-	0 17 0
+D	md	one  \ntwo
+B	one	0 0 0 0 0 0 left 0	-	0 17 0
+B	two	0 0 0 0 0 0 left 0	-	17 17 0
+D	md	one\\\ntwo
+B	one	0 0 0 0 0 0 left 0	-	0 17 0
+B	two	0 0 0 0 0 0 left 0	-	17 17 0
+D	md	# A\ntext\n## B\n### C\n#### D\n##### E\n###### F
+B	A	0 0 0 0 0 0 left 0	-	0 33 0
+F	A	26 700 0 0 0 0 0	-	-	-	-
+B	text	0 0 0 0 0 0 left 0	-	33 17 0
+B	B	0 0 0 0 0 0 left 0	-	50 26 0
+F	B	19.5 700 0 0 0 0 0	-	-	-	-
+B	C	0 0 0 0 0 0 left 0	-	76 21 0
+F	C	15.6 700 0 0 0 0 0	-	-	-	-
+B	D	0 0 0 0 0 0 left 0	-	97 17 0
+F	D	13 700 0 0 0 0 0	-	-	-	-
+B	E	0 0 0 0 0 0 left 0	-	114 13 0
+F	E	10.4 700 0 0 0 0 0	-	-	-	-
+B	F	0 0 0 0 0 0 left 0	-	127 12 0
+F	F	9.1 700 0 0 0 0 0	-	-	-	-
+D	md	Head\n===\ntext\n\nSub\n---\nx
+B	Head	0 0 0 0 0 0 left 0	-	0 33 0
+F	Head	26 700 0 0 0 0 0	-	-	-	-
+B	text	0 0 0 0 0 0 left 0	-	33 17 0
+B	Sub	0 0 0 0 0 0 left 0	-	50 26 0
+F	Sub	19.5 700 0 0 0 0 0	-	-	-	-
+B	x	0 0 0 0 0 0 left 0	-	76 17 0
+D	md	- one\n- two
+B	one	0 0 0 0 0 1 left 0	disc	0 17 40
+B	two	0 0 0 0 0 1 left 0	disc	17 17 40
+D	md	before\n- one\n- two\n\nafter
+B	before	0 0 0 0 0 0 left 0	-	0 17 0
+B	one	0 0 0 0 0 1 left 0	disc	17 17 40
+B	two	0 0 0 0 0 1 left 0	disc	34 17 40
+B	after	0 0 0 0 0 0 left 0	-	51 17 0
+D	md	* a\n  * b\n    * c\n* d
+B	a	0 0 0 0 0 1 left 0	circle	0 17 40
+B	b	0 0 0 0 0 2 left 0	circle	17 17 80
+B	c	0 0 0 0 0 3 left 0	circle	34 17 120
+B	d	0 0 0 0 0 1 left 0	circle	51 17 40
+D	md	1. one\n2. two
+B	one	0 0 0 0 0 1 left 0	1.	0 17 40
+B	two	0 0 0 0 0 1 left 0	2.	17 17 40
+D	md	3) x\n4) y
+B	x	0 0 0 0 0 1 left 0	3)	0 17 40
+B	y	0 0 0 0 0 1 left 0	4)	17 17 40
+D	md	- a\n\n- b
+B	a	0 0 0 0 0 1 left 0	disc	0 17 40
+B	b	0 0 0 0 0 1 left 0	disc	17 17 40
+D	md	`code` x
+B	code x	0 0 0 0 0 0 left 0	-	0 17 0
+F	code	13 400 0 0 0 0 1	-	-	-	-
+D	md	a ``b`c`` d
+B	a b`c d	0 0 0 0 0 0 left 0	-	0 17 0
+F	b`c	13 400 0 0 0 0 1	-	-	-	-
+D	md	[link](http://x) after
+B	link after	0 0 0 0 0 0 left 0	-	0 17 0
+F	link	13 400 0 0 0 0 0	#ff0000ff	-	http://x	-
+D	md	[t](x "title")
+B	t	0 0 0 0 0 0 left 0	-	0 17 0
+F	t	13 400 0 0 0 0 0	#ff0000ff	-	x	-
+D	md	<http://a.b> x
+B	http://a.b x	0 0 0 0 0 0 left 0	-	0 17 0
+F	http://a.b	13 400 0 0 0 0 0	#ff0000ff	-	http://a.b	-
+D	md	http://a.b x
+B	http://a.b x	0 0 0 0 0 0 left 0	-	0 17 0
+F	http://a.b	13 400 0 0 0 0 0	#ff0000ff	-	http://a.b	-
+D	md	http://localhost:8080 and https://kde.org
+B	http://localhost:8080 and https://kde.org	0 0 0 0 0 0 left 0	-	0 51 0
+F	https://kde.org	13 400 0 0 0 0 0	#ff0000ff	-	https://kde.org	-
+D	md	xhttp://a.b http://c.d
+B	xhttp://a.b http://c.d	0 0 0 0 0 0 left 0	-	0 17 0
+F	http://c.d	13 400 0 0 0 0 0	#ff0000ff	-	http://c.d	-
+D	md	![alt](x.png)
+B	￼	0 0 0 0 0 0 left 0	-	0 0 0
+D	md	![`x`](x.png)
+B	￼	0 0 0 0 0 0 left 0	-	0 0 0
+D	md	> quote
+B	quote	0 0 40 40 0 0 left 0	-	0 17 40
+D	md	> a\n> b\n\nc
+B	a b	0 0 40 40 0 0 left 0	-	0 17 40
+B	c	0 0 0 0 0 0 left 0	-	17 17 0
+D	md	```\na\nb\n```
+B	a	0 0 0 0 0 0 left 1	-	0 16 0
+B	b	0 0 0 0 0 0 left 1	-	16 16 0
+D	md	```rust\nlet a;\n```\nx
+B	let a;	0 0 0 0 0 0 left 1	-	0 16 0
+B	x	0 0 0 0 0 0 left 0	-	16 17 0
+D	md	    code\n    b
+B	code	0 0 0 0 0 0 left 0	-	0 16 0
+B	b	0 0 0 0 0 0 left 0	-	16 16 0
+D	md	a\n\n---\n\nb
+B	a	0 0 0 0 0 0 left 0	-	0 17 0
+B		0 0 0 0 0 0 left 0	-	17 17 0
+B	b	0 0 0 0 0 0 left 0	-	34 17 0
+D	md	a \\* b \\_ c
+B	a * b _ c	0 0 0 0 0 0 left 0	-	0 17 0
+D	md	2 * 3 * 4
+B	2 * 3 * 4	0 0 0 0 0 0 left 0	-	0 17 0
+D	md	a_b_c
+B	a_b_c	0 0 0 0 0 0 left 0	-	0 17 0
+D	md	a * b
+B	a * b	0 0 0 0 0 0 left 0	-	0 17 0
+D	md	**a *b* c**
+B	a b c	0 0 0 0 0 0 left 0	-	0 17 0
+F	a 	13 700 0 0 0 0 0	-	-	-	-
+F	b	13 700 1 0 0 0 0	-	-	-	-
+F	 c	13 700 0 0 0 0 0	-	-	-	-
+D	md	&amp; &lt; &copy;
+B	& < ©	0 0 0 0 0 0 left 0	-	0 17 0
+D	md	- [ ] a\n- [x] b
+B	a	0 0 0 0 0 1 left 0	unchecked	0 17 40
+B	b	0 0 0 0 0 1 left 0	checked	17 17 40
+D	md	a <b>x</b> c
+B	a x c	0 0 0 0 0 0 left 0	-	0 17 0
+F	x	13 700 0 0 0 0 0	-	-	-	-
+D	md	<b>x</b>
+B	x	0 0 0 0 0 0 left 0	-	0 17 0
+F	x	13 700 0 0 0 0 0	-	-	-	-
+D	md	# **a** b
+B	a b	0 0 0 0 0 0 left 0	-	0 17 0
+F	a	13 700 0 0 0 0 0	-	-	-	-
+D	md	- a\n  b
+B	a b	0 0 0 0 0 1 left 0	disc	0 17 40
+D	md	- a\nb
+B	a b	0 0 0 0 0 1 left 0	disc	0 17 40
+D	md	1. a\n   - b\n2. c
+B	a	0 0 0 0 0 1 left 0	1.	0 17 40
+B	b	0 0 0 0 0 2 left 0	disc	17 17 80
+B	c	0 0 0 0 0 1 left 0	2.	34 17 40
+D	md	a\n\n\n\nb
+B	a	0 0 0 0 0 0 left 0	-	0 17 0
+B	b	0 0 0 0 0 0 left 0	-	17 17 0
+D	md	
+B		0 0 0 0 0 0 left 0	-	0 17 0
+D	md	[a][b]\n\n[b]: http://c
+B	a	0 0 0 0 0 0 left 0	-	0 17 0
+F	a	13 400 0 0 0 0 0	#ff0000ff	-	http://c	-
+D	md	**a**b
+B	ab	0 0 0 0 0 0 left 0	-	0 17 0
+F	a	13 700 0 0 0 0 0	-	-	-	-
+D	md	~a~
+B	a	0 0 0 0 0 0 left 0	-	0 17 0
+F	a	13 400 0 0 1 0 0	-	-	-	-
+D	md	a\tb
+B	a\tb	0 0 0 0 0 0 left 0	-	0 17 0
+D	md	The quick brown fox jumps over\n\nthe lazy dog
+B	The quick brown fox jumps over	0 0 0 0 0 0 left 0	-	0 34 0
+B	the lazy dog	0 0 0 0 0 0 left 0	-	34 17 0
+D	md	|a|b|\n|-|-|\n|1|2|
+B		0 0 0 0 0 0 left 0	-	0 17 0
+B	a	0 0 0 0 0 0 left 0	-	6.5 17 0
+F	a	13 700 0 0 0 0 0	-	-	-	-
+B	b	0 0 0 0 0 0 left 0	-	6.5 17 0
+F	b	13 700 0 0 0 0 0	-	-	-	-
+B	1	0 0 0 0 0 0 left 0	-	32.5 17 0
+B	2	0 0 0 0 0 0 left 0	-	32.5 17 0
+B		0 0 0 0 0 0 left 0	-	39 17 40
