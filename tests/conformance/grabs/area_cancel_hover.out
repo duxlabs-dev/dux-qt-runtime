@@ -1,0 +1,31 @@
+contains true
+entered
+pos 8 0
+contains true
+entered
+pos 29 0
+contains false
+exited
+press
+pressed true
+DEV MouseArea 16
+-- move 1
+pos 24 1
+-- move 2
+pos 18 1
+-- move 3
+scroll true
+DEV MouseArea 48
+cancel true false
+pressed false
+contains false
+DEV ListView 16
+-- move 4
+y 1.0
+-- move 5
+y 5.5
+-- move 6
+y 10.5
+-- move 7
+scroll false
+DEV ListView 32

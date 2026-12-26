@@ -1,0 +1,20 @@
+press
+DEV MouseArea 16
+-- move 1
+pos 24
+-- move 2
+pos 18
+-- move 3
+scroll true
+DEV MouseArea 48
+cancel
+DEV ListView 16
+-- move 4
+y 1.0
+-- move 5
+y 5.5
+-- move 6
+y 10.5
+-- move 7
+scroll false
+DEV ListView 32

@@ -1,0 +1,32 @@
+contains true
+entered
+press
+pressed true
+DEV MouseArea 16
+DEV DragHandler 1
+grab 1
+-- move 1
+pos 24 1
+-- move 2
+pos 18 1
+DEV MouseArea 48
+cancel true false
+pressed false
+contains false
+DEV DragHandler 16
+grab 16
+drag true
+-- move 3
+t -12
+-- move 4
+t -13
+-- move 5
+t -19
+-- move 6
+t -29
+-- move 7
+drag false
+DEV DragHandler 32
+grab 32
+DEV DragHandler 2
+grab 2

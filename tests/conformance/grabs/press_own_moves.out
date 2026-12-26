@@ -1,0 +1,18 @@
+drag grab 1
+entered
+own pressed 1
+own canceled
+drag grab 16
+drag true
+entered
+pos 20 40 1 false true
+pos 20 60 1 false true
+exited
+pos 300 60 1 false false
+pos 310 60 1 false false
+entered
+pos 30 60 1 false true
+pos 40 60 1 false true
+drag false
+drag grab 32
+drag grab 2

@@ -1,0 +1,21 @@
+DEV DragHandler 1
+grab 1
+press
+DEV MouseArea 16
+-- move 1
+pos 24
+-- move 2
+pos 18
+-- move 3
+pos 17
+-- move 4
+pos 16
+-- move 5
+pos 10
+-- move 6
+pos 0
+-- move 7
+released
+DEV MouseArea 32
+DEV DragHandler 2
+grab 2
