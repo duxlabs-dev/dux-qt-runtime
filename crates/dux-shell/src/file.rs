@@ -1,0 +1,567 @@
+// Ported from dux-qt-runtime (LGPL-3.0-only).
+use super::*;
+use dux_services::io::{Interest, Watch};
+use dux_services::replace::Replaced;
+use dux_services::service::lock;
+use std::time::{Duration, Instant};
+use std::{
+    collections::VecDeque,
+    fs,
+    io::{self, Write},
+    panic::AssertUnwindSafe,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Condvar, Mutex,
+        mpsc::{self, Receiver, Sender},
+    },
+};
+pub fn register(e: &Engine) {
+    e.register(
+        "Quickshell.Io",
+        &["QtQml"],
+        &[
+            ("FileView", &FILE),
+            ("FileViewInternal", &FILE),
+            ("FileViewError", &ERROR),
+            ("FileViewAdapter", &json::BASE),
+            ("JsonAdapter", &json::ADAPTER),
+            ("JsonObject", &json::OBJECT),
+        ],
+    );
+}
+class! {
+    ERROR "FileViewError", mod error {
+        qt: "qs::io::FileViewError";
+        kind: Kind::Singleton;
+        methods {
+            "toString" => |_, a| {
+                Ok([
+                    "Success",
+                    "An unknown error has occurred",
+                    "The specified file does not exist",
+                    "Permission denied",
+                    "The specified path was not a file",
+                ]
+                .get(arg(a, 0).number() as i32 as usize)
+                .copied()
+                .unwrap_or("Invalid error")
+                .into())
+            };
+        }
+        enums {
+            "Enum" { Success = 0, Unknown = 1, FileNotFound = 2, PermissionDenied = 3, NotAFile = 4 }
+        }
+    }
+}
+class! {
+    FILE "FileView", mod file {
+        qt: "qs::io::FileView";
+        state: |_| Rc::new(File::default());
+        default: "adapter";
+        props {
+            BLOCK_WRITES "blockWrites": Ty::Bool;
+            ATOMIC "atomicWrites": Ty::Bool => Def::Bool(true);
+            WATCH "watchChanges": Ty::Bool;
+            ADAPTER "adapter": Ty::Object("FileViewAdapter");
+            LOADED "loaded": Ty::Bool, flag::READONLY;
+            PRELOAD "preload": Ty::Bool => Def::Bool(true);
+            BLOCK "blockLoading": Ty::Bool;
+            ALL "blockAllReads": Ty::Bool;
+            PRINT "printErrors": Ty::Bool => Def::Bool(true);
+            PATH "path": Ty::String;
+            TEXT "__text": Ty::String, flag::READONLY;
+            DATA "__data": Ty::Var, flag::READONLY | flag::COMPUTED;
+        }
+        signals {
+            LOAD "loaded";
+            FAIL "loadFailed"("error");
+            SAVE "saved";
+            ERROR "saveFailed"("error");
+            CHANGE "fileChanged";
+            UPDATE "adapterUpdated";
+            TEXT_CHANGED "textChanged";
+            DATA_CHANGED "dataChanged";
+            READY "loadedOrAsyncChanged";
+        }
+        methods {
+            "text" => |o, _| Ok(state(o).read(o, file::TEXT));
+            "data" => |o, _| Ok(state(o).read(o, file::DATA));
+            "waitForJob" => |o, _| Ok(state(o).wait(o).into());
+            "reload" => |o, _| {
+                state(o).start(o, None);
+                Ok(Value::Undefined)
+            };
+            "setText" => |o, a| Ok(state(o).write(o, arg(a, 0).text().as_bytes().to_vec()).into());
+            "setData" => |o, a| {
+                let v = arg(a, 0);
+                let bytes = if let Some(s) = v.as_str() {
+                    s.as_bytes().to_vec()
+                } else if let Value::Js(r) = &v && let Some(data) = o.engine().js().bytes(r) {
+                    data
+                } else {
+                    values(o, &v).iter().map(|n| n.number() as u8).collect()
+                };
+                Ok(state(o).write(o, bytes).into())
+            };
+            "writeAdapter" => |o, _| {
+                let Some(a) = o.obj(file::ADAPTER) else { return Ok(false.into()) };
+                let mut bytes = serde_json::to_vec_pretty(&json::encode(o, a.into(), 0))
+                    .map_err(|e| Error::new(e.to_string()))?;
+                bytes.push(b'\n');
+                Ok(state(o).write(o, bytes).into())
+            };
+        }
+    }
+}
+use self::file::*;
+static SAVING: Mutex<usize> = Mutex::new(0);
+static SAVED: Condvar = Condvar::new();
+/// What is to be written. The program doesn't end before it is gone.
+struct Save(Vec<u8>);
+impl Save {
+    fn new(bytes: Vec<u8>) -> Self {
+        *lock(&SAVING) += 1;
+        Self(bytes)
+    }
+}
+impl Drop for Save {
+    fn drop(&mut self) {
+        *lock(&SAVING) -= 1;
+        SAVED.notify_all();
+    }
+}
+/// Waits for the saves that a worker still has to do, as Qt's thread pool does at exit.
+pub fn finish_saves() {
+    let saving = lock(&SAVING);
+    drop(SAVED.wait_while(saving, |n| *n > 0));
+    dux_services::replace::finish();
+}
+struct Failure {
+    error: io::Error,
+    attempted: Option<(Vec<u8>, bool)>,
+}
+impl From<io::Error> for Failure {
+    fn from(error: io::Error) -> Self {
+        Self { error, attempted: None }
+    }
+}
+type Data = Result<Vec<u8>, Failure>;
+struct Job {
+    path: PathBuf,
+    write: Option<Save>,
+    atomic: bool,
+    id: u64,
+    done: Sender<Data>,
+}
+fn run(job: &Job, replaced: &mut Replaced) -> Data {
+    let path = &job.path;
+    let Some(Save(bytes)) = &job.write else { return Ok(fs::read(path)?) };
+    let existed = path.exists();
+    *replaced =
+        save(path, bytes, job.atomic).map_err(|error| Failure { error, attempted: Some((bytes.clone(), existed)) })?;
+    Ok(bytes.clone())
+}
+fn save(path: &Path, bytes: &[u8], atomic: bool) -> io::Result<Replaced> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?
+    }
+    if !atomic {
+        return fs::write(path, bytes).map(|()| Replaced::default());
+    }
+    atomic_write(path, bytes)
+}
+pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<Replaced> {
+    let mut target = path.to_owned();
+    for _ in 0..40 {
+        match fs::symlink_metadata(&target) {
+            Ok(meta) if meta.is_symlink() => {
+                let next = fs::read_link(&target)?;
+                target.pop();
+                target.push(next);
+            }
+            Ok(meta) => {
+                #[cfg(unix)]
+                rustix::fs::access(&target, rustix::fs::Access::WRITE_OK)?;
+                return replace(&target, bytes, Some(meta.permissions()));
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return replace(&target, bytes, None),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::other("too many symbolic links"))
+}
+fn replace(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>) -> io::Result<Replaced> {
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+    tmp.write_all(bytes)?;
+    if let Some(permissions) = permissions {
+        tmp.as_file().set_permissions(permissions)?
+    }
+    let replaced = Replaced::of(path);
+    // Windows refuses while somebody has the file open, if only to look at its size. That is over in a moment.
+    let soon = Instant::now() + Duration::from_millis(250);
+    loop {
+        match tmp.persist(path) {
+            Ok(_) => return Ok(replaced),
+            Err(e) if cfg!(windows) && e.error.kind() == io::ErrorKind::PermissionDenied && Instant::now() < soon => {
+                tmp = e.file;
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(e) => return Err(e.error),
+        }
+    }
+}
+
+#[test]
+fn a_reader_does_not_stop_an_atomic_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings");
+    fs::write(&path, "old").unwrap();
+    let reader = fs::File::open(&path).unwrap();
+    let reading = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        drop(reader);
+    });
+    drop(atomic_write(&path, b"new").unwrap());
+    assert_eq!(fs::read(&path).unwrap(), b"new");
+    reading.join().unwrap();
+    assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+}
+#[derive(Default)]
+struct File {
+    revision: Cell<u64>,
+    prepared: Cell<bool>,
+    failed: Cell<bool>,
+    bytes: RefCell<Rc<[u8]>>,
+    jobs: Arc<Mutex<Option<VecDeque<Job>>>>,
+    pending: RefCell<Option<(bool, Receiver<Data>)>>,
+    watch: RefCell<Option<Watch>>,
+    adapter: RefCell<Option<(dux_engine::WeakObj, u64)>>,
+}
+fn state(o: &Obj) -> &File {
+    o.state().unwrap()
+}
+impl Native for File {
+    fn read(&self, o: &Obj, slot: Slot) -> Value {
+        // Most views only use text or a JSON adapter. Materialize the JS
+        // ArrayBuffer only for data(), and never expose our saved bytes for mutation.
+        if slot == DATA { o.engine().js().array_buffer(&self.bytes.borrow()) } else { Value::Undefined }
+    }
+
+    fn complete(&self, o: &Obj) {
+        self.connect(o);
+        if self.revision.get() != 0 {
+            self.watch(o);
+            return;
+        }
+        self.path(o)
+    }
+    fn changed(&self, o: &Obj, s: Slot, _: &Value) {
+        if !o.is_complete() {
+            return;
+        }
+        match s {
+            PATH => self.path(o),
+            WATCH => self.watch(o),
+            ADAPTER => {
+                self.connect(o);
+                if let Some(a) = o.obj(ADAPTER)
+                    && o.flag(LOADED)
+                {
+                    json::load(&a, o.string(TEXT).as_bytes())
+                }
+            }
+            PRELOAD if o.flag(PRELOAD) && !self.prepared.get() => self.start(o, None),
+            _ => {}
+        }
+    }
+    fn leaving(&self, _: &Obj) {
+        self.watch.take();
+    }
+}
+impl File {
+    fn connect(&self, o: &Obj) {
+        if let Some((old, id)) = self.adapter.take() {
+            old.disconnect(id);
+        }
+        if let Some(a) = o.obj(ADAPTER) {
+            let w = o.downgrade();
+            let id = a.on(json::base::UPDATE, move |_, _| {
+                if let Some(o) = w.upgrade() {
+                    o.emit(UPDATE, &[])
+                }
+            });
+            self.adapter.replace(Some((a.downgrade(), id)));
+        }
+    }
+    fn path(&self, o: &Obj) {
+        self.pending.take();
+        self.prepared.set(false);
+        self.watch(o);
+        self.bytes.take();
+        o.set_together(&[(LOADED, false.into()), (TEXT, "".into())]);
+        o.announce(DATA);
+        if o.flag(PRELOAD) {
+            self.start(o, None)
+        }
+    }
+    fn watch(&self, o: &Obj) {
+        self.watch.take();
+        if !o.flag(WATCH) || o.string(PATH).is_empty() {
+            return;
+        }
+        let path = path(o);
+        let target = events::target(o);
+        let stamp = |p: &Path| fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok()));
+        let old = Mutex::new(stamp(&path));
+        let watched = path.clone();
+        let changed = move || {
+            let new = stamp(&watched);
+            if std::mem::replace(&mut *lock(&old), new) == new {
+                return;
+            }
+            let watched = watched.clone();
+            target.post(move |o| {
+                if o.flag(WATCH) && self::path(o) == watched {
+                    o.emit(CHANGE, &[])
+                }
+            })
+        };
+        match config(o).env.io().watch(&path, Interest::Contents, changed) {
+            Ok(watch) => _ = self.watch.replace(Some(watch)),
+            Err(e) => o.warn(&format!("{} is not watched for changes: {e}", path.display())),
+        }
+    }
+    fn read(&self, o: &Obj, s: Slot) -> Value {
+        o.read(PATH);
+        let waits = || o.flag(ALL) || (o.flag(BLOCK) && !o.flag(LOADED));
+        if !self.prepared.get() && self.pending.borrow().is_none() {
+            self.request(o, None, waits())
+        }
+        if waits() {
+            self.wait(o);
+        }
+        o.read(s)
+    }
+    fn write(&self, o: &Obj, bytes: Vec<u8>) -> bool {
+        if o.string(PATH).is_empty()
+            || self.prepared.get()
+                && !self.failed.get()
+                && o.flag(LOADED)
+                && self.pending.borrow().is_none()
+                && &**self.bytes.borrow() == bytes.as_slice()
+        {
+            return false;
+        }
+        self.start(o, Some(bytes));
+        true
+    }
+    fn start(&self, o: &Obj, write: Option<Vec<u8>>) {
+        self.request(o, write, false);
+    }
+    /// `waits`: whether the caller goes on to wait for the result.
+    fn request(&self, o: &Obj, write: Option<Vec<u8>>, waits: bool) {
+        if o.string(PATH).is_empty() {
+            return;
+        }
+        let id = self.revision.get() + 1;
+        self.revision.set(id);
+        let saving = write.is_some();
+        let (tx, rx) = mpsc::channel();
+        self.pending.replace(Some((saving, rx)));
+        let job = Job { path: path(o), write: write.map(Save::new), atomic: o.flag(ATOMIC), id, done: tx };
+        let block = saving && o.flag(BLOCK_WRITES);
+        self.enqueue(o, job, waits || block);
+        if block {
+            self.wait(o);
+        }
+    }
+    // Keep requests on one FileView in order, even when a write is followed by
+    // a blocking read. A queue exists only while a worker is draining it.
+    fn enqueue(&self, o: &Obj, job: Job, waits: bool) {
+        self.dispatch(o, job, waits, dux_quick::worker::try_submit).close_later();
+    }
+    fn dispatch(
+        &self,
+        o: &Obj,
+        mut job: Job,
+        waits: bool,
+        submit: impl FnOnce(Box<dyn FnOnce() + Send>) -> io::Result<()>,
+    ) -> Replaced {
+        {
+            let mut queue = lock(&self.jobs);
+            if let Some(tail) = queue.as_mut() {
+                tail.push_back(job);
+                return Replaced::default();
+            }
+            if waits {
+                // Sooner done here than handed to a thread.
+                drop(queue);
+                let mut replaced = Replaced::default();
+                _ = job.done.send(run(&job, &mut replaced));
+                return replaced;
+            }
+            *queue = Some(VecDeque::new());
+        }
+        let target = events::target(o);
+        let jobs = self.jobs.clone();
+        let done = job.done.clone();
+        let id = job.id;
+        if let Err(error) = submit(Box::new(move || {
+            loop {
+                let id = job.id;
+                let mut replaced = Replaced::default();
+                let result = std::panic::catch_unwind(AssertUnwindSafe(|| run(&job, &mut replaced)))
+                    .unwrap_or_else(|_| Err(io::Error::other("FileView worker panicked").into()));
+                if job.done.send(result).is_ok() {
+                    target.post(move |o| {
+                        if state(o).revision.get() == id {
+                            state(o).wait(o);
+                        }
+                    });
+                }
+                // Not before the answer, which the interface may be waiting for.
+                drop(replaced);
+                let mut queue = lock(&jobs);
+                let Some(next) = queue.as_mut().and_then(VecDeque::pop_front) else {
+                    *queue = None;
+                    return;
+                };
+                job = next;
+            }
+        })) {
+            // Only the engine enqueues. Until submit returns there is no tail.
+            lock(&self.jobs).take();
+            _ = done.send(Err(error.into()));
+            events::target(o).post(move |o| {
+                if state(o).revision.get() == id {
+                    state(o).wait(o);
+                }
+            });
+        }
+        Replaced::default()
+    }
+
+    fn wait(&self, o: &Obj) -> bool {
+        let Some((saving, rx)) = self.pending.take() else { return false };
+        let Some(data) = dux_quick::worker::wait_for(o.engine(), &rx) else { return false };
+        let rev = self.revision.get();
+        self.prepared.set(true);
+        self.failed.set(data.is_err());
+        match data {
+            Ok(bytes) => {
+                let bytes: Rc<[u8]> = bytes.into();
+                self.bytes.replace(bytes.clone());
+                o.set(TEXT, String::from_utf8_lossy(&bytes).into_owned());
+                o.announce(DATA);
+                if rev != self.revision.get() {
+                    return true;
+                }
+                if !saving && let Some(a) = o.obj(ADAPTER) {
+                    json::load(&a, &bytes)
+                }
+                o.set(LOADED, true);
+                o.emit(TEXT_CHANGED, &[]);
+                o.emit(DATA_CHANGED, &[]);
+                o.emit(READY, &[]);
+                if rev == self.revision.get() {
+                    o.emit(if saving { SAVE } else { LOAD }, &[])
+                }
+            }
+            Err(Failure { error: e, attempted }) => {
+                let code = match e.kind() {
+                    io::ErrorKind::NotFound => 2,
+                    io::ErrorKind::PermissionDenied => 3,
+                    io::ErrorKind::IsADirectory | io::ErrorKind::NotADirectory => 4,
+                    _ => 1,
+                };
+                if o.flag(PRINT) {
+                    if saving {
+                        o.warn(&format!("Write of {} failed: {e}", path(o).display()))
+                    } else {
+                        let reason = match code {
+                            2 => "File does not exist.",
+                            3 => "Permission denied.",
+                            4 => "Not a file.",
+                            _ => "Unknown failure when opening file.",
+                        };
+                        o.warn(&format!("Read of {} failed: {reason}", path(o).display()))
+                    }
+                }
+                if let Some((bytes, existed)) = attempted {
+                    let text = String::from_utf8_lossy(&bytes).into_owned();
+                    self.bytes.replace(bytes.into());
+                    o.set_together(&[(LOADED, existed.into()), (TEXT, text.into())]);
+                    o.announce(DATA);
+                    o.emit(DATA_CHANGED, &[]);
+                    o.emit(TEXT_CHANGED, &[]);
+                    if rev != self.revision.get() {
+                        return true;
+                    }
+                } else {
+                    o.set(LOADED, false);
+                }
+                o.emit(if saving { file::ERROR } else { FAIL }, &[code.into()])
+            }
+        }
+        true
+    }
+}
+fn path(o: &Obj) -> PathBuf {
+    local(&o.string(PATH)).into()
+}
+/// The path that a `file:` URL names, as it stands there. Anything else is taken to be a path already.
+pub fn local(path: &str) -> &str {
+    let Some(path) = path.strip_prefix("file://") else { return path };
+    // "file:///C:/dir" leaves "/C:/dir".
+    let drive = cfg!(windows) && path.starts_with('/') && path.as_bytes().get(2) == Some(&b':');
+    if drive { &path[1..] } else { path }
+}
+#[test]
+fn paths_of_urls() {
+    assert_eq!(["/a%20b", "file:///a%20b", "C:/a", ""].map(local), ["/a%20b", "/a%20b", "C:/a", ""]);
+    assert_eq!(local("file:///C:/a b"), if cfg!(windows) { "C:/a b" } else { "/C:/a b" });
+}
+
+#[test]
+fn failed_worker_reports_failure_and_releases_the_next_read() {
+    let o = crate::tests::qml(
+        r#"import Quickshell.Io
+FileView { printErrors: false; property int failure: 0; onLoadFailed: code => failure = code }"#,
+    );
+    let view = state(&o);
+    let (done, rx) = mpsc::channel();
+    view.pending.replace(Some((false, rx)));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    drop(view.dispatch(&o, Job { path: path.clone(), write: None, atomic: false, id: 0, done }, false, |_| {
+        Err(io::Error::other("no thread"))
+    }));
+    view.wait(&o);
+    assert_eq!(o.get_named("failure").unwrap().number(), 1.);
+    assert!(view.jobs.lock().unwrap().is_none());
+    o.set(PATH, path.to_str().unwrap());
+    assert!(view.wait(&o));
+    assert!(o.flag(LOADED));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_save_that_is_waited_for_leaves_the_old_file_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().canonicalize().unwrap();
+    let held = || {
+        let open = fs::read_dir("/proc/self/fd").unwrap().flatten();
+        open.filter_map(|f| fs::read_link(f.path()).ok()).filter(|to| *to == folder.join("saved (deleted)")).count()
+    };
+    let o = crate::tests::qml("import Quickshell.Io\nFileView { preload: false }");
+    let (path, link) = (folder.join("saved"), folder.join("link"));
+    fs::write(&path, "old").unwrap();
+    std::os::unix::fs::symlink("saved", &link).unwrap();
+    let (done, saved) = mpsc::channel();
+    let job = Job { path: link, write: Some(Save::new(b"new".into())), atomic: true, id: 0, done };
+    let replaced = state(&o).dispatch(&o, job, true, |_| unreachable!());
+    assert!(saved.recv().unwrap().is_ok_and(|text| text == b"new"));
+    assert_eq!((fs::read(&path).unwrap(), held()), (b"new".to_vec(), 1));
+    replaced.close_later();
+    finish_saves();
+    assert_eq!(held(), 0);
+}
