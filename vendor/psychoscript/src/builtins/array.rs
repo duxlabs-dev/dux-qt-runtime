@@ -1,12 +1,14 @@
 //! Array and Array.prototype.
 
 use super::{arg, fuel, to_index};
-use crate::native::{FOR_OF_SLOTS, Flow, ForOf, Frame, Input, Step, enter_for_of};
+use crate::native::{FOR_OF_SLOTS, Flow, ForOf, Frame, Input, NativeOp, Step, enter_for_of};
 use crate::object::*;
 use crate::ops::{Hint, without_holes};
 use crate::strings::StrId;
 use crate::value::{Id, Slot, Value, to_integer};
 use crate::vm::{Res, Vm};
+
+mod qml_sort;
 
 pub fn setup(vm: &mut Vm) {
     let ap = vm.realm.array_proto;
@@ -75,6 +77,216 @@ fn arr_id(vm: &mut Vm, this: &Value, callee: Id) -> Result<Id, Value> {
         return Ok(*id);
     }
     Err(not_an_array(vm, this, callee))
+}
+
+fn list_id(vm: &mut Vm, this: &Value, callee: Id) -> Result<Id, Value> {
+    if let Value::Obj(id) = this {
+        return Ok(*id);
+    }
+    if let Value::Str(s) = this {
+        let n = vm.text(*s).encode_utf16().count();
+        let mut values = Vec::with_capacity(n);
+        for i in 0..n {
+            values.push(vm.get_elem(this, &Value::Num(i as f64))?)
+        }
+        return Ok(vm.new_array(values).as_obj().unwrap());
+    }
+    arr_id(vm, this, callee)
+}
+
+fn list_copy(vm: &mut Vm, this: Value, callee: Id) -> Res {
+    let id = list_id(vm, &this, callee)?;
+    let n = list_len(vm, id)?;
+    let mut slots = Vec::with_capacity(n);
+    for i in 0..n {
+        let k = Value::Num(i as f64);
+        let v = Value::Obj(id);
+        let x = if vm.has_property(&v, &k)? {
+            let key = vm.key_of(&k)?;
+            Slot::pack(vm.get_calling_value(&v, key)?)
+        } else {
+            Slot::UNINIT
+        };
+        slots.push(x);
+        fuel::step(vm);
+    }
+    Ok(vm.new_array_marked_slots(slots))
+}
+
+#[inline(always)]
+fn is_array(vm: &Vm, v: &Value) -> bool {
+    matches!(v, Value::Obj(id) if matches!(vm.heap[*id as usize].kind, Kind::Array(_)))
+}
+
+fn on_copy(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    let copy = list_copy(vm, this, callee)?;
+    vm.call(&Value::Obj(callee), copy, args)
+}
+
+fn is_host(vm: &Vm, v: &Value) -> bool {
+    matches!(v, Value::Obj(id) if matches!(vm.heap[*id as usize].kind, Kind::HostObject(_)))
+}
+
+/// Whether element `i` equals the host object `x`. A miss costs a step of fuel.
+fn holds_host(vm: &mut Vm, id: Id, i: usize, x: &Value) -> bool {
+    if let Some(v) = present(vm, id, i)
+        && vm.equal_values(&v, x)
+    {
+        return true;
+    }
+    fuel::step(vm);
+    false
+}
+
+fn live_item(vm: &mut Vm, id: Id, i: usize) -> Result<Option<Value>, Value> {
+    match vm.heap[id as usize].kind {
+        Kind::HostObject(o) => vm.host_index(o, i as u32),
+        Kind::Array(_) if vm.heap[id as usize].flags & ACCESSORS == 0 => Ok(present(vm, id, i)),
+        _ => {
+            let index = Value::Num(i as f64);
+            if !vm.has_property(&Value::Obj(id), &index)? {
+                return Ok(None);
+            }
+            let k = vm.key_of(&index)?;
+            vm.get_calling(id, k).map(Some)
+        }
+    }
+}
+
+// Sequence hosts grow on indexed writes and truncate via length. Do not
+// delete a trailing item individually or write back unaffected indices.
+fn sequence_mutation(vm: &mut Vm, id: Id, args: &[Value], callee: Id) -> Res {
+    let this = Value::Obj(id);
+    let Kind::Native { name, .. } = vm.heap[callee as usize].kind else {
+        return Err(vm.type_error("Expected array method"));
+    };
+    let n = list_len(vm, id)?;
+    let read = |vm: &mut Vm, i: usize| vm.get_elem(&this, &Value::Num(i as f64));
+    let write = |vm: &mut Vm, i: usize, v: Value| vm.set_elem(&this, &Value::Num(i as f64), v);
+    let method = vm.atoms.text(name).to_owned();
+    let (at, remove, insert) = match method.as_str() {
+        "push" => (n, 0, args),
+        "pop" => (n.saturating_sub(1), n.min(1), &[][..]),
+        "shift" => (0, n.min(1), &[][..]),
+        "unshift" => (0, 0, args),
+        "splice" => {
+            let (at, count) = splice_args(vm, args, n)?;
+            (at, count, args.get(2..).unwrap_or_default())
+        }
+        "reverse" => {
+            for i in 0..n / 2 {
+                let j = n - 1 - i;
+                let lo = read(vm, i)?;
+                let hi = read(vm, j)?;
+                write(vm, i, hi)?;
+                write(vm, j, lo)?;
+            }
+            return Ok(this);
+        }
+        "copyWithin" => {
+            let dst = to_index(vm, &arg(args, 0), n, 0)?;
+            let src = to_index(vm, &arg(args, 1), n, 0)?;
+            let end = to_index(vm, &arg(args, 2), n, n)?;
+            let count = end.saturating_sub(src).min(n - dst);
+            for step in 0..count {
+                let i = if dst > src && dst < src + count {
+                    count - step - 1
+                } else {
+                    step
+                };
+                let value = read(vm, src + i)?;
+                write(vm, dst + i, value)?;
+            }
+            return Ok(this);
+        }
+        "fill" => {
+            let start = to_index(vm, &arg(args, 1), n, 0)?;
+            let end = to_index(vm, &arg(args, 2), n, n)?;
+            for i in start..end {
+                write(vm, i, arg(args, 0))?;
+            }
+            return Ok(this);
+        }
+        "sort" => {
+            let copy = list_copy(vm, this, callee)?;
+            vm.call(&Value::Obj(callee), copy, args)?;
+            for i in 0..n {
+                let v = vm.get_elem(&copy, &Value::Num(i as f64))?;
+                write(vm, i, v)?;
+            }
+            return Ok(this);
+        }
+        _ => return Err(vm.type_error("Unknown array mutation")),
+    };
+    let m = (n - remove).saturating_add(insert.len());
+    if m > vm.gc.max_array_len as usize {
+        return Err(vm.range_error("Invalid array length"));
+    }
+    let mut removed = Vec::with_capacity(remove);
+    for i in at..at + remove {
+        removed.push(read(vm, i)?);
+    }
+    // Buffer the tail on growth so even append-only hosts get consecutive indices.
+    let mut tail = Vec::new();
+    if insert.len() > remove {
+        for i in at + remove..n {
+            tail.push(read(vm, i)?);
+        }
+    } else if insert.len() < remove {
+        for i in at + remove..n {
+            let v = read(vm, i)?;
+            write(vm, i - remove + insert.len(), v)?;
+        }
+    }
+    for (i, v) in insert.iter().copied().chain(tail).enumerate() {
+        write(vm, at + i, v)?;
+    }
+    if m < n || (m > n && list_len(vm, id)? != m) {
+        vm.set(&this, vm.names.length, Value::Num(m as f64))?;
+    }
+    Ok(match method.as_str() {
+        "splice" => vm.new_array(removed),
+        "pop" | "shift" => removed.pop().unwrap_or(Value::Undef),
+        _ => Value::Num(m as f64),
+    })
+}
+
+fn generic_mutation(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if let Value::Obj(id) = this
+        && matches!(vm.heap[id as usize].kind, Kind::HostObject(o) if o.list)
+    {
+        return sequence_mutation(vm, id, args, callee);
+    }
+    let a = list_copy(vm, this, callee)?;
+    let id = a.as_obj().unwrap();
+    let n = len(vm, id);
+    let r = vm.call(&Value::Obj(callee), a, args)?;
+    let m = len(vm, id);
+    for i in 0..n.max(m) {
+        let k = Value::Num(i as f64);
+        if i < m
+            && let Some(v) = present(vm, id, i)
+        {
+            vm.set_elem(&this, &k, v)?
+        } else {
+            let key = vm.key_of(&k)?;
+            vm.delete(&this, key)?;
+        }
+    }
+    vm.set(&this, vm.names.length, Value::Num(m as f64))?;
+    Ok(if r.as_obj() == Some(id) { this } else { r })
+}
+
+pub(crate) fn list_len(vm: &mut Vm, id: Id) -> Result<usize, Value> {
+    if matches!(vm.heap[id as usize].kind, Kind::Array(_)) {
+        return Ok(len(vm, id));
+    }
+    let length = vm.get_calling(id, vm.names.length)?;
+    let n = super::builtin_number(vm, &length)? as usize;
+    if n > vm.gc.max_array_len as usize {
+        return Err(vm.range_error("Invalid array length."));
+    }
+    Ok(n)
 }
 
 #[cold]
@@ -257,9 +469,16 @@ fn array_ctor(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
 }
 
 fn array_is_array(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
-    Ok(Value::Bool(
-        matches!(arg(args, 0), Value::Obj(id) if matches!(vm.heap[id as usize].kind, Kind::Array(_))),
-    ))
+    let mut value = arg(args, 0);
+    while let Value::Obj(id) = value {
+        match vm.heap[id as usize].kind {
+            Kind::Proxy(p) if p.handler.is_none() => return Err(vm.type_error("Revoked proxy")),
+            Kind::Proxy(p) => value = Value::Obj(p.target),
+            Kind::Array(_) => return Ok(Value::Bool(true)),
+            _ => break,
+        }
+    }
+    Ok(Value::Bool(false))
 }
 
 fn array_of(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
@@ -357,6 +576,11 @@ fn array_from(vm: &mut Vm, _this: Value, args: &[Value], callee: Id) -> Res {
         {
             id
         }
+        // No number, boolean or symbol has a length.
+        v if vm.live.is_some() => {
+            super::refuse_nullish(vm, &v)?;
+            return Ok(vm.new_array(Vec::new()));
+        }
         _ => {
             let d = vm.describe_data(&src);
             return Err(vm.invalid_data(&format!(
@@ -452,6 +676,7 @@ fn array_from_async(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res
     let f = vm.alloc(Obj::new(
         Some(fp),
         Kind::Closure(Box::new(Closure {
+            scope: 0,
             proto,
             upvals: vm.no_upvals.clone(),
             this: Slot::UNDEF,
@@ -725,7 +950,7 @@ impl FromAsyncEmit {
 fn build_from_async(atoms: &mut crate::strings::Strings) -> crate::bytecode::Program {
     use crate::bytecode::{
         DELEGATE_ASYNC, DELEGATE_NO_ARG, FuncProto, ITER_FOR_AWAIT, Ic, Op, PROGRAM_SOURCE_TAG,
-        PosTable, Program, ProtoMeta, assign_ic_slots,
+        Program, ProtoMeta, SiteTable, assign_ic_slots,
     };
     use crate::vm::REQ_NEXT;
 
@@ -952,15 +1177,19 @@ fn build_from_async(atoms: &mut crate::strings::Strings) -> crate::bytecode::Pro
         ic: Ic::default(),
         code: std::sync::Arc::from(e.code),
         meta: std::sync::Arc::new(ProtoMeta {
-            pos: PosTable::default(),
+            sites: SiteTable {
+                callees: e.callees.into_boxed_slice(),
+                ..SiteTable::default()
+            }
+            .into(),
             captures: Box::new([]),
-            callees: e.callees.into_boxed_slice(),
-            sites: Box::new([]),
             text: None,
             ic_len,
             length: 1,
             is_module_entry: false,
             implicit: false,
+            sloppy: false,
+            new_target: false,
         }),
         name: fn_name,
         nparams: 3,
@@ -1025,8 +1254,9 @@ pub(crate) fn from_async_code(vm: &mut Vm, live: bool) -> Option<usize> {
             p.code = std::sync::Arc::from(owned);
         }
         let meta = std::sync::Arc::make_mut(&mut p.meta);
-        meta.pos = crate::bytecode::PosTable::default();
-        meta.sites = Box::new([]);
+        let sites = meta.sites.make_mut();
+        sites.pos = crate::bytecode::PosTable::default();
+        sites.members = Box::new([]);
         if p.is_async && !p.is_program {
             at = Some(protos as usize + i);
         }
@@ -1105,6 +1335,9 @@ pub(crate) fn from_like_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Ste
 }
 
 fn a_push(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return generic_mutation(vm, this, args, callee);
+    }
     if args.len() == 1
         && let Value::Obj(id) = this
         && vm.heap[id as usize].flags == 0
@@ -1191,6 +1424,9 @@ fn push_sparse(vm: &mut Vm, id: Id, args: &[Value]) -> Res {
 }
 
 fn a_pop(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return generic_mutation(vm, this, _args, callee);
+    }
     let id = arr_id(vm, &this, callee)?;
     if is_sparse(vm, id) {
         check_mutable(vm, id, Some(-1))?;
@@ -1210,6 +1446,9 @@ fn a_pop(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
 }
 
 fn a_shift(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return generic_mutation(vm, this, _args, callee);
+    }
     let id = dense_id(vm, &this, callee)?;
     let items = items_mut(vm, id, Some(-1))?;
     if items.is_empty() {
@@ -1219,6 +1458,9 @@ fn a_shift(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
 }
 
 fn a_unshift(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return generic_mutation(vm, this, args, callee);
+    }
     let id = dense_id(vm, &this, callee)?;
     check_mutable(vm, id, Some(args.len() as i64))?;
     if len(vm, id).saturating_add(args.len()) > vm.gc.max_array_len as usize {
@@ -1237,6 +1479,9 @@ fn a_unshift(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 }
 
 fn a_slice(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     let id = arr_id(vm, &this, callee)?;
     integers(vm, args, &[0, 1], |vm, args| {
         let n = len(vm, id);
@@ -1282,6 +1527,9 @@ fn splice_args(vm: &mut Vm, args: &[Value], n: usize) -> Result<(usize, usize), 
 }
 
 fn a_splice(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return generic_mutation(vm, this, args, callee);
+    }
     let id = dense_id(vm, &this, callee)?;
     integers(vm, args, &[0, 1], |vm, args| {
         let n = len(vm, id);
@@ -1307,6 +1555,9 @@ fn a_splice(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 }
 
 fn a_to_spliced(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     let id = dense_id(vm, &this, callee)?;
     integers(vm, args, &[0, 1], |vm, args| {
         let n = len(vm, id);
@@ -1326,7 +1577,34 @@ fn a_to_spliced(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     })
 }
 
+/// Whether `concat` takes the items of a receiver that is no array itself.
+fn concat_spreads(vm: &mut Vm, this: Value, callee: Id) -> Result<bool, Value> {
+    let Value::Obj(id) = this else {
+        return Ok(false);
+    };
+    match vm.heap[id as usize].kind {
+        Kind::HostObject(h) => Ok(h.list || vm.host_spreads(h)?),
+        Kind::Proxy(_) => {
+            let r = array_is_array(vm, Value::Undef, &[this], callee)?;
+            Ok(vm.truthy(&r))
+        }
+        _ => Ok(false),
+    }
+}
+
 fn a_concat(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        if this.is_nullish() {
+            return Err(not_an_array(vm, &this, callee));
+        }
+        let copy = if concat_spreads(vm, this, callee)? {
+            list_copy(vm, this, callee)?
+        } else {
+            let item = vm.box_value(this)?;
+            vm.new_array(vec![item])
+        };
+        return vm.call(&Value::Obj(callee), copy, args);
+    }
     if let Value::Obj(id) = this
         && vm.heap[id as usize].flags == 0
         && let Kind::Array(head) = &vm.heap[id as usize].kind
@@ -1342,6 +1620,9 @@ fn a_concat(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
                         break;
                     }
                     total = total.saturating_add(src.len());
+                } else if matches!(obj.kind, Kind::HostObject(_)) {
+                    fast = false;
+                    break;
                 } else {
                     total = total.saturating_add(1);
                 }
@@ -1376,7 +1657,14 @@ fn a_concat(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     }
     let mut out = items(vm, id).to_vec();
     for a in args {
-        match a {
+        let mut a = *a;
+        if let Value::Obj(o) = a
+            && let Kind::HostObject(h) = vm.heap[o as usize].kind
+            && vm.host_spreads(h)?
+        {
+            a = list_copy(vm, a, callee)?;
+        }
+        match &a {
             Value::Obj(o) if matches!(vm.heap[*o as usize].kind, Kind::Array(_)) => {
                 vm.densify(*o)?;
                 out.extend_from_slice(items(vm, *o));
@@ -1428,6 +1716,9 @@ pub fn join(vm: &mut Vm, id: Id, sep: &str, seen: &mut Vec<Id>) -> Result<String
 }
 
 fn a_join(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     let id = arr_id(vm, &this, callee)?;
     let sep = match arg(args, 0) {
         Value::Undef => vm.static_str(","),
@@ -1465,8 +1756,11 @@ fn a_to_string(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
         return Ok(Value::Undef);
     }
     if vm.type_of(&join) != "function" {
-        let t = format!("[object {}]", super::object::class_tag(vm, &this));
-        return Ok(vm.static_str(&t));
+        let tag = match this {
+            Value::Obj(id) if let Kind::HostObject(h) = vm.heap[id as usize].kind => vm.host_tag(h)?,
+            _ => super::object::class_tag(vm, &this),
+        };
+        return Ok(vm.static_str(&format!("[object {tag}]")));
     }
     let join = super::require_callback(vm, &join, "Array.prototype.toString")?;
     if is_builtin_join(vm, &join) {
@@ -1601,6 +1895,9 @@ fn integers(
 }
 
 fn a_to_locale_string(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     fuel::method(vm);
     let id = dense_id(vm, &this, callee)?;
     fuel::native(vm);
@@ -1743,13 +2040,13 @@ fn slot_find_fwd(
         }
         Value::Str(x_id) => {
             let target = Slot::pack(x);
-            let needle = vm.atoms.get(x_id);
+            let needle = vm.atoms.bytes(x_id);
             for (offset, &s) in tail.iter().enumerate() {
                 if s == target {
                     return Ok(Some(from + offset));
                 }
                 if let Some(sid) = s.str_id() {
-                    if vm.atoms.get(sid) == needle {
+                    if vm.atoms.bytes(sid) == needle {
                         return Ok(Some(from + offset));
                     }
                     continue;
@@ -1843,6 +2140,9 @@ fn slot_find_rev(vm: &Vm, slice: &[Slot], end: usize, x: Value) -> Result<Option
 }
 
 fn a_reverse(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return generic_mutation(vm, this, _args, callee);
+    }
     if let Value::Obj(id) = this
         && !vm.heap.marking
     {
@@ -1868,6 +2168,9 @@ fn a_reverse(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
 }
 
 fn a_to_reversed(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, _args, callee);
+    }
     let id = if let Value::Obj(id) = this
         && vm.heap[id as usize].flags == 0
         && matches!(vm.heap[id as usize].kind, Kind::Array(_))
@@ -1885,6 +2188,9 @@ fn a_to_reversed(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
 }
 
 fn a_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     let id = arr_id(vm, &this, callee)?;
     let x = arg(args, 0);
     let n = len(vm, id);
@@ -1899,6 +2205,10 @@ fn a_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
             return Ok(Value::Num(-1.0));
         }
         let sparse = is_sparse(vm, id);
+        if is_host(vm, &x) {
+            let found = (from..n).find(|&i| holds_host(vm, id, i, &x));
+            return Ok(Value::Num(found.map_or(-1.0, |i| i as f64)));
+        }
         let slice = items(vm, id);
         let r = if !sparse {
             match slot_find_fwd(vm, slice, from, x, false) {
@@ -1930,6 +2240,9 @@ fn a_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 }
 
 fn a_last_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     let id = arr_id(vm, &this, callee)?;
     let x = arg(args, 0);
     let n = len(vm, id);
@@ -1952,6 +2265,10 @@ fn a_last_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res 
             return Ok(Value::Num(-1.0));
         }
         let from = from as usize;
+        if is_host(vm, &x) {
+            let found = (0..=from).rev().find(|&i| holds_host(vm, id, i, &x));
+            return Ok(Value::Num(found.map_or(-1.0, |i| i as f64)));
+        }
         let slice = items(vm, id);
         if !is_sparse(vm, id) {
             let r = match slot_find_rev(vm, slice, from, x) {
@@ -1982,6 +2299,9 @@ fn a_last_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res 
 }
 
 fn a_includes(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     let id = arr_id(vm, &this, callee)?;
     let x = arg(args, 0);
     let n = len(vm, id);
@@ -1991,6 +2311,9 @@ fn a_includes(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     integers(vm, args, &[1], |vm, args| {
         let n = len(vm, id);
         let from = to_index(vm, &arg(args, 1), n, 0)?;
+        if is_host(vm, &x) {
+            return Ok(Value::Bool((from..n).any(|i| holds_host(vm, id, i, &x))));
+        }
         if is_sparse(vm, id) {
             return Ok(Value::Bool(includes_sparse(vm, id, &x, from, n)));
         }
@@ -2082,8 +2405,19 @@ fn each_start(
     fuel::receiver_then_loop(vm);
     let f = callback(vm, args, name)?;
     fuel::native(vm);
-    let n = len(vm, id);
-    let order = match mode >= FIND {
+    let n = list_len(vm, id)?;
+    let out = if mode == MAP {
+        if n > vm.gc.max_array_len as usize {
+            return Err(vm.range_error("Invalid array length."));
+        }
+        vm.new_array_marked_slots(vec![Slot::UNINIT; n])
+    } else {
+        out
+    };
+    let order = match mode >= FIND
+        || !matches!(vm.heap[id as usize].kind, Kind::Array(_))
+        || vm.heap[id as usize].flags & ACCESSORS != 0
+    {
         true => None,
         false => visit_order(vm, id, n),
     };
@@ -2149,6 +2483,36 @@ pub(crate) fn each_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Step, Va
         return Ok(Step::Done(Value::Undef));
     };
     let n = fr.index(vm, EACH_N);
+    if !matches!(vm.heap[id as usize].kind, Kind::Array(_))
+        || vm.heap[id as usize].flags & ACCESSORS != 0
+    {
+        while k < n {
+            let i = if mode >= FIND_LAST { n - 1 - k } else { k };
+            let key = Value::Num(i as f64);
+            let host = matches!(vm.heap[id as usize].kind, Kind::HostObject(_));
+            if mode >= FIND || host || vm.has_property(&this.get(), &key)? {
+                let v = if host {
+                    vm.get_elem(&this.get(), &key)?
+                } else {
+                    let k = vm.key_of(&key)?;
+                    vm.get_calling(id, k)?
+                };
+                if host
+                    && mode < FIND
+                    && matches!(v, Value::Undef)
+                    && !vm.has_property(&this.get(), &key)?
+                {
+                    k += 1;
+                    continue;
+                }
+                return each_call(vm, fr, this, k, i, v);
+            }
+            fuel::step(vm);
+            k += 1;
+        }
+        vm.bytecode_builtin();
+        return Ok(Step::Done(each_end(vm, fr, mode)));
+    }
     if mode >= FIND {
         if k >= n {
             vm.bytecode_builtin();
@@ -2183,6 +2547,102 @@ pub(crate) fn each_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Step, Va
     holes(vm, &mut walked, n);
     vm.bytecode_builtin();
     Ok(Step::Done(each_end(vm, fr, mode)))
+}
+
+/// The next call of the callback of a frame of `op`, once the last one returned `r`: its receiver and arguments. The
+/// step functions' most usual way, for a plain array that has a next element: `None` leaves everything to them.
+/// The caller spends the unit of `fuel::step`.
+#[inline(never)]
+pub(crate) fn next_call(vm: &mut Vm, op: NativeOp, base: usize, r: Slot) -> Option<(Slot, [Slot; 4])> {
+    let fr = Frame::at(base);
+    if r.is_lbl() {
+        return None;
+    }
+    if op == NativeOp::SortWith {
+        if qml_sort::active(vm, fr) {
+            return None;
+        }
+        let (left, right) = (fr.index(vm, SORT_LEFT), fr.index(vm, SORT_RIGHT));
+        let (middle, high) = (fr.index(vm, SORT_MIDDLE), fr.index(vm, SORT_HIGH));
+        if !r.is_num() || fr.index(vm, SORT_CONV) != 0 {
+            return None;
+        }
+        let first = r.f() <= 0.0 || r.f().is_nan();
+        let (from, slot, l, h) = match first {
+            true => (left, SORT_LEFT, left + 1, right),
+            false => (right, SORT_RIGHT, left, right + 1),
+        };
+        if l >= middle || h >= high {
+            return None;
+        }
+        let item = fr.slot(vm, SORT_WORK + from);
+        fr.set_index(vm, slot, from + 1);
+        let at = SORT_WORK + fr.index(vm, SORT_N) + left + right - middle;
+        fr.set_slot(vm, at, item);
+        let (a, b) = (fr.slot(vm, SORT_WORK + l), fr.slot(vm, SORT_WORK + h));
+        return Some((Slot::UNDEF, [a, b, Slot::UNDEF, Slot::UNDEF]));
+    }
+    let this = fr.this_slot(vm);
+    let list = &vm.heap[this.obj()? as usize];
+    let Kind::Array(items) = &list.kind else {
+        return None;
+    };
+    if list.flags & ACCESSORS != 0 {
+        return None;
+    }
+    if op == NativeOp::ArrayReduce {
+        let (k, n) = (fr.index(vm, RED_K), fr.index(vm, RED_N));
+        if k >= n || fr.slot(vm, RED_ORDER).obj().is_some() {
+            return None;
+        }
+        let i = if fr.index(vm, RED_REVERSE) != 0 { n - 1 - k } else { k };
+        let v = items.get(i).copied().filter(|v| !v.is_uninit())?;
+        fr.set_slot(vm, RED_ACC, r);
+        fr.set_index(vm, RED_K, k + 1);
+        return Some((Slot::UNDEF, [r, v, Slot::index(i), this]));
+    }
+    // The frame's slots at once, checked as one.
+    let f: &[Slot; EACH_I + 1] = vm.stack.get(base..)?.first_chunk()?;
+    let (mode, k, n) = (f[EACH_MODE].f() as usize, f[EACH_K].f() as usize + 1, f[EACH_N].f() as usize);
+    let (to, out, kept, last) = (f[EACH_THIS], f[EACH_OUT], f[EACH_V], f[EACH_I].f() as usize);
+    if k >= n || f[EACH_ORDER].obj().is_some() {
+        return None;
+    }
+    let i = if mode >= FIND_LAST { n - 1 - k } else { k };
+    let v = items.get(i).copied().filter(|v| !v.is_uninit())?;
+    let yes = mode >= FILTER
+        && match r {
+            Slot::TRUE => true,
+            Slot::FALSE => false,
+            r => vm.truthy(&r.get()),
+        };
+    if mode >= SOME && yes != (mode == EVERY) {
+        return None;
+    }
+    if mode == MAP || mode == FILTER && yes {
+        if mode == MAP && r.obj().is_some() {
+            vm.heap.mark_contained_slot(r);
+        }
+        if let Kind::Array(out) = &mut vm.heap[out.obj()? as usize].kind {
+            match mode {
+                MAP => out[last] = r,
+                _ => out.push(kept),
+            }
+        }
+    }
+    if let Some(f) = vm.stack.get_mut(base..).and_then(|f| f.first_chunk_mut::<{ EACH_I + 1 }>()) {
+        (f[EACH_K], f[EACH_V], f[EACH_I]) = (Slot::index(k), v, Slot::index(i));
+    }
+    Some((to, [v, Slot::index(i), this, Slot::UNDEF]))
+}
+
+/// How many arguments the callback of a frame of `op` gets.
+pub(crate) fn call_arguments(op: NativeOp) -> usize {
+    match op {
+        NativeOp::SortWith => 2,
+        NativeOp::ArrayReduce => 4,
+        _ => 3,
+    }
 }
 
 /// Calls the callback of an `each` frame at position `k` on element `i`.
@@ -2273,7 +2733,7 @@ fn each_method(
     name: &str,
 ) -> Res {
     fuel::method(vm);
-    let id = arr_id(vm, &this, callee)?;
+    let id = list_id(vm, &this, callee)?;
     each_start(vm, id, callee, args, mode, name, Value::Undef)
 }
 
@@ -2314,19 +2774,15 @@ fn a_for_each(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 
 fn a_filter(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     fuel::method(vm);
-    let id = arr_id(vm, &this, callee)?;
+    let id = list_id(vm, &this, callee)?;
     let out = vm.new_array(Vec::new());
     each_start(vm, id, callee, args, FILTER, "Array.filter", out)
 }
 
 fn a_map(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     fuel::method(vm);
-    let id = arr_id(vm, &this, callee)?;
-    if len(vm, id) > vm.gc.max_array_len as usize {
-        return Err(vm.range_error("Invalid array length."));
-    }
-    // Skipped indexes stay holes.
-    let out = vm.new_array_marked_slots(vec![Slot::UNINIT; len(vm, id)]);
+    let id = list_id(vm, &this, callee)?;
+    let out = Value::Undef;
     each_start(vm, id, callee, args, MAP, "Array.map", out)
 }
 
@@ -2344,7 +2800,8 @@ const RED_FULL: usize = 7;
 
 fn reduce(vm: &mut Vm, this: Value, args: &[Value], callee: Id, reverse: bool) -> Res {
     fuel::method(vm);
-    let id = arr_id(vm, &this, callee)?;
+    let id = list_id(vm, &this, callee)?;
+    let this = Value::Obj(id);
     fuel::receiver_then_loop(vm);
     let f = callback(
         vm,
@@ -2356,7 +2813,7 @@ fn reduce(vm: &mut Vm, this: Value, args: &[Value], callee: Id, reverse: bool) -
         },
     )?;
     fuel::native(vm);
-    let full = len(vm, id);
+    let full = list_len(vm, id)?;
     let order = visit_order(vm, id, full);
     let n = order.as_ref().map_or(full, Vec::len);
     // The reference's loops walk every index, holes a sparse array skips here included: `walked` counts the
@@ -2384,7 +2841,7 @@ fn reduce(vm: &mut Vm, this: Value, args: &[Value], callee: Id, reverse: bool) -
                 holes(vm, &mut walked, at);
                 walked = at + 1;
             }
-            if let Some(v) = present(vm, id, i) {
+            if let Some(v) = live_item(vm, id, i)? {
                 break v;
             }
             fuel::step(vm);
@@ -2453,7 +2910,7 @@ pub(crate) fn reduce_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Step, 
             holes(vm, &mut walked, at);
             fr.set_index(vm, RED_WALKED, at + 1);
         }
-        if let Some(v) = present(vm, id, i) {
+        if let Some(v) = live_item(vm, id, i)? {
             fr.set_index(vm, RED_K, k);
             let (f, acc) = (fr.slot(vm, RED_F), fr.slot(vm, RED_ACC));
             return fr.call_slots(
@@ -2543,7 +3000,8 @@ fn sort_value(vm: &Vm, v: &Value) -> Value {
 
 /// The default sort of `list`: `undefined` last, the rest in numeric order when they are all numbers and BigInts (a
 /// deliberate difference from JavaScript), otherwise by their strings. One that would compare an object with no text
-/// of its own asks for a comparator (`name` is `sort` or `toSorted`).
+/// of its own asks for a comparator (`name` is `sort` or `toSorted`). In a live session everything sorts by its
+/// string, as in JavaScript.
 fn sort_default(vm: &mut Vm, list: Vec<Value>, name: &str) -> Result<Vec<Value>, Value> {
     #[cfg(feature = "labels")]
     let (defined, undefs): (Vec<Value>, Vec<Value>) = list
@@ -2552,7 +3010,8 @@ fn sort_default(vm: &mut Vm, list: Vec<Value>, name: &str) -> Result<Vec<Value>,
     #[cfg(not(feature = "labels"))]
     let (defined, undefs): (Vec<Value>, Vec<Value>) =
         list.into_iter().partition(|v| !matches!(v, Value::Undef));
-    if defined.len() > 1 && defined.iter().any(|v| unsortable(vm, &sort_value(vm, v))) {
+    let live = vm.live.is_some();
+    if !live && defined.len() > 1 && defined.iter().any(|v| unsortable(vm, &sort_value(vm, v))) {
         return Err(vm.type_error(&format!(
             "{name} without a comparator needs numbers or strings; pass a comparator for objects, e.g. (a, b) => a.age - b.age"
         )));
@@ -2617,7 +3076,10 @@ fn sort_default(vm: &mut Vm, list: Vec<Value>, name: &str) -> Result<Vec<Value>,
             }
         })
         .collect();
-    if !primitives.is_empty() && primitives.iter().all(|p| matches!(p, Value::Num(_))) {
+    if live && defined.len() > 1 && primitives.iter().any(|p| matches!(p, Value::Sym(_))) {
+        return Err(vm.type_error("Cannot convert a symbol to a string."));
+    }
+    if !live && !primitives.is_empty() && primitives.iter().all(|p| matches!(p, Value::Num(_))) {
         let keys: Vec<u64> = primitives.iter().map(|p| number_key(p.as_num())).collect();
         drop(primitives);
         let mut keyed: Vec<(u64, Value)> = keys.into_iter().zip(defined).collect();
@@ -2631,7 +3093,8 @@ fn sort_default(vm: &mut Vm, list: Vec<Value>, name: &str) -> Result<Vec<Value>,
         out.extend(undefs);
         return Ok(out);
     }
-    if !primitives.is_empty()
+    if !live
+        && !primitives.is_empty()
         && primitives
             .iter()
             .all(|p| matches!(p, Value::Num(_) | Value::Big(_)))
@@ -2785,8 +3248,11 @@ pub(super) fn sort_with(
     let (work, undefs): (Vec<Value>, Vec<Value>) =
         list.into_iter().partition(|v| !matches!(v, Value::Undef));
     let n = work.len();
-    let mut merges = Vec::with_capacity(3 * n);
-    plan(0, n, &mut merges);
+    let mut merges = Vec::new();
+    if vm.live.is_none() || target != SORT_IN_PLACE {
+        merges.reserve(3 * n);
+        plan(0, n, &mut merges);
+    }
     fuel::handoff(vm);
     let (low, middle, high) = match merges.get(0..3) {
         Some(t) => (t[0].f(), t[1].f(), t[2].f()),
@@ -2834,7 +3300,12 @@ fn sort_restore_labeled_undefs(vm: &Vm, fr: Frame, work: usize, n: usize, sorted
         return;
     }
     // The merge plan holds `3 * (n - 1)` slots for `n >= 1` (none for 0 and 1); the original `undefined`s follow it.
-    let undef_at = work + 2 * n + 3 * n.saturating_sub(1);
+    let plan = if qml_sort::active(vm, fr) {
+        0
+    } else {
+        3 * n.saturating_sub(1)
+    };
+    let undef_at = work + 2 * n + plan;
     let Some(tail) = vm.stack.get(undef_at..undef_at.saturating_add(undefs)) else {
         return;
     };
@@ -2855,8 +3326,9 @@ pub(crate) fn sort_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Step, Va
     let (mut left, mut right) = (fr.index(vm, SORT_LEFT), fr.index(vm, SORT_RIGHT));
     let (mut middle, mut high) = (fr.index(vm, SORT_MIDDLE), fr.index(vm, SORT_HIGH));
     let n = fr.index(vm, SORT_N);
-    match input {
-        Input::Start => {}
+    let order = match input {
+        Input::Start | Input::Finished(_) => None,
+        Input::Threw(e) => return Err(e),
         Input::Returned(r) => {
             let converted = fr.index(vm, SORT_CONV) == 1;
             fr.set_index(vm, SORT_CONV, 0);
@@ -2904,6 +3376,17 @@ pub(crate) fn sort_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Step, Va
                     }
                 }
             };
+            fuel::step(vm);
+            Some(order)
+        }
+    };
+    if qml_sort::active(vm, fr) {
+        if let Some((a, b)) = qml_sort::next(vm, fr, order.map(|v| v < 0.0)) {
+            let pair = [fr.slot(vm, SORT_WORK + a), fr.slot(vm, SORT_WORK + b)];
+            return fr.call_slots(vm, fr.slot(vm, SORT_F), Slot::UNDEF, pair);
+        }
+    } else if n >= 2 {
+        if let Some(order) = order {
             // Merged values fill the merge's range in order: as many as each half has given.
             let at = left + right - middle;
             let item = if order <= 0.0 || order.is_nan() {
@@ -2916,13 +3399,7 @@ pub(crate) fn sort_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Step, Va
                 fr.slot(vm, SORT_WORK + right - 1)
             };
             fr.set_slot(vm, SORT_WORK + n + at, item);
-            fuel::step(vm);
         }
-        Input::Threw(e) => return Err(e),
-        Input::Finished(_) => {}
-    }
-    // Fewer than two values make no merges.
-    if n >= 2 {
         loop {
             if left < middle && right < high {
                 let (a, b) = (
@@ -3061,6 +3538,9 @@ fn sort_id(vm: &mut Vm, this: &Value, callee: Id) -> Result<Id, Value> {
 }
 
 fn a_sort(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return generic_mutation(vm, this, args, callee);
+    }
     let id = sort_id(vm, &this, callee)?;
     // Holes sort last, after undefined, and stay holes; a comparator that throws leaves the array as it was.
     let cmp = arg(args, 0);
@@ -3086,6 +3566,9 @@ fn a_sort(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 }
 
 fn a_to_sorted(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     let id = sort_id(vm, &this, callee)?;
     let cmp = arg(args, 0);
     sort_comparator(vm, &cmp, "Array.toSorted")?;
@@ -3144,6 +3627,9 @@ fn flatten(vm: &Vm, out: &mut Vec<Slot>, list: &[Slot], depth: f64, max: usize) 
 }
 
 fn a_flat(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     let id = dense_id(vm, &this, callee)?;
     integers(vm, args, &[0], |vm, args| {
         let depth = match arg(args, 0) {
@@ -3164,11 +3650,12 @@ fn a_flat_map(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     // A returned array is read like the callback methods read theirs: live, skipping indexes not in it. The fuel is
     // the reference's `Array$prototype$flatMap`, which runs its loops itself.
     fuel::method(vm);
-    let id = arr_id(vm, &this, callee)?;
+    let id = list_id(vm, &this, callee)?;
+    let this = Value::Obj(id);
     fuel::native(vm);
     let f = callback(vm, args, "Array.flatMap")?;
     fuel::native(vm);
-    let n = len(vm, id);
+    let n = list_len(vm, id)?;
     let order = match visit_order(vm, id, n) {
         Some(o) => vm.new_array(o.into_iter().map(|i| Value::Num(i as f64)).collect()),
         None => Value::Undef,
@@ -3268,7 +3755,7 @@ pub(crate) fn flat_map_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Step
         let Some(i) = i else { break };
         k += 1;
         holes(vm, &mut walked, i);
-        if let Some(v) = present(vm, id, i) {
+        if let Some(v) = live_item(vm, id, i)? {
             fr.set_index(vm, 3, k);
             fr.set_index(vm, 5, walked);
             fr.set_index(vm, 7, i);
@@ -3284,6 +3771,9 @@ pub(crate) fn flat_map_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Step
 }
 
 fn a_fill(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return generic_mutation(vm, this, args, callee);
+    }
     if args.len() <= 1
         && let Value::Obj(id) = this
         && !vm.heap.marking
@@ -3333,6 +3823,9 @@ fn a_fill(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 }
 
 fn a_copy_within(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return generic_mutation(vm, this, args, callee);
+    }
     let id = dense_id(vm, &this, callee)?;
     // `len` rides through the conversions as their first value, as Date setters carry their time, so it is read
     // once before `start`'s coercion can shrink the array.
@@ -3399,6 +3892,9 @@ fn rel_index(vm: &mut Vm, v: &Value, n: usize) -> Result<Option<usize>, Value> {
 }
 
 fn a_at(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     let id = arr_id(vm, &this, callee)?;
     integers(vm, args, &[0], |vm, args| {
         let n = len(vm, id);
@@ -3410,6 +3906,9 @@ fn a_at(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 }
 
 fn a_with(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    if !is_array(vm, &this) {
+        return on_copy(vm, this, args, callee);
+    }
     let id = dense_id(vm, &this, callee)?;
     integers(vm, args, &[0], |vm, args| {
         let n = len(vm, id);
@@ -3425,7 +3924,7 @@ fn a_with(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 }
 
 fn array_iter(vm: &mut Vm, this: &Value, kind: IterKind, callee: Id) -> Res {
-    let id = arr_id(vm, this, callee)?;
+    let id = list_id(vm, this, callee)?;
     let proto = vm.realm.iter_proto;
     Ok(Value::Obj(vm.alloc(Obj::new(
         Some(proto),

@@ -854,6 +854,10 @@ fn a_run_that_does_not_use_them_does_not_make_them() {
     };
     let group = objects("Float32Array; return 1") - objects("return 1");
     assert!(group > 50, "{group}");
+    // Uint8Array and the other views share the TypedArray intrinsics.
+    let additional =
+        objects("Uint8Array; Float32Array; return 1") - objects("Uint8Array; return 1");
+    assert!(additional > 50 && additional < group);
     for code in [
         "return 1",
         "return typeof Map",
@@ -867,16 +871,26 @@ fn a_run_that_does_not_use_them_does_not_make_them() {
         "return atob(btoa('x'))",
         "return bytes().length",
     ] {
+        let expected = if code.contains("Uint8Array")
+            || code.contains("Buffer")
+            || code.contains("TextDecoder")
+            || code.contains("atob")
+            || code.contains("bytes()")
+        {
+            additional
+        } else {
+            group
+        };
         assert_eq!(
             objects(&format!("Float32Array; {code}")) - objects(code),
-            group,
+            expected,
             "{code}"
         );
     }
     // A typed array's `buffer` and a host function's Float32Array make them on the way.
     let reached = objects("return new Uint8Array(1).buffer.byteLength")
         - objects("return new Uint8Array(1).byteLength");
-    assert!(reached > group, "{reached}");
+    assert!(reached > additional, "{reached}");
     assert_eq!(
         objects("Float32Array; return floats().length"),
         objects("return floats().length")

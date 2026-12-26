@@ -36,11 +36,13 @@ pub fn setup(vm: &mut Vm) {
         debug_assert!(VIEW_GETS[i].ends_with(name));
     }
 
+    let (parent, base) = shared(vm);
     for (i, elem) in Elem::TYPED[1..].iter().enumerate() {
-        let proto = vm.plain(op);
+        let proto = vm.plain(parent);
         vm.realm.std.typed[i] = proto;
         let data = Value::Num(elem.code() as f64);
         let ctor = vm.ctor(elem.name(), 3, typed_ctor, proto, data);
+        vm.heap[ctor as usize].set_proto(Some(base));
         let size = Value::Num(elem.size() as f64);
         for (name, len, f) in [("from", 1, typed_from as NativeFn), ("of", 0, typed_of)] {
             let v = vm.native_fn(name, len, f, data);
@@ -50,47 +52,108 @@ pub fn setup(vm: &mut Vm) {
         vm.constant(ctor, "BYTES_PER_ELEMENT", size);
         vm.constant(proto, "BYTES_PER_ELEMENT", size);
         super::accessors(vm, proto, &["length", "byteLength", "byteOffset", "buffer"]);
-        let methods: [(&'static str, u8, NativeFn); 30] = [
-            ("at", 1, t_at),
-            ("slice", 2, t_slice),
-            ("subarray", 2, t_subarray),
-            ("set", 1, t_set),
-            ("fill", 1, t_fill),
-            ("reverse", 0, t_reverse),
-            ("sort", 1, t_sort),
-            ("toSorted", 1, t_to_sorted),
-            ("toReversed", 0, t_to_reversed),
-            ("with", 2, t_with),
-            ("copyWithin", 2, t_copy_within),
-            ("indexOf", 1, t_index_of),
-            ("lastIndexOf", 1, t_last_index_of),
-            ("includes", 1, t_includes),
-            ("join", 1, t_join),
-            ("toString", 0, t_to_string),
-            ("keys", 0, t_keys),
-            ("values", 0, t_values),
-            ("entries", 0, t_entries),
-            ("map", 1, t_map),
-            ("filter", 1, t_filter),
-            ("forEach", 1, t_for_each),
-            ("some", 1, t_some),
-            ("every", 1, t_every),
-            ("find", 1, t_find),
-            ("findIndex", 1, t_find_index),
-            ("findLast", 1, t_find_last),
-            ("findLastIndex", 1, t_find_last_index),
-            ("reduce", 1, t_reduce),
-            ("reduceRight", 1, t_reduce_right),
-        ];
-        for (name, len, f) in methods {
-            let v = vm.native_fn(name, len, f, data);
-            let k = vm.atoms.intern_static(name);
-            vm.define_hidden(proto, k, v);
-        }
-        let vk = vm.atoms.intern_static("values");
-        let values = vm.get_obj(proto, vk);
-        vm.define_hidden(proto, SYM_ITERATOR, values);
+        install_methods(vm, proto, data);
     }
+}
+
+fn install_methods(vm: &mut Vm, proto: Id, data: Value) {
+    let methods: [(&'static str, u8, NativeFn); 30] = [
+        ("at", 1, t_at),
+        ("slice", 2, t_slice),
+        ("subarray", 2, t_subarray),
+        ("set", 1, t_set),
+        ("fill", 1, t_fill),
+        ("reverse", 0, t_reverse),
+        ("sort", 1, t_sort),
+        ("toSorted", 1, t_to_sorted),
+        ("toReversed", 0, t_to_reversed),
+        ("with", 2, t_with),
+        ("copyWithin", 2, t_copy_within),
+        ("indexOf", 1, t_index_of),
+        ("lastIndexOf", 1, t_last_index_of),
+        ("includes", 1, t_includes),
+        ("join", 1, t_join),
+        ("toString", 0, t_to_string),
+        ("keys", 0, t_keys),
+        ("values", 0, t_values),
+        ("entries", 0, t_entries),
+        ("map", 1, t_map),
+        ("filter", 1, t_filter),
+        ("forEach", 1, t_for_each),
+        ("some", 1, t_some),
+        ("every", 1, t_every),
+        ("find", 1, t_find),
+        ("findIndex", 1, t_find_index),
+        ("findLast", 1, t_find_last),
+        ("findLastIndex", 1, t_find_last_index),
+        ("reduce", 1, t_reduce),
+        ("reduceRight", 1, t_reduce_right),
+    ];
+    for (name, len, f) in methods {
+        let v = vm.native_fn(name, len, f, data);
+        let k = vm.atoms.intern_static(name);
+        vm.define_hidden(proto, k, v);
+    }
+    let vk = vm.atoms.intern_static("values");
+    let values = vm.get_obj(proto, vk);
+    vm.define_hidden(proto, SYM_ITERATOR, values);
+}
+
+fn abstract_ctor(vm: &mut Vm, _: Value, _: &[Value], _: Id) -> Res {
+    Err(vm.type_error("TypedArray is an abstract constructor"))
+}
+
+/// Either lazy group can be initialized first. The concrete prototypes keep
+/// the shared intrinsics reachable without adding roots to every VM.
+pub(super) fn shared(vm: &mut Vm) -> (Id, Id) {
+    for id in [vm.realm.std.uint8, vm.realm.std.typed[0]] {
+        if id != 0
+            && let Some(proto) = vm.heap[id as usize].proto()
+            && let Some(Value::Obj(ctor)) = vm.heap[proto as usize]
+                .props
+                .get(vm.names.constructor, &vm.shapes)
+        {
+            return (proto, ctor);
+        }
+    }
+    let proto = vm.plain(vm.realm.object_proto);
+    let ctor = vm
+        .native_fn("TypedArray", 0, abstract_ctor, Value::Undef)
+        .as_obj()
+        .unwrap();
+    if let Kind::Native { ctor, .. } = &mut vm.heap[ctor as usize].kind {
+        *ctor = true
+    }
+    vm.define_hidden(ctor, vm.names.prototype, Value::Obj(proto));
+    vm.define_hidden(proto, vm.names.constructor, Value::Obj(ctor));
+    super::accessors(vm, proto, &["length", "byteLength", "byteOffset", "buffer"]);
+    install_methods(vm, proto, Value::Num(Elem::U8.code() as f64));
+    vm.method(ctor, "from", 1, shared_from);
+    vm.method(ctor, "of", 0, shared_of);
+    (proto, ctor)
+}
+fn shared_from(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
+    let id = typed_constructor(vm, this)?;
+    typed_from(vm, this, args, id)
+}
+fn shared_of(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
+    let id = typed_constructor(vm, this)?;
+    typed_of(vm, this, args, id)
+}
+/// The typed array constructor that `this` is or extends.
+fn typed_constructor(vm: &mut Vm, this: Value) -> Result<Id, Value> {
+    let (_, base) = shared(vm);
+    let mut cur = this.as_obj().filter(|_| vm.constructible(this));
+    let mut links = 0;
+    while let Some(id) = cur {
+        let o = &vm.heap[id as usize];
+        let above = o.proto();
+        if above == Some(base) && matches!(o.kind, Kind::Native { ctor: true, .. }) {
+            return Ok(id);
+        }
+        cur = vm.climb(&mut links, above);
+    }
+    Err(vm.type_error("Expected a typed array constructor"))
 }
 
 type NativeFn = crate::vm::NativeFn;

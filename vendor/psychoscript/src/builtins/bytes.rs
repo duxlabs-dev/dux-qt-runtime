@@ -419,7 +419,7 @@ impl Bytes {
     }
 
     /// The element at `i`, as a number.
-    #[inline]
+    #[inline(always)]
     pub fn num(&self, vm: &Vm, i: usize) -> Option<f64> {
         if i >= self.len {
             return None;
@@ -465,8 +465,25 @@ impl Bytes {
         }
     }
 
+    /// `num` for the kinds of most loops, with nothing to pick in a storage that is large enough.
+    #[inline(always)]
+    pub(crate) fn usual_num(&self, vm: &Vm, i: usize) -> Option<f64> {
+        if i >= self.len || self.start != 0 {
+            return None;
+        }
+        let Kind::Storage(buf) = &vm.heap[self.store as usize].kind else {
+            return None;
+        };
+        match self.elem {
+            Elem::F64 => buf.as_chunks::<8>().0.get(i).map(|&b| f64::from_le_bytes(b)),
+            Elem::F32 => buf.as_chunks::<4>().0.get(i).map(|&b| f32::from_le_bytes(b) as f64),
+            Elem::I32 => buf.as_chunks::<4>().0.get(i).map(|&b| i32::from_le_bytes(b) as f64),
+            _ => None,
+        }
+    }
+
     /// Writes the element at `i`, converted; an index out of range writes nothing.
-    #[inline]
+    #[inline(always)]
     pub fn set_num(&self, vm: &mut Vm, i: usize, n: f64) {
         if i >= self.len {
             return;
@@ -1006,9 +1023,11 @@ fn hex_decode(text: &str) -> Option<Vec<u8>> {
 
 pub fn setup(vm: &mut Vm) {
     let op = vm.realm.object_proto;
-    let proto = vm.plain(op);
+    let (parent, base) = super::typed::shared(vm);
+    let proto = vm.plain(parent);
     vm.realm.std.uint8 = proto;
     let ctor = vm.ctor("Uint8Array", 3, uint8_ctor, proto, Value::Undef);
+    vm.heap[ctor as usize].set_proto(Some(base));
     vm.methods(
         ctor,
         &[
