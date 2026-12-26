@@ -1,0 +1,17 @@
+containsMouse true
+entered true 8 8
+position 8 8 0
+position 10 10 0
+position 20 20 0
+pressed true
+containsMouse false
+exited false 20 20
+position 150 20 1
+position 160 20 1
+released false
+position 30 30 0
+containsMouse true
+entered true 40 40
+position 40 40 0
+containsMouse false
+exited false 40 40

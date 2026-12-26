@@ -1,0 +1,48 @@
+# blocks
+handler 0 120 0 true
+area 0 0 1 true
+handler 0 -24 2 true
+handler -12 -24 2 true
+handler -12 0 2 true
+handler 0 0 3 true
+# blocks, not accepted
+handler 0 120 0 true
+area 0 0 1 true
+handler 0 -24 2 true
+handler -12 -24 2 true
+handler -12 0 2 true
+handler 0 0 3 true
+# doesn't block
+handler 0 120 0 true
+behind 0 120 0 true
+area 0 120 0 true
+area 0 0 1 true
+handler 0 -24 2 true
+behind 0 -24 2 true
+area 0 -24 2 true
+handler -12 -24 2 true
+behind -12 -24 2 true
+area -12 -24 2 true
+handler -12 0 2 true
+behind -12 0 2 true
+area -12 0 2 true
+handler 0 0 3 true
+behind 0 0 3 true
+area 0 0 3 true
+# doesn't block, accepted
+handler 0 120 0 true
+behind 0 120 0 true
+area 0 120 0 true
+area 0 0 1 true
+handler 0 -24 2 true
+behind 0 -24 2 true
+area 0 -24 2 true
+handler -12 -24 2 true
+behind -12 -24 2 true
+area -12 -24 2 true
+handler -12 0 2 true
+behind -12 0 2 true
+area -12 0 2 true
+handler 0 0 3 true
+behind 0 0 3 true
+area 0 0 3 true

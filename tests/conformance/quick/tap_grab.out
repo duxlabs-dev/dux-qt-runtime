@@ -1,0 +1,21 @@
+grab 1
+tap true
+tap false
+canceled
+step
+step
+grab 2
+within
+grab 16
+tap true
+step
+tapped
+tap false
+grab 32
+mouse
+grab 1
+tap true
+tap false
+canceled
+step
+grab 2

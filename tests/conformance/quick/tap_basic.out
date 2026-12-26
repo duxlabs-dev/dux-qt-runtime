@@ -1,0 +1,24 @@
+grab 1
+pressed true false
+tapped QPointF(10, 10) 1 1
+count 1
+single 1
+pressed false false
+grab 2
+grab 1
+pressed true false
+tapped QPointF(10, 10) 1 2
+count 2
+double 2
+pressed false false
+grab 2
+grab 1
+pressed true false
+pressed false false
+canceled
+grab 2
+grab 1
+pressed true false
+pressed false false
+canceled
+grab 2

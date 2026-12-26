@@ -1,0 +1,10 @@
+window
+sibling true false QPointF(10, 10)
+outer true false QPointF(10, 10)
+sibling false false QPointF(50, 50)
+sibling true false QPointF(10, 10)
+outer true false QPointF(10, 10)
+area true
+off
+on
+sibling false false QPointF(17, 17)

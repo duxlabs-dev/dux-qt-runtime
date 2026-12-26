@@ -1,0 +1,32 @@
+now false 0
+active true
+wheel QPoint(0, 30) QPoint(0, 10) 2 3.75
+now true 3.75
+now true 3.75
+wheel QPoint(0, 30) QPoint(0, 10) 2 7.5
+wheel QPoint(20, 0) QPoint(5, 0) 2 7.5
+wheel QPoint(0, 0) QPoint(0, 0) 3 7.5
+active false
+now false 7.5
+active true
+wheel QPoint(0, 30) QPoint(0, 10) 1 11.25
+wheel QPoint(0, 0) QPoint(0, 0) 3 11.25
+active false
+now false 11.25
+active true
+wheel QPoint(0, 30) QPoint(0, 10) 2 15
+wheel QPoint(0, 0) QPoint(0, 0) 3 15
+active false
+active true
+wheel QPoint(0, 30) QPoint(0, 10) 4 18.75
+now true 18.75
+now true 18.75
+wheel QPoint(0, 0) QPoint(0, 0) 3 18.75
+active false
+now false 18.75
+active true
+wheel QPoint(0, 120) QPoint(0, 0) 0 33.75
+now true 33.75
+active false
+now false 33.75
+now false 33.75

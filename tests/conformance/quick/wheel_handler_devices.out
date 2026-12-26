@@ -1,0 +1,10 @@
+default active true
+default 120 0 0
+default active false
+both active true
+both 120 0 0
+both active false
+both active true
+both -24 -2 2
+both 0 0 3
+both active false

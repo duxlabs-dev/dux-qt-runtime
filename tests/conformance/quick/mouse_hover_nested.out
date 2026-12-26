@@ -1,0 +1,21 @@
+entered parent
+position parent 8 8
+entered under
+position under 8 8
+position parent 5 5
+position under 5 5
+entered child
+position child 10 10
+position parent 30 30
+position under 30 30
+entered deep
+position deep 10 10
+position parent 80 80
+position under 80 80
+exited child
+position parent 5 5
+position under 5 5
+exited deep
+position under 120 60
+exited parent
+exited under

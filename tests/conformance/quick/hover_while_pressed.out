@@ -1,0 +1,69 @@
+handler 0 true
+drag true
+  now false false true false
+drag false
+  now false false true false
+handler 1 true
+handler 0 false
+  now false false false true
+handler 0 true
+handler 1 false
+tap true
+tap false
+handler 1 true
+handler 0 false
+  now false false false true
+  now false false false true
+  now false false false true
+handler 0 true
+handler 1 false
+area pressed true
+  now false false true false
+area pressed false
+  now false false true false
+handler 1 true
+handler 0 false
+  now false false false true
+handler 0 true
+handler 1 false
+handler 1 true
+handler 0 false
+  now false false false true
+  now false false false true
+  now false false false true
+lively
+handler 0 true
+handler 1 false
+drag true
+handler 1 true
+handler 0 false
+  now false false false true
+drag false
+  now false false false true
+  now false false false true
+handler 0 true
+handler 1 false
+tap true
+tap false
+handler 1 true
+handler 0 false
+  now false false false true
+  now false false false true
+  now false false false true
+handler 0 true
+handler 1 false
+area pressed true
+  now false false true false
+area pressed false
+handler 1 true
+handler 0 false
+  now false false false true
+  now false false false true
+handler 0 true
+handler 1 false
+handler 1 true
+handler 0 false
+  now false false false true
+  now false false false true
+  now false false false true
+handler 1 false

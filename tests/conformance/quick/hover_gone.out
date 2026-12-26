@@ -1,0 +1,100 @@
+hide
+  contains inner false
+  contains inner true
+  contains outer true
+  entered inner
+  entered outer
+  exited inner
+  handler inner false
+  handler inner true
+  handler outer true
+  = false false true true false
+show
+  contains inner true
+  entered inner
+  handler inner true
+  = true true true true false
+off
+  = true true true true false
+on
+  = true true true true false
+outerHide
+  contains behind true
+  contains inner false
+  contains outer false
+  entered behind
+  exited inner
+  exited outer
+  handler inner false
+  handler outer false
+  = false false false false true
+outerShow
+  contains behind false
+  contains inner true
+  contains outer true
+  entered inner
+  entered outer
+  exited behind
+  handler inner true
+  handler outer true
+  = true true true true false
+away
+  contains inner false
+  exited inner
+  handler inner false
+  = false false true true false
+back
+  contains inner true
+  entered inner
+  handler inner true
+  = true true true true false
+handlerOff
+  handler inner false
+  = true false true true false
+handlerOn
+  handler inner true
+  = true true true true false
+areaOff
+  contains inner false
+  exited inner
+  = false true true true false
+areaOn
+  contains inner true
+  entered inner
+  = true true true true false
+hide
+  contains inner false
+  exited inner
+  handler inner false
+  = false false true true false
+show
+  contains inner true
+  entered inner
+  handler inner true
+  = true true true true false
+  contains inner false
+  contains outer false
+  exited inner
+  exited outer
+  handler inner false
+  handler outer false
+  = false false false false false
+off
+  contains inner true
+  contains outer true
+  entered inner
+  entered outer
+  handler inner true
+  handler outer true
+  = true true true true false
+  contains behind true
+  contains inner false
+  contains outer false
+  entered behind
+  exited inner
+  exited outer
+  handler inner false
+  handler outer false
+  = false false false false true
+on
+  = false false false false true

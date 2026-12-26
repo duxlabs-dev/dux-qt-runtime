@@ -1,0 +1,26 @@
+over area pressed
+over area released
+over area clicked
+inner pressed true
+outer pressed true
+inner tapped
+inner pressed false
+outer tapped
+outer pressed false
+exclusive pressed true
+exclusive tapped
+exclusive pressed false
+outer pressed true
+outer tapped
+outer pressed false
+in area pressed true
+with handler area pressed
+in area tapped
+in area pressed false
+with handler area released
+with handler area clicked
+dragged pressed true
+drag true
+dragged pressed false
+dragged canceled
+drag false

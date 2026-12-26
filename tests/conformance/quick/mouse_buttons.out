@@ -1,0 +1,12 @@
+both pressed 2 2 2
+both released 2 0 0 false
+both clicked 2
+both pressed 1 1 1
+both pressed 2 3 3
+both released 2 1 1 true
+both clicked 2
+both released 1 0 0 false
+both clicked 1
+left pressed 1 1
+left released 1 2
+left clicked 1

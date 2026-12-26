@@ -1,0 +1,11 @@
+30 20 120 0 0 0 0 false 0 true
+31 20 0 -120 0 0 0 false 0 true
+32 20 20 -30 0 0 0 false 0 true
+33 20 20 -30 3 -5 67108864 true 2 true
+34 20 0 0 4 5 0 false 2 true
+35 20 0 40 4 5 0 false 0 true
+36 20 -20 40 0 6 0 false 0 true
+37 20 -20 40 4 6 0 false 1 true
+38 20 -20 40 4 6 0 false 3 true
+130 20 -20 40 0 0 0 false 0 true
+140 20 30 -60 0 0 0 false 0 true

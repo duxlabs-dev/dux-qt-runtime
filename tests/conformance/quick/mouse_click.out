@@ -1,0 +1,38 @@
+containsMouse true
+entered false 10 10
+pressed 10 10 1 1 0 false false true true true true 1
+mouseX 10
+pressedChanged true true
+containsPress true
+buttons 1
+released 10 10 1 0 0 true false true false true false 0
+pressedChanged false true
+containsPress false
+buttons 0
+clicked 10 10 1 0 0 true false true false true false 0
+containsMouse false
+exited false 10 10
+containsMouse true
+entered false 20 20
+pressed 20 20 1 1 0 false false true true true true 1
+mouseX 20
+pressedChanged true true
+containsPress true
+buttons 1
+containsMouse false
+exited true 20 20
+containsPress false
+mouseX 150
+position 150 50 0 1 0 false false true true false false 1
+containsMouse true
+entered true 150 50
+containsPress true
+mouseX 30
+position 30 20 0 1 0 false false true true true true 1
+released 30 20 1 0 0 true false true false true false 0
+pressedChanged false true
+containsPress false
+buttons 0
+clicked 30 20 1 0 0 true false true false true false 0
+containsMouse false
+exited false 30 20

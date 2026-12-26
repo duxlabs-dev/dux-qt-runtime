@@ -1,0 +1,14 @@
+entered 8 8
+move 8 8 0 0 false true
+move 20 20 0 0 false true
+move 30 30 0 0 false true
+move 40 40 0 0 false true
+move 50 50 0 0 false true
+pressed 2
+buttons 2
+move 60 60 0 2 true true
+move 70 70 0 3 true true
+released 1
+buttons 0
+move 90 90 0 0 false true
+exited

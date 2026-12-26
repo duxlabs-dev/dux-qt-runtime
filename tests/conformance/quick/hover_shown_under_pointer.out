@@ -1,0 +1,11 @@
+remove entered
+asks false edit 0 true false; one 0 false false; all 0 false false; remove 36 true true
+remove exited
+all entered
+asks true edit 0 true false; one 36 true false; all 130 true true; remove 36 false false
+asks true edit 0 true false; one 36 true false; all 130 true true; remove 36 false false
+all exited
+remove entered
+asks false edit 0 true false; one 36 false false; all 130 false false; remove 36 true true
+asks false edit 0 true false; one 36 false false; all 130 false false; remove 36 true true
+remove exited

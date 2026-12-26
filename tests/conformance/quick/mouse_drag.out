@@ -1,0 +1,15 @@
+pressed 5 5 10 3 -3.4028234663852886e+38 true false
+position 10 5
+position 16 5
+active true
+x 24 25
+y 24 25
+position 16 5
+x 84 100
+y 84 100
+position 16 200
+x 44 55
+y 44 55
+position 16 5
+released 16 5 true false
+active false

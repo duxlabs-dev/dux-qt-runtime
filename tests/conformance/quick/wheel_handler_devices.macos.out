@@ -1,0 +1,14 @@
+default active true
+default 120 0 0
+default active false
+touchpad active true
+touchpad -24 -2 2
+touchpad 0 0 3
+touchpad active false
+both active true
+both 120 0 0
+both active false
+both active true
+both -24 -2 2
+both 0 0 3
+both active false

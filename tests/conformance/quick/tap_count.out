@@ -1,0 +1,19 @@
+tap 1
+count 1
+s
+tap 2
+count 2
+d
+tap 3
+count 3
+tap 1
+count 1
+s
+xtap 1
+xcount 1
+xs
+xtap 1
+xcount 1
+xtap 2
+xcount 2
+xd

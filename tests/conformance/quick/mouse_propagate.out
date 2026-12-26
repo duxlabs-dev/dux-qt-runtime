@@ -1,0 +1,19 @@
+refuses pressed true
+under pressed true
+under released
+under clicked 10 10 true
+composed pressed true
+composed released
+composed clicked true 10
+composed pressed true
+composed released
+composed clicked true 60
+under clicked 110 60 true
+composed pressed true
+composed double
+under double 110 true
+composed released
+composed pressed true
+composed held
+under held 110 true
+composed released

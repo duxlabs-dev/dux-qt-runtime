@@ -1,0 +1,15 @@
+0 pressed true
+0 pressed false
+0 canceled
+1 pressed true
+1 tapped QPointF(60, 10)
+1 pressed false
+1 pressed true
+1 tapped QPointF(60, 60)
+1 pressed false
+2 pressed true
+2 tapped QPointF(90, 10)
+2 pressed false
+3 pressed true
+3 tapped QPointF(50, 50)
+3 pressed false
