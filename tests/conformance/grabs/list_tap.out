@@ -1,0 +1,19 @@
+DEV TapHandler 1
+tap 1
+-- move 1
+-- move 2
+tap canceled
+-- move 3
+scroll true
+DEV ListView 16
+-- move 4
+y 1.0
+-- move 5
+y 5.5
+-- move 6
+y 10.5
+-- move 7
+scroll false
+DEV ListView 32
+DEV TapHandler 2
+tap 2

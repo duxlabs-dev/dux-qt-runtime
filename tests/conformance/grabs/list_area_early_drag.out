@@ -1,0 +1,31 @@
+DEV DragHandler 1
+grab 1
+press
+DEV MouseArea 16
+-- move 1
+DEV MouseArea 48
+cancel
+DEV DragHandler 16
+grab 16
+drag true
+pos 24
+-- move 2
+t -11
+DEV DragHandler 48
+drag false
+grab 48
+DEV ListView 16
+pos 18
+-- move 3
+scroll true
+-- move 4
+y 1.0
+-- move 5
+y 5.5
+-- move 6
+y 10.5
+-- move 7
+scroll false
+DEV ListView 32
+DEV DragHandler 2
+grab 2

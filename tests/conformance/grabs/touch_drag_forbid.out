@@ -1,0 +1,17 @@
+press
+grab 1
+-- move 1
+pos 24
+-- move 2
+pos 18
+cancel
+grab 16
+drag true
+-- move 3
+-- move 4
+-- move 5
+-- move 6
+-- move 7
+drag false
+grab 32
+grab 2

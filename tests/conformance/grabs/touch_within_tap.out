@@ -1,0 +1,18 @@
+tap 16
+tap pressed true
+-- move 1
+-- move 2
+-- move 3
+scroll true
+tap canceled
+tap 48
+tap pressed false
+tap canceled
+-- move 4
+y 1.0
+-- move 5
+y 5.5
+-- move 6
+y 10.5
+-- move 7
+scroll false
