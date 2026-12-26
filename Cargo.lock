@@ -669,6 +669,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dux-qt-labs"
+version = "0.4.93"
+dependencies = [
+ "dux-engine",
+ "dux-qml",
+ "dux-services",
+ "rustix",
+ "url",
+]
+
+[[package]]
 name = "dux-quick"
 version = "0.4.93"
 dependencies = [

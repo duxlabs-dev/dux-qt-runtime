@@ -9,6 +9,7 @@ members = [
     "crates/dux-qsb",
     "crates/dux-quick",
     "crates/dux-controls",
+    "crates/dux-qt-labs",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -60,6 +61,7 @@ dux-quick = { path = "crates/dux-quick" }
 dux-qml = { path = "crates/dux-qml" }
 dux-qsb = { path = "crates/dux-qsb" }
 dux-engine = { path = "crates/dux-engine" }
+dux-services = { path = "crates/dux-services" }
 rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
 objc2-foundation = { version = "0.3", default-features = false }
 rustix = { version = "1", features = ["event", "fs", "pipe", "time"] }
