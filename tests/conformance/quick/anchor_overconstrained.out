@@ -1,0 +1,2 @@
+W file:///conformance/quick/anchor_overconstrained.qml:5:5: QML Item: Cannot specify left, right, and horizontalCenter anchors at the same time.
+0 100

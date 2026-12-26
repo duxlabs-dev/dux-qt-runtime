@@ -1,0 +1,27 @@
+W file:///conformance/quick/anchors_to_strangers.qml:11:5: QML Item: Cannot anchor to an item that isn't a parent or sibling.
+W file:///conformance/quick/anchors_to_strangers.qml:10:5: QML Item: Cannot anchor to an item that isn't a parent or sibling.
+W file:///conformance/quick/anchors_to_strangers.qml:9:5: QML Item: Cannot anchor to an item that isn't a parent or sibling.
+0 0 1 2 | 0 0 1 2 | 0 0 1 2
+false false false
+0 0 1 2 | 0 0 1 2 | 0 0 1 2
+0 0 1 2 | 0 0 1 2 | 0 0 1 2
+0 0 1 2 | 0 0 1 2 | 0 0 1 2
+self fill
+self center
+self edge
+W file:///conformance/quick/anchors_to_strangers.qml:12:5: QML Item: Cannot anchor item to self.
+100 0 1 2 | 0 0 100 40 | 49 19 1 2
+move edges
+move fill
+move center
+resize
+100 0 1 2 | 0 0 200 40 | 49 19 1 2
+100 0 1 2 | 0 0 200 40 | 49 19 1 2
+late fill
+W file:///conformance/quick/anchors_to_strangers.qml:14:5: QML Item: Cannot anchor to an item that isn't a parent or sibling.
+late center
+W file:///conformance/quick/anchors_to_strangers.qml:15:5: QML Item: Cannot anchor to an item that isn't a parent or sibling.
+late edge
+W file:///conformance/quick/anchors_to_strangers.qml:13:5: QML Item: Cannot anchor to an item that isn't a parent or sibling.
+100 0 1 2 | 0 0 200 40 | 49 19 1 2
+true true

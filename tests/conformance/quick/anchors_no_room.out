@@ -1,0 +1,24 @@
+left center width -32
+top bottom height -20
+fill margins width -42
+fill margins height -30
+fill width -32
+fill height -20
+sides width -120
+-120x0 -32x-20 -42x-30 0x-20 -32x0 -32x7 -32xtrue -32xtrue 7 true
+left center width 100
+fill margins width 90
+fill width 100
+sides width 12
+top bottom height 50
+fill margins height 40
+fill height 50
+12x0 100x50 90x40 0x50 100x0 100x7 100xtrue 100xtrue 7 true
+left center width -6
+fill margins width -15
+fill width -5
+sides width -93
+top bottom height -7
+fill margins height -17
+fill height -7
+-93x0 -5x-7 -15x-17 0x-7 -6x0 -5x7 -5xtrue -5xtrue 7 true
