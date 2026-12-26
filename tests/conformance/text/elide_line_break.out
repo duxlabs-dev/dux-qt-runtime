@@ -1,0 +1,6 @@
+"<h1>some long heading</h1>" 241.28125 50 39.09375 33 1 true
+"some long heading\n" 114.3125 34 35.4375 17 1 true
+"some long heading\n" 114.3125 34 36.1875 17 1 true
+"some long heading\n\n" 114.3125 51 114.3125 34 2 false
+"x\nsome long heading" 114.3125 34 114.3125 34 2 false
+"x\nsome long heading\n" 114.3125 34 114.3125 34 2 false

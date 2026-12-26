@@ -1,0 +1,79 @@
+first right -20 false true false 0 true
+first left -20 false true false 0 true
+first middle -20 false true false 0 true
+first wrap -20 false true false 0 true
+first lines -20 false true false 0 true
+first broken -20 false true false 0 true
+first short 40 false true false 0 true
+first flat 40 false true false 0 true
+first flat left 40 false true true 1 true
+first flat lines 40 false true false 0 true
+first flat only 48.265625 false true true 1 false
+first styled -20 false true false 0 true
+first none -20 true true true 1 false
+first right 0 false true false 0 true
+first left 0 false true false 0 true
+first middle 0 false true false 0 true
+first wrap 0 false true false 0 true
+first lines 0 false true false 0 true
+first broken 0 false true false 0 true
+first short 40 false true false 0 true
+first flat 40 false true false 0 true
+first flat left 40 false true true 1 true
+first flat lines 40 false true false 0 true
+first flat only 48.265625 false true true 1 false
+first styled 0 false true false 0 true
+first none 0 true true true 1 false
+first right 2 true true false 1 true
+first left 2 true true false 1 true
+first middle 2 true true false 1 true
+first wrap 2 true true true 2 false
+first lines 2 true true true 1 true
+first broken 2 true true true 2 false
+first short 40 true true true 1 true
+first flat 40 true true true 1 true
+first flat left 40 true true true 1 true
+first flat lines 40 true true true 1 true
+first flat only 48.265625 true true true 1 false
+first styled 2 true true false 1 true
+first none 2 true true true 1 false
+first right 60 true true true 1 false
+first left 60 true true true 1 false
+first middle 60 true true true 1 false
+first wrap 60 true true true 1 false
+first lines 60 true true true 1 false
+first broken 60 true true true 2 false
+first short 40 true true true 2 false
+first flat 40 true true true 1 true
+first flat left 40 true true true 1 true
+first flat lines 40 true true true 2 false
+first flat only 48.265625 true true true 1 false
+first styled 60 true true true 1 false
+first none 60 true true true 1 false
+column 3
+narrowed right -20 true true false 0 true
+narrowed left -20 true true false 0 true
+narrowed middle -20 true true false 0 true
+narrowed wrap -20 true true false 0 true
+narrowed lines -20 true true false 0 true
+narrowed broken -20 true true false 0 true
+narrowed short 40 false true false 0 true
+narrowed flat 40 false true false 0 true
+narrowed flat left 40 false true true 1 true
+narrowed flat lines 40 false true false 0 true
+narrowed flat only 48.265625 false true true 1 false
+narrowed styled -20 true true false 0 true
+narrowed none -20 true true true 1 false
+widened right 60 true true true 1 false
+widened left 60 true true true 1 false
+widened middle 60 true true true 1 false
+widened wrap 60 true true true 1 false
+widened lines 60 true true true 1 false
+widened broken 60 true true true 2 false
+widened short 40 true true true 2 false
+widened flat 40 true true true 1 true
+widened flat left 40 true true true 1 true
+widened flat lines 40 true true true 2 false
+widened flat only 48.265625 true true true 1 false
+widened styled 60 true true true 1 false
+widened none 60 true true true 1 false

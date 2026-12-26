@@ -1,0 +1,31 @@
+text 
+color #000000
+linkColor #0000ff
+style 0
+styleColor #000000
+horizontalAlignment 1
+effectiveHorizontalAlignment 1
+verticalAlignment 32
+wrapMode 0
+lineCount 1
+truncated false
+maximumLineCount 2147483647
+textFormat 2
+elide 3
+lineHeight 1
+lineHeightMode 0
+baseUrl file:///conformance/text/defaults.qml
+minimumPixelSize 12
+minimumPointSize 12
+fontSizeMode 0
+renderType 0
+hoveredLink 
+renderTypeQuality -1
+padding 0
+topPadding 0
+leftPadding 0
+rightPadding 0
+bottomPadding 0
+implicitWidth 0
+contentWidth 0
+paintedWidth 0

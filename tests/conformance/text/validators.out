@@ -1,0 +1,76 @@
+-2147483648 2147483647 -Infinity Infinity -1 1 /(?:)/
+acceptableInput false
+'' false false false
+'-' false false false
+'+' false false false
+acceptableInput true
+'5' true true true
+acceptableInput false
+acceptableInput true
+acceptableInput false
+'-5' true false false
+'-6' false false false
+acceptableInput true
+'+7' true true true
+acceptableInput false
+acceptableInput true
+'300' true false true
+acceptableInput false
+acceptableInput true
+'301' false false true
+acceptableInput false
+'3000' false false false
+acceptableInput true
+'007' true true true
+acceptableInput false
+' 5' false false false
+'5 ' false false false
+acceptableInput true
+acceptableInput false
+acceptableInput true
+'5.' false true true
+acceptableInput false
+acceptableInput true
+'5.1' false true true
+acceptableInput false
+acceptableInput true
+'5.12' false true true
+acceptableInput false
+acceptableInput true
+'5.123' false false true
+acceptableInput false
+acceptableInput true
+'.5' false true true
+acceptableInput false
+acceptableInput true
+'-0.5' false false true
+acceptableInput false
+'1e2' false false false
+'1e' false false false
+acceptableInput true
+acceptableInput false
+'1E-2' false true false
+acceptableInput true
+acceptableInput false
+acceptableInput true
+'10.5' false false true
+acceptableInput false
+acceptableInput true
+'1,000' false false true
+acceptableInput false
+'abc' false false false
+'0x1' false false false
+'--1' false false false
+acceptableInput true
+acceptableInput false
+acceptableInput true
+'1000' false false true
+acceptableInput false
+'1001' false false false
+'99999999999' false false false
+acceptableInput true
+true
+acceptableInput false
+acceptableInput true
+acceptableInput false
+false

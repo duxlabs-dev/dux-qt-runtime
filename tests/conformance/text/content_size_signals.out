@@ -1,0 +1,58 @@
+page size true
+page text
+line size true
+size true true
+width
+height
+-- text longer
+size true true
+width
+text
+-- text same
+-- text two lines
+lines 2
+size true true
+height
+text
+-- text font
+size true true
+width
+height
+-- line longer
+line text
+line size true
+-- line same
+-- line two lines
+line text
+line size true
+-- line font
+line size true
+-- page longer
+page size true
+page text
+-- page same
+-- page two lines
+page size true
+page lines 2
+page text
+-- page font
+page size true
+-- metrics longer
+metrics text
+metrics true
+-- metrics same
+-- metrics two lines
+metrics text
+metrics true
+-- metrics font
+metrics font
+metrics true
+-- elide
+elide 1
+-- metrics elide
+metrics elide
+metrics true
+metrics elide width
+metrics true
+elide 3
+connected

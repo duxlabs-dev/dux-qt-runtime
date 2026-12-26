@@ -1,0 +1,52 @@
+text
+  width 119.9
+  implicitWidth 119.9
+  contentWidth 119.9
+  text
+two lines
+  width 65.5
+  height 34.0
+  implicitWidth 65.5
+  implicitHeight 34.0
+  lineCount 2
+  contentWidth 65.5
+  contentHeight 34.0
+  text
+font
+  width 100.8
+  height 52.0
+  implicitWidth 100.8
+  implicitHeight 52.0
+  baselineOffset 19.3
+  contentWidth 100.8
+  contentHeight 52.0
+  font
+colour
+elide
+width
+  width 60.0
+wrap
+  height 104.0
+  implicitHeight 104.0
+  lineCount 4
+  contentWidth 60.0
+  contentHeight 104.0
+height
+  lineCount 1
+  truncated true
+  contentWidth 59.7
+  contentHeight 26.0
+  height 30.0
+no height
+  lineCount 4
+  truncated false
+  contentWidth 60.0
+  contentHeight 104.0
+  height 104.0
+wide
+  height 52.0
+  implicitHeight 52.0
+  lineCount 2
+  contentWidth 100.8
+  contentHeight 52.0
+  width 300.0

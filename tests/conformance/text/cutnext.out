@@ -1,0 +1,12 @@
+cut abcd 1 true
+again acd 1
+undo a😀bcd 1
+cut a😀bcd 1 false
+again a😀bcd 1
+undo a😀bcd 1
+cut a😀bcd 1 false
+again a😀bcd 1
+undo a😀bcd 1
+cut a😀bcd 1 false
+again a😀bcd 1
+undo a😀bcd 1
