@@ -4,13 +4,16 @@
 //! UTF-8, where byte offsets are code-unit offsets; other text is matched as UTF-16, so offsets, `lastIndex` and
 //! non-unicode patterns see code units exactly as JavaScript does.
 
-use std::borrow::Borrow;
+use std::borrow::{Borrow, Cow};
 use std::hash::{Hash, Hasher};
+use std::ops::Range;
 use std::sync::Arc;
 
+use regress::{Limit, Spent};
 use rustc_hash::FxHashMap;
 
 use super::arg;
+use super::regexp_simple::Simple;
 use super::regexp_syntax::{self, Mode};
 use crate::object::*;
 use crate::ops::MAX_STRING_LEN;
@@ -29,6 +32,19 @@ pub struct CompiledRegExp {
     pub source: Box<str>,
     pub flags: Box<str>,
     pub regex: regress::Regex,
+    /// The pattern matches just its own text.
+    literal: bool,
+    /// Finds the pattern in ASCII text.
+    simple: Option<Simple>,
+}
+
+/// Whether nothing in `pattern` or `flags` means anything but the text itself.
+fn is_literal(pattern: &str, flags: &str) -> bool {
+    !pattern.is_empty() && !pattern.contains(is_syntax) && flags.chars().all(|f| f == 'g')
+}
+
+fn is_syntax(c: char) -> bool {
+    !c.is_ascii() || "^$\\.*+?()[]{}|/\n\r".contains(c)
 }
 
 #[derive(Clone)]
@@ -484,6 +500,8 @@ fn compile_and_cache(
         escape_source(pattern).into_boxed_str()
     };
     let compiled = Arc::new(CompiledRegExp {
+        literal: is_literal(pattern, flags),
+        simple: Simple::new(pattern, flags),
         source,
         flags: ordered_flags.into_boxed_str(),
         regex,
@@ -683,16 +701,27 @@ pub fn clone_regexp(vm: &mut Vm, id: Id) -> Value {
 // ---------- matching ----------
 
 /// A string prepared for matching: ASCII text as is, anything else as UTF-16 code units.
-pub struct Subject {
-    pub text: String,
+pub struct Subject<'a> {
+    pub text: Cow<'a, str>,
     pub units: Option<Vec<u16>>,
 }
 
-impl Subject {
-    pub fn new(vm: &Vm, s: StrId) -> Subject {
+impl Subject<'static> {
+    pub fn new(vm: &Vm, s: StrId) -> Self {
+        let Subject { text, units } = Subject::of(vm, s);
+        Subject {
+            text: Cow::Owned(text.into_owned()),
+            units,
+        }
+    }
+}
+
+impl<'a> Subject<'a> {
+    /// The same for as long as nothing else needs the VM.
+    fn of(vm: &'a Vm, s: StrId) -> Self {
         let r = vm.atoms.sref(s);
         Subject {
-            text: r.s.to_owned(),
+            text: Cow::Borrowed(r.s),
             units: if r.ascii { None } else { Some(r.utf16()) },
         }
     }
@@ -728,74 +757,163 @@ impl Subject {
     }
 }
 
-/// The leftmost match starting at or after `start`.
-pub fn find(
+/// The leftmost match starting at or after `start`, unless `limit` ends the search.
+fn find(
     re: &regress::Regex,
     unicode: bool,
     subject: &Subject,
     start: usize,
-) -> Option<regress::Match> {
+    limit: Limit,
+) -> Result<Option<regress::Match>, Spent> {
     if start > subject.len() {
-        return None;
+        return Ok(None);
     }
     match &subject.units {
-        None => re.find_from(&subject.text, start).next(),
-        Some(units) if unicode => re.find_from_utf16(units, start).next(),
-        Some(units) => re.find_from_ucs2(units, start).next(),
+        None => re.find_from(&subject.text, start).next_within(limit),
+        Some(units) if unicode => re.find_from_utf16(units, start).next_within(limit),
+        Some(units) => re.find_from_ucs2(units, start).next_within(limit),
+    }
+}
+
+/// What nearly every search does with.
+const FIRST_STEPS: u32 = 1 << 16;
+const LOOK_EVERY: u32 = 1 << 12;
+
+/// Runs `search`, and once more with an eye on the clock if it doesn't end soon.
+fn in_time<T>(
+    vm: &mut Vm,
+    search: impl Fn(&Vm, Limit) -> Result<T, Spent>,
+) -> Result<T, Value> {
+    if !vm.is_timed() {
+        return search(vm, Limit::default()).map_err(|_| Value::Undef);
+    }
+    if let Ok(found) = search(vm, Limit::steps(FIRST_STEPS)) {
+        return Ok(found);
+    }
+    loop {
+        vm.check_time()?;
+        let over = vm.alarm();
+        if let Ok(found) = search(vm, Limit::asking(LOOK_EVERY, over)) {
+            return Ok(found);
+        }
+    }
+}
+
+/// A match: where it and its captures are.
+struct Found {
+    start: usize,
+    end: usize,
+    captures: Vec<Option<Range<usize>>>,
+    /// The named captures, for a pattern that has any.
+    groups: Option<Vec<(String, Option<Range<usize>>)>>,
+}
+
+impl From<Range<usize>> for Found {
+    fn from(at: Range<usize>) -> Self {
+        Found {
+            start: at.start,
+            end: at.end,
+            captures: Vec::new(),
+            groups: None,
+        }
+    }
+}
+
+impl From<regress::Match> for Found {
+    fn from(m: regress::Match) -> Self {
+        let mut named = m.named_groups().peekable();
+        let groups = named
+            .peek()
+            .is_some()
+            .then(|| named.map(|(n, r)| (n.to_owned(), r)).collect());
+        Found {
+            start: m.start(),
+            end: m.end(),
+            captures: m.captures,
+            groups,
+        }
+    }
+}
+
+impl CompiledRegExp {
+    /// The leftmost match starting at or after `start`, unless `limit` ends the search.
+    fn find(
+        &self,
+        unicode: bool,
+        subject: &Subject,
+        start: usize,
+        limit: Limit,
+    ) -> Result<Option<Found>, Spent> {
+        if let Some(simple) = &self.simple
+            && subject.units.is_none()
+            && let Ok(found) = simple.find(subject.text.as_bytes(), start)
+        {
+            return Ok(found.map(Found::from));
+        }
+        Ok(find(&self.regex, unicode, subject, start, limit)?.map(Found::from))
     }
 }
 
 /// RegExpBuiltinExec: one match honoring and updating `lastIndex`.
-fn exec_raw(vm: &mut Vm, id: Id, subject: &Subject) -> Result<Option<regress::Match>, Value> {
-    let li = data(vm, id).last_index;
-    let li = to_integer(li).max(0.0);
-    let r = data(vm, id);
-    let (global, sticky, unicode) = (r.global(), r.sticky(), r.full_unicode());
-    let start = if global || sticky { li } else { 0.0 };
-    if start > subject.len() as f64 {
-        if global || sticky {
-            data_mut(vm, id).last_index = 0.0;
-        }
-        return Ok(None);
+fn exec_raw(vm: &mut Vm, id: Id, subject: &Subject) -> Result<Option<Found>, Value> {
+    let (m, keeps_index) = in_time(vm, |vm, limit| data(vm, id).exec(subject, limit))?;
+    if keeps_index {
+        data_mut(vm, id).last_index = m.as_ref().map_or(0.0, |m| m.end as f64);
     }
-    let start = start as usize;
-    let m = find(data(vm, id).regex(), unicode, subject, start);
-    let m = match m {
-        Some(m) if !sticky || m.start() == start => m,
-        _ => {
-            if global || sticky {
-                data_mut(vm, id).last_index = 0.0;
-            }
-            return Ok(None);
-        }
-    };
-    if global || sticky {
-        data_mut(vm, id).last_index = m.end() as f64;
-    }
-    Ok(Some(m))
+    Ok(m)
 }
 
-fn opt_str(vm: &mut Vm, subject: &Subject, r: Option<regress::Range>) -> Result<Value, Value> {
-    match r {
-        Some(r) => Ok(Value::Str(
-            vm.string_id_checked(subject.slice(r.start, r.end))?,
+impl RegExpData {
+    /// The next match, and whether `lastIndex` follows it.
+    fn exec(&self, subject: &Subject, limit: Limit) -> Result<(Option<Found>, bool), Spent> {
+        let (sticky, unicode) = (self.sticky(), self.full_unicode());
+        let keeps_index = self.global() || sticky;
+        let start = match keeps_index {
+            true => to_integer(self.last_index).max(0.0),
+            false => 0.0,
+        };
+        if start > subject.len() as f64 {
+            return Ok((None, keeps_index));
+        }
+        let start = start as usize;
+        let m = self.compiled.find(unicode, subject, start, limit)?;
+        Ok((m.filter(|m| !sticky || m.start == start), keeps_index))
+    }
+}
+
+/// The text of `s` at `at`, which `subject` was made of.
+fn piece(vm: &mut Vm, s: StrId, subject: &Subject, at: Range<usize>) -> Result<Value, Value> {
+    match subject.units {
+        None => super::string::subslice_str(vm, s, at.start, at.end, true),
+        Some(_) => Ok(Value::Str(
+            vm.string_id_checked(subject.slice(at.start, at.end))?,
         )),
+    }
+}
+
+fn opt_piece(
+    vm: &mut Vm,
+    s: StrId,
+    subject: &Subject,
+    at: &Option<Range<usize>>,
+) -> Result<Value, Value> {
+    match at {
+        Some(r) => piece(vm, s, subject, r.clone()),
         None => Ok(Value::Undef),
     }
 }
 
-fn has_named_groups(m: &regress::Match) -> bool {
-    m.named_groups().next().is_some()
-}
-
 /// A match's `groups`: a null-prototype object, as in JS.
-fn groups_object(vm: &mut Vm, subject: &Subject, m: &regress::Match) -> Result<Value, Value> {
+fn groups_object(
+    vm: &mut Vm,
+    s: StrId,
+    subject: &Subject,
+    named: &[(String, Option<Range<usize>>)],
+) -> Result<Value, Value> {
     let id = vm.alloc(Obj::new(None, Kind::Ordinary));
-    let named: Vec<(String, Option<regress::Range>)> =
-        m.named_groups().map(|(n, r)| (n.to_owned(), r)).collect();
     for (name, range) in named {
-        let k = vm.intern_key(&name)?;
-        let v = opt_str(vm, subject, range)?;
+        let k = vm.intern_key(name)?;
+        let v = opt_piece(vm, s, subject, range)?;
         vm.define(id, k, v);
     }
     Ok(Value::Obj(id))
@@ -806,53 +924,42 @@ fn match_array(
     vm: &mut Vm,
     subject: &Subject,
     input: StrId,
-    m: &regress::Match,
+    m: &Found,
     indices: bool,
 ) -> Result<Value, Value> {
-    let items: Vec<Value> = m
-        .groups()
-        .collect::<Vec<_>>()
-        .into_iter()
-        .map(|g| opt_str(vm, subject, g))
-        .collect::<Result<Vec<_>, Value>>()?;
+    let mut items = Vec::with_capacity(m.captures.len() + 1);
+    items.push(piece(vm, input, subject, m.start..m.end)?);
+    for c in &m.captures {
+        items.push(opt_piece(vm, input, subject, c)?);
+    }
     let arr = vm.new_array(items);
     let Value::Obj(aid) = arr else {
         return Ok(arr);
     };
     let ik = vm.atoms.intern_static("index");
-    vm.define(aid, ik, Value::Num(m.start() as f64));
+    vm.define(aid, ik, Value::Num(m.start as f64));
     let ink = vm.atoms.intern_static("input");
     vm.define(aid, ink, Value::Str(input));
     // Like JS, `groups` is always present: undefined without named groups.
-    let named = has_named_groups(m);
-    let g = match named {
-        true => groups_object(vm, subject, m)?,
-        false => Value::Undef,
+    let g = match &m.groups {
+        Some(named) => groups_object(vm, input, subject, named)?,
+        None => Value::Undef,
     };
     let gk = vm.atoms.intern_static("groups");
     vm.define(aid, gk, g);
     if indices {
-        let pairs: Vec<Option<regress::Range>> = m.groups().collect();
-        let items: Vec<Value> = pairs
-            .into_iter()
-            .map(|r| match r {
-                Some(r) => vm.new_array(vec![Value::Num(r.start as f64), Value::Num(r.end as f64)]),
-                None => Value::Undef,
-            })
-            .collect();
+        let pair = |vm: &mut Vm, r: &Option<Range<usize>>| match r {
+            Some(r) => vm.new_array(vec![Value::Num(r.start as f64), Value::Num(r.end as f64)]),
+            None => Value::Undef,
+        };
+        let mut items = vec![pair(vm, &Some(m.start..m.end))];
+        items.extend(m.captures.iter().map(|r| pair(vm, r)));
         let ind = vm.new_array(items);
-        let groups = if named {
+        let groups = if let Some(named) = &m.groups {
             let gid = vm.alloc(Obj::new(None, Kind::Ordinary));
-            let named: Vec<(String, Option<regress::Range>)> =
-                m.named_groups().map(|(n, r)| (n.to_owned(), r)).collect();
             for (name, r) in named {
-                let k = vm.intern_key(&name)?;
-                let v = match r {
-                    Some(r) => {
-                        vm.new_array(vec![Value::Num(r.start as f64), Value::Num(r.end as f64)])
-                    }
-                    None => Value::Undef,
-                };
+                let k = vm.intern_key(name)?;
+                let v = pair(vm, r);
                 vm.define(gid, k, v);
             }
             Value::Obj(gid)
@@ -908,7 +1015,10 @@ fn regexp_ctor(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
         }
         None => match first {
             Value::Undef => String::new(),
-            v => super::builtin_string(vm, &v)?,
+            v => {
+                let s = super::input_string(vm, v)?;
+                vm.text(s).to_owned()
+            }
         },
     };
     let flags = match arg(args, 1) {
@@ -989,10 +1099,7 @@ fn subject_str(vm: &mut Vm, v: Value) -> Result<StrId, Value> {
         Value::Undef | Value::Uninit => Ok(vm.static_id("undefined")),
         Value::Null => Ok(vm.static_id("null")),
         Value::Bool(b) => Ok(vm.static_id(if b { "true" } else { "false" })),
-        _ => {
-            let s = super::builtin_string(vm, &v)?;
-            vm.string_id_checked(s)
-        }
+        _ => super::input_string(vm, v),
     }
 }
 
@@ -1005,8 +1112,12 @@ fn re_exec(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
 fn re_test(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     let id = this_regexp(vm, &this, "test")?;
     let s = subject_str(vm, arg(args, 0))?;
-    let subject = Subject::new(vm, s);
-    Ok(Value::Bool(exec_raw(vm, id, &subject)?.is_some()))
+    let (m, keeps_index) =
+        in_time(vm, |vm, limit| data(vm, id).exec(&Subject::of(vm, s), limit))?;
+    if keeps_index {
+        data_mut(vm, id).last_index = m.as_ref().map_or(0.0, |m| m.end as f64);
+    }
+    Ok(Value::Bool(m.is_some()))
 }
 
 fn re_to_string(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
@@ -1076,10 +1187,9 @@ pub fn string_match(vm: &mut Vm, s: StrId, pat: &Value) -> Res {
         if out.len() >= vm.gc.max_array_len as usize {
             return Err(vm.range_error("Invalid array length"));
         }
-        let v = subject.slice(m.start(), m.end());
-        out.push(Value::Str(vm.string_id_checked(v)?));
-        if m.start() == m.end() {
-            let next = subject.advance(m.end(), unicode);
+        out.push(piece(vm, s, &subject, m.start..m.end)?);
+        if m.start == m.end {
+            let next = subject.advance(m.end, unicode);
             data_mut(vm, id).last_index = next as f64;
         }
     }
@@ -1131,8 +1241,8 @@ pub fn string_match_all(vm: &mut Vm, s: StrId, pat: &Value) -> Res {
         if let Some(meter) = vm.heap_meter.as_deref_mut() {
             meter.debt += 3 * crate::heap::PROPERTY_BYTES;
         }
-        if m.start() == m.end() {
-            let next = subject.advance(m.end(), unicode);
+        if m.start == m.end {
+            let next = subject.advance(m.end, unicode);
             data_mut(vm, cid).last_index = next as f64;
         }
     }
@@ -1161,9 +1271,9 @@ pub fn string_search(vm: &mut Vm, s: StrId, pat: &Value) -> Res {
     let subject = Subject::new(vm, s);
     let r = data(vm, id);
     let (sticky, unicode) = (r.sticky(), r.full_unicode());
-    let m = find(r.regex(), unicode, &subject, 0);
+    let m = in_time(vm, |vm, limit| data(vm, id).compiled.find(unicode, &subject, 0, limit))?;
     Ok(Value::Num(match m {
-        Some(m) if !sticky || m.start() == 0 => m.start() as f64,
+        Some(m) if !sticky || m.start == 0 => m.start as f64,
         _ => -1.0,
     }))
 }
@@ -1261,13 +1371,6 @@ pub fn substitute(
     out
 }
 
-struct Found {
-    start: usize,
-    end: usize,
-    captures: Vec<Option<String>>,
-    groups: Option<Vec<(String, Option<String>)>>,
-}
-
 fn collect_matches(vm: &mut Vm, id: Id, subject: &Subject, all: bool) -> Result<Vec<Found>, Value> {
     let unicode = data(vm, id).full_unicode();
     let global = data(vm, id).global();
@@ -1279,35 +1382,162 @@ fn collect_matches(vm: &mut Vm, id: Id, subject: &Subject, all: bool) -> Result<
     while let Some(m) = exec_raw(vm, id, subject)? {
         super::budget_point(vm, iter, 255)?;
         iter += 1;
-        let captures = m
-            .captures
-            .iter()
-            .map(|r| r.clone().map(|r| subject.slice(r.start, r.end)))
-            .collect();
-        let groups = if has_named_groups(&m) {
-            Some(
-                m.named_groups()
-                    .map(|(n, r)| (n.to_owned(), r.map(|r| subject.slice(r.start, r.end))))
-                    .collect(),
-            )
-        } else {
-            None
-        };
-        found.push(Found {
-            start: m.start(),
-            end: m.end(),
-            captures,
-            groups,
-        });
+        let (start, end) = (m.start, m.end);
+        found.push(m);
         if !global || !all {
             break;
         }
-        if m.start() == m.end() {
-            let next = subject.advance(m.end(), unicode);
+        if start == end {
+            let next = subject.advance(end, unicode);
             data_mut(vm, id).last_index = next as f64;
         }
     }
     Ok(found)
+}
+
+/// The text of `s` with what `re` matches replaced by `template`, or none if nothing does: for an ASCII text short
+/// enough to go through without a look at the time, in place. `None` for what takes more than that.
+fn replace_short(vm: &Vm, s: StrId, re: Id, template: StrId) -> Option<Option<String>> {
+    let subject = vm.atoms.sref(s);
+    if !subject.ascii {
+        return None;
+    }
+    replace_ascii(data(vm, re), subject.s, vm.text(template))
+}
+
+/// What `text.replace(new RegExp(pattern, flags), template)` gives, as [`replace_short`] does.
+pub(crate) fn replace_text(
+    vm: &mut Vm,
+    text: &str,
+    pattern: &str,
+    flags: &str,
+    template: &str,
+) -> Option<Option<String>> {
+    if !text.is_ascii() {
+        return None;
+    }
+    let compiled = compile_cached(vm, pattern, flags).ok()?;
+    let data = RegExpData {
+        compiled,
+        last_index: 0.0,
+    };
+    replace_ascii(&data, text, template)
+}
+
+/// The same with an expression the cache has, reading only.
+pub(crate) fn replace_text_again(
+    vm: &Vm,
+    text: &str,
+    pattern: &str,
+    flags: &str,
+    template: &str,
+) -> Option<Option<String>> {
+    if !text.is_ascii() {
+        return None;
+    }
+    let compiled = vm.regexp_cache.as_deref()?.get(pattern, flags)?;
+    replace_ascii(&RegExpData { compiled, last_index: 0.0 }, text, template)
+}
+
+fn replace_ascii(r: &RegExpData, text: &str, template: &str) -> Option<Option<String>> {
+    const SHORT: usize = 4096;
+    if text.len() > SHORT || template.len() > SHORT || r.sticky() {
+        return None;
+    }
+    let most = if r.global() { usize::MAX } else { 1 };
+    let plain = !template.contains('$');
+    let mut out = String::with_capacity(text.len() + template.len());
+    let mut last = 0;
+    let mut any = false;
+    if let Some(simple) = &r.compiled.simple
+        && !(r.compiled.literal && text.len() > 64)
+    {
+        let mut from = 0;
+        for _ in 0..most {
+            let Some(at) = simple.find(text.as_bytes(), from).ok()? else {
+                break;
+            };
+            out.push_str(&text[last..at.start]);
+            if plain {
+                out.push_str(template);
+            } else if !push_groups(&mut out, template, text, &at, &[]) {
+                return None;
+            }
+            (from, last, any) = (at.end, at.end, true);
+        }
+    } else if r.compiled.literal && plain {
+        for (at, found) in text.match_indices(r.source()).take(most) {
+            out.push_str(&text[last..at]);
+            out.push_str(template);
+            (last, any) = (at + found.len(), true);
+        }
+    } else {
+        let mut matches = r.regex().find_from(text, 0);
+        for _ in 0..most {
+            // The slower way looks at the time.
+            let Some(m) = matches.next_within(Limit::steps(FIRST_STEPS)).ok()? else {
+                break;
+            };
+            out.push_str(&text[last..m.start()]);
+            if plain {
+                out.push_str(template);
+            } else if !push_groups(&mut out, template, text, &m.range, &m.captures) {
+                return None;
+            }
+            (last, any) = (m.end(), true);
+        }
+    }
+    if !any {
+        return Some(None);
+    }
+    out.push_str(&text[last..]);
+    (out.len() <= MAX_STRING_LEN).then_some(Some(out))
+}
+
+/// `substitute` for a template with nothing but `$$`, `$&` and numbered groups; false for any other.
+fn push_groups(
+    out: &mut String,
+    template: &str,
+    text: &str,
+    whole: &Range<usize>,
+    captures: &[Option<Range<usize>>],
+) -> bool {
+    let mut rest = template;
+    while let Some(at) = rest.find('$') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + 1..];
+        let digit = |i: usize| {
+            let c = rest.as_bytes().get(i)?;
+            c.is_ascii_digit().then(|| usize::from(c - b'0'))
+        };
+        let group = match (digit(0), digit(1)) {
+            (Some(a), Some(b)) if (1..=captures.len()).contains(&(a * 10 + b)) => {
+                Some((a * 10 + b, 2))
+            }
+            (Some(a), _) if (1..=captures.len()).contains(&a) => Some((a, 1)),
+            _ => None,
+        };
+        if let Some((n, digits)) = group {
+            if let Some(r) = &captures[n - 1] {
+                out.push_str(&text[r.clone()]);
+            }
+            rest = &rest[digits..];
+            continue;
+        }
+        match rest.as_bytes().first() {
+            Some(b'$') => out.push('$'),
+            Some(b'&') => out.push_str(&text[whole.clone()]),
+            Some(b'`' | b'\'' | b'<') => return false,
+            // Only a `$`.
+            _ => {
+                out.push('$');
+                continue;
+            }
+        }
+        rest = &rest[1..];
+    }
+    out.push_str(rest);
+    true
 }
 
 /// `replace`/`replaceAll` with a RegExp pattern, after the conversions `c` of the call.
@@ -1333,6 +1563,16 @@ pub fn string_replace(
         None
     } else {
         let t = vm.string_of(rep)?;
+        if let Some(out) = replace_short(vm, s, re, t) {
+            if data(vm, re).global() {
+                data_mut(vm, re).last_index = 0.0;
+            }
+            return Ok(Value::Str(match out {
+                // A short one goes with the other short strings.
+                Some(out) => vm.string_of_str_checked(&out)?,
+                None => s,
+            }));
+        }
         Some(vm.text(t).to_owned())
     };
     let subject = Subject::new(vm, s);
@@ -1348,66 +1588,51 @@ pub fn string_replace(
         return Ok(Value::Str(s));
     }
     if template.is_none() {
-        let mut gaps = Vec::with_capacity(found.len());
-        let mut calls = Vec::with_capacity(found.len());
+        // The match, its captures, where it is, the text, and the named groups if there are any.
+        let argc = found[0].captures.len() + 3 + usize::from(found[0].groups.is_some());
+        let mut calls = Vec::with_capacity(found.len() * (argc + 1));
         let mut last = 0;
         for (iter, f) in found.iter().enumerate() {
             super::budget_point_rooted(vm, iter, 255, |vm| {
                 vm.stack.push(Slot::pack(Value::Str(s)));
-                for &v in &gaps {
+                for &v in &calls {
                     vm.stack.push(Slot::pack(v));
                 }
-                for call in &calls {
-                    for &v in call {
-                        vm.stack.push(Slot::pack(v));
-                    }
-                }
             })?;
-            gaps.push(Value::Str(
-                vm.string_id_checked(subject.slice(last, f.start))?,
-            ));
-            let mut cargs = Vec::with_capacity(f.captures.len() + 4);
-            let whole = subject.slice(f.start, f.end);
-            cargs.push(Value::Str(vm.string_id_checked(whole)?));
+            calls.push(piece(vm, s, &subject, last..f.start)?);
+            calls.push(piece(vm, s, &subject, f.start..f.end)?);
             for c in &f.captures {
-                let v = match c {
-                    Some(c) => Value::Str(vm.string_id_checked(c.clone())?),
-                    None => Value::Undef,
-                };
-                cargs.push(v);
+                calls.push(opt_piece(vm, s, &subject, c)?);
             }
-            cargs.push(Value::Num(f.start as f64));
-            cargs.push(Value::Str(s));
-            if let Some(groups) = &f.groups {
-                let gid = vm.alloc(Obj::new(None, Kind::Ordinary));
-                for (name, v) in groups {
-                    let k = vm.intern_key(name)?;
-                    let v = match v {
-                        Some(v) => Value::Str(vm.string_id_checked(v.clone())?),
-                        None => Value::Undef,
-                    };
-                    vm.define(gid, k, v);
-                }
-                cargs.push(Value::Obj(gid));
+            calls.extend([Value::Num(f.start as f64), Value::Str(s)]);
+            if let Some(named) = &f.groups {
+                calls.push(groups_object(vm, s, &subject, named)?);
             }
-            calls.push(cargs);
             last = f.end;
         }
-        let tail = Value::Str(vm.string_id_checked(subject.slice(last, subject.len()))?);
-        return super::string::enter_replace_with(vm, *rep, gaps, calls, tail, true);
+        calls.push(piece(vm, s, &subject, last..subject.len())?);
+        return super::string::enter_replace_with(vm, *rep, argc, &calls, true);
     }
     let mut out = String::new();
     let mut last = 0;
     for f in &found {
         out.push_str(&subject.slice(last, f.start));
         if let Some(t) = &template {
+            let text = |r: &Option<Range<usize>>| {
+                r.as_ref().map(|r| subject.slice(r.start, r.end))
+            };
+            let captures: Vec<_> = f.captures.iter().map(text).collect();
+            let groups: Option<Vec<_>> = f
+                .groups
+                .as_ref()
+                .map(|g| g.iter().map(|(n, r)| (n.clone(), text(r))).collect());
             out.push_str(&substitute(
                 t,
                 &subject,
                 f.start,
                 f.end,
-                &f.captures,
-                f.groups.as_deref(),
+                &captures,
+                groups.as_deref(),
             ));
         }
         if out.len() > MAX_STRING_LEN {
@@ -1438,7 +1663,8 @@ pub fn string_split(vm: &mut Vm, s: StrId, re: Id, limit: Value) -> Res {
     }
     let size = subject.len();
     if size == 0 {
-        if find(&compiled.regex, unicode, &subject, 0).is_some_and(|m| m.start() == 0) {
+        let m = in_time(vm, |_, limit| compiled.find(unicode, &subject, 0, limit))?;
+        if m.is_some_and(|m| m.start == 0) {
             return Ok(vm.new_array(out));
         }
         return Ok(vm.new_array(vec![Value::Str(s)]));
@@ -1454,26 +1680,28 @@ pub fn string_split(vm: &mut Vm, s: StrId, re: Id, limit: Value) -> Res {
             }
         })?;
         iter += 1;
-        let Some(m) = find(&compiled.regex, unicode, &subject, q) else {
+        let found = in_time(vm, |_, limit| compiled.find(unicode, &subject, q, limit))?;
+        let Some(m) = found else {
             break;
         };
-        if m.start() >= size {
+        if m.start >= size {
             break;
         }
-        q = m.start();
-        let e = m.end().min(size);
+        q = m.start;
+        let e = m.end.min(size);
         if e == p {
             q = subject.advance(q, unicode);
             continue;
         }
-        let piece = subject.slice(p, q);
-        out.push(Value::Str(vm.string_id_checked(piece)?));
+        out.push(piece(vm, s, &subject, p..q)?);
         if out.len() >= lim {
             return finish_split_array(vm, out);
         }
         for c in &m.captures {
-            let v = opt_str(vm, &subject, c.clone())?;
-            out.push(v);
+            let v = opt_piece(vm, s, &subject, c)?;
+            // Qt has an empty text for a group that took no part.
+            let nothing = matches!(v, Value::Undef) && vm.live.is_some();
+            out.push(if nothing { Value::Str(vm.static_id("")) } else { v });
             if out.len() >= lim {
                 return finish_split_array(vm, out);
             }
@@ -1484,8 +1712,7 @@ pub fn string_split(vm: &mut Vm, s: StrId, re: Id, limit: Value) -> Res {
         p = e;
         q = p;
     }
-    let tail = subject.slice(p, size);
-    out.push(Value::Str(vm.string_id_checked(tail)?));
+    out.push(piece(vm, s, &subject, p..size)?);
     finish_split_array(vm, out)
 }
 

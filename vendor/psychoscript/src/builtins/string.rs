@@ -11,6 +11,25 @@ use crate::value::{
 };
 use crate::vm::{Res, Vm};
 
+pub(crate) fn original_method(vm: &Vm, name: &str) -> bool {
+    let expected: crate::vm::NativeFn = match name {
+        "charAt" => s_char_at,
+        "startsWith" => s_starts_with,
+        "endsWith" => s_ends_with,
+        "toLowerCase" => s_to_lower,
+        "toUpperCase" => s_to_upper,
+        "charCodeAt" => s_char_code_at,
+        "includes" => s_includes,
+        "indexOf" => s_index_of,
+        "slice" => s_slice,
+        "substring" => s_substring,
+        "replace" => s_replace,
+        _ => return false,
+    };
+    super::native_fn_prop(vm, vm.realm.string_proto, name)
+        .is_some_and(|f| std::ptr::fn_addr_eq(f, expected))
+}
+
 pub fn setup(vm: &mut Vm) {
     let sp = vm.realm.string_proto;
     let string = vm.ctor("String", 1, string_ctor, sp, Value::Undef);
@@ -62,6 +81,20 @@ pub fn setup(vm: &mut Vm) {
         ],
     );
     vm.fast_method(sp, "charCodeAt", 1, s_char_code_at, FastMath::StrCharCodeAt);
+    for (name, fast) in [
+        ("startsWith", FastMath::StrStartsWith),
+        ("endsWith", FastMath::StrEndsWith),
+        ("includes", FastMath::StrIncludes),
+        ("indexOf", FastMath::StrIndexOf),
+        ("charAt", FastMath::StrCharAt),
+        ("toLowerCase", FastMath::StrToLower),
+        ("toUpperCase", FastMath::StrToUpper),
+    ] {
+        super::tag_native_prop(vm, sp, name, fast);
+    }
+    if let Kind::Native { fast, .. } = &mut vm.heap[string as usize].kind {
+        *fast = FastMath::ToString;
+    }
     vm.methods(
         sp,
         &[("codePointAt", 1, s_code_point_at), ("concat", 1, s_concat)],
@@ -237,9 +270,8 @@ fn data_arg(vm: &mut Vm, name: &str, args: &[Value], i: usize) -> Res {
 
 fn string_ctor(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     if let Value::Uninit = this {
-        return Err(vm.type_error(
-            "new String(...) is not supported; call String(...) without new instead.",
-        ));
+        let v = string_ctor(vm, Value::Undef, args, 0)?;
+        return vm.box_value(v);
     }
     if args.is_empty() {
         return Ok(vm.static_str(""));
@@ -341,22 +373,22 @@ fn raw_parts(vm: &mut Vm, args: &[Value]) -> Result<Vec<Value>, Value> {
 
 fn string_from_code_point(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     // Each argument converts without consulting its own methods (the reference's `coerceToNumber`).
-    let mut out = String::new();
+    let mut units = Vec::with_capacity(args.len());
     for a in args {
         let n = super::builtin_number(vm, a)?;
-        match char::from_u32(n as u32) {
-            Some(c) if n.fract() == 0.0 && n >= 0.0 => out.push(c),
-            // The reference's host words every invalid code point alike.
-            _ => {
-                return Err(
-                    vm.range_error("Arguments contain a value that is out of range of code points")
-                );
-            }
+        if n.fract() != 0.0 || !(0.0..=0x10ffff as f64).contains(&n) {
+            return Err(vm.range_error("Arguments contain a value that is out of range of code points"));
         }
+        let point = n as u32;
+        if point <= 0xffff {
+            units.push(point as u16);
+            continue;
+        }
+        let pair = point - 0x10000;
+        units.push(0xd800 | (pair >> 10) as u16);
+        units.push(0xdc00 | (pair & 0x3ff) as u16);
     }
-    Ok(Value::Str(
-        vm.string_id_checked(crate::strings::external_text(out))?,
-    ))
+    Ok(Value::Str(vm.string_id_units_checked(&units)?))
 }
 
 fn pos_arg(vm: &mut Vm, name: &str, args: &[Value], i: usize) -> Result<f64, Value> {
@@ -481,8 +513,12 @@ fn rfind16(hay: StrRef, needle: StrRef, from: usize) -> Option<usize> {
 
 fn s_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     if let (Value::Str(s), [Value::Str(n)]) = (this, args) {
-        let r = find16(vm.atoms.sref(s), vm.atoms.sref(*n), 0);
-        return Ok(Value::Num(r.map_or(-1.0, |i| i as f64)));
+        let (s, n) = (vm.atoms.sref(s), vm.atoms.sref(*n));
+        // Qt finds nothing in nothing, not even that.
+        if s.s.is_empty() && vm.live.is_some() {
+            return Ok(Value::Num(-1.0));
+        }
+        return Ok(look_for(FastMath::StrIndexOf, s, n).get());
     }
     simple(
         vm,
@@ -494,6 +530,9 @@ fn s_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
             let n = arg_str(vm, "indexOf", args, 0)?;
             let len = vm.atoms.sref(s).len16() as f64;
             let from = pos_arg(vm, "indexOf", args, 1)?.clamp(0.0, len) as usize;
+            if len == 0.0 && vm.live.is_some() {
+                return Ok(Value::Num(-1.0));
+            }
             let r = find16(vm.atoms.sref(s), vm.atoms.sref(n), from);
             Ok(Value::Num(r.map_or(-1.0, |i| i as f64)))
         },
@@ -528,6 +567,18 @@ fn s_last_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res 
     )
 }
 
+/// `startsWith`, `endsWith`, `includes` and `indexOf` of two strings.
+pub(crate) fn look_for(fast: FastMath, s: StrRef, n: StrRef) -> Slot {
+    match fast {
+        FastMath::StrStartsWith if s.ascii && n.ascii => Slot::bool(s.s.starts_with(n.s)),
+        FastMath::StrStartsWith => Slot::bool(s.utf16().starts_with(&n.utf16())),
+        FastMath::StrEndsWith if s.ascii && n.ascii => Slot::bool(s.s.ends_with(n.s)),
+        FastMath::StrEndsWith => Slot::bool(s.utf16().ends_with(&n.utf16())),
+        FastMath::StrIncludes => Slot::bool(find16(s, n, 0).is_some()),
+        _ => Slot::num(find16(s, n, 0).map_or(-1.0, |i| i as f64)),
+    }
+}
+
 /// `includes`, `startsWith` and `endsWith` reject a RegExp before converting their arguments.
 fn reject_regexp(vm: &mut Vm, args: &[Value], name: &str) -> Result<(), Value> {
     if regexp::as_regexp(vm, &arg(args, 0)).is_some() {
@@ -540,9 +591,8 @@ fn reject_regexp(vm: &mut Vm, args: &[Value], name: &str) -> Result<(), Value> {
 
 fn s_includes(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     if let (Value::Str(s), [Value::Str(n)]) = (this, args) {
-        return Ok(Value::Bool(
-            find16(vm.atoms.sref(s), vm.atoms.sref(*n), 0).is_some(),
-        ));
+        let (s, n) = (vm.atoms.sref(s), vm.atoms.sref(*n));
+        return Ok(look_for(FastMath::StrIncludes, s, n).get());
     }
     simple(vm, callee, this, args, &[], |vm, c, s, args| {
         reject_regexp(vm, args, "includes")?;
@@ -559,12 +609,8 @@ fn s_includes(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 
 fn s_starts_with(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     if let (Value::Str(s), [Value::Str(n)]) = (this, args) {
-        let (h, n) = (vm.atoms.sref(s), vm.atoms.sref(*n));
-        if h.ascii && n.ascii {
-            return Ok(Value::Bool(h.s.starts_with(n.s)));
-        }
-        let (h, n) = (h.utf16(), n.utf16());
-        return Ok(Value::Bool(h.starts_with(&n)));
+        let (s, n) = (vm.atoms.sref(s), vm.atoms.sref(*n));
+        return Ok(look_for(FastMath::StrStartsWith, s, n).get());
     }
     simple(vm, callee, this, args, &[], |vm, c, s, args| {
         reject_regexp(vm, args, "startsWith")?;
@@ -586,12 +632,8 @@ fn s_starts_with(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 
 fn s_ends_with(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     if let (Value::Str(s), [Value::Str(n)]) = (this, args) {
-        let (h, n) = (vm.atoms.sref(s), vm.atoms.sref(*n));
-        if h.ascii && n.ascii {
-            return Ok(Value::Bool(h.s.ends_with(n.s)));
-        }
-        let (h, n) = (h.utf16(), n.utf16());
-        return Ok(Value::Bool(h.ends_with(&n)));
+        let (s, n) = (vm.atoms.sref(s), vm.atoms.sref(*n));
+        return Ok(look_for(FastMath::StrEndsWith, s, n).get());
     }
     simple(vm, callee, this, args, &[], |vm, c, s, args| {
         reject_regexp(vm, args, "endsWith")?;
@@ -618,7 +660,7 @@ fn s_ends_with(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 /// no-op (after clearing its builder flag so an aliased `+=` local cannot mutate it in place),
 /// `static_str("")` on empty, `char_str` on 1-byte ASCII, and a stack buffer + `string_of_str` on
 /// short ASCII slices (`< 64` bytes, matching `Strings::alloc_str`'s shared-arena threshold).
-fn subslice_str(
+pub(super) fn subslice_str(
     vm: &mut Vm,
     s: StrId,
     lo: usize,
@@ -877,6 +919,7 @@ fn s_repeat(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
         // The count as a number, not an integer: NaN (`undefined` too) is no count, as a negative fraction is not.
         let v = data_arg(vm, "repeat", args, 0)?;
         let n = vm.number_of(&v)?;
+        let n = if vm.live.is_some() { to_integer(n) } else { n };
         if !n.is_finite() || n < 0.0 {
             return Err(vm.range_error("String.repeat expects a finite non-negative count."));
         }
@@ -1240,21 +1283,20 @@ fn replace_in(vm: &mut Vm, c: &mut Conversions, s: StrId, args: &[Value], all: b
             }
         }
     }
-    let mut gaps = Vec::with_capacity(positions.len());
-    let mut calls = Vec::with_capacity(positions.len());
+    let mut calls = Vec::with_capacity(positions.len() * 4 + 1);
     let mut last = 0;
     for pos in positions {
-        gaps.push(vm.str_val(&subject[last..pos]));
-        calls.push(vec![Value::Str(pat), Value::Num(pos as f64), Value::Str(s)]);
+        let gap = vm.str_val(&subject[last..pos]);
+        calls.extend([gap, Value::Str(pat), Value::Num(pos as f64), Value::Str(s)]);
         last = pos + needle.len();
     }
-    let tail = vm.str_val(&subject[last..]);
-    enter_replace_with(vm, rep, gaps, calls, tail, false)
+    calls.push(vm.str_val(&subject[last..]));
+    enter_replace_with(vm, rep, 3, &calls, false)
 }
 
 // The slots of a `replace` frame with a callback: the callback, the text so far, the next match, how many there are,
-// and whether the text is checked against the longest string after each; then, for each match, the text before it and
-// its call's arguments (an internal array), then the text after the last.
+// whether the text is checked against the longest string after each, and how many arguments a call gets; then, for each
+// match, the text before it and its call's arguments, then the text after the last.
 const REP_F: usize = 0;
 const REP_OUT: usize = 1;
 const REP_K: usize = 2;
@@ -1262,33 +1304,31 @@ const REP_N: usize = 3;
 const REP_CHECK: usize = 4;
 /// Set while a callback's result is converted by a call (see `Frame::convert`).
 const REP_CONV: usize = 5;
-const REP_MATCHES: usize = 6;
+const REP_ARGC: usize = 6;
+const REP_MATCHES: usize = 7;
 
 /// Pushes a frame that replaces each match with what the callback `f` returns for it, as the reference's prelude
 /// `replaceWith` does once the matches are found: the result as a string, then `String`'s fifty and a back-edge.
+/// `calls` has the text before each match and the `argc` arguments of its call, then the text after the last.
 pub(crate) fn enter_replace_with(
     vm: &mut Vm,
     f: Value,
-    gaps: Vec<Value>,
-    calls: Vec<Vec<Value>>,
-    tail: Value,
+    argc: usize,
+    calls: &[Value],
     check: bool,
 ) -> Res {
     let empty = vm.static_str("");
-    let n = calls.len();
-    let mut slots = vec![
+    let mut slots = Vec::with_capacity(REP_MATCHES + calls.len());
+    slots.extend([
         f,
         empty,
         Value::Num(0.0),
-        Value::Num(n as f64),
+        Value::Num((calls.len() / (argc + 1)) as f64),
         Value::Bool(check),
         Value::Num(0.0),
-    ];
-    for (gap, args) in gaps.into_iter().zip(calls) {
-        let args = vm.new_array(args);
-        slots.extend([gap, args]);
-    }
-    slots.push(tail);
+        Value::Num(argc as f64),
+    ]);
+    slots.extend_from_slice(calls);
     let callee = match f {
         Value::Obj(id) => id,
         _ => 0,
@@ -1341,26 +1381,19 @@ pub(crate) fn replace_with_step(
         Input::Start | Input::Finished(_) => {}
     }
     let n = fr.index(vm, REP_N);
+    let argc = fr.index(vm, REP_ARGC);
+    let at = REP_MATCHES + (argc + 1) * k;
+    let gap = fr.get(vm, at);
+    append(vm, gap);
     if k >= n {
-        let tail = fr.get(vm, REP_MATCHES + 2 * n);
-        append(vm, tail);
         vm.bytecode_builtin();
         return Ok(Step::Done(fr.get(vm, REP_OUT)));
     }
-    let gap = fr.get(vm, REP_MATCHES + 2 * k);
-    append(vm, gap);
-    let args = match fr
-        .get(vm, REP_MATCHES + 2 * k + 1)
-        .as_obj()
-        .map(|a| &vm.heap[a as usize].kind)
-    {
-        Some(crate::object::Kind::Array(items)) => items.clone(),
-        _ => Vec::new(),
-    };
     let f = fr.slot(vm, REP_F);
     vm.stack.extend_from_slice(&[f, crate::value::Slot::UNDEF]);
-    vm.stack.extend_from_slice(&args);
-    vm.native_call(args.len())
+    let args = fr.base() + at + 1;
+    vm.stack.extend_from_within(args..args + argc);
+    vm.native_call(argc)
 }
 
 /// `replace` by code units, for a subject or pattern beyond ASCII: matches and an empty pattern's positions fall
@@ -1410,16 +1443,15 @@ fn replace16(
         return Ok(Value::Str(s));
     }
     if callable {
-        let mut gaps = Vec::with_capacity(positions.len());
-        let mut calls = Vec::with_capacity(positions.len());
+        let mut calls = Vec::with_capacity(positions.len() * 4 + 1);
         let mut last = 0;
         for pos in positions {
-            gaps.push(Value::Str(vm.string_id_units_checked(&subject[last..pos])?));
-            calls.push(vec![Value::Str(pat), Value::Num(pos as f64), Value::Str(s)]);
+            let gap = Value::Str(vm.string_id_units_checked(&subject[last..pos])?);
+            calls.extend([gap, Value::Str(pat), Value::Num(pos as f64), Value::Str(s)]);
             last = pos + needle.len();
         }
-        let tail = Value::Str(vm.string_id_units_checked(&subject[last..])?);
-        return enter_replace_with(vm, *rep, gaps, calls, tail, false);
+        calls.push(Value::Str(vm.string_id_units_checked(&subject[last..])?));
+        return enter_replace_with(vm, *rep, 3, &calls, false);
     }
     let mut out: Vec<u16> = Vec::with_capacity(subject.len());
     let mut last = 0;
@@ -1490,6 +1522,10 @@ fn s_concat(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 }
 
 fn s_to_string(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
+    let this = vm.unbox(this);
+    if !matches!(this, Value::Str(_)) {
+        return Err(vm.type_error("Expected a string receiver"));
+    }
     simple(vm, callee, this, args, &[], |_, _, s, _| Ok(Value::Str(s)))
 }
 
@@ -1711,9 +1747,8 @@ fn s_iterator(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
 
 fn number_ctor(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     if let Value::Uninit = this {
-        return Err(vm.type_error(
-            "new Number(...) is not supported; call Number(...) without new instead.",
-        ));
+        let v = number_ctor(vm, Value::Undef, args, 0)?;
+        return vm.box_value(v);
     }
     if args.is_empty() {
         return Ok(Value::Num(0.0));
@@ -1754,7 +1789,7 @@ fn n_is_nan(_vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
 }
 
 fn this_num(vm: &mut Vm, this: &Value, name: &str) -> Result<f64, Value> {
-    match this {
+    match &vm.unbox(*this) {
         Value::Num(n) => Ok(*n),
         _ => Err(vm.type_error(&format!(
             "Number.prototype.{name} requires that 'this' be a Number."
@@ -1793,6 +1828,9 @@ fn n_to_string(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
             v => to_integer(vm.number_of(&v)?),
         };
         if !(2.0..=36.0).contains(&radix) {
+            if vm.live.is_some() {
+                return Err(vm.error(&format!("Number.prototype.toString: {radix} is not a valid radix")));
+            }
             return Err(vm.range_error("toString() radix argument must be between 2 and 36"));
         }
         Ok(vm.string_val(if radix == 10.0 {
@@ -1929,11 +1967,15 @@ math1!(m_atanh, f64::atanh);
 math1!(m_fround, |x: f64| x as f32 as f64);
 math1!(m_f16round, super::numfmt::f16_round);
 math1!(m_clz32, |x: f64| to_uint32(x).leading_zeros() as f64);
-math1!(m_sign, |x: f64| if x.is_nan() || x == 0.0 {
-    x
-} else {
-    x.signum()
-});
+/// ECMA-262 `Math.sign(x)`.
+pub(crate) fn math_sign(x: f64) -> f64 {
+    if x.is_nan() || x == 0.0 {
+        x
+    } else {
+        x.signum()
+    }
+}
+math1!(m_sign, math_sign);
 /// ECMA-262 `Math.round(x)`: rounds ties toward `+Infinity`, preserving `-0.0` for `[-0.5, -0.0]`.
 #[inline(always)]
 pub(crate) fn math_round(x: f64) -> f64 {
@@ -2006,6 +2048,28 @@ pub(crate) fn fast_math_of(f: crate::vm::NativeFn) -> FastMath {
         FastMath::Max
     } else if std::ptr::fn_addr_eq(f, m_imul as NativeFn) {
         FastMath::Imul
+    } else if std::ptr::fn_addr_eq(f, m_pow as NativeFn) {
+        FastMath::Pow
+    } else if std::ptr::fn_addr_eq(f, m_atan2 as NativeFn) {
+        FastMath::Atan2
+    } else if std::ptr::fn_addr_eq(f, m_sign as NativeFn) {
+        FastMath::Sign
+    } else if std::ptr::fn_addr_eq(f, s_starts_with as NativeFn) {
+        FastMath::StrStartsWith
+    } else if std::ptr::fn_addr_eq(f, s_ends_with as NativeFn) {
+        FastMath::StrEndsWith
+    } else if std::ptr::fn_addr_eq(f, s_includes as NativeFn) {
+        FastMath::StrIncludes
+    } else if std::ptr::fn_addr_eq(f, s_index_of as NativeFn) {
+        FastMath::StrIndexOf
+    } else if std::ptr::fn_addr_eq(f, s_char_at as NativeFn) {
+        FastMath::StrCharAt
+    } else if std::ptr::fn_addr_eq(f, s_to_lower as NativeFn) {
+        FastMath::StrToLower
+    } else if std::ptr::fn_addr_eq(f, s_to_upper as NativeFn) {
+        FastMath::StrToUpper
+    } else if std::ptr::fn_addr_eq(f, string_ctor as NativeFn) {
+        FastMath::ToString
     } else {
         FastMath::None
     }
@@ -2130,7 +2194,9 @@ fn m_min(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
 
 fn m_hypot(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     // Every argument converts before any is examined, so a later conversion's throw is not skipped.
-    math(vm, args, hypot)
+    let live = vm.live.is_some();
+    // Qt sums that way however few values there are.
+    math(vm, args, if live { running_hypot } else { hypot })
 }
 
 /// `Math.hypot` as JavaScriptCore computes it: libm for two values, a scaled sum for three, and a running scaled
@@ -2155,22 +2221,31 @@ fn hypot(xs: &[f64]) -> f64 {
             let (x, y, z) = (x / a, y / a, z / a);
             a * (x * x + y * y + z * z).sqrt()
         }
-        _ => {
-            let (mut max, mut sum) = (0.0f64, 0.0f64);
-            for x in xs {
-                let a = x.abs();
-                if max < a {
-                    let s = max / a;
-                    sum = sum.mul_add(s * s, 1.0);
-                    max = a;
-                } else if max != 0.0 {
-                    let s = a / max;
-                    sum = s.mul_add(s, sum);
-                }
-            }
-            if max == 0.0 { 0.0 } else { sum.sqrt() * max }
+        _ => running_hypot(xs),
+    }
+}
+
+/// The square root of a fused sum, scaled by the greatest value so far.
+pub fn running_hypot(xs: &[f64]) -> f64 {
+    if xs.iter().any(|x| x.is_infinite()) {
+        return f64::INFINITY;
+    }
+    if xs.iter().any(|x| x.is_nan()) {
+        return f64::NAN;
+    }
+    let (mut max, mut sum) = (0.0f64, 0.0f64);
+    for x in xs {
+        let a = x.abs();
+        if max < a {
+            let s = max / a;
+            sum = sum.mul_add(s * s, 1.0);
+            max = a;
+        } else if max != 0.0 {
+            let s = a / max;
+            sum = s.mul_add(s, sum);
         }
     }
+    if max == 0.0 { 0.0 } else { sum.sqrt() * max }
 }
 
 fn m_random(vm: &mut Vm, _this: Value, _args: &[Value], _: Id) -> Res {

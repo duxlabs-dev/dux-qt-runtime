@@ -139,17 +139,14 @@ fn zone() -> Option<&'static tz::TimeZone> {
 
 /// The host zone's offset from UTC in milliseconds at UTC time `t`, with its designation.
 pub(crate) fn system_utc_offset_ms(t: f64) -> (f64, String) {
-    let Some(z) = zone() else {
-        return (0.0, "UTC".into());
-    };
+    let (offset, designation) = system_utc_offset(t).unwrap_or((0.0, "UTC"));
+    (offset, designation.to_owned())
+}
+
+pub(crate) fn system_utc_offset(t: f64) -> Option<(f64, &'static str)> {
     let secs = (t / 1000.0).floor().clamp(-8.64e12, 8.64e12) as i64;
-    match z.find_local_time_type(secs) {
-        Ok(lt) => (
-            lt.ut_offset() as f64 * 1000.0,
-            lt.time_zone_designation().to_owned(),
-        ),
-        Err(_) => (0.0, "UTC".into()),
-    }
+    let lt = zone()?.find_local_time_type(secs).ok()?;
+    Some((lt.ut_offset() as f64 * 1000.0, lt.time_zone_designation()))
 }
 
 /// The host's clock in milliseconds since the epoch.
@@ -186,6 +183,18 @@ pub(crate) fn clock_utc_offset_ms(t: f64, clock: &dyn ClockProvider) -> (f64, St
     (offset.clamp(-MAX_OFFSET_MS, MAX_OFFSET_MS), designation)
 }
 
+/// `offset_at` without the designation.
+fn offset_only(t: f64, clock: Option<&dyn ClockProvider>) -> f64 {
+    let offset = match clock {
+        Some(clock) => clock.utc_offset(t),
+        None => return system_utc_offset(t).map_or(0.0, |z| z.0),
+    };
+    match offset.is_finite() {
+        true => offset.clamp(-MAX_OFFSET_MS, MAX_OFFSET_MS),
+        false => 0.0,
+    }
+}
+
 /// The zone's offset from UTC in milliseconds at UTC time `t`, with its designation.
 fn offset_at(t: f64, clock: Option<&dyn ClockProvider>) -> (f64, String) {
     match clock {
@@ -198,7 +207,7 @@ fn local_time(t: f64, clock: Option<&dyn ClockProvider>) -> f64 {
     if !t.is_finite() {
         return f64::NAN;
     }
-    t + offset_at(t, clock).0
+    t + offset_only(t, clock)
 }
 
 /// UTC(t): the UTC time of local time `t`.
@@ -206,8 +215,30 @@ fn utc(t: f64, clock: Option<&dyn ClockProvider>) -> f64 {
     if !t.is_finite() {
         return f64::NAN;
     }
-    let guess = t - offset_at(t, clock).0;
-    t - offset_at(guess, clock).0
+    let guess = t - offset_only(t, clock);
+    t - offset_only(guess, clock)
+}
+
+/// Interpret a wall reading from QML date text using the pre-transition offset.
+pub fn qml_text_utc(t: f64, clock: &dyn ClockProvider) -> f64 {
+    qml_utc(t, Some(clock), false)
+}
+
+/// QML constructors and ISO strings with T prefer the offset after a
+/// transition. The text parser prefers the one before it. In a skipped
+/// hour neither candidate round-trips, so keep the preferred offset.
+fn qml_utc(t: f64, clock: Option<&dyn ClockProvider>, after: bool) -> f64 {
+    if !t.is_finite() {
+        return f64::NAN;
+    }
+    let bound = if after { MAX_OFFSET_MS } else { -MAX_OFFSET_MS };
+    let preferred = t - offset_only(t + bound, clock);
+    let other = t - offset_only(preferred, clock);
+    if other != preferred && local_time(other, clock) == t { other } else { preferred }
+}
+
+fn from_local(t: f64, vm: &Vm) -> f64 {
+    if vm.live.is_some() { qml_utc(t, vm.host.clock(), true) } else { utc(t, vm.host.clock()) }
 }
 
 // ---------- formatting ----------
@@ -263,6 +294,20 @@ fn utc_string(t: f64) -> String {
     )
 }
 
+fn qml_utc_string(t: f64) -> String {
+    let f = fields(t);
+    format!(
+        "{} {} {} {:02}:{:02}:{:02} {} GMT",
+        DAYS[f.weekday as usize],
+        MONTHS[f.month as usize],
+        f.date,
+        f.hours,
+        f.minutes,
+        f.seconds,
+        year_text(f.year)
+    )
+}
+
 fn date_string(t: f64, clock: Option<&dyn ClockProvider>) -> String {
     let f = fields(local_time(t, clock));
     format!(
@@ -272,6 +317,34 @@ fn date_string(t: f64, clock: Option<&dyn ClockProvider>) -> String {
         f.date,
         year_text(f.year)
     )
+}
+
+fn qml_string(t: f64, clock: Option<&dyn ClockProvider>) -> String {
+    if !t.is_finite() {
+        return "Invalid Date".into();
+    }
+    let offset = offset_only(t, clock);
+    let mins = (offset / 60_000.) as i64;
+    let mut s = qml_utc_string(t + offset);
+    if mins != 0 {
+        use std::fmt::Write;
+        let _ = write!(
+            s,
+            "{}{:02}{:02}",
+            if mins < 0 { '-' } else { '+' },
+            mins.abs() / 60,
+            mins.abs() % 60
+        );
+    }
+    s
+}
+
+pub(crate) fn display_in(vm: &Vm, t: f64) -> String {
+    if vm.live.is_some() {
+        qml_string(t, vm.host.clock())
+    } else {
+        display(t)
+    }
 }
 
 fn zone_name(designation: &str, offset: f64) -> String {
@@ -309,8 +382,9 @@ fn digits(b: &[u8], i: &mut usize, n: usize) -> Option<i64> {
     Some(v)
 }
 
-/// The ECMAScript date-time string format, as JavaScriptCore accepts it.
-fn parse_iso(s: &str, clock: Option<&dyn ClockProvider>) -> Option<f64> {
+/// The ECMAScript date-time string format, and what else Qt takes: a space for the `T`, a comma ahead of the fraction
+/// and hours without minutes.
+fn parse_iso(s: &str, clock: Option<&dyn ClockProvider>, qml: bool) -> Option<f64> {
     let b = s.as_bytes();
     let mut i = 0;
     let year = match b.first()? {
@@ -340,30 +414,29 @@ fn parse_iso(s: &str, clock: Option<&dyn ClockProvider>) -> Option<f64> {
     let (mut h, mut m, mut sec, mut ms) = (0, 0, 0, 0.0);
     let mut offset: Option<f64> = None;
     let mut has_time = false;
-    if i < b.len() && (b[i] == b'T' || b[i] == b't') {
+    if i < b.len() && matches!(b[i], b'T' | b't' | b' ') {
         has_time = true;
         i += 1;
         h = digits(b, &mut i, 2)?;
-        if b.get(i) != Some(&b':') {
-            return None;
-        }
-        i += 1;
-        m = digits(b, &mut i, 2)?;
         if b.get(i) == Some(&b':') {
             i += 1;
-            sec = digits(b, &mut i, 2)?;
-            if b.get(i) == Some(&b'.') {
+            m = digits(b, &mut i, 2)?;
+            if b.get(i) == Some(&b':') {
                 i += 1;
-                let start = i;
-                while i < b.len() && b[i].is_ascii_digit() {
-                    i += 1;
-                }
-                if i == start {
-                    return None;
-                }
-                let frac = &s[start..(start + 3).min(i)];
-                ms = format!("{frac:0<3}").parse::<f64>().ok()?;
+                sec = digits(b, &mut i, 2)?;
             }
+        }
+        if i >= 19 && matches!(b.get(i), Some(b'.' | b',')) {
+            i += 1;
+            let start = i;
+            while i < b.len() && b[i].is_ascii_digit() {
+                i += 1;
+            }
+            if i == start {
+                return None;
+            }
+            let frac = &s[start..(start + 3).min(i)];
+            ms = format!("{frac:0<3}").parse::<f64>().ok()?;
         }
         if h > 24 || m > 59 || sec > 59 || (h == 24 && (m > 0 || sec > 0 || ms > 0.0)) {
             return None;
@@ -380,7 +453,7 @@ fn parse_iso(s: &str, clock: Option<&dyn ClockProvider>) -> Option<f64> {
                 if b.get(i) == Some(&b':') {
                     i += 1;
                 }
-                let om = digits(b, &mut i, 2)?;
+                let om = if i < b.len() { digits(b, &mut i, 2)? } else { 0 };
                 if oh > 23 || om > 59 {
                     return None;
                 }
@@ -399,6 +472,7 @@ fn parse_iso(s: &str, clock: Option<&dyn ClockProvider>) -> Option<f64> {
     let t = make_date(dayn, make_time(h as f64, m as f64, sec as f64, ms));
     Some(match offset {
         Some(o) => t - o,
+        None if has_time && qml => qml_utc(t, clock, s.contains('T')),
         None if has_time => utc(t, clock),
         None => t,
     })
@@ -469,25 +543,26 @@ fn tokens(s: &str) -> Option<Vec<Tok>> {
     Some(out)
 }
 
+const MONTH_NAMES: [&str; 12] = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+];
+
 fn month_of(w: &str) -> Option<i64> {
     if w.len() < 3 {
         return None;
     }
-    const NAMES: [&str; 12] = [
-        "january",
-        "february",
-        "march",
-        "april",
-        "may",
-        "june",
-        "july",
-        "august",
-        "september",
-        "october",
-        "november",
-        "december",
-    ];
-    NAMES
+    MONTH_NAMES
         .iter()
         .position(|n| n.starts_with(w))
         .map(|i| i as i64)
@@ -521,9 +596,52 @@ fn zone_word(w: &str) -> Option<i64> {
     })
 }
 
-/// The fallback formats JavaScriptCore accepts: RFC 2822, `toString` output, `Month D, YYYY`, `M/D/YYYY` and
-/// the like, in local time unless a zone is given.
-fn parse_legacy(s: &str, clock: Option<&dyn ClockProvider>) -> Option<f64> {
+/// What `s` looks like: `n` for one or two digits, but two for an hour, `y` for four, `M` for a month, `W` for a weekday, `P` for AM or PM,
+/// `Z` for UTC and `s` for a sign. The rest stays as it is, and `?` is what no date has.
+fn shape(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(c) = rest.chars().next() {
+        let run = |of: fn(&char) -> bool| rest.chars().take_while(of).map(char::len_utf8).sum::<usize>();
+        let len = match c {
+            _ if c.is_ascii_digit() => run(char::is_ascii_digit),
+            _ if c.is_alphabetic() => run(|c| c.is_alphabetic()),
+            _ => c.len_utf8(),
+        };
+        let word = rest[..len].to_ascii_lowercase();
+        out.push(match (c, len) {
+            ('0'..='9', 1) if rest[1..].starts_with(':') => '?',
+            ('0'..='9', 1 | 2) => 'n',
+            ('0'..='9', 4) => 'y',
+            ('0'..='9', _) => '?',
+            ('+' | '-', _) => 's',
+            _ if !c.is_alphabetic() => c,
+            _ if month_of(&word).is_some_and(|m| len == 3 || len == MONTH_NAMES[m as usize].len()) => 'M',
+            _ if len == 3 && weekday_word(&word) => 'W',
+            _ if word == "am" || word == "pm" => 'P',
+            _ if word == "gmt" || word == "utc" => 'Z',
+            _ => '?',
+        });
+        rest = &rest[len..];
+    }
+    out
+}
+
+/// Whether Qt takes a text of this shape for a date. JavaScriptCore reads much more, like "24 dec" or a lone "2".
+fn is_date(shape: &str) -> bool {
+    let after = |start: &str, ends: &[&str]| shape.strip_prefix(start).is_some_and(|end| ends.contains(&end));
+    after("n/n/y", &["", " n:n", " n:n P", ", n:n", ", n:n P"])
+        || ["M n y", "M n, y", "n M y", "n M, y"].iter().any(|d| after(d, &["", " n:n", " n:n:n"]))
+        || ["W M n y n:n", "W M n y n:n:n", "W M n n:n:n y"].iter().any(|d| after(d, &["", " Z", " Zsy"]))
+        || ["W, n M y n:n", "W, n M y n:n:n"].iter().any(|d| after(d, &["", " Z", " sy"]))
+        || shape == "n M y n:n:n sy"
+}
+
+/// Fallback dates without an explicit zone use UTC for date-only QML input and local time otherwise.
+fn parse_legacy(s: &str, clock: Option<&dyn ClockProvider>, qml: bool) -> Option<f64> {
+    if !is_date(&shape(s)) {
+        return None;
+    }
     let toks = tokens(s)?;
     let (mut year, mut month, mut dt): (Option<i64>, Option<i64>, Option<i64>) = (None, None, None);
     let (mut h, mut mi, mut sec, mut ms) = (None::<i64>, 0i64, 0i64, 0i64);
@@ -684,18 +802,23 @@ fn parse_legacy(s: &str, clock: Option<&dyn ClockProvider>) -> Option<f64> {
         return None;
     }
     let dayn = make_day(year as f64, month as f64, dt as f64);
+    if civil_from_days(dayn as i64).2 != dt {
+        return None;
+    }
     let t = make_date(
         dayn,
         make_time(hour as f64, mi as f64, sec as f64, ms as f64),
     );
     Some(match offset {
         Some(o) => t - o as f64 * 60_000.0,
+        None if qml && h.is_none() => t,
+        None if qml => qml_utc(t, clock, false),
         None => utc(t, clock),
     })
 }
 
-fn parse_with_clock(s: &str, clock: Option<&dyn ClockProvider>) -> f64 {
-    let t = parse_iso(s, clock).or_else(|| parse_legacy(s.trim(), clock));
+fn parse_with_clock(s: &str, clock: Option<&dyn ClockProvider>, qml: bool) -> f64 {
+    let t = parse_iso(s, clock, qml).or_else(|| parse_legacy(s, clock, qml));
     time_clip(t.unwrap_or(f64::NAN))
 }
 
@@ -731,6 +854,9 @@ pub fn setup(vm: &mut Vm) {
             ("toLocaleTimeString", 0, to_locale_time_string),
         ],
     );
+    for name in ["getTime", "valueOf"] {
+        super::tag_native_prop(vm, proto, name, FastMath::DateGetTime);
+    }
     for (i, name) in GETTERS.iter().enumerate() {
         let f = vm.native_fn(name, 0, getter, Value::Num(i as f64));
         let k = vm.atoms.intern_static(name);
@@ -742,6 +868,24 @@ pub fn setup(vm: &mut Vm) {
         let k = vm.atoms.intern_static(name);
         vm.define_hidden(proto, k, f);
     }
+}
+
+pub(crate) fn construct_numeric(vm: &mut Vm, ms: Option<f64>) -> Option<Value> {
+    use crate::vm::NativeFn;
+    let &Value::Obj(id) = vm.global_map.get(&vm.atoms.lookup("Date")?)? else {
+        return None;
+    };
+    let Kind::Native { f, .. } = vm.heap[id as usize].kind else {
+        return None;
+    };
+    if !std::ptr::fn_addr_eq(f, date_ctor as NativeFn) {
+        return None;
+    }
+    let t = match ms {
+        Some(v) => v,
+        None => now_ms(vm).ok()?,
+    };
+    Some(new_date(vm, time_clip(t)))
 }
 
 pub fn new_date(vm: &mut Vm, t: f64) -> Value {
@@ -802,7 +946,8 @@ fn from_components(n: &[f64]) -> f64 {
 
 fn date_ctor(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     if !matches!(this, Value::Uninit) {
-        let s = display(time_clip(now_ms(vm)?));
+        let t = time_clip(now_ms(vm)?);
+        let s = display_in(vm, t);
         return Ok(vm.string_val(s));
     }
     let mut c = Conversions::default();
@@ -815,14 +960,14 @@ fn date_ctor(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
                 let mut p = [args[0]];
                 c.convert(vm, &[Hint::Default], &mut p, false)?;
                 match p[0] {
-                    Value::Str(s) => parse_with_clock(vm.text(s), vm.host.clock()),
+                    Value::Str(s) => parse_with_clock(vm.text(s), vm.host.clock(), vm.live.is_some()),
                     v => time_clip(vm.number_of(&v)?),
                 }
             }
         }
         _ => {
             let n = numbers(vm, &mut c, args)?;
-            time_clip(utc(from_components(&n), vm.host.clock()))
+            time_clip(from_local(from_components(&n), vm))
         }
     };
     let r = Ok(new_date(vm, t));
@@ -835,7 +980,7 @@ fn date_now(vm: &mut Vm, _this: Value, _args: &[Value], _: Id) -> Res {
 
 fn date_parse(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     let s = vm.string_of(&arg(args, 0))?;
-    Ok(Value::Num(parse_with_clock(vm.text(s), vm.host.clock())))
+    Ok(Value::Num(parse_with_clock(vm.text(s), vm.host.clock(), vm.live.is_some())))
 }
 
 fn date_utc(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
@@ -844,6 +989,15 @@ fn date_utc(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     c.finish(vm, Ok(Value::Num(time_clip(from_components(&n)))))
 }
 
+/// Whether `f` is the `valueOf` that dates come with.
+pub(crate) fn is_builtin_value_of(vm: &Vm, f: &Value) -> bool {
+    let Value::Obj(id) = *f else { return false };
+    matches!(vm.heap[id as usize].kind, Kind::Native { f, .. }
+        if std::ptr::fn_addr_eq(f, get_time as crate::vm::NativeFn))
+}
+
+pub(crate) const GET_TIME: crate::vm::NativeFn = get_time;
+
 fn get_time(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
     Ok(Value::Num(this_date(vm, &this, "getTime")?.1))
 }
@@ -851,7 +1005,8 @@ fn get_time(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
 fn to_iso_string(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
     let t = this_date(vm, &this, "toISOString")?.1;
     if !t.is_finite() {
-        return Err(vm.range_error("Invalid time value."));
+        let live = vm.live.is_some();
+        return Err(vm.range_error(if live { "Invalid Date out of range" } else { "Invalid time value." }));
     }
     let s = iso_string(t);
     Ok(vm.string_val(s))
@@ -892,7 +1047,8 @@ fn format_with_clock(
 }
 
 fn to_string(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
-    format_with(vm, &this, "toString", iso_string)
+    let t = this_date(vm, &this, "toString")?.1;
+    Ok(vm.string_val(display_in(vm, t)))
 }
 
 fn to_date_string(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
@@ -904,7 +1060,8 @@ fn to_time_string(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
 }
 
 fn to_utc_string(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
-    format_with(vm, &this, "toUTCString", utc_string)
+    let write = if vm.live.is_some() { qml_utc_string } else { utc_string };
+    format_with(vm, &this, "toUTCString", write)
 }
 
 // The locale forms match the reference's `Intl.DateTimeFormat` through the run's locale provider (see `date_locale`).
@@ -1190,25 +1347,82 @@ fn getter(vm: &mut Vm, this: Value, _args: &[Value], callee: Id) -> Res {
         _ => 0,
     };
     let (_, t) = this_date(vm, &this, GETTERS[which])?;
-    if !t.is_finite() {
-        return Ok(Value::Num(f64::NAN));
+    Ok(Value::Num(field_number(vm, t, which)))
+}
+
+/// Which of the date getters `name` still is on `Date.prototype`. All of them share a function, and another one can be
+/// put under the same name.
+pub(crate) fn original_getter(vm: &Vm, name: &str) -> Option<usize> {
+    original(vm, name, getter, |which| GETTERS.get(which).copied())
+}
+
+fn original(
+    vm: &Vm,
+    name: &str,
+    f: crate::vm::NativeFn,
+    named: impl FnOnce(usize) -> Option<&'static str>,
+) -> Option<usize> {
+    let (callee, method) = super::native_method(vm, vm.realm.std.date, name)?;
+    let Value::Num(which) = vm.native_data(callee) else { return None };
+    let which = which as usize;
+    (std::ptr::fn_addr_eq(method, f) && named(which)? == name).then_some(which)
+}
+
+/// What a getter of a date with the time `ms` gives, for the methods dates come with.
+pub(crate) fn field(vm: &Vm, ms: f64, name: &str) -> Option<f64> {
+    if name == "getTime" {
+        let (_, method) = super::native_method(vm, vm.realm.std.date, name)?;
+        return std::ptr::fn_addr_eq(method, get_time as crate::vm::NativeFn).then(|| time_clip(ms));
     }
-    let local = which < 8;
-    let f = fields(if local {
-        local_time(t, vm.host.clock())
-    } else {
-        t
-    });
-    Ok(Value::Num(match which % 8 {
-        0 => f.year,
-        1 => f.month,
-        2 => f.date,
-        3 => f.weekday,
-        4 => f.hours,
-        5 => f.minutes,
-        6 => f.seconds,
-        _ => f.ms,
-    } as f64))
+    Some(field_number(vm, time_clip(ms), original_getter(vm, name)?))
+}
+
+/// Equality of local year, month and day is equality of day numbers.
+/// Clip just as for two new dates. Invalid dates compare unequal.
+pub(crate) fn same_calendar_day(vm: &Vm, a: f64, b: f64) -> Option<bool> {
+    for name in ["getFullYear", "getMonth", "getDate"] {
+        original_getter(vm, name)?;
+    }
+    let local_day = |ms| day(local_time(time_clip(ms), vm.host.clock()));
+    Some(local_day(a) == local_day(b))
+}
+
+/// The time of a date without properties of its own, whose methods are those of `Date.prototype`.
+pub(crate) fn plain_time(vm: &Vm, id: Id) -> Option<f64> {
+    let o = &vm.heap[id as usize];
+    let Kind::Date(t) = o.kind else { return None };
+    (o.props.is_empty() && o.proto() == Some(vm.realm.std.date)).then_some(t)
+}
+
+/// Calls one of the setters dates come with, on a plain date that nothing owns.
+pub(crate) fn change(vm: &mut Vm, id: Id, name: &str, args: &[f64]) -> Option<f64> {
+    let time = plain_time(vm, id)?;
+    let which = original(vm, name, setter, |which| Some(SETTERS.get(which)?.0))?;
+    if owner(vm, &Value::Obj(id)).is_some() {
+        return None;
+    }
+    let args = &args[..args.len().min(SETTERS[which].1 as usize)];
+    let new = changed(vm, time, which, args)?;
+    vm.heap[id as usize].kind = Kind::Date(new);
+    Some(new)
+}
+
+pub(crate) fn field_number(vm: &Vm, t: f64, which: usize) -> f64 {
+    if !t.is_finite() {
+        return f64::NAN;
+    }
+    let t = if which < 8 { local_time(t, vm.host.clock()) } else { t };
+    // A calendar getter needs no remainder within the day, and a time getter needs no calendar.
+    (match which % 8 {
+        0 => civil_from_days(day(t) as i64).0,
+        1 => civil_from_days(day(t) as i64).1,
+        2 => civil_from_days(day(t) as i64).2,
+        3 => (day(t) as i64 + 4).rem_euclid(7),
+        4 => time_within_day(t) as i64 / 3_600_000,
+        5 => time_within_day(t) as i64 / 60_000 % 60,
+        6 => time_within_day(t) as i64 / 1000 % 60,
+        _ => time_within_day(t) as i64 % 1000,
+    }) as f64
 }
 
 const SETTERS: [(&str, u8); 15] = [
@@ -1232,7 +1446,35 @@ const SETTERS: [(&str, u8); 15] = [
 fn setter(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     let mut c = Conversions::default();
     let r = set(vm, &mut c, this, args, callee);
-    c.finish(vm, r)
+    let ms = c.finish(vm, r)?;
+    match owner(vm, &this) {
+        Some(owner) => {
+            if vm.heap.marking {
+                vm.gc_shade_value(owner);
+            }
+            vm.call_counted(&owner, Value::Undef, &[ms]).map(|_| ms)
+        }
+        None => Ok(ms),
+    }
+}
+
+/// A date whose setters tell `owner` the new time.
+pub(crate) fn owned(vm: &mut Vm, ms: f64, owner: Value) -> Value {
+    let date = new_date(vm, time_clip(ms));
+    let live = vm.live.as_deref();
+    if let Some(Value::Obj(owners)) = live.and_then(|l| l.get(l.date_owners?))
+        && let Value::Obj(id) = date
+    {
+        super::sets::weak_keep(vm, owners, id, owner);
+    }
+    date
+}
+
+/// What the host wants called with the new time once a setter changed `date`.
+fn owner(vm: &Vm, date: &Value) -> Option<Value> {
+    let live = vm.live.as_deref()?;
+    let Value::Obj(owners) = live.get(live.date_owners?)? else { return None };
+    super::sets::weak_value(vm, owners, date)
 }
 
 /// A setter after the receiver's check: its time, then the arguments it reads, are one list of conversions, each
@@ -1245,23 +1487,32 @@ fn set(vm: &mut Vm, c: &mut Conversions, this: Value, args: &[Value], callee: Id
     let (name, len) = SETTERS[which];
     let (id, time) = this_date(vm, &this, name)?;
     let given = &args[..args.len().min(len as usize)];
-    let mut listed = Vec::with_capacity(given.len() + 1);
-    listed.push(Value::Num(time));
-    listed.extend_from_slice(given);
-    c.convert(vm, &[Hint::Number], &mut listed, true)?;
+    let mut listed = [Value::Undef; 5];
+    listed[0] = Value::Num(time);
+    let listed = &mut listed[..given.len() + 1];
+    listed[1..].copy_from_slice(given);
+    c.convert(vm, &[Hint::Number], listed, true)?;
     // The time as the list kept it: read before the conversions, which a rerun after them must not read again.
     let time = listed[0].as_num();
-    let mut v = Vec::with_capacity(given.len());
-    for a in &listed[1..] {
-        v.push(vm.number_of(a)?);
+    let mut v = [0.0; 4];
+    for (v, a) in v.iter_mut().zip(&listed[1..]) {
+        *v = vm.number_of(a)?;
     }
+    let v = &v[..given.len()];
+    let Some(new) = changed(vm, time, which, v) else { return Ok(Value::Num(f64::NAN)) };
+    vm.heap[id as usize].kind = Kind::Date(new);
+    Ok(Value::Num(new))
+}
+
+/// The time setter `which` makes of `time`. `None` leaves an invalid date as it is.
+fn changed(vm: &Vm, time: f64, which: usize, v: &[f64]) -> Option<f64> {
     let full_year = which >= 13;
     if which != 0 && !full_year && time.is_nan() {
-        return Ok(Value::Num(f64::NAN));
+        return None;
     }
     let local = which != 0 && (which % 2 == 1);
     let arg = |i: usize| v.get(i).copied();
-    let new = if which == 0 {
+    Some(if which == 0 {
         time_clip(arg(0).unwrap_or(f64::NAN))
     } else {
         let t = if time.is_nan() {
@@ -1304,12 +1555,51 @@ fn set(vm: &mut Vm, c: &mut Conversions, this: Value, args: &[Value], callee: Id
                 time_within_day(t),
             ),
         };
-        time_clip(if local {
-            utc(date, vm.host.clock())
-        } else {
-            date
-        })
-    };
-    vm.heap[id as usize].kind = Kind::Date(new);
-    Ok(Value::Num(new))
+        time_clip(if local { from_local(date, vm) } else { date })
+    })
+}
+
+#[cfg(test)]
+mod qml_dates {
+    use super::*;
+
+    struct Eastern;
+
+    impl ClockProvider for Eastern {
+        fn now_ms(&self) -> Result<f64, String> {
+            Ok(0.)
+        }
+
+        fn utc_offset(&self, ms: f64) -> f64 {
+            if (1_772_953_200_000.0..1_793_512_800_000.0).contains(&ms) { -14_400_000. } else { -18_000_000. }
+        }
+    }
+
+    #[test]
+    fn legacy_dates_only_use_local_time_with_a_clock() {
+        let parse = |s| parse_with_clock(s, Some(&Eastern), true);
+        for text in ["12/28/2026", "Dec 28, 2026", "28 December 2026"] {
+            assert_eq!(parse(text), parse("2026-12-28T00:00Z"), "{text}");
+        }
+        assert_eq!(parse("12/28/2026 00:00"), parse("2026-12-28T05:00Z"));
+        assert_eq!(parse("Mar 8 2026 02:30"), parse("2026-03-08T07:30Z"));
+        assert_eq!(parse("Nov 1 2026 01:30"), parse("2026-11-01T05:30Z"));
+    }
+
+    #[test]
+    fn local_times_at_both_transitions() {
+        // Qt 6.12.1, America/New_York. The ISO and text parsers disagree.
+        for (text, expected) in [
+            ("2026-03-08T02:30", "2026-03-08T06:30Z"),
+            ("2026-11-01T01:30", "2026-11-01T06:30Z"),
+            ("2026-03-08 02:30", "2026-03-08T07:30Z"),
+            ("2026-11-01 01:30", "2026-11-01T05:30Z"),
+            ("2026-03-08T01:30", "2026-03-08T06:30Z"),
+            ("2026-11-01T02:30", "2026-11-01T07:30Z"),
+            ("2026-11-01T01:30-04:00", "2026-11-01T05:30Z"),
+        ] {
+            let parse = |s| parse_with_clock(s, Some(&Eastern), true);
+            assert_eq!(parse(text), parse(expected), "{text}");
+        }
+    }
 }

@@ -22,7 +22,7 @@ use std::sync::Arc;
 use hashbrown::HashTable;
 use rustc_hash::FxBuildHasher;
 
-use crate::value::index_of_key;
+use crate::value::{Slot, index_of_key};
 
 pub type StrId = u32;
 /// An interned property key.
@@ -36,9 +36,13 @@ pub const SYM_ASYNC_ITERATOR: Atom = 1;
 pub const SYM_TO_PRIMITIVE: Atom = 2;
 /// The atom of `Symbol.toStringTag`, unreachable from strings.
 pub const SYM_TO_STRING_TAG: Atom = 3;
-/// The last of the well-known symbols' atoms, which are the only symbols: every atom up to it is one.
-pub const SYM_LAST: Atom = SYM_TO_STRING_TAG;
+/// The reserved prefix is shared by every arena and PSBC module.
+pub const SYM_LAST: Atom = 14;
+pub const SYM_HAS_INSTANCE: Atom = 4;
 
+const FLAG_PRIVATE: u8 = 64;
+const FLAG_SYMBOL: u8 = 16;
+const FLAG_NO_DESC: u8 = 32;
 const FLAG_ASCII: u8 = 1 << 0;
 const FLAG_BUILDER: u8 = 1 << 1;
 const FLAG_BUILTIN: u8 = 1 << 2;
@@ -85,6 +89,8 @@ const _: () = assert!(std::mem::size_of::<StrBuf>() == 24);
 const _: () = assert!(std::mem::size_of::<StrBuf>() <= 16);
 
 pub(crate) const NO_GROW: u32 = u32::MAX;
+/// The short strings go on in another buffer once theirs holds this many bytes.
+pub(crate) const ARENA_FULL: usize = 64 * 1024;
 /// The string of a freed atom.
 pub(crate) const NO_ATOM: StrId = StrId::MAX;
 const NO_WTF: u32 = u32::MAX;
@@ -619,6 +625,8 @@ pub struct Strings {
     pub(crate) grow: Vec<String>,
     /// The `grow` buffer short strings are appended to, so making one allocates nothing of its own.
     pub(crate) arena: u32,
+    /// The arenas filled since the last cycle started, which retires them.
+    pub(crate) full_arenas: Vec<u32>,
     /// Whether `Vm::heap_meter` is active; gates `StrGc::reused` counting in `push_slow` (fits in padding after `arena`).
     pub(crate) metered: bool,
     pub(crate) wtf: LazyWtf,
@@ -635,7 +643,13 @@ pub struct Strings {
     /// loop's short addressing.
     pub(crate) gc_limit: usize,
     pub(crate) gc: crate::collector::LazyStrGc,
+    /// The atoms of strings used as keys lately, by the string's id: such a string is hashed once. Emptied when an atom
+    /// is freed, and an entry goes with its string.
+    pub(crate) keys: Option<Box<[(StrId, Atom); KEYS]>>,
 }
+
+/// How many strings have their atom remembered. Records read from JSON each have a string of their own for a value.
+const KEYS: usize = 512;
 
 /// One string entry serialized in a snapshot.
 pub(crate) struct SavedStr {
@@ -663,6 +677,7 @@ impl Strings {
             bufs: Vec::with_capacity(448),
             grow: Vec::new(),
             arena: NO_GROW,
+            full_arenas: Vec::new(),
             metered: false,
             wtf: LazyWtf::default(),
             map: HashTable::with_capacity(448),
@@ -670,12 +685,24 @@ impl Strings {
             atom_index: Vec::with_capacity(320),
             gc_limit: crate::collector::first_limit(),
             gc: Default::default(),
+            keys: None,
         };
         for name in [
             "Symbol(Symbol.iterator)",
             "Symbol(Symbol.asyncIterator)",
             "Symbol(Symbol.toPrimitive)",
             "Symbol(Symbol.toStringTag)",
+            "Symbol(Symbol.hasInstance)",
+            "Symbol(Symbol.isConcatSpreadable)",
+            "Symbol(Symbol.match)",
+            "Symbol(Symbol.matchAll)",
+            "Symbol(Symbol.replace)",
+            "Symbol(Symbol.search)",
+            "Symbol(Symbol.species)",
+            "Symbol(Symbol.split)",
+            "Symbol(Symbol.unscopables)",
+            "Symbol(Symbol.dispose)",
+            "Symbol(Symbol.asyncDispose)",
         ] {
             let id = s.alloc_static(name);
             s.atom_str.push(id);
@@ -697,6 +724,7 @@ impl Strings {
             bufs: Vec::new(),
             grow: Vec::new(),
             arena: NO_GROW,
+            full_arenas: Vec::new(),
             metered: false,
             wtf: LazyWtf::default(),
             map: HashTable::new(),
@@ -704,6 +732,7 @@ impl Strings {
             atom_index: Vec::new(),
             gc_limit,
             gc: Default::default(),
+            keys: None,
         }
     }
 
@@ -847,6 +876,7 @@ impl Strings {
     pub(crate) fn set_builder(&mut self, id: StrId) {
         if id >= self.base_bufs {
             self.bufs[(id - self.base_bufs) as usize].set_builder();
+            self.forget_key(id);
         }
     }
 
@@ -863,6 +893,9 @@ impl Strings {
         if self.arena != NO_GROW {
             self.grow[self.arena as usize].shrink_to_fit();
             self.arena = NO_GROW;
+        }
+        for g in std::mem::take(&mut self.full_arenas) {
+            self.grow[g as usize].shrink_to_fit();
         }
     }
 
@@ -959,6 +992,11 @@ impl Strings {
     }
 
     fn push_owned(&mut self, s: Box<str>, ascii: bool) -> StrId {
+        // Keep the collector lazy for short strings. A few large host reads
+        // can otherwise occupy hundreds of MiB without reaching its slot threshold.
+        if s.len() >= 64 << 10 {
+            self.gc.large_bytes = self.gc.large_bytes.saturating_add(s.len());
+        }
         let flags = if ascii { FLAG_ASCII } else { 0 };
         self.push_entry(StrBuf::from_owned(s, flags))
     }
@@ -1001,6 +1039,40 @@ impl Strings {
             &self.grow,
             id,
         )
+    }
+
+    /// The bytes of its text, for less than the text when it is short: that is only known to be text by a look at it.
+    #[inline]
+    pub(crate) fn bytes(&self, id: StrId) -> &[u8] {
+        if id >= self.base_bufs
+            && let StrRepr::Inline { len, bytes, .. } =
+                &self.bufs[(id - self.base_bufs) as usize].repr
+        {
+            return &bytes[..*len as usize];
+        }
+        self.get(id).as_bytes()
+    }
+
+    /// Writes strings and numbers one after the other into `buf`: how much of it they take, or none for more than fits
+    /// and for text beyond ASCII.
+    pub(crate) fn write_parts(&self, parts: &[Slot], buf: &mut [u8]) -> Option<usize> {
+        let mut len = 0;
+        for p in parts {
+            let mut digits = [0; 24];
+            let text = if p.is_num() {
+                format_simple_num(p.f(), &mut digits)?
+            } else {
+                let s = self.sref(p.str_id()?);
+                if !s.ascii {
+                    return None;
+                }
+                s.s
+            };
+            buf.get_mut(len..len + text.len())?
+                .copy_from_slice(text.as_bytes());
+            len += text.len();
+        }
+        Some(len)
     }
 
     /// The concatenation of `parts`, which must not be empty. Extends the first part's buffer when it ends there.
@@ -1056,7 +1128,7 @@ impl Strings {
             buf.push_str(&tmp);
             return Some(self.push_grown(buf, g, start, ascii));
         }
-        let g = self.arena as usize;
+        let g = self.arena();
         let mut buf = std::mem::take(&mut self.grow[g]);
         let start = buf.len();
         if !num_first {
@@ -1095,7 +1167,7 @@ impl Strings {
             }
             return self.push_owned(tmp.into_boxed_str(), true);
         }
-        let g = self.arena as usize;
+        let g = self.arena();
         let mut buf = std::mem::take(&mut self.grow[g]);
         let start = buf.len();
         crate::value::write_num(&mut buf, n);
@@ -1109,10 +1181,30 @@ impl Strings {
     }
 
     /// The index of the short strings' buffer, made on first use.
+    #[inline]
     fn arena(&mut self) -> usize {
-        if self.arena == NO_GROW {
-            self.arena = self.new_grow(String::with_capacity(1024)) as u32;
+        match self.grow.get(self.arena as usize) {
+            Some(b) if b.len() < ARENA_FULL => self.arena as usize,
+            _ => self.next_arena(),
         }
+    }
+
+    /// Starts another buffer for short strings. One that doubled instead would hold the dead text of a whole cycle
+    /// twice over while it moves.
+    #[cold]
+    #[inline(never)]
+    fn next_arena(&mut self) -> usize {
+        let cap = if self.arena == NO_GROW {
+            1024
+        } else {
+            self.full_arenas.push(self.arena);
+            // The strings a cycle in progress made in it are black without having marked it.
+            if let Some(l) = self.gc.grow_live.get_mut(self.arena as usize) {
+                *l = true;
+            }
+            ARENA_FULL + GROW_MIN
+        };
+        self.arena = self.new_grow(String::with_capacity(cap)) as u32;
         self.arena as usize
     }
 
@@ -1380,6 +1472,36 @@ impl Strings {
         }
     }
 
+    /// Symbol descriptions may repeat. Keep these atoms out of the string interner.
+    pub(crate) fn symbol(&mut self, desc: Option<&str>) -> Atom {
+        let id = self.alloc(format!("Symbol({})", desc.unwrap_or("")));
+        let hash = hash_str(self.get(id));
+        let a = self.insert_atom_with_hash(id, hash);
+        self.remove_map_atom(a, id);
+        *self.bufs[(id - self.base_bufs) as usize].flags_mut() |=
+            FLAG_SYMBOL | if desc.is_none() { FLAG_NO_DESC } else { 0 };
+        a
+    }
+    pub(crate) fn private(&mut self) -> Atom {
+        let a = self.symbol(None);
+        let id = self.atom_str(a);
+        *self.bufs[(id - self.base_bufs) as usize].flags_mut() |= FLAG_PRIVATE;
+        a
+    }
+    pub(crate) fn is_private(&self, a: Atom) -> bool {
+        self.buf(self.atom_str(a)).flags() & FLAG_PRIVATE != 0
+    }
+    pub(crate) fn is_symbol_string(&self, id: StrId) -> bool {
+        self.buf(id).flags() & FLAG_SYMBOL != 0
+    }
+    pub(crate) fn is_symbol(&self, a: Atom) -> bool {
+        a <= SYM_LAST || self.is_symbol_string(self.atom_str(a))
+    }
+    pub(crate) fn symbol_desc(&self, a: Atom) -> Option<&str> {
+        let s = self.text(a);
+        (self.buf(self.atom_str(a)).flags() & FLAG_NO_DESC == 0).then(|| &s[7..s.len() - 1])
+    }
+
     pub fn intern(&mut self, s: &str) -> Atom {
         let hash = hash_str(s);
         if let Some(a) = self.lookup_hashed(s, hash) {
@@ -1411,7 +1533,8 @@ impl Strings {
         if self.map.is_empty() {
             return None;
         }
-        self.map.find(hash, |&a| self.text(a) == s).copied()
+        let is = |a: &Atom| self.bytes(self.atom_str(*a)) == s.as_bytes();
+        self.map.find(hash, is).copied()
     }
 
     /// The atom for `s` if one was ever made; no object can have a key that has no atom.
@@ -1436,7 +1559,45 @@ impl Strings {
         self.insert_atom_with_hash(id, hash)
     }
 
+    #[inline]
     pub fn intern_id(&mut self, id: StrId) -> Atom {
+        if let Some(keys) = &self.keys
+            && let (known, a) = keys[id as usize % KEYS]
+            && known == id
+        {
+            return self.found(a);
+        }
+        self.intern_text_of(id)
+    }
+
+    #[inline(never)]
+    fn intern_text_of(&mut self, id: StrId) -> Atom {
+        // What nobody else holds yet still grows in place.
+        let grows = self.is_builder(id);
+        let a = self.hash_id(id);
+        if !grows {
+            self.keys
+                .get_or_insert_with(|| Box::new([(NO_ATOM, 0); KEYS]))[id as usize % KEYS] = (id, a);
+        }
+        a
+    }
+
+    /// Forgets the atom of a string whose id becomes another's.
+    #[inline(always)]
+    pub(crate) fn forget_key(&mut self, id: StrId) {
+        if let Some(keys) = &mut self.keys
+            && let known = &mut keys[id as usize % KEYS]
+            && known.0 == id
+        {
+            known.0 = NO_ATOM;
+        }
+    }
+
+    fn hash_id(&mut self, id: StrId) -> Atom {
+        if self.buf(id).flags() & FLAG_SYMBOL != 0 {
+            let text = self.get(id).to_owned();
+            return self.intern(&text);
+        }
         let text = self.get(id);
         let hash = hash_str(text);
         if let Some(a) = self.lookup_hashed(text, hash) {
@@ -1695,6 +1856,11 @@ pub(crate) trait StrTable {
     /// Whether atoms `0..builtins::image().atoms.atom_str.len()` match `builtins::image()`
     /// verbatim, allowing `Vm::append_rebased_module` to short-circuit base atom remapping.
     fn has_builtins_prefix(&self) -> bool;
+    /// A compact module numbers its references densely. A session snapshot
+    /// can have gaps and atoms that none of its code uses.
+    fn dense_atoms(&self) -> usize {
+        0
+    }
 }
 
 impl StrTable for Strings {
@@ -1826,6 +1992,60 @@ impl ModuleStrings {
     }
 }
 
+/// Takes the strings and atoms something uses out of a module's table, into one of their own.
+pub(crate) struct Subset<'a> {
+    from: &'a Strings,
+    text: String,
+    ends: Vec<u32>,
+    atom_str: Vec<StrId>,
+    strings: rustc_hash::FxHashMap<StrId, StrId>,
+    atoms: rustc_hash::FxHashMap<Atom, Atom>,
+}
+
+impl<'a> Subset<'a> {
+    pub(crate) fn new(from: &'a Strings) -> Self {
+        Self {
+            from,
+            text: String::new(),
+            ends: Vec::new(),
+            atom_str: Vec::new(),
+            strings: Default::default(),
+            atoms: Default::default(),
+        }
+    }
+
+    pub(crate) fn string(&mut self, id: StrId) -> StrId {
+        let base = crate::builtins::image().atoms.counts().0;
+        if (id as usize) < base {
+            return id;
+        }
+        *self.strings.entry(id).or_insert_with(|| {
+            self.text.push_str(self.from.get(id));
+            self.ends.push(self.text.len() as u32);
+            (base + self.ends.len() - 1) as StrId
+        })
+    }
+
+    pub(crate) fn atom(&mut self, a: Atom) -> Atom {
+        let base = crate::builtins::image().atoms.counts().1;
+        if (a as usize) < base {
+            return a;
+        }
+        if let Some(&known) = self.atoms.get(&a) {
+            return known;
+        }
+        let id = self.string(self.from.atom_str(a));
+        self.atom_str.push(id);
+        let new = (base + self.atom_str.len() - 1) as Atom;
+        self.atoms.insert(a, new);
+        new
+    }
+
+    pub(crate) fn finish(self) -> ModuleStrings {
+        ModuleStrings::from_delta(self.text.into(), self.ends.into(), self.atom_str.into())
+    }
+}
+
 impl StrTable for ModuleStrings {
     #[inline]
     fn get_str(&self, id: StrId) -> &str {
@@ -1838,6 +2058,10 @@ impl StrTable for ModuleStrings {
     }
 
     #[inline]
+    fn dense_atoms(&self) -> usize {
+        self.counts().1
+    }
+
     fn has_builtins_prefix(&self) -> bool {
         true
     }
