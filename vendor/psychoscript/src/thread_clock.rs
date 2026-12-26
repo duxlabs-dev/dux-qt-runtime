@@ -7,7 +7,7 @@
 //! instance a host timing another thread's slice. [`ThreadClock::current_now`] reads the calling thread's own CPU time
 //! directly without duplicating or allocating a cross-thread handle.
 //!
-//! - Linux and Android: `clock_gettime` on the thread's CPU clock (`pthread_getcpuclockid` for cross-thread clocks;
+//! - Linux and Android: `clock_gettime` on the thread's CPU clock (`Linux MAKE_THREAD_CPUCLOCK` for cross-thread clocks;
 //!   `CLOCK_THREAD_CPUTIME_ID` directly for `current_now`). Once the kernel has released an ended thread the clock is
 //!   gone and reads as zero. On Linux that is a moment after `join` returns (longer on a busy machine); until then the
 //!   clock reads the thread's own final time. The clock names the thread by its id, which the kernel only resolves
@@ -24,8 +24,7 @@
 //!   heap allocation.
 //! - Elsewhere (wasm, ...): monotonic wall-clock time since the first reading (`Some(...)`), which is what there is.
 //!
-//! Every `unsafe` block is one OS call, with out pointers to locals of the size the call expects, or handles this
-//! module owns.
+//! Linux and Android use safe nix APIs. Apple and Windows use native thread handles.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
@@ -52,6 +51,10 @@ impl ThreadClock {
     /// Returns `None` if the OS clock call fails. On platforms without a thread CPU clock (such as wasm32), returns
     /// `Some` with monotonic wall-clock time since the first reading.
     pub fn current_now() -> Option<Duration> {
+        #[cfg(feature = "test-clock")]
+        if let Some(now) = crate::time::fake::cpu() {
+            return Some(now);
+        }
         sys::current_now()
     }
 }
@@ -60,37 +63,25 @@ impl ThreadClock {
 mod sys {
     use std::time::Duration;
 
-    pub type Handle = libc::clockid_t;
+    use nix::{time::ClockId, unistd::gettid};
+
+    pub type Handle = ClockId;
 
     pub fn current() -> Handle {
-        let mut id: libc::clockid_t = 0;
-        // SAFETY: `pthread_self` is the calling thread, and `id` a valid out pointer for its clock id.
-        if unsafe { libc::pthread_getcpuclockid(libc::pthread_self(), &mut id) } != 0 {
-            id = libc::CLOCK_THREAD_CPUTIME_ID;
-        }
-        id
-    }
-
-    fn read(clock: libc::clockid_t) -> Option<Duration> {
-        let mut ts = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        // SAFETY: `ts` is a valid out pointer; the clock of a thread that ended fails (`EINVAL`), and reads as `None`.
-        if unsafe { libc::clock_gettime(clock, &mut ts) } != 0 {
-            return None;
-        }
-        let secs = u64::try_from(ts.tv_sec).ok()?;
-        let nanos = u32::try_from(ts.tv_nsec).ok()?;
-        Some(Duration::new(secs, nanos))
+        // Linux MAKE_THREAD_CPUCLOCK(tid, CPUCLOCK_SCHED). The low three
+        // bits select a thread (4) and its scheduler CPU clock (2).
+        ClockId::from_raw((!gettid().as_raw() << 3) | 6)
     }
 
     pub fn now(clock: &Handle) -> Duration {
-        read(*clock).unwrap_or(Duration::ZERO)
+        clock.now().map(Duration::from).unwrap_or_default()
     }
 
     pub fn current_now() -> Option<Duration> {
-        read(libc::CLOCK_THREAD_CPUTIME_ID)
+        ClockId::CLOCK_THREAD_CPUTIME_ID
+            .now()
+            .ok()
+            .map(Duration::from)
     }
 }
 
@@ -99,8 +90,12 @@ mod sys {
 mod sys {
     use std::time::Duration;
 
-    // Not in libc; part of libSystem, as `mach_thread_self` and `thread_info` are.
+    // SAFETY: these declarations match libSystem Mach port routines for task-local port names.
+    // The safe ones only give out the names of the calling thread and of its task, which is set before `main`.
     unsafe extern "C" {
+        safe static mach_task_self_: libc::mach_port_t;
+        safe fn mach_thread_self() -> libc::mach_port_t;
+        safe fn pthread_self() -> libc::pthread_t;
         fn mach_port_mod_refs(
             task: libc::mach_port_t,
             name: libc::mach_port_t,
@@ -117,11 +112,6 @@ mod sys {
     const MACH_PORT_RIGHT_SEND: libc::c_uint = 0;
     const MACH_PORT_RIGHT_DEAD_NAME: libc::c_uint = 4;
 
-    fn task() -> libc::mach_port_t {
-        // SAFETY: the task's own port, set before `main` and never written again.
-        unsafe { libc::mach_task_self_ }
-    }
-
     /// A thread's port name with one user reference this handle owns: a send right while the thread lives, a dead
     /// name once it has ended. Holding it keeps the name from naming another port.
     #[derive(Debug)]
@@ -131,9 +121,9 @@ mod sys {
         fn clone(&self) -> Self {
             // Another reference, of whichever right the name is now: the clone's drop gives back only its own.
             for right in [MACH_PORT_RIGHT_SEND, MACH_PORT_RIGHT_DEAD_NAME] {
-                // SAFETY: adds one user reference to a name this task holds; it fails if the name isn't that right.
                 if self.0 != MACH_PORT_NULL
-                    && unsafe { mach_port_mod_refs(task(), self.0, right, 1) } == libc::KERN_SUCCESS
+                    // SAFETY: adds one user reference to a name this task holds; it fails if the name isn't that right.
+                    && unsafe { mach_port_mod_refs(mach_task_self_, self.0, right, 1) } == libc::KERN_SUCCESS
                 {
                     return Handle(self.0);
                 }
@@ -146,19 +136,30 @@ mod sys {
         fn drop(&mut self) {
             if self.0 != MACH_PORT_NULL {
                 // SAFETY: gives back the one user reference this handle owns, of a send right or a dead name.
-                unsafe { mach_port_deallocate(task(), self.0) };
+                unsafe { mach_port_deallocate(mach_task_self_, self.0) };
             }
         }
     }
 
     pub fn current() -> Handle {
-        // SAFETY: no arguments; the calling thread's port, with a new send-right reference for the caller to release.
-        Handle(unsafe { libc::mach_thread_self() })
+        Handle(mach_thread_self())
     }
 
     fn read(port: libc::mach_port_t) -> Option<Duration> {
-        // SAFETY: a plain C struct of integers, for which all zeroes is a valid value.
-        let mut info: libc::thread_basic_info = unsafe { std::mem::zeroed() };
+        let zero = libc::time_value_t {
+            seconds: 0,
+            microseconds: 0,
+        };
+        let mut info = libc::thread_basic_info {
+            user_time: zero,
+            system_time: zero,
+            cpu_usage: 0,
+            policy: 0,
+            run_state: 0,
+            flags: 0,
+            suspend_count: 0,
+            sleep_time: 0,
+        };
         let mut count = libc::THREAD_BASIC_INFO_COUNT;
         // SAFETY: `info` and `count` are valid out pointers, `count` the size of `info` in words. A dead name (the
         // thread ended) or the null name fails, and reads as `None`.
@@ -189,14 +190,14 @@ mod sys {
 
     pub fn current_now() -> Option<Duration> {
         // SAFETY: the calling thread's own Mach port, which needs no send-right release and caches nothing across `fork()`.
-        let port = unsafe { libc::pthread_mach_thread_np(libc::pthread_self()) };
+        let port = unsafe { libc::pthread_mach_thread_np(pthread_self()) };
         read(port)
     }
 }
 
 #[cfg(windows)]
 mod sys {
-    use std::ffi::c_void;
+    use std::os::windows::io::{AsHandle, BorrowedHandle, OwnedHandle};
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -207,75 +208,35 @@ mod sys {
         high: u32,
     }
 
-    const DUPLICATE_SAME_ACCESS: u32 = 2;
     const WAIT_OBJECT_0: u32 = 0;
 
+    // SAFETY: the Win32 system ABI, where `BorrowedHandle` is a handle and a reference a pointer that isn't null.
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        // Pseudo-handles of the calling process and thread: no arguments, and they never fail.
-        safe fn GetCurrentProcess() -> *mut c_void;
-        safe fn GetCurrentThread() -> *mut c_void;
-        fn DuplicateHandle(
-            source_process: *mut c_void,
-            source: *mut c_void,
-            target_process: *mut c_void,
-            target: *mut *mut c_void,
-            access: u32,
-            inherit: i32,
-            options: u32,
-        ) -> i32;
-        fn CloseHandle(handle: *mut c_void) -> i32;
-        fn WaitForSingleObject(handle: *mut c_void, millis: u32) -> u32;
-        fn GetThreadTimes(
-            thread: *mut c_void,
-            creation: *mut FileTime,
-            exit: *mut FileTime,
-            kernel: *mut FileTime,
-            user: *mut FileTime,
+        /// A pseudo-handle, of whichever thread uses it.
+        safe fn GetCurrentThread() -> BorrowedHandle<'static>;
+        safe fn WaitForSingleObject(handle: BorrowedHandle<'_>, millis: u32) -> u32;
+        safe fn GetThreadTimes(
+            thread: BorrowedHandle<'_>,
+            creation: &mut FileTime,
+            exit: &mut FileTime,
+            kernel: &mut FileTime,
+            user: &mut FileTime,
         ) -> i32;
     }
 
-    /// A real handle to a thread, which `GetCurrentThread`'s pseudo-handle is not: valid on every thread, and closed
-    /// once, when the last clone of the clock is dropped. Null when it couldn't be duplicated.
-    #[derive(Debug)]
-    pub struct Owned(*mut c_void);
-
-    // SAFETY: a thread handle may be used and closed from any thread; this one is only read through, and closed once.
-    unsafe impl Send for Owned {}
-    // SAFETY: as above; reading a thread's times through a handle from several threads at once is allowed.
-    unsafe impl Sync for Owned {}
-
-    impl Drop for Owned {
-        fn drop(&mut self) {
-            if !self.0.is_null() {
-                // SAFETY: the handle was duplicated for this value, and is closed once.
-                unsafe { CloseHandle(self.0) };
-            }
-        }
-    }
-
-    pub type Handle = Arc<Owned>;
+    pub type Handle = Option<Arc<OwnedHandle>>;
 
     pub fn current() -> Handle {
-        let mut handle = std::ptr::null_mut();
-        let process = GetCurrentProcess();
-        // SAFETY: the pseudo-handles of this process and thread, duplicated into a real handle; `handle` is a valid
-        // out pointer, left null if the call fails.
-        let ok = unsafe {
-            DuplicateHandle(
-                process,
-                GetCurrentThread(),
-                process,
-                &mut handle,
-                0,
-                0,
-                DUPLICATE_SAME_ACCESS,
-            )
-        };
-        if ok == 0 {
-            handle = std::ptr::null_mut();
+        GetCurrentThread().try_clone_to_owned().ok().map(Arc::new)
+    }
+
+    fn times(thread: BorrowedHandle<'_>) -> Option<Duration> {
+        let (mut creation, mut exit, mut kernel, mut user) = Default::default();
+        if GetThreadTimes(thread, &mut creation, &mut exit, &mut kernel, &mut user) == 0 {
+            return None;
         }
-        Arc::new(Owned(handle))
+        filetime_duration(kernel, user)
     }
 
     fn filetime_duration(kernel: FileTime, user: FileTime) -> Option<Duration> {
@@ -287,37 +248,18 @@ mod sys {
     }
 
     pub fn now(thread: &Handle) -> Duration {
-        let handle = thread.0;
-        // SAFETY: `handle` is a thread handle this clock owns; a thread's handle is signalled once it has ended.
-        if handle.is_null() || unsafe { WaitForSingleObject(handle, 0) } == WAIT_OBJECT_0 {
+        let Some(thread) = thread else {
+            return Duration::ZERO;
+        };
+        // A thread's handle is signalled once it has ended.
+        if WaitForSingleObject(thread.as_handle(), 0) == WAIT_OBJECT_0 {
             return Duration::ZERO;
         }
-        let (mut creation, mut exit, mut kernel, mut user) = Default::default();
-        // SAFETY: as above, and the four times are valid out pointers.
-        if unsafe { GetThreadTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user) } == 0
-        {
-            return Duration::ZERO;
-        }
-        filetime_duration(kernel, user).unwrap_or(Duration::ZERO)
+        times(thread.as_handle()).unwrap_or(Duration::ZERO)
     }
 
     pub fn current_now() -> Option<Duration> {
-        let (mut creation, mut exit, mut kernel, mut user) = Default::default();
-        // SAFETY: `GetCurrentThread()` returns the calling thread's pseudo-handle, always valid on the calling thread,
-        // and the four `FileTime` pointers are valid out pointers.
-        if unsafe {
-            GetThreadTimes(
-                GetCurrentThread(),
-                &mut creation,
-                &mut exit,
-                &mut kernel,
-                &mut user,
-            )
-        } == 0
-        {
-            return None;
-        }
-        filetime_duration(kernel, user)
+        times(GetCurrentThread())
     }
 }
 
@@ -412,7 +354,11 @@ mod tests {
                 .map(|_| {
                     std::thread::spawn(|| {
                         let clock = ThreadClock::current();
-                        spin(Duration::from_micros(200));
+                        let start = Instant::now();
+                        // Linux 7.3 rarely reads a new thread's clock as zero, even after 200 us.
+                        while clock.now() == Duration::ZERO && start.elapsed() < Duration::from_secs(5) {
+                            spin(Duration::from_micros(200));
+                        }
                         clock.now()
                     })
                 })

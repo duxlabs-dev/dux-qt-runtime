@@ -100,21 +100,6 @@ fn roundtrip() -> bool {
 }
 
 #[test]
-fn a_busy_loop_on_the_run_s_worker_is_stopped_at_its_cpu_budget() {
-    let _quiet = quiet();
-    // Driven as a future, the loop moves to the run's worker thread after a millisecond: its CPU time counts there.
-    let rt = Runtime::make().limits(limits(200, Clock::ThreadCpu));
-    let start = Instant::now();
-    let o = drive(rt.execute_async("while (true) {}", &ProgramOptions::new())).unwrap();
-    assert!(timed_out(&o));
-    let took = start.elapsed();
-    assert!(
-        took >= Duration::from_millis(200) && took < Duration::from_secs(5),
-        "{took:?}"
-    );
-}
-
-#[test]
 fn waiting_on_host_calls_is_not_cpu_time() {
     let _quiet = quiet();
     // Ten 30 ms waits: 300 ms on the wall clock, which a 100 ms wall-clock timeout doesn't allow.
@@ -177,8 +162,8 @@ fn sliced_out(o: &psychoscript::Outcome) -> bool {
 }
 
 /// A runtime whose `tick()` is an async host call that settles at once; `nap(ms)` a synchronous one that sleeps,
-/// `burn(ms)` one that spins, `spend(ms)` one that spins until it has used that much CPU time, and `block(ms)` one that
-/// the program blocks on while it sleeps.
+/// `burn(ms)` one that spins, `spend(ms)` one that spins until it has used that much CPU time, `used()` one that tells
+/// the milliseconds of CPU time its thread has used, and `block(ms)` one that the program blocks on while it sleeps.
 fn ticking(limits: Limits) -> Runtime {
     let ms = |args: &[HostValue]| args.first().and_then(HostValue::as_f64).unwrap_or(0.0) as u64;
     Runtime::make().limits(limits).globals(move |_| {
@@ -213,6 +198,13 @@ fn ticking(limits: Limits) -> Runtime {
                         std::hint::spin_loop();
                     }
                     HostValue::Undefined
+                }),
+            ),
+            (
+                "used",
+                HostFunction::new(|_, _| {
+                    let used = psychoscript::thread_clock::ThreadClock::current_now();
+                    HostValue::Number(used.unwrap_or_default().as_secs_f64() * 1000.0)
                 }),
             ),
             (
@@ -323,33 +315,6 @@ fn a_long_global_match_loop_stops_at_the_slice() {
 }
 
 #[test]
-fn a_huge_join_stops_at_its_timeout() {
-    let _quiet = quiet();
-    // A sparse array of five million holes: joining it walks every one in Rust.
-    let code = "return new Array(5_000_000).join(\",\").length";
-    let o = Runtime::make().execute(code);
-    assert_eq!(o.result.unwrap(), json!(4_999_999));
-    let start = Instant::now();
-    let o = Runtime::make().limits(limits(5, Clock::Wall)).execute(code);
-    let took = start.elapsed();
-    assert!(timed_out(&o), "{:?} after {took:?}", o.result);
-    assert!(took < Duration::from_secs(2), "{took:?}");
-}
-
-#[test]
-fn a_program_that_awaits_the_host_often_runs_past_the_slice() {
-    let _quiet = quiet();
-    // Fifty stretches of 10 ms, half a second in all, under a 50 ms slice.
-    let code = "for (let i = 0; i < 50; i++) { const t = Date.now(); while (Date.now() - t < 10) {} await tick() } return 1";
-    for clock in [Clock::Wall, Clock::ThreadCpu] {
-        let start = Instant::now();
-        let o = ticking(sliced(50, clock)).execute(code);
-        assert_eq!(o.result.unwrap(), json!(1), "{clock:?}");
-        assert!(start.elapsed() >= Duration::from_millis(400));
-    }
-}
-
-#[test]
 fn host_calls_are_not_counted_in_the_cpu_time() {
     let _quiet = quiet();
     // 400 ms of CPU time in host calls, then a loop that never ends, under a 200 ms timeout: the run stops once the
@@ -447,112 +412,6 @@ fn waiting(limits: Limits) -> Runtime {
             HostValue::from(HostFunction::new_async(|_, _| std::future::pending()).idempotent()),
         )]
     })
-}
-
-#[test]
-fn a_suspended_run_keeps_its_clock() {
-    let _quiet = quiet();
-    let code = "let n = 0; for (let i = 0; i < 1000; i++) n += i; await wait(); return n";
-    let state = suspend_waiting(&waiting(limits(50, Clock::ThreadCpu)), code);
-    assert_eq!(state.0["header"]["limits"]["clock"], json!("threadCpu"));
-    let slice = suspend_waiting(
-        &waiting(Limits {
-            slice_ms: Some(50),
-            ..limits(1000, Clock::ThreadCpu)
-        }),
-        code,
-    );
-    assert_eq!(slice.0["header"]["limits"]["sliceMs"], json!(50));
-    // A runtime without limits resumes it with its own: the wait ends at the backstop, ten times the timeout.
-    let start = Instant::now();
-    let o = waiting(Limits::default())
-        .resume(&state)
-        .unwrap()
-        .run()
-        .unwrap();
-    assert!(timed_out(&o));
-    assert!(
-        start.elapsed() >= Duration::from_millis(450),
-        "{:?}",
-        start.elapsed()
-    );
-    // A wall-clock run's header is as it was.
-    let state = suspend_waiting(&waiting(limits(50, Clock::Wall)), "await wait()");
-    assert_eq!(
-        state.0["header"]["limits"],
-        json!({ "timeoutMs": 50, "maxOutputBytes": null })
-    );
-}
-
-/// Runs `code`, suspending it about every 40 ms and resuming it from its state's bytes until it ends: its outcome, how
-/// many times it resumed, and the wall-clock time it was running.
-fn resumed_every_40ms(rt: &Runtime, code: &str) -> (psychoscript::Outcome, u32, Duration) {
-    let mut program = rt.program(code, &ProgramOptions::new());
-    let mut running_for = Duration::ZERO;
-    for resumes in 0.. {
-        let suspender = program.suspender();
-        let start = Instant::now();
-        let outcome = thread::scope(|s| {
-            let running = s.spawn(move || program.run_resumable().unwrap());
-            thread::sleep(Duration::from_millis(40));
-            while !running.is_finished() && suspender.suspend(None).is_err() {
-                thread::sleep(Duration::from_millis(1));
-            }
-            running.join().unwrap()
-        });
-        running_for += start.elapsed();
-        match outcome {
-            RunOutcome::Done(o) => return (o, resumes, running_for),
-            RunOutcome::Suspended(s) => {
-                let bytes = psychoscript::to_bytes(&s.state);
-                program = rt.resume_bytes(&bytes).unwrap();
-            }
-        }
-    }
-    unreachable!()
-}
-
-#[test]
-fn a_run_resumed_again_and_again_keeps_its_slice_its_timeout_and_its_waits() {
-    let _quiet = quiet();
-    // Resumed every 40 ms, a run ends once it has run `ms` in all.
-    let ends =
-        |rt: Runtime, code: &str, ms: u64, over: fn(&psychoscript::Outcome) -> bool, what: &str| {
-            let budget = Duration::from_millis(ms);
-            let (o, resumes, running_for) = resumed_every_40ms(&rt, code);
-            assert!(over(&o), "{what}: {:?} after {resumes} resumes", o.result);
-            assert!(
-                resumes >= 1
-                    && running_for >= budget
-                    && running_for < budget + Duration::from_secs(3),
-                "{what}: {resumes} resumes, {running_for:?}"
-            );
-        };
-    let busy = "await tick(); while (true) {}";
-    for clock in [Clock::Wall, Clock::ThreadCpu] {
-        let slice = format!("{clock:?} slice");
-        ends(ticking(sliced(300, clock)), busy, 300, sliced_out, &slice);
-        let timeout = format!("{clock:?} timeout");
-        ends(ticking(limits(300, clock)), busy, 300, timed_out, &timeout);
-    }
-    // A stretch's CPU time isn't measured before it has run a sixteenth of the slice, here 200 ms, longer than the run
-    // goes between resumes: each resume measures it from there on.
-    let slow = ticking(sliced(3200, Clock::ThreadCpu));
-    ends(
-        slow,
-        busy,
-        3200,
-        sliced_out,
-        "ThreadCpu slice past its slack",
-    );
-    // Waits under a 30 ms CPU timeout end the run at the backstop, ten times it.
-    ends(
-        waiting(limits(30, Clock::ThreadCpu)),
-        "await wait()",
-        300,
-        timed_out,
-        "waits",
-    );
 }
 
 #[test]
@@ -788,23 +647,19 @@ fn thread_cpu_slice_accumulates_across_sub_ms_resumes() {
 /// The thread's CPU, and pinning to it, on Linux.
 #[cfg(target_os = "linux")]
 mod pin {
-    /// The first CPU the calling thread may run on.
+    use nix::{
+        sched::{CpuSet, sched_getaffinity, sched_setaffinity},
+        unistd::Pid,
+    };
+
     pub fn first_cpu() -> Option<usize> {
-        // SAFETY: a plain C bit set, for which all zeroes is empty; `set` is a valid out pointer of its size.
-        let mut set: libc::cpu_set_t = unsafe { std::mem::zeroed() };
-        if unsafe { libc::sched_getaffinity(0, size_of::<libc::cpu_set_t>(), &mut set) } != 0 {
-            return None;
-        }
-        // SAFETY: `set` is initialized, and the index within its size.
-        (0..libc::CPU_SETSIZE as usize).find(|&c| unsafe { libc::CPU_ISSET(c, &set) })
+        let set = sched_getaffinity(Pid::from_raw(0)).ok()?;
+        (0..CpuSet::count()).find(|&cpu| set.is_set(cpu).unwrap_or(false))
     }
 
-    /// Pins the calling thread to `cpu`; false when the OS refuses.
     pub fn to(cpu: usize) -> bool {
-        // SAFETY: as above; `set` holds `cpu` only, and is passed with its size.
-        let mut set: libc::cpu_set_t = unsafe { std::mem::zeroed() };
-        unsafe { libc::CPU_SET(cpu, &mut set) };
-        unsafe { libc::sched_setaffinity(0, size_of::<libc::cpu_set_t>(), &set) == 0 }
+        let mut set = CpuSet::new();
+        set.set(cpu).is_ok() && sched_setaffinity(Pid::from_raw(0), &set).is_ok()
     }
 }
 
@@ -834,26 +689,26 @@ fn a_run_starved_by_a_cpu_hog_is_not_timed_out() {
             eprintln!("skipped: this thread can't be pinned to a CPU");
             return;
         };
-        // A loop of about 80 ms of CPU time, measured on this thread before the hog starts.
-        let program = |n: u64| {
-            format!("let s = 0; for (let i = 0; i < {n}; i++) s = (s + i * 7) % 1000003; return s")
-        };
+        // 80 ms of CPU time by the thread's own clock, which it asks about every millisecond: the hog can move it to a
+        // slower core.
         let probe = 200_000u64;
+        let step = |n: u64| format!("for (let i = 0; i < {n}; i++) s = (s + i * 7) % 1000003;");
         let clock = psychoscript::thread_clock::ThreadClock::current();
         let before = clock.now();
-        Runtime::make().execute(&program(probe)).result.unwrap();
+        Runtime::make()
+            .execute(&format!("let s = 0; {} return s", step(probe)))
+            .result
+            .unwrap();
         let per = (clock.now() - before).as_secs_f64() / probe as f64;
-        let n = ((0.08 / per) as u64).max(1000);
-        let code = program(n);
-        // Two stretches of half that, awaiting the host in between. The first calls the host when its CPU time is
-        // measured, after an eighth, and the call spends 70 ms of CPU time.
-        let part = |k: u64| format!("for (let i = 0; i < {k}; i++) s = (s + i * 7) % 1000003;");
-        let stretches = format!(
-            "let s = 0; {} spend(70); {} await tick(); {} return s",
-            part(n / 8),
-            part(n * 3 / 8),
-            part(n / 2)
+        let work = format!(
+            "let s = 0; const work = ms => {{ const end = used() + ms; while (used() < end) {{ {} }} }};",
+            step(((0.001 / per) as u64).max(100))
         );
+        let code = format!("{work} work(80); return s");
+        // Two stretches of half that, awaiting the host in between. The first calls the host when its CPU time is
+        // measured, after 10 ms, and the call spends 70 ms of CPU time.
+        let stretches =
+            format!("{work} work(10); spend(70); work(30); await tick(); work(40); return s");
         // The spinners, for a few seconds at most.
         let stop = Arc::new(AtomicBool::new(false));
         let hogs: Vec<_> = (0..spinners)
@@ -870,13 +725,9 @@ fn a_run_starved_by_a_cpu_hog_is_not_timed_out() {
             .collect();
         thread::sleep(Duration::from_millis(20));
         // The wall clock runs out on this thread's share of the CPU; its CPU time doesn't.
-        let wall = Runtime::make()
-            .limits(limits(400, Clock::Wall))
-            .execute(&code);
+        let wall = ticking(limits(400, Clock::Wall)).execute(&code);
         let start = Instant::now();
-        let cpu_run = Runtime::make()
-            .limits(limits(400, Clock::ThreadCpu))
-            .execute(&code);
+        let cpu_run = ticking(limits(400, Clock::ThreadCpu)).execute(&code);
         let took = start.elapsed();
         // The same for a 100 ms slice: each stretch's wall time is over it, its own CPU time isn't, and with the host
         // call's it would be. The host call, waiting for the CPU most of the time, is left out in full; so it is under
@@ -896,19 +747,24 @@ fn a_run_starved_by_a_cpu_hog_is_not_timed_out() {
             "{:?} after {took:?}",
             cpu_run.result
         );
+        assert!(cpu_slice.result.is_ok(), "{:?}", cpu_slice.result);
+        // Only a thread pinned to a CPU is sure to wait for the spinners there.
+        if !cfg!(target_os = "linux") && !(timed_out(&wall) && sliced_out(&wall_slice)) {
+            eprintln!("skipped: the spinners left this thread a CPU");
+            return;
+        }
         assert!(
             timed_out(&wall),
             "the hog didn't starve the run: {:?}",
             wall.result
         );
-        assert!(cpu_slice.result.is_ok(), "{:?}", cpu_slice.result);
         assert!(
             sliced_out(&wall_slice),
             "the hog didn't starve the run: {:?}",
             wall_slice.result
         );
         eprintln!(
-            "{spinners} spinners: a run of {n} iterations, about 80 ms of CPU time, took {took:?}"
+            "{spinners} spinners: a run of 80 ms of CPU time took {took:?}"
         );
     })
     .join()

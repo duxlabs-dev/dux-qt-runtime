@@ -173,6 +173,8 @@ impl CpuMeter {
         self.mark = None;
         if waiting {
             self.wait_since = Some(Instant::now());
+            #[cfg(feature = "test-clock")]
+            crate::time::fake::wait_began();
         }
     }
 

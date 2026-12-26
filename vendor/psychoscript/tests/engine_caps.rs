@@ -573,6 +573,7 @@ fn an_object_or_string_limit_stop_is_located_at_its_program_line() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "makes more than 60,000 objects or strings")]
 fn limit_names_are_the_resuming_runtimes_and_never_saved() {
     let limits = Limits {
         max_objects: Some(60_000),
@@ -1009,9 +1010,9 @@ fn string_building_builtins_honor_max_strings_before_returning() {
         "const p = '[' + '\"a\",'.repeat(69999) + '\"a\"]';\nsink(JSON.parse(p).length);",
         "const p = '[' + '\"a\\\\n\",'.repeat(69999) + '\"a\\\\n\"]';\nsink(JSON.parse(p).length);",
         "const s = 'a,'.repeat(70000);\nsink(s.split(',').length);",
-        "const s = 'a,'.repeat(70000);\nsink(s.split(/,/).length);",
+        "const s = 'ab,'.repeat(70000);\nsink(s.split(/,/).length);",
         "const s = '\\u00e9'.repeat(70000);\nsink(s.split('').length);",
-        "const s = 'a'.repeat(70000);\nsink(s.match(/./g).length);",
+        "const s = 'ab'.repeat(70000);\nsink(s.match(/../g).length);",
     ] {
         let (rt, calls) = sink_runtime(caps);
         let out = rt.execute(code);
@@ -1094,6 +1095,7 @@ fn string_from_code_point_honors_max_strings_at_the_cap() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "makes more than 60,000 objects or strings")]
 fn other_program_driven_key_generation_honors_max_strings() {
     let rt = Runtime::make().limits(Limits {
         max_strings: Some(60_000),

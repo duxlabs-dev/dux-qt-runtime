@@ -499,6 +499,16 @@ fn sparse_array_fuel_steps_count_against_max_steps() {
 }
 
 #[test]
+fn a_call_is_one_step_whichever_function_ran_before() {
+    let least = |source: &str| {
+        (1..100).find(|&n| Runtime::make().limits(steps(n)).execute(source).result.is_ok())
+    };
+    let same = least("const f = () => 1, g = () => 1; f(); return f();");
+    assert!(same.is_some());
+    assert_eq!(same, least("const f = () => 1, g = () => 1; f(); return g();"));
+}
+
+#[test]
 #[should_panic(expected = "max_steps must be at least 1.")]
 fn runtime_limits_rejects_zero_max_steps() {
     let _ = Runtime::make().limits(steps(0));
@@ -553,4 +563,27 @@ fn enter_with_restores_slice_ms_cleanly_on_drop() {
         })
         .expect("session must not retain previous enter_with slice_ms");
     assert_eq!(v2, 12_497_500.0);
+}
+
+#[test]
+fn a_loop_increment_still_pays_for_the_jump() {
+    let code = "const a = {length: 10000}; let n = 0;
+        for (let i = 0; i < a.length; i++) { const v = i; n += v; }
+        return n;";
+    let limited = Runtime::make().limits(steps(500)).execute(code);
+    assert_eq!(failed(&limited).kind, DiagnosticKind::StepExceeded);
+    assert_eq!(Runtime::make().execute(code).json().unwrap(), json!(49_995_000));
+}
+
+#[test]
+fn each_iteration_resets_lexical_locals_and_reads_the_current_bound() {
+    let code = "const a = {length: 4}; let sum = 0;
+        for (let i = 0; i < a.length; i++) {
+            try { if (i) sum += value; }
+            catch (e) { if (!(e instanceof ReferenceError)) throw e; sum++; }
+            const value = 10;
+            if (i === 1) a.length = '3';
+        }
+        return sum;";
+    assert_eq!(Runtime::make().execute(code).json().unwrap(), json!(2));
 }

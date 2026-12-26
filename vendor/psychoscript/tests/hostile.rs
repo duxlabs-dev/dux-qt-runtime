@@ -9,8 +9,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use psychoscript::thread_clock::ThreadClock;
 use psychoscript::{
-    DurableFunction, Failure, HostError, HostFunction, HostString, HostValue, Json, Limits,
+    Clock, Data, DiagnosticKind, DurableFunction, Failure, HostError, HostFunction, HostString, HostValue, Json, Limits,
     Namespace, ProgramOptions, Runtime, Snapshot, TypedArray, TypedKind,
 };
 
@@ -375,6 +376,7 @@ fn collect(dir: &Path, out: &mut Vec<String>) {
 }
 
 #[test]
+#[cfg_attr(not(feature = "upstream-fixtures"), ignore = "mutates the upstream cases")]
 fn mutated_programs_end_in_diagnostics() {
     let rounds: usize = std::env::var("HOSTILE_ROUNDS")
         .ok()
@@ -695,6 +697,102 @@ fn hostile_programs_end_in_diagnostics() {
         failures.extend(survives(&rt, &name, &code));
     }
     report(failures);
+}
+
+#[test]
+fn long_work_inside_one_operation_ends_near_the_time_limit() {
+    for code in [
+        "let o = {}; for (let i = 0; i < 1e6; i++) o = { __proto__: o }",
+        "let o = {}; for (let i = 0; i < 1e6; i++) o = Object.setPrototypeOf({}, o)",
+        "const columns = Array.from({ length: 2500 }, (_, i) => 'k' + i); console.table(Array(5000).fill({}), columns)",
+    ] {
+        let took = timed_out(runtime(), code);
+        assert!(took < std::time::Duration::from_secs(5), "{code}: {took:?}");
+    }
+}
+
+/// Runs `code` with a limit of 200 ms, and gives the CPU time it took.
+fn over_the_limit(code: &str) -> std::time::Duration {
+    let limits = Limits { timeout_ms: Some(200), clock: Clock::ThreadCpu, ..limits() };
+    timed_out(Runtime::make().limits(limits), code)
+}
+
+fn timed_out(runtime: Runtime, code: &str) -> std::time::Duration {
+    let mut outcome = None;
+    let took = cpu_time(|| outcome = Some(runtime.execute(code)));
+    let kind = outcome.unwrap().result.err().map(|diagnostic| diagnostic.kind);
+    assert_eq!(kind, Some(DiagnosticKind::TimeoutExceeded), "{code}");
+    took
+}
+
+// CPU time, as a busy machine only stretches the other.
+fn cpu_time(work: impl FnOnce()) -> std::time::Duration {
+    let start = ThreadClock::current_now().unwrap();
+    work();
+    ThreadClock::current_now().unwrap() - start
+}
+
+#[test]
+fn walks_up_long_prototype_chains_end_near_the_time_limit() {
+    const CHAIN: &str = "let o = { near: 1 }; const root = o; for (let i = 0; i < 20000; i++) o = { __proto__: o };
+        class Other {}; const elsewhere = {}; let n = 0;";
+    for step in [
+        "if (o.missing) n++",
+        "if ('missing' in o) n++",
+        "if (o instanceof Other) n++",
+        "if (elsewhere.isPrototypeOf(o)) n++",
+        "o.fresh = i; delete o.fresh",
+        "if (o[i]) n++",
+        "for (const k in o) n++",
+    ] {
+        let took = over_the_limit(&format!("{CHAIN} for (let i = 0; i < 1e9; i++) {{ {step} }}"));
+        assert!(took < std::time::Duration::from_secs(2), "{step}: {took:?}");
+    }
+}
+
+#[test]
+fn slow_steps_that_count_little_end_near_the_time_limit() {
+    for (setup, step) in [
+        ("let b = 3n ** 60000n", "b * b"),
+        ("let s = 'é'.repeat(3e5)", "s.normalize('NFD')"),
+        ("let a = Array.from({ length: 5e4 }, (_, i) => i)", "JSON.stringify(a)"),
+        ("let a = Array.from({ length: 5e4 }, (_, i) => i)", "[...a]"),
+        ("let o = {}; for (let i = 0; i < 2e4; i++) o['k' + i] = i", "({ ...o })"),
+    ] {
+        let once = cpu_time(|| Runtime::make().execute(&format!("{setup}; {step}; null")).result.map(drop).unwrap());
+        let took = over_the_limit(&format!("{setup}; for (let i = 0; i < 1e9; i++) {{ {step} }}"));
+        // The clock is looked at after every eighth.
+        assert!(took < std::time::Duration::from_secs(1) + 2 * 8 * once, "{step}: {took:?}, once {once:?}");
+    }
+}
+
+#[test]
+fn patterns_that_take_exponential_time_end_near_the_time_limit() {
+    let hay = "a".repeat(40) + "!";
+    for code in [
+        format!("/(a+)+$/.test('{hay}')"),
+        format!("/(a+)+$/.exec('{hay}é')"),
+        format!("'{hay}'.replace(/(a+)+$/, 'b')"),
+        format!("'{hay}'.match(/(a|a)*$/g)"),
+        format!("'{hay}'.split(/(a+)+$/)"),
+        format!("'{hay}'.search(/^(?!(a+)+$)b/)"),
+        "for (let i = 0; i < 1e9; i++) /a*b/.test('a'.repeat(1e4))".into(),
+        "/(?=a*)b/.test('a'.repeat(1e6))".into(),
+        "/(?=a*?c)b/.test('a'.repeat(1e6))".into(),
+        "/(?=a{999999999})b/.test('a'.repeat(1e6))".into(),
+        "/(a*)\\1b/.test('a'.repeat(1e6))".into(),
+    ] {
+        let took = over_the_limit(&code);
+        assert!(took < std::time::Duration::from_secs(1), "{code}: {took:?}");
+    }
+}
+
+#[test]
+fn patterns_that_need_many_steps_still_find_their_match() {
+    let limits = Limits { timeout_ms: Some(60_000), clock: Clock::ThreadCpu, ..limits() };
+    let code = "const s = 'a'.repeat(150); [/a*a*b|a$/.exec(s).index, (s + 'b').search(/a*?b/), /a*c/.test(s)].join()";
+    let outcome = Runtime::make().limits(limits).execute(code);
+    assert_eq!(outcome.result.unwrap(), Data::from("149,0,false"));
 }
 
 /// Deeper than any value depth a runtime allows, shallow enough for the host's own clone and drop, which recurse.
