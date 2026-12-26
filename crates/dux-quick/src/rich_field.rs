@@ -1,0 +1,426 @@
+//! Formatted text in a `TextEdit`: HTML and Markdown on their way in and out, links and pictures.
+
+use std::cell::{Cell, RefCell};
+use std::ops::Range;
+use std::path::Path;
+use std::rc::Rc;
+
+use dux_engine::{Font, Obj, Value, link::resolve_url, valuetype::pixels_per_point};
+use dux_scene::{Clipboard, Color, HAlign, LineHeight, Point, TextEngine, TextRequest};
+
+use crate::edit::{self, Editor, How};
+use crate::field::{self, field as f, publish, read, state};
+use crate::field_view::{Page, View};
+use crate::pictures::{self, Pictures};
+use crate::rich::{self, AFTER_TABLE, Block, CELL, Document, Look, SizeBy};
+use crate::text_edit::{TEXT_EDIT, text_edit as e};
+use crate::{fonts, image, styled};
+
+const LINK: Color = Color { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+
+/// What `text` is written in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Format {
+    #[default]
+    Plain,
+    Html,
+    Markdown,
+}
+
+#[derive(Default)]
+pub struct State {
+    format: Cell<Format>,
+    /// `text` as it was given, until the item is complete.
+    raw: RefCell<Option<Rc<str>>>,
+    /// The one `text` was last written from.
+    told: RefCell<Option<Rc<Document>>>,
+    pictures: Pictures,
+    hovered: RefCell<Rc<str>>,
+    /// The link the mouse button went down on.
+    pressed: RefCell<Option<Rc<str>>>,
+}
+
+fn my(o: &Obj) -> &State {
+    &state(o).rich
+}
+
+pub fn is_rich(o: &Obj) -> bool {
+    my(o).format.get() != Format::Plain
+}
+
+fn parse(o: &Obj, format: Format, text: &str) -> Document {
+    let font = fonts::font(o, f::FONT);
+    match format {
+        Format::Plain => Document::plain(&edit::unix(text), &font),
+        Format::Html => rich::html(text, &font, LINK),
+        // `Text` has room around paragraphs.
+        Format::Markdown => rich::markdown(text, &font, LINK, 0.0),
+    }
+}
+
+fn load(o: &Obj, format: Format, text: &str) {
+    let my = my(o);
+    my.format.set(format);
+    my.pictures.renew();
+    let s = state(o);
+    if format == Format::Plain {
+        s.editor.borrow_mut().set_text(edit::unix(text).into_owned());
+    } else {
+        let doc = parse(o, format, text);
+        s.editor.borrow_mut().set_rich(doc);
+        crate::scene::set_hovers(o, true);
+    }
+}
+
+/// Another text from outside, in the format the item has.
+pub fn set_text(o: &Obj, text: &str) {
+    let format = match o.num(e::FORMAT) as i32 {
+        1 => Format::Html,
+        3 => Format::Markdown,
+        2 if styled::is_markup(text) => Format::Html,
+        _ => Format::Plain,
+    };
+    if !o.is_complete() {
+        my(o).raw.replace(Some(text.into()));
+    }
+    load(o, format, text);
+}
+
+/// Reads the text again when `textFormat` is another.
+pub fn set_format(o: &Obj) {
+    let my = my(o);
+    if o.num(e::FORMAT) == 3.0 && my.format.get() == Format::Html && o.is_complete() {
+        // The one conversion there is.
+        my.format.set(Format::Markdown);
+        my.told.take();
+    } else {
+        let text = my.raw.borrow().clone().unwrap_or_else(|| o.string(f::TEXT));
+        set_text(o, &text);
+    }
+    publish(o, false);
+}
+
+/// `text` is as written from now on. Whoever listens hears of it once, from the field.
+pub fn complete(o: &Obj) {
+    my(o).raw.take();
+    if !state(o).is_line() {
+        // A plain one is made when it is read.
+        let text = written(o);
+        state(o).text.replace(text);
+    }
+}
+
+/// Gives formatted text the item's font, and `text` when it has to be written anew.
+pub fn written(o: &Obj) -> Option<Value> {
+    let (s, my) = (state(o), my(o));
+    if let Some(raw) = my.raw.borrow().clone() {
+        return Some(raw.into());
+    }
+    let doc = read(o, |e| e.doc().cloned());
+    let told = my.told.borrow().clone();
+    let changed = match (&doc, &told) {
+        (None, None) => return None,
+        (Some(a), Some(b)) => !Rc::ptr_eq(a, b),
+        _ => true,
+    };
+    let font = fonts::font(o, f::FONT);
+    if let Some(old) = doc.filter(|d| d.base != *font) {
+        let mut new = (*old).clone();
+        new.rebase(&font);
+        s.editor.borrow_mut().set_doc(new);
+    }
+    my.told.replace(read(o, |e| e.doc().cloned()));
+    changed.then(|| text(o))
+}
+
+fn text(o: &Obj) -> Value {
+    let points = match o.get(f::FONT) {
+        Value::Font(f) => f.points,
+        _ => None,
+    };
+    read(o, |e| match (e.doc(), my(o).format.get()) {
+        (Some(d), Format::Html) => rich::to_html(d, points).into(),
+        (Some(d), Format::Markdown) => rich::to_markdown(d).into(),
+        _ => e.text().into(),
+    })
+}
+
+/// As QML has the text of a range: signs stand for the ends of blocks and cells.
+pub fn part(o: &Obj, range: Range<usize>) -> String {
+    let part = read(o, |e| {
+        let cells = e.doc().and_then(|d| d.text_of_cells(&range));
+        cells.unwrap_or_else(|| e.text()[range].to_owned())
+    });
+    if is_rich(o) { part.replace('\n', "\u{2029}") } else { part }
+}
+
+/// Text for others, without such signs.
+pub fn plain(text: &str) -> String {
+    text.replace([CELL, AFTER_TABLE, '\u{2028}'], "\n").replace('\u{a0}', " ").replace('\u{fffc}', "")
+}
+
+/// `getFormattedText`.
+pub fn formatted(o: &Obj, range: Range<usize>) -> String {
+    let part = read(o, |e| e.doc().filter(|_| !range.is_empty()).map(|d| d.slice(range.clone())));
+    match (part, my(o).format.get()) {
+        (Some(d), Format::Html) => rich::fragment(&d),
+        (Some(d), Format::Markdown) => rich::to_markdown(&d),
+        _ => read(o, |e| e.text()[range].to_owned()),
+    }
+}
+
+// Editing
+
+/// Does what [`field::replace`] does with formatted text: `with` looks like what is around it. `false` without any.
+pub fn replace(o: &Obj, range: Range<usize>, with: &str, kind: How, aside: bool) -> bool {
+    let mut e = state(o).editor.borrow_mut();
+    let Some(doc) = e.doc().cloned() else { return false };
+    let mut doc = (*doc).clone();
+    let look = doc.look_at(if aside || range.is_empty() { range.start } else { e.cursor() });
+    let gone = doc.remove(range);
+    if !with.is_empty() {
+        doc.write(gone.start, with, &look);
+    }
+    let caret = (!aside).then_some(gone.start + with.len());
+    e.rewrite(doc, gone, caret, kind);
+    true
+}
+
+/// Puts formatted text in the place of a range.
+fn insert(o: &Obj, range: Range<usize>, new: Document, kind: How, aside: bool) {
+    let mut e = state(o).editor.borrow_mut();
+    let mut doc = e.doc().map_or_else(|| Document::plain(e.text(), &new.base), |d| (**d).clone());
+    let gone = doc.remove(range);
+    let before = doc.flat().len();
+    doc.insert(gone.start, new);
+    let caret = (!aside).then(|| gone.start + doc.flat().len() - before);
+    e.rewrite(doc, gone, caret, kind);
+}
+
+/// `insert()`, which reads its text in the format there is.
+pub fn insert_text(o: &Obj, at: usize, text: &str) {
+    let new = parse(o, my(o).format.get(), text);
+    insert(o, at..at, new, How::Insert, true);
+}
+
+/// `append()`: a block like the last one.
+pub fn append(o: &Obj, text: &str) {
+    let new = parse(o, my(o).format.get(), text);
+    let mut e = state(o).editor.borrow_mut();
+    let Some(mut doc) = e.doc().map(|d| (**d).clone()) else { return };
+    let len = e.text().len();
+    let mut at = len;
+    if len > 0 {
+        doc.write(len, "\n", &Look::plain(&new.base));
+        at += 1;
+    }
+    doc.insert(at, new);
+    e.rewrite(doc, len..len, None, How::Single);
+}
+
+/// What Backspace does at the start of a list's item or an indented block.
+pub fn outdent(o: &Obj) -> bool {
+    let mut e = state(o).editor.borrow_mut();
+    let Some(mut doc) = e.doc().map(|d| (**d).clone()) else { return false };
+    let found = doc.outdent(e.cursor());
+    if found {
+        e.restyle(doc);
+    }
+    found
+}
+
+/// Keys don't erase what is between cells and around tables.
+pub fn holds_table_edge(o: &Obj, range: Range<usize>) -> bool {
+    is_rich(o) && read(o, |e| e.text()[range].contains([CELL, AFTER_TABLE]))
+}
+
+pub fn copy(o: &Obj, to: &dyn Clipboard) {
+    let range = read(o, Editor::selection);
+    let text = plain(&read(o, |e| e.text()[range.clone()].to_owned()));
+    let doc = read(o, |e| e.doc().map(|d| d.slice(range)));
+    let html = doc.map(|d| rich::fragment(&d)).unwrap_or_default();
+    to.set(vec![("text/plain".into(), text.into_bytes()), ("text/html".into(), html.into_bytes())]);
+}
+
+/// Whether there was formatted text to paste.
+pub fn paste(o: &Obj, from: &dyn Clipboard) -> bool {
+    let Some(html) = from.data("text/html").filter(|h| is_rich(o) && !h.is_empty()) else { return false };
+    let new = parse(o, Format::Html, &String::from_utf8_lossy(&html));
+    insert(o, read(o, Editor::selection), new, How::Paste, false);
+    true
+}
+
+// Layout and the mouse
+
+/// `None` for text without formats.
+pub fn page(o: &Obj, t: &dyn TextEngine, view: &View, base: &TextRequest, room: f64) -> Option<Page> {
+    let mut doc = read(o, |e| e.doc().cloned())?;
+    if !view.preedit.is_empty() {
+        let mut composed = (*doc).clone();
+        let mut look = composed.look_at(view.cursor);
+        look.font.underline = true;
+        composed.write(view.cursor, &view.preedit, &look);
+        doc = Rc::new(composed);
+    }
+    let mut pixels = Vec::new();
+    if doc.blocks.iter().any(|b| !b.images.is_empty()) {
+        let mut roomy = (*doc).clone();
+        let from = image::resolve(o, &o.string(e::BASE_URL));
+        let arrived = |o: &Obj| publish(o, false);
+        pixels = pictures::place(&mut roomy, t, |n, source, size| {
+            my(o).pictures.get(o, n, &resolve_url(&from, source), size, arrived)
+        });
+        doc = Rc::new(roomy);
+    }
+    let page = rich::place(
+        &doc,
+        t,
+        &rich::Setting {
+            line_height: LineHeight::Proportional(1.0),
+            font: &base.font,
+            width: Some(room).filter(|r| r.is_finite()),
+            wrap: base.wrap,
+            align: base.align,
+            tab_stop: base.tab_stop,
+        },
+    );
+    let pictures = pictures::placed(&page.pictures, &pixels);
+    Some(Page::of_blocks(page, &doc, pictures))
+}
+
+pub fn link_at(o: &Obj, p: Point) -> Option<Rc<str>> {
+    if !is_rich(o) {
+        return None;
+    }
+    let page = field::page(o)?;
+    let from = field::origin(o);
+    page.link_at(Point::new(p.x - from.x, p.y - from.y))
+}
+
+/// The mouse is at a point, or gone.
+pub fn hover(o: &Obj, at: Option<Point>) {
+    if !o.is_class(&TEXT_EDIT) {
+        return;
+    }
+    let link = at.and_then(|p| link_at(o, p)).unwrap_or_default();
+    if *my(o).hovered.borrow() == link {
+        return;
+    }
+    my(o).hovered.replace(link.clone());
+    crate::text_edit::set_cursor(o, !link.is_empty());
+    o.set(e::HOVERED_LINK, link.clone());
+    o.emit(e::LINK_HOVERED, &[link.into()]);
+}
+
+pub fn press(o: &Obj, at: Point) {
+    my(o).pressed.replace(link_at(o, at));
+}
+
+/// Follows the link that was pressed. Selecting text from it is no click.
+pub fn release(o: &Obj, at: Option<Point>) {
+    let from = my(o).pressed.take();
+    let to = at.and_then(|p| Some((link_at(o, p)?, field::at(o, p, true))));
+    if let Some((link, at)) = to.filter(|(l, _)| from.as_ref() == Some(l)) {
+        // The caret leaves it, as Qt has it.
+        let end = read(o, |e| e.doc().map_or(at, |d| d.link_end(at)));
+        field::select(o, end, end);
+        o.emit(e::LINK_ACTIVATED, &[link.into()]);
+    }
+}
+
+/// How the text around a place looks: its font, colour and alignment.
+pub fn format_at(o: &Obj, at: usize) -> (Value, Color, HAlign) {
+    let (look, align) = read(o, |e| match e.doc() {
+        Some(d) => (Some(d.look_at(at)), d.blocks[d.locate(at).0].align),
+        None => (None, None),
+    });
+    let font = match (o.get(f::FONT), &look) {
+        (Value::Font(own), Some(l)) => {
+            let points = match l.size {
+                SizeBy::Base => own.points,
+                SizeBy::Points => Some(f64::from(l.font.pixel_size) / f64::from(pixels_per_point())),
+                _ => None,
+            };
+            Value::Font(Rc::new(Font { spec: Rc::new(l.font.clone()), points, ..(*own).clone() }))
+        }
+        (own, _) => own,
+    };
+    // Without a colour of its own it isn't that of the item, but black.
+    let color = look.and_then(|l| l.color).unwrap_or(Color::BLACK);
+    (font, color, align.unwrap_or(HAlign::Left))
+}
+
+pub fn set_font(o: &Obj, range: Range<usize>, font: &Font) {
+    restyle(o, range, |doc, range| {
+        let base = doc.base.pixel_size;
+        doc.restyle(range, |look| {
+            if font.pixel_size != look.font.pixel_size {
+                look.size = match font.points {
+                    _ if font.pixel_size == base => SizeBy::Base,
+                    Some(_) => SizeBy::Points,
+                    None => SizeBy::Pixels,
+                };
+            }
+            look.font.clone_from(&font.spec);
+        });
+    });
+}
+
+pub fn set_color(o: &Obj, range: Range<usize>, color: Option<Color>) {
+    restyle(o, range, |doc, range| doc.restyle(range, |look| look.color = color));
+}
+
+pub fn set_align(o: &Obj, range: Range<usize>, align: HAlign) {
+    restyle(o, range, |doc, range| doc.reformat(range, |b: &mut Block| b.align = Some(align)));
+}
+
+/// Changes the formats in a range, or of the word at an empty one.
+fn restyle(o: &Obj, mut range: Range<usize>, change: impl FnOnce(&mut Document, Range<usize>)) {
+    let font = fonts::font(o, f::FONT);
+    {
+        let mut e = state(o).editor.borrow_mut();
+        if range.is_empty() {
+            range = e.word_at(range.start);
+        }
+        let mut doc = e.doc().map_or_else(|| Document::plain(e.text(), &font), |d| (**d).clone());
+        let old = doc.clone();
+        change(&mut doc, range);
+        if doc == old {
+            return;
+        }
+        e.restyle(doc);
+    }
+    publish(o, false);
+}
+
+// Files
+
+/// What a file's name says it is.
+fn format(path: &Path) -> Format {
+    match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        Some("html" | "htm") => Format::Html,
+        Some("md" | "markdown") => Format::Markdown,
+        _ => Format::Plain,
+    }
+}
+
+/// Shows the contents of a file. They count as modified until the caller says otherwise.
+pub fn load_file(o: &Obj, path: &Path, text: &str) {
+    let format = if o.num(e::FORMAT) == 0.0 { Format::Plain } else { format(path) };
+    state(o).drop_preedit();
+    my(o).raw.take();
+    load(o, format, text);
+    state(o).editor.borrow_mut().set_modified(true);
+    publish(o, false);
+}
+
+/// What to write to a file.
+pub fn for_file(o: &Obj, path: &Path) -> String {
+    let font = fonts::font(o, f::FONT);
+    let doc = read(o, |e| e.doc().map_or_else(|| Document::plain(e.text(), &font), |d| (**d).clone()));
+    match format(path) {
+        Format::Html => rich::to_html(&doc, None),
+        Format::Markdown => rich::to_markdown(&doc),
+        _ => plain(&doc.flat()),
+    }
+}
