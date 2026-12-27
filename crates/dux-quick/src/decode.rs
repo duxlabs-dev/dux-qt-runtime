@@ -1,0 +1,1197 @@
+//! Decoders and the process cache. No engine objects cross the worker boundary.
+use crate::svg_text;
+use dux_scene::{Buffer, Pixels, Size, Snapshot};
+use image::{
+    AnimationDecoder, ColorType, DynamicImage, ImageBuffer, ImageDecoder, ImageFormat, ImageReader, Rgba,
+    codecs::{gif, png, webp},
+    imageops,
+    metadata::Orientation,
+};
+use resvg::{tiny_skia, usvg};
+use std::collections::{HashSet, VecDeque};
+use std::io::{Cursor, Read as _};
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
+
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub delay: Duration,
+    pub(crate) snapshot: Option<Arc<dyn Snapshot>>,
+    /// None once they were let go.
+    pixels: Mutex<Option<Arc<Pixels>>>,
+}
+impl Picture {
+    fn new(p: Pixels, delay: Duration) -> Self {
+        Self { width: p.width, height: p.height, delay, snapshot: None, pixels: Mutex::new(Some(Arc::new(p))) }
+    }
+}
+
+pub struct Decoded {
+    pub frames: Vec<Picture>,
+    pub scale: f64,
+    /// Whether another scale of the window needs other pixels.
+    pub sized: bool,
+    /// Of an SVG: its file is small, whatever its size.
+    vectors: bool,
+    /// What a large still picture or an SVG of [`MUCH`] was decoded from, to do it again. Its file may be deleted or
+    /// written over while it shows, which an open descriptor wouldn't survive in every case.
+    from: Option<(Request, Buffer, f64)>,
+    /// An SVG with outlines for its text, which another thread may not get again.
+    outlined: Option<Buffer>,
+}
+
+/// Smaller ones stay in the cache for the next popup that shows them. Decoding this much takes 5 ms and more.
+const LARGE: usize = 4 << 20;
+/// SVGs from here on go once nothing shows them any more: their file is small, and drawing one takes a few milliseconds.
+const MUCH: usize = 1 << 20;
+
+impl Decoded {
+    /// Whether its texture is worth freeing soon.
+    pub fn is_large(&self) -> bool {
+        self.frames.iter().map(|f| f.width as usize * f.height as usize * 4).sum::<usize>() >= LARGE
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.frames
+            .iter()
+            .map(|f| {
+                if let Some(snapshot) = &f.snapshot {
+                    return snapshot.bytes();
+                }
+                f.pixels.lock().unwrap().as_ref().map_or(0, |p| p.rgba.len())
+            })
+            .sum()
+    }
+    /// With what it can be decoded from again.
+    fn held(&self) -> usize {
+        self.bytes() + self.from.as_ref().map_or(0, |(_, file, _)| file.len())
+    }
+    fn is_gone(&self) -> bool {
+        self.frames.iter().any(|f| f.snapshot.is_none() && f.pixels.lock().unwrap().is_none())
+    }
+    /// Whether [`Self::let_go`] would.
+    pub fn lets_go(&self) -> bool {
+        self.from.is_some() && self.is_large()
+    }
+    fn is_drawing(&self) -> bool {
+        self.vectors && self.from.is_some() && !self.is_gone()
+    }
+    /// Drops the pixels of a large picture, which are decoded again when something asks for them.
+    pub fn let_go(&self) -> bool {
+        let goes = self.lets_go();
+        if goes {
+            self.frames[0].pixels.lock().unwrap().take();
+        }
+        goes
+    }
+    pub fn pixels(&self, index: usize) -> Option<Arc<Pixels>> {
+        let f = self.frames.get(index)?;
+        if let Some(snapshot) = &f.snapshot {
+            return snapshot.clone().pixels();
+        }
+        let mut held = f.pixels.lock().unwrap();
+        if held.is_none() {
+            let (r, bytes, scale) = self.from.as_ref()?;
+            *held = decode(r, bytes, *scale).ok()?.frames.pop()?.pixels.into_inner().ok()?;
+        }
+        held.clone()
+    }
+    pub(crate) fn snapshot(snapshot: Arc<dyn Snapshot>) -> Result<Self, String> {
+        let (width, height) = snapshot.size();
+        check(width, height)?;
+        let frame =
+            Picture { width, height, delay: Duration::ZERO, snapshot: Some(snapshot), pixels: Mutex::default() };
+        Ok(Self { frames: vec![frame], scale: 1., sized: false, vectors: false, from: None, outlined: None })
+    }
+    pub fn still(p: Pixels, scale: f64) -> Result<Self, String> {
+        check(p.width, p.height)?;
+        if p.rgba.len() != p.width as usize * p.height as usize * 4 {
+            return Err("invalid image buffer".into());
+        }
+        Ok(Self {
+            frames: vec![Picture::new(p, Duration::ZERO)],
+            scale,
+            sized: false,
+            vectors: false,
+            from: None,
+            outlined: None,
+        })
+    }
+    pub fn sized(p: Pixels, scale: f64) -> Result<Self, String> {
+        Ok(Self { sized: true, ..Self::still(p, scale)? })
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Request {
+    pub url: String,
+    pub size: Size,
+    pub scale: f64,
+    pub auto: bool,
+    pub preserve_aspect: bool,
+    pub clip: dux_scene::Rect,
+    pub provider: u64,
+    /// The file's name is given in full, so that none is looked for that only adds what its format is.
+    pub in_full: bool,
+}
+
+const LIMIT: usize = 64 << 20;
+/// The same budget for one file, one full RGBA canvas or all saved frames.
+const IMAGE_BYTES: usize = 256 << 20;
+#[derive(Default)]
+struct Cache {
+    next_provider: u64,
+    providers: HashSet<u64>,
+    entries: VecDeque<(Request, Arc<Decoded>)>,
+}
+static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
+
+pub struct ProviderId(u64);
+
+impl ProviderId {
+    pub fn new() -> Self {
+        let mut c = CACHE.lock().unwrap();
+        c.next_provider += 1;
+        let id = c.next_provider;
+        c.providers.insert(id);
+        Self(id)
+    }
+
+    pub fn number(&self) -> u64 {
+        self.0
+    }
+}
+
+impl Drop for ProviderId {
+    fn drop(&mut self) {
+        let mut c = CACHE.lock().unwrap();
+        c.providers.remove(&self.0);
+        c.entries.retain(|(k, _)| k.provider != self.0);
+    }
+}
+
+pub fn cached(key: &Request) -> Option<Arc<Decoded>> {
+    let mut c = CACHE.lock().unwrap();
+    let i = c.entries.iter().position(|(k, _)| k == key)?;
+    let entry = c.entries.remove(i)?;
+    // The renderer had the only copy, and dropped it with the last item that showed it.
+    if Arc::strong_count(&entry.1) == 1 && entry.1.is_gone() {
+        return None;
+    }
+    let result = entry.1.clone();
+    c.entries.push_front(entry);
+    Some(result)
+}
+pub fn remember(key: Request, image: Arc<Decoded>) {
+    let bytes = image.held() + key.url.len();
+    if bytes > LIMIT {
+        return;
+    }
+    let mut c = CACHE.lock().unwrap();
+    if key.provider != 0 && !c.providers.contains(&key.provider) {
+        return;
+    }
+    if c.entries.iter().any(|(k, _)| k == &key) {
+        return;
+    }
+    // As `cached` does, but for pictures that nobody asks for again: each would keep its file.
+    c.entries.retain(|(_, i)| Arc::strong_count(i) > 1 || !i.is_gone());
+    let mut used: usize = c.entries.iter().map(|(k, i)| i.held() + k.url.len()).sum();
+    while used + bytes > LIMIT {
+        let Some((k, i)) = c.entries.pop_back() else { break };
+        used -= i.held() + k.url.len();
+    }
+    c.entries.push_front((key, image));
+}
+/// For a picture whose URL nobody can ask for again.
+pub fn forget(url: &str) {
+    CACHE.lock().unwrap().entries.retain(|(k, _)| k.url != url)
+}
+
+/// Drops the SVGs of [`MUCH`] that only the cache has. Says how many bytes went.
+pub fn forget_drawings() -> usize {
+    let mut gone = 0;
+    CACHE.lock().unwrap().entries.retain(|(_, i)| {
+        let goes = i.is_drawing() && Arc::strong_count(i) == 1;
+        gone += if goes { i.bytes() } else { 0 };
+        !goes
+    });
+    gone
+}
+/// The same for one that a texture may be made of again, if that is all that has it besides the cache.
+pub fn forget_drawing(image: &Arc<Decoded>) -> usize {
+    if !image.is_drawing() {
+        return 0;
+    }
+    let mut c = CACHE.lock().unwrap();
+    let at = c.entries.iter().position(|(_, i)| Arc::ptr_eq(i, image));
+    if Arc::strong_count(image) > 1 + usize::from(at.is_some()) {
+        return 0;
+    }
+    // Whoever loads it now has a worker draw it, not the thread that asks for the pixels.
+    at.map(|at| c.entries.remove(at));
+    let bytes = image.bytes();
+    image.frames[0].pixels.lock().unwrap().take();
+    bytes
+}
+
+pub fn path(url: &str) -> Result<PathBuf, String> {
+    match url::Url::parse(url) {
+        Ok(u) => local_path(&u).ok_or_else(|| format!("not a local file: {url}")),
+        Err(_) => Ok(PathBuf::from(url)),
+    }
+}
+/// `QUrl::toLocalFile()`. Windows has paths without a drive, which are on the current one.
+pub fn local_path(url: &url::Url) -> Option<PathBuf> {
+    let bare = || {
+        let mut on_drive = url.clone();
+        on_drive.set_path(&format!("/C:{}", url.path()));
+        Some(on_drive.to_file_path().ok()?.strip_prefix("C:").ok()?.to_owned())
+    };
+    let found = url.to_file_path().ok();
+    if cfg!(windows) && url.scheme() == "file" && url.host().is_none() { found.or_else(bare) } else { found }
+}
+/// The way back from [`local_path`].
+pub fn file_url(path: &std::path::Path) -> Option<url::Url> {
+    let bare = || {
+        let mut url = url::Url::from_file_path(std::path::Path::new("C:").join(path)).ok()?;
+        let path = url.path().strip_prefix("/C:")?.to_owned();
+        url.set_path(&path);
+        Some(url)
+    };
+    let found = url::Url::from_file_path(path).ok();
+    if cfg!(windows) && path.has_root() { found.or_else(bare) } else { found }
+}
+/// The path that a program gives for a file to write: a name or a `file:` URL.
+pub fn target(name: &str) -> Result<PathBuf, String> {
+    let drive = cfg!(windows) && name.as_bytes().get(1) == Some(&b':');
+    if drive { Ok(PathBuf::from(name)) } else { path(name) }
+}
+#[test]
+fn urls_become_paths() {
+    let is = |url: &str, expected: &str| assert_eq!(path(url), Ok(PathBuf::from(expected)), "{url}");
+    is("a b.png", "a b.png");
+    is("file:///tmp/a%20b%23.png", "/tmp/a b#.png");
+    assert!(path("https://example.org/a.png").is_err());
+    if cfg!(windows) {
+        is("file:///C:/a%20b.png", r"C:\a b.png");
+        is(r"file://C:\a\b.png", r"C:\a\b.png");
+        is("file://server/share/b.png", r"\\server\share\b.png");
+        assert_eq!(target("C:/a%20b.png"), Ok("C:/a%20b.png".into()));
+    }
+    assert_eq!(target("file:///tmp/a%20b.png"), Ok("/tmp/a b.png".into()));
+    let drive = if cfg!(windows) { "/C:" } else { "" };
+    for url in ["file:///tmp/a%20b%23.png".to_owned(), format!("file://{drive}/tmp/%25.png")] {
+        assert_eq!(file_url(&path(&url).unwrap()).map(String::from), Some(url));
+    }
+}
+/// In the format its name ends with.
+pub fn save(p: &Pixels, path: &std::path::Path) -> Result<(), String> {
+    let format = ImageFormat::from_path(path).map_err(|e| e.to_string())?;
+    let own = image::RgbaImage::from_raw(p.width, p.height, p.rgba.to_vec()).ok_or("invalid image buffer")?;
+    let ppm = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("ppm"));
+    let picture = if format == ImageFormat::Jpeg || ppm {
+        // What shows through is black, as Qt saves it.
+        DynamicImage::ImageRgba8(own).into_rgb8().into()
+    } else {
+        DynamicImage::ImageRgba8(straight(own))
+    };
+    if ppm {
+        use image::codecs::pnm::{PnmEncoder, PnmSubtype, SampleEncoding};
+        let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+        let encoder = PnmEncoder::new(file).with_subtype(PnmSubtype::Pixmap(SampleEncoding::Binary));
+        return picture.write_with_encoder(encoder).map_err(|e| e.to_string());
+    }
+    picture.save_with_format(path, format).map_err(|e| e.to_string())
+}
+fn straight(mut img: image::RgbaImage) -> image::RgbaImage {
+    for p in img.pixels_mut().filter(|p| !matches!(p[3], 0 | 255)) {
+        let a = u32::from(p[3]);
+        for c in 0..3 {
+            p[c] = ((u32::from(p[c]) * 255 + a / 2) / a).min(255) as u8;
+        }
+    }
+    img
+}
+pub fn file(r: &Request) -> Result<Decoded, String> {
+    if let Some(data) = r.url.strip_prefix("data:") {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        let (header, payload) = data.split_once(',').ok_or("missing data URL payload")?;
+        // Unlike form data, a literal + in a data URL is part of the content.
+        let bytes = percent_encoding::percent_decode_str(payload).collect::<Vec<_>>();
+        let bytes = if header.split(';').next_back().is_some_and(|s| s.eq_ignore_ascii_case("base64")) {
+            STANDARD.decode(bytes).map_err(|e| e.to_string())?
+        } else {
+            bytes
+        };
+        return keeping(r, bytes.into(), 1.);
+    }
+    let mut name = path(&r.url)?;
+    if r.scale > 1.
+        && let (Some(stem), Some(ext)) = (name.file_stem(), name.extension())
+    {
+        let hi = name.with_file_name(format!("{}@2x.{}", stem.to_string_lossy(), ext.to_string_lossy()));
+        if hi.is_file() {
+            name = hi
+        }
+    }
+    if !r.in_full && name.extension().is_none() && !name.exists() {
+        // In the order of their names, as Qt tries them.
+        let known = ["bmp", "gif", "ico", "jpeg", "jpg", "png", "svg", "svgz", "webp"];
+        if let Some(there) = known.iter().map(|e| name.with_extension(e)).find(|p| p.exists()) {
+            name = there
+        }
+    }
+    let factor = if name.file_stem().is_some_and(|s| s.to_string_lossy().ends_with("@2x")) { 2. } else { 1. };
+    let bytes = read(&name).map_err(|_| UNOPENED)?;
+    keeping(r, bytes, factor)
+}
+fn read(name: &std::path::Path) -> std::io::Result<Buffer> {
+    read_limited(name, IMAGE_BYTES)
+}
+fn read_limited(name: &std::path::Path, limit: usize) -> std::io::Result<Buffer> {
+    let mut file = std::fs::File::open(name)?;
+    let too_large = || std::io::Error::new(std::io::ErrorKind::InvalidData, "image file exceeds input budget");
+    let expected = usize::try_from(file.metadata()?.len()).map_err(|_| too_large())?;
+    if expected > limit {
+        return Err(too_large());
+    }
+    let mut bytes = Buffer::zeroed(expected);
+    let mut at = 0;
+    while at < expected {
+        match file.read(&mut bytes[at..]) {
+            Ok(0) => break,
+            Ok(n) => at += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let mut rest = Vec::new();
+    file.take((limit - at) as u64 + 1).read_to_end(&mut rest)?;
+    if rest.len() > limit - at {
+        return Err(too_large());
+    }
+    if at == expected && rest.is_empty() {
+        return Ok(bytes);
+    }
+    // One that another program is writing, or that doesn't tell its size.
+    Ok([&bytes[..at], &rest].concat().into())
+}
+
+/// No file, or not one that can be read.
+pub const UNOPENED: &str = "Cannot open";
+/// Bytes that are no picture.
+pub const UNREADABLE: &str = "Unsupported image format";
+
+/// Decodes a picture, and keeps the bytes of a large one in place of its pixels for when those are let go.
+pub fn keeping(r: &Request, bytes: Buffer, scale: f64) -> Result<Decoded, String> {
+    let mut d = decode(r, &bytes, scale).map_err(|_| UNREADABLE)?;
+    // Bytes that are hardly fewer save nothing worth decoding again for.
+    let enough = if d.vectors { MUCH } else { LARGE };
+    let bytes = d.outlined.take().unwrap_or(bytes);
+    if d.frames.len() == 1 && d.bytes() >= enough.max(bytes.len() * 2) {
+        d.from = Some((r.clone(), bytes, scale));
+    }
+    Ok(d)
+}
+
+fn check(w: u32, h: u32) -> Result<(), String> {
+    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > (IMAGE_BYTES / 4) as u64 {
+        Err(format!("invalid image size {w}x{h}"))
+    } else {
+        Ok(())
+    }
+}
+fn dimensions(r: &Request, w: f64, h: f64, scale: f64, svg: bool) -> Result<(u32, u32), String> {
+    let (a, b) = (r.size.w * scale, r.size.h * scale);
+    let (mut width, mut height) = match (a > 0., b > 0.) {
+        (false, false) => (w * scale, h * scale),
+        (true, false) => (a, a * h / w),
+        (false, true) => (b * w / h, b),
+        // The two aspect modes need enough pixels to cover the requested
+        // rectangle. Stretch fits raster data inside it before painting.
+        (true, true) if r.preserve_aspect || !svg => {
+            let (x, y) = (a / w, b / h);
+            let factor = if r.preserve_aspect { x.max(y) } else { x.min(y) };
+            (w * factor, h * factor)
+        }
+        (true, true) => (a, b),
+    };
+    if !svg && !r.preserve_aspect {
+        width = width.min(w * scale);
+        height = height.min(h * scale);
+    }
+    let (x, y) = (width.round() as u32, height.round() as u32);
+    check(x, y)?;
+    Ok((x, y))
+}
+
+fn svg(r: &Request, bytes: &[u8]) -> Result<Decoded, String> {
+    let (tree, outlined) = parse_svg(bytes)?;
+    let size = tree.size();
+    let (w, h) = dimensions(r, size.width().into(), size.height().into(), r.scale, true)?;
+    let drawn = Decoded::sized(clip(r, draw_svg(&tree, w, h)?)?, r.scale)?;
+    Ok(Decoded { vectors: true, outlined: outlined.map(|text| text.into_bytes().into()), ..drawn })
+}
+fn parse_svg(bytes: &[u8]) -> Result<(usvg::Tree, Option<String>), String> {
+    use usvg::roxmltree::{Document, ParsingOptions};
+    let mut expanded = Vec::new();
+    let data = if bytes.starts_with(&[0x1f, 0x8b]) {
+        flate2::read::GzDecoder::new(bytes)
+            .take(IMAGE_BYTES as u64 + 1)
+            .read_to_end(&mut expanded)
+            .map_err(|e| e.to_string())?;
+        if expanded.len() > IMAGE_BYTES {
+            return Err("SVG exceeds image byte limit".into());
+        }
+        expanded.as_slice()
+    } else {
+        bytes
+    };
+    let text = std::str::from_utf8(data).map_err(|e| e.to_string())?;
+    let read = |text| {
+        let options = ParsingOptions { allow_dtd: true, ..Default::default() };
+        Document::parse_with_options(text, options).map_err(|e| e.to_string())
+    };
+    let tree = |doc: &_| usvg::Tree::from_xmltree(doc, &usvg::Options::default()).map_err(|e| e.to_string());
+    let doc = read(text)?;
+    if text.contains("use") {
+        check_uses(&doc)?;
+    }
+    let Some(outlined) = svg_text::outlined(text, &doc) else { return Ok((tree(&doc)?, None)) };
+    let tree = tree(&read(&outlined)?)?;
+    Ok((tree, Some(outlined)))
+}
+
+// usvg discards circular references. Qt rejects the picture. Walk the
+// elements and local use edges once, distinguishing reuse from recursion.
+fn check_uses(doc: &usvg::roxmltree::Document<'_>) -> Result<(), String> {
+    use std::collections::HashMap;
+    let ids: HashMap<_, _> = doc.descendants().filter_map(|n| Some((n.attribute("id")?, n))).collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let mut done = HashMap::new();
+    let mut stack = vec![(doc.root_element(), false)];
+    while let Some((node, leaving)) = stack.pop() {
+        if leaving {
+            done.insert(node.id(), true);
+            continue;
+        }
+        match done.get(&node.id()) {
+            Some(true) => continue,
+            Some(false) => return Err("circular SVG use reference".into()),
+            None => {}
+        }
+        done.insert(node.id(), false);
+        stack.push((node, true));
+        stack.extend(node.children().filter(|n| n.is_element()).map(|n| (n, false)));
+        if node.has_tag_name("use")
+            && let Some(href) =
+                node.attribute("href").or_else(|| node.attribute(("http://www.w3.org/1999/xlink", "href")))
+            && let Some(target) = href.strip_prefix('#').and_then(|id| ids.get(id))
+        {
+            stack.push((*target, false));
+        }
+    }
+    Ok(())
+}
+// Filters allocate their own intermediate pictures, possibly larger than the viewport.
+fn layers_fit(group: &usvg::Group, transform: tiny_skia::Transform) -> Result<(), String> {
+    if !group.filters().is_empty() {
+        let rect = group.abs_layer_bounding_box().transform(transform).ok_or("invalid SVG filter bounds")?;
+        check(rect.width().ceil() as u32, rect.height().ceil() as u32)?;
+    }
+    for node in group.children() {
+        if let usvg::Node::Group(child) = node {
+            layers_fit(child, transform)?;
+        }
+        let mut result = Ok(());
+        node.subroots(|root| {
+            if result.is_ok() {
+                result = layers_fit(root, transform);
+            }
+        });
+        result?;
+    }
+    Ok(())
+}
+fn draw_svg(tree: &usvg::Tree, w: u32, h: u32) -> Result<Pixels, String> {
+    let size = tree.size();
+    let transform = tiny_skia::Transform::from_scale(w as f32 / size.width(), h as f32 / size.height());
+    if !tree.filters().is_empty() {
+        layers_fit(tree.root(), transform)?;
+    }
+    let mut rgba = Buffer::zeroed(w as usize * h as usize * 4);
+    let mut pix = tiny_skia::PixmapMut::from_bytes(&mut rgba, w, h).ok_or("invalid SVG size")?;
+    resvg::render(tree, transform, &mut pix);
+    Ok(Pixels { width: w, height: h, rgba })
+}
+/// Draws an icon file as large as fits the size in pixels, with its proportions. Only vectors are enlarged.
+pub fn icon(bytes: &[u8], width: u32, height: u32) -> Result<Pixels, String> {
+    let fit = |w: f64, h: f64, largest: f64| {
+        let ratio = (f64::from(width) / w).min(f64::from(height) / h).min(largest);
+        let size = |v: f64| ((v * ratio).round() as u32).max(1);
+        (size(w), size(h))
+    };
+    let Ok(format) = image::guess_format(bytes) else {
+        let (tree, _) = parse_svg(bytes)?;
+        let (w, h) = fit(tree.size().width().into(), tree.size().height().into(), f64::INFINITY);
+        check(w, h)?;
+        return draw_svg(&tree, w, h);
+    };
+    let reader = || ImageReader::with_format(Cursor::new(bytes), format);
+    let (w, h) = reader().into_dimensions().map_err(err)?;
+    check(w, h)?;
+    let (w, h) = fit(w.into(), h.into(), 1.);
+    let r = Request {
+        url: String::new(),
+        size: Size { w: w.into(), h: h.into() },
+        scale: 1.,
+        auto: false,
+        preserve_aspect: false,
+        clip: Default::default(),
+        provider: 0,
+        in_full: false,
+    };
+    raster(&r, still(reader().into_decoder().map_err(err)?, false)?, 1.)
+}
+fn clip(r: &Request, p: Pixels) -> Result<Pixels, String> {
+    if r.clip.is_empty() {
+        return Ok(p);
+    }
+    let c = r.clip.intersect(dux_scene::Rect::new(0., 0., p.width.into(), p.height.into()));
+    let (width, height) = (c.w as u32, c.h as u32);
+    check(width, height)?;
+    let row = width as usize * 4;
+    let mut rgba = Buffer::zeroed(row * height as usize);
+    for (y, to) in rgba.chunks_exact_mut(row).enumerate() {
+        let at = ((c.y as usize + y) * p.width as usize + c.x as usize) * 4;
+        to.copy_from_slice(&p.rgba[at..at + row]);
+    }
+    Ok(Pixels { width, height, rgba })
+}
+type Picture8 = ImageBuffer<Rgba<u8>, Buffer>;
+
+/// Decodes into the memory the picture stays in, and spreads its channels there.
+fn still(mut d: impl ImageDecoder, turn: bool) -> Result<(Picture8, bool), String> {
+    let (w, h) = d.dimensions();
+    check(w, h)?;
+    let turn = if turn { d.orientation().map_err(err)? } else { Orientation::NoTransforms };
+    let color = d.color_type();
+    let all = w as usize * h as usize * 4;
+    let rgba = match color {
+        ColorType::L8 | ColorType::La8 | ColorType::Rgb8 | ColorType::Rgba8 => {
+            let channels = usize::from(color.channel_count());
+            let mut rgba = Buffer::zeroed(all);
+            d.read_image(&mut rgba[..all / 4 * channels]).map_err(err)?;
+            match color {
+                ColorType::L8 => spread(&mut rgba, |[l]| [l, l, l, 255]),
+                ColorType::La8 => spread(&mut rgba, |[l, a]| [l, l, l, a]),
+                ColorType::Rgb8 => spread(&mut rgba, |[r, g, b]| [r, g, b, 255]),
+                _ => {}
+            }
+            rgba
+        }
+        _ => DynamicImage::from_decoder(d).map_err(err)?.into_rgba8().into_raw().into(),
+    };
+    let img = Picture8::from_raw(w, h, rgba).ok_or("invalid image buffer")?;
+    Ok((turned(img, turn)?, color.has_alpha()))
+}
+/// From the last to the first, for none to be written over before it was read. In blocks, which the compiler makes
+/// vectors of.
+fn spread<const N: usize>(rgba: &mut [u8], to: impl Fn([u8; N]) -> [u8; 4]) {
+    const BLOCK: usize = 64;
+    let count = rgba.len() / 4;
+    for start in (0..count).step_by(BLOCK).rev() {
+        let len = BLOCK.min(count - start);
+        let mut from = [[0; N]; BLOCK];
+        from[..len].as_flattened_mut().copy_from_slice(&rgba[start * N..][..len * N]);
+        for (out, px) in rgba[start * 4..][..len * 4].as_chunks_mut::<4>().0.iter_mut().zip(&from) {
+            *out = to(*px);
+        }
+    }
+}
+fn turned(mut img: Picture8, by: Orientation) -> Result<Picture8, String> {
+    use Orientation as O;
+    match by {
+        O::NoTransforms => {}
+        O::Rotate180 => imageops::rotate180_in_place(&mut img),
+        O::FlipHorizontal => imageops::flip_horizontal_in_place(&mut img),
+        O::FlipVertical => imageops::flip_vertical_in_place(&mut img),
+        O::Rotate90 | O::Rotate270 | O::Rotate90FlipH | O::Rotate270FlipH => {
+            let (w, h) = img.dimensions();
+            let mut new = Picture8::from_raw(h, w, Buffer::zeroed(img.len())).ok_or("invalid image buffer")?;
+            if matches!(by, O::Rotate90 | O::Rotate90FlipH) {
+                imageops::rotate90_in(&img, &mut new).map_err(err)?;
+            } else {
+                imageops::rotate270_in(&img, &mut new).map_err(err)?;
+            }
+            if matches!(by, O::Rotate90FlipH | O::Rotate270FlipH) {
+                imageops::flip_horizontal_in_place(&mut new);
+            }
+            img = new;
+        }
+    }
+    Ok(img)
+}
+fn raster(r: &Request, (img, alpha): (Picture8, bool), scale: f64) -> Result<Pixels, String> {
+    let (w, h) = img.dimensions();
+    let (width, height) = dimensions(r, f64::from(w) / scale, f64::from(h) / scale, scale, false)?;
+    let mut rgba = img.into_raw();
+    if alpha {
+        for p in rgba.as_chunks_mut::<4>().0 {
+            let a = u16::from(p[3]);
+            for v in &mut p[..3] {
+                *v = ((u16::from(*v) * a + 127) / 255) as u8
+            }
+        }
+    }
+    clip(r, resize(Pixels { width: w, height: h, rgba }, width, height))
+}
+
+/// What of a line each pixel of a line of another length is made of: from where on, and how much of each.
+fn shares(from: u32, to: u32) -> Vec<(usize, Vec<f32>)> {
+    let ratio = from as f32 / to as f32;
+    let reach = ratio.max(1.);
+    let one = |i: u32| {
+        let center = (i as f32 + 0.5) * ratio;
+        let left = ((center - reach).floor() as i64).clamp(0, i64::from(from) - 1);
+        let right = ((center + reach).ceil() as i64).clamp(left + 1, i64::from(from));
+        let center = center - 0.5;
+        let mut all: Vec<f32> = (left..right).map(|i| (1. - ((i as f32 - center) / reach).abs()).max(0.)).collect();
+        let sum: f32 = all.iter().sum();
+        all.iter_mut().for_each(|w| *w /= sum);
+        (left as usize, all)
+    };
+    (0..to).map(one).collect()
+}
+/// As the `image` crate does it with its triangle filter, but row by row: that keeps the whole picture as floats in
+/// between, four times what it was.
+pub fn resize(p: Pixels, width: u32, height: u32) -> Pixels {
+    if (p.width, p.height) == (width, height) {
+        return p;
+    }
+    let across = shares(p.width, width);
+    let row = p.width as usize * 4;
+    let mut sums = vec![0f32; row];
+    let mut rgba = Buffer::zeroed(width as usize * height as usize * 4);
+    for ((top, shares), out) in shares(p.height, height).iter().zip(rgba.chunks_exact_mut(width as usize * 4)) {
+        sums.fill(0.);
+        for (line, share) in p.rgba[top * row..].chunks_exact(row).zip(shares) {
+            for (sum, v) in sums.iter_mut().zip(line) {
+                *sum += f32::from(*v) * share;
+            }
+        }
+        for ((left, shares), out) in across.iter().zip(out.as_chunks_mut::<4>().0) {
+            let mut sum = [0f32; 4];
+            for (v, share) in sums[left * 4..].as_chunks::<4>().0.iter().zip(shares) {
+                for c in 0..4 {
+                    sum[c] += v[c] * share;
+                }
+            }
+            *out = sum.map(|v| v.clamp(0., 255.).round() as u8);
+        }
+    }
+    Pixels { width, height, rgba }
+}
+fn err(e: image::ImageError) -> String {
+    e.to_string()
+}
+// A JPEG can be larger than the canvas budget and still fit at sourceSize.
+// Decode fewer samples per block. Progressive scans would still store the
+// coefficients of the entire original, so keep the old limit for those.
+fn jpeg_preview(r: &Request, bytes: &[u8], scale: f64, turn: Orientation) -> Result<Decoded, String> {
+    use jpeg_decoder::{CodingProcess, Decoder, PixelFormat};
+    let mut decoder = Decoder::new(bytes);
+    decoder.set_max_decoding_buffer_size(IMAGE_BYTES);
+    decoder.read_info().map_err(|e| e.to_string())?;
+    let info = decoder.info().ok_or(UNREADABLE)?;
+    if info.coding_process != CodingProcess::DctSequential {
+        return Err(UNREADABLE.into());
+    }
+    let swapped = matches!(
+        turn,
+        Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH
+    );
+    let orient = |w, h| if swapped { (h, w) } else { (w, h) };
+    let (w, h) = orient(u32::from(info.width), u32::from(info.height));
+    let (width, height) = dimensions(r, f64::from(w) / scale, f64::from(h) / scale, scale, false)?;
+    let (x, y) = orient(width, height);
+    let (w, h) = decoder
+        .scale(x.try_into().map_err(|_| UNREADABLE)?, y.try_into().map_err(|_| UNREADABLE)?)
+        .map_err(|e| e.to_string())?;
+    let (w, h) = (u32::from(w), u32::from(h));
+    check(w, h)?;
+    if !matches!(info.pixel_format, PixelFormat::L8 | PixelFormat::RGB24) {
+        return Err(UNREADABLE.into());
+    }
+    let data = decoder.decode().map_err(|e| e.to_string())?;
+    let count = w as usize * h as usize;
+    if data.len() != count * info.pixel_format.pixel_bytes() {
+        return Err(UNREADABLE.into());
+    }
+    let mut rgba = Buffer::zeroed(count * 4);
+    rgba[..data.len()].copy_from_slice(&data);
+    drop(data);
+    if info.pixel_format == PixelFormat::L8 {
+        spread(&mut rgba, |[l]| [l, l, l, 255]);
+    } else {
+        spread(&mut rgba, |[r, g, b]| [r, g, b, 255]);
+    }
+    let img = turned(Picture8::from_raw(w, h, rgba).ok_or(UNREADABLE)?, turn)?;
+    let p = Pixels { width: img.width(), height: img.height(), rgba: img.into_raw() };
+    Decoded::still(clip(r, resize(p, width, height))?, scale)
+}
+
+pub fn decode(r: &Request, bytes: &[u8], scale: f64) -> Result<Decoded, String> {
+    let Ok(format) = image::guess_format(bytes) else { return svg(r, bytes) };
+    let cursor = Cursor::new(bytes);
+    // Iterating an animation allocates a canvas at the original size, before sourceSize is applied.
+    fn canvas<D: ImageDecoder>(mut decoder: D) -> Result<D, String> {
+        let (w, h) = decoder.dimensions();
+        check(w, h)?;
+        let mut limits = image::Limits::default();
+        limits.max_alloc = Some(IMAGE_BYTES as u64);
+        decoder.set_limits(limits).map_err(err)?;
+        Ok(decoder)
+    }
+    let frames = match format {
+        ImageFormat::Gif => Some(canvas(gif::GifDecoder::new(cursor).map_err(err)?)?.into_frames()),
+        ImageFormat::WebP => {
+            // A short RIFF can otherwise appear to end normally at the last complete frame.
+            if let Some(size) = bytes.get(4..8).and_then(|b| b.try_into().ok())
+                && u32::from_le_bytes(size) as usize > bytes.len() - 8
+            {
+                return Err("incomplete WebP image".into());
+            }
+            let d = canvas(webp::WebPDecoder::new(cursor).map_err(err)?)?;
+            d.has_animation().then(|| d.into_frames())
+        }
+        ImageFormat::Png => {
+            let d = canvas(png::PngDecoder::new(cursor).map_err(err)?)?;
+            if d.is_apng().map_err(err)? { Some(d.apng().map_err(err)?.into_frames()) } else { None }
+        }
+        _ => None,
+    };
+    if let Some(frames) = frames {
+        let mut out = Decoded { frames: Vec::new(), scale, sized: false, vectors: false, from: None, outlined: None };
+        let mut total = 0;
+        for f in frames {
+            let f = match f {
+                Ok(f) => f,
+                // Qt displays the complete prefix of a cut GIF or APNG.
+                // Never turn a resource limit or a failed first frame into success.
+                Err(image::ImageError::Decoding(_) | image::ImageError::IoError(_))
+                    if !out.frames.is_empty() && matches!(format, ImageFormat::Gif | ImageFormat::Png) =>
+                {
+                    break;
+                }
+                Err(e) => return Err(err(e)),
+            };
+            let delay = Duration::from(f.delay()).max(Duration::from_millis(10));
+            let p = {
+                let own = f.into_buffer();
+                let img = Picture8::from_raw(own.width(), own.height(), own.into_raw().into());
+                raster(r, (img.ok_or("invalid image buffer")?, true), scale)?
+            };
+            total += p.rgba.len();
+            if total > IMAGE_BYTES {
+                return Err("animation exceeds 256 MiB".into());
+            }
+            out.frames.push(Picture::new(p, delay));
+        }
+        if out.frames.is_empty() {
+            return Err("empty animation".into());
+        }
+        return Ok(out);
+    }
+    let mut d = ImageReader::with_format(Cursor::new(bytes), format).into_decoder().map_err(err)?;
+    if format == ImageFormat::Jpeg && (r.size.w > 0. || r.size.h > 0.) {
+        let (w, h) = d.dimensions();
+        if check(w, h).is_err() {
+            let turn = if r.auto { d.orientation().map_err(err)? } else { Orientation::NoTransforms };
+            drop(d);
+            return jpeg_preview(r, bytes, scale, turn);
+        }
+    }
+    Decoded::still(raster(r, still(d, r.auto)?, scale)?, scale)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn svg_references_may_share_but_not_revisit_an_ancestor() {
+        let doc = |target| {
+            format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+            <defs>
+                <g id="a"><use href="#b"/></g>
+                <g id="b"><use href="#{target}"/></g>
+                <rect id="leaf" width="8" height="8"/>
+            </defs>
+            <use href="#a"/><use href="#b"/>
+        </svg>"##
+            )
+        };
+        assert!(parse_svg(doc("leaf").as_bytes()).is_ok());
+        assert!(parse_svg(doc("a").as_bytes()).is_err());
+    }
+
+    #[test]
+    fn icons_keep_their_proportions() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"><rect width="4" height="2"/></svg>"#;
+        let mut png = Cursor::new(Vec::new());
+        DynamicImage::new_rgba8(8, 4).write_to(&mut png, ImageFormat::Png).unwrap();
+        let size = |bytes: &[u8], w, h| icon(bytes, w, h).map(|p| (p.width, p.height));
+        assert_eq!(size(svg, 32, 32), Ok((32, 16)));
+        assert_eq!(size(png.get_ref(), 32, 32), Ok((8, 4)));
+        assert_eq!(size(png.get_ref(), 4, 4), Ok((4, 2)));
+        assert!(size(b"no image", 4, 4).is_err());
+    }
+
+    use super::*;
+    #[test]
+    fn portable_pixmap_and_graymap() {
+        for (bytes, expected) in [
+            (b"P6\n1 1\n255\n\x11\x55\xaa".as_slice(), [17, 85, 170, 255]),
+            (b"P5\n1 1\n255\n\x80".as_slice(), [128, 128, 128, 255]),
+        ] {
+            let image = decode(&request(), bytes, 1.).unwrap();
+            let pixels = image.pixels(0).unwrap();
+            assert_eq!(&pixels.rgba[..], &expected);
+            assert!(decode(&request(), &bytes[..bytes.len() - 1], 1.).is_err());
+        }
+    }
+
+    #[test]
+    fn ppm_saves_binary_rgb() {
+        let path = std::env::temp_dir().join(format!("dux-grab-{}.ppm", std::process::id()));
+        let pixels = Pixels { width: 2, height: 1, rgba: vec![17, 85, 170, 255, 7, 8, 9, 255].into() };
+        save(&pixels, &path).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(bytes.starts_with(b"P6\n"));
+        assert!(bytes.ends_with(&[17, 85, 170, 7, 8, 9]));
+    }
+
+    #[test]
+    fn incomplete_images() {
+        let r = request();
+        for format in [
+            ImageFormat::Png,
+            ImageFormat::Jpeg,
+            ImageFormat::WebP,
+            ImageFormat::Gif,
+            ImageFormat::Ico,
+            ImageFormat::Bmp,
+        ] {
+            let mut out = Cursor::new(Vec::new());
+            DynamicImage::new_rgba8(8, 8).write_to(&mut out, format).unwrap();
+            let bytes = out.into_inner();
+            decode(&r, &bytes, 1.).unwrap_or_else(|e| panic!("{format:?}: {e}"));
+            for data in [&bytes[..6], b"unfinished".as_slice()] {
+                assert!(decode(&r, data, 1.).is_err(), "{format:?}");
+                assert!(icon(data, 32, 32).is_err(), "{format:?}");
+            }
+        }
+        let webp = include_bytes!("../../../tests/conformance/sprites/frames/colors.webp");
+        assert!(decode(&r, &webp[..webp.len() * 3 / 4], 1.).is_err());
+    }
+
+    #[test]
+    fn large_jpeg_decodes_at_preview_size_only() {
+        // A flat gray block encodes as DC zero and end of block (00 1010).
+        // Repeat four blocks per three bytes without allocating a large source.
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+            .encode(&[128; 64], 8, 8, image::ExtendedColorType::L8)
+            .unwrap();
+        let sof = bytes.windows(2).position(|m| m == [255, 192]).unwrap();
+        bytes[sof + 5..sof + 9].copy_from_slice(&[0x20, 0x08, 0x20, 0x40]);
+        assert!(bytes.ends_with(&[0x2b, 255, 217]));
+        bytes.truncate(bytes.len() - 3);
+        bytes.extend([0x28, 0xa2, 0x8a].repeat(1025 * 1032 / 4));
+        bytes.extend([255, 217]);
+        let mut r = request();
+        assert!(decode(&r, &bytes, 1.).is_err());
+        r.size.w = 129.;
+        let d = decode(&r, &bytes, 1.).unwrap();
+        assert_eq!((d.frames[0].width, d.frames[0].height), (129, 128));
+    }
+
+    fn request() -> Request {
+        Request {
+            url: String::new(),
+            size: Size::default(),
+            scale: 1.,
+            auto: false,
+            preserve_aspect: false,
+            clip: Default::default(),
+            provider: 0,
+            in_full: false,
+        }
+    }
+
+    #[test]
+    fn cut_animations_keep_complete_frames() {
+        let r = request();
+        for bytes in [
+            &include_bytes!("../../../tests/conformance/sprites/frames/colors.gif")[..],
+            &include_bytes!("../../../tests/conformance/sprites/frames/colors.png")[..],
+        ] {
+            let full = decode(&r, bytes, 1.).unwrap();
+            for (end, count) in [(bytes.len() / 2, 1), (bytes.len() * 3 / 4, 2)] {
+                let part = decode(&r, &bytes[..end], 1.).unwrap();
+                assert_eq!(part.frames.len(), count);
+                for i in 0..count {
+                    assert_eq!(part.frames[i].delay, full.frames[i].delay);
+                    assert_eq!(&part.pixels(i).unwrap().rgba[..], &full.pixels(i).unwrap().rgba[..]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cut_still_images() {
+        let r = request();
+        let image = image::RgbImage::from_fn(160, 128, |x, y| image::Rgb([(x * y) as u8, x as u8, y as u8]));
+        for format in [ImageFormat::Jpeg, ImageFormat::WebP, ImageFormat::Png] {
+            let mut out = Cursor::new(Vec::new());
+            image.write_to(&mut out, format).unwrap();
+            let bytes = out.into_inner();
+            let n = bytes.len();
+            for end in [n / 4, n / 2, 3 * n / 4, 9 * n / 10, n - 12, n - 5, n - 4, n - 1, n] {
+                let visible = match format {
+                    ImageFormat::Jpeg => true,
+                    ImageFormat::Png => end >= n - 4,
+                    _ => end == n,
+                };
+                assert_eq!(decode(&r, &bytes[..end], 1.).is_ok(), visible, "{format:?} at {end}/{n}");
+            }
+        }
+    }
+
+    #[test]
+    fn filter_budget_in_output_pixels() {
+        let (tree, _) = parse_svg(
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">
+            <filter id="f"><feGaussianBlur stdDeviation="1"/></filter>
+            <rect width="8" height="8" filter="url(#f)"/></svg>"#,
+        )
+        .unwrap();
+        assert!(layers_fit(tree.root(), tiny_skia::Transform::identity()).is_ok());
+        assert!(layers_fit(tree.root(), tiny_skia::Transform::from_scale(6000., 6000.)).is_err());
+    }
+
+    #[test]
+    fn image_input_budget() {
+        assert!(check(60000, 60000).is_err());
+        assert!(check(8192, 8192).is_ok());
+        // Check the decision with a tiny budget, without reading a large file.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/decode.rs");
+        assert!(read_limited(&path, 32).is_err());
+    }
+    #[test]
+    fn inline_images() {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        let mut r = Request {
+            url: "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='%23ff0000'/%3E%3C/svg%3E".into(),
+            scale: 2.,
+            ..request()
+        };
+        let svg = file(&r).unwrap();
+        assert_eq!(svg.frames[0].width, 16);
+        assert_eq!(svg.pixels(0).unwrap().rgba[..4], [255, 0, 0, 255]);
+        let png = include_bytes!("../../../tests/conformance/sprites/frames/colors.png");
+        r.url = format!("data:image/png;base64,{}", STANDARD.encode(png));
+        assert_eq!(file(&r).unwrap().frames.len(), 3);
+    }
+
+    #[test]
+    fn animated_formats() {
+        let r = request();
+        for data in [
+            &include_bytes!("../../../tests/conformance/sprites/frames/colors.gif")[..],
+            &include_bytes!("../../../tests/conformance/sprites/frames/colors.webp")[..],
+            &include_bytes!("../../../tests/conformance/sprites/frames/colors.png")[..],
+        ] {
+            let d = decode(&r, data, 1.).unwrap();
+            assert_eq!(d.frames.len(), 3);
+            for (i, channel) in [0, 2, 1].into_iter().enumerate() {
+                let p = d.pixels(i).unwrap();
+                assert_eq!((p.width, p.height), (6, 4));
+                assert!(p.rgba[channel] > 110);
+                assert_eq!(d.frames[i].delay, Duration::from_millis(80));
+            }
+        }
+    }
+
+    #[test]
+    fn a_large_picture_outlives_its_file() {
+        let dir = std::env::temp_dir().join(format!("dux-let-go-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let save = |name: &str, side: u32, shade: u8| {
+            let path = dir.join(name);
+            image::RgbaImage::from_pixel(side, side, image::Rgba([shade; 4])).save(&path).unwrap();
+            path
+        };
+        let request = |path: &std::path::Path| Request { url: format!("file://{}", path.display()), ..request() };
+        let small = file(&request(&save("small.png", 256, 255))).unwrap();
+        assert!(!small.let_go() && !small.is_gone());
+
+        type Change<'a> = &'a dyn Fn(&std::path::Path);
+        let changes: [(&str, Change<'_>); 4] = [
+            ("deleted.png", &|p| std::fs::remove_file(p).unwrap()),
+            ("replaced.png", &|p| std::fs::rename(save("other.png", 1200, 7), p).unwrap()),
+            ("rewritten.png", &|_| drop(save("rewritten.png", 1200, 7))),
+            ("truncated.png", &|p| std::fs::write(p, "").unwrap()),
+        ];
+        for (name, change) in changes {
+            let path = save(name, 1200, 255);
+            let r = request(&path);
+            let d = Arc::new(file(&r).unwrap());
+            remember(r.clone(), d.clone());
+            assert!(d.let_go() && d.is_gone() && d.bytes() == 0, "{name}");
+            // Someone shows it, so the texture is there.
+            assert!(Arc::ptr_eq(&cached(&r).unwrap(), &d));
+            change(&path);
+            assert!(d.pixels(0).unwrap().rgba.iter().all(|v| *v == 255), "{name}");
+            assert!(!d.is_gone() && d.let_go());
+            drop(d);
+            assert!(cached(&r).is_none(), "nobody has the pixels");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn pictures_that_nobody_shows_are_not_kept() {
+        let request = |name: &str, i: u32| Request { url: format!("{name}-of-this-test/{i}"), ..request() };
+        let there = |name: &str| {
+            let c = CACHE.lock().unwrap();
+            c.entries.iter().filter(|(k, _)| k.url.starts_with(&format!("{name}-of-this-test"))).count()
+        };
+        let square = |side: u32| Pixels { width: side, height: side, rgba: vec![9; (side * side * 4) as usize].into() };
+        // A slide show of wallpapers. The renderer has the pixels of each, until the next one comes.
+        let mut shown = None;
+        for i in 0..5 {
+            let r = request("wallpaper", i);
+            let mut d = Decoded::still(square(1200), 1.).unwrap();
+            d.from = Some((r.clone(), Buffer::copy_of(&[0; 5000]), 1.));
+            let d = Arc::new(d);
+            assert_eq!(d.held(), 1200 * 1200 * 4 + 5000);
+            remember(r, d.clone());
+            assert!(d.let_go() && d.held() == 5000);
+            shown = Some(d);
+            assert!(there("wallpaper") <= 2, "{} after {i}", there("wallpaper"));
+        }
+        assert!(cached(&request("wallpaper", 4)).is_some());
+        drop(shown);
+        // Small ones stay for the next popup, but for one that can't be shown again.
+        for i in 0..2 {
+            remember(request("icon", i), Arc::new(Decoded::still(square(8), 1.).unwrap()));
+        }
+        assert_eq!((there("wallpaper"), there("icon")), (0, 2));
+        forget(&request("icon", 0).url);
+        assert!(cached(&request("icon", 0)).is_none() && cached(&request("icon", 1)).is_some());
+    }
+
+    #[test]
+    fn resizes_as_the_image_crate() {
+        let shade = |x: u32, y: u32| {
+            image::Rgba([((x * 37) ^ (y * 11)) as u8, (x * y) as u8, (x + y * 5) as u8, (y * 9) as u8])
+        };
+        for ((w, h), to) in [((97, 61), (40, 23)), ((40, 23), (97, 61)), ((64, 9), (1, 30)), ((5, 7), (5, 3))] {
+            let own = image::RgbaImage::from_fn(w, h, shade);
+            let theirs = imageops::resize(&own, to.0, to.1, imageops::FilterType::Triangle);
+            let ours = resize(Pixels { width: w, height: h, rgba: own.into_raw().into() }, to.0, to.1);
+            assert!(ours.rgba[..] == theirs.as_raw()[..], "{w}x{h} to {to:?}");
+        }
+    }
+
+    #[test]
+    fn turns_and_spreads_as_the_image_crate() {
+        let picture =
+            image::RgbaImage::from_fn(6, 4, |x, y| image::Rgba([x as u8 * 40, y as u8 * 60, 9, 255 - x as u8]));
+        for by in (1..=8).filter_map(Orientation::from_exif) {
+            let mut theirs = DynamicImage::ImageRgba8(picture.clone());
+            theirs.apply_orientation(by);
+            let own = Picture8::from_raw(6, 4, picture.as_raw().clone().into()).unwrap();
+            let ours = turned(own, by).unwrap();
+            assert!(ours.dimensions() == (theirs.width(), theirs.height()), "{by:?}");
+            assert!(ours.as_raw()[..] == theirs.as_bytes()[..], "{by:?}");
+        }
+        let whole = DynamicImage::ImageRgba8(picture);
+        let all = [
+            whole.clone(),
+            whole.to_luma8().into(),
+            whole.to_luma_alpha8().into(),
+            whole.to_rgb8().into(),
+            whole.to_rgba16().into(),
+        ];
+        for img in all {
+            let mut png = Cursor::new(Vec::new());
+            img.write_to(&mut png, ImageFormat::Png).unwrap();
+            let d = ImageReader::with_format(Cursor::new(png.get_ref()), ImageFormat::Png).into_decoder().unwrap();
+            let (ours, alpha) = still(d, false).unwrap();
+            assert!(
+                ours.as_raw()[..] == img.to_rgba8().as_raw()[..] && alpha == img.color().has_alpha(),
+                "{:?}",
+                img.color()
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "measures"]
+    fn what_decoding_again_costs() {
+        for side in [256, 512, 640, 1000, 2000] {
+            let picture = image::RgbImage::from_fn(side, side, |x, y| {
+                image::Rgb([((x * 7) ^ (y * 3)) as u8, (x / 3 + y / 5) as u8, (x * y / 97) as u8])
+            });
+            for f in [ImageFormat::Jpeg, ImageFormat::Png] {
+                let mut out = Cursor::new(Vec::new());
+                DynamicImage::ImageRgb8(picture.clone()).write_to(&mut out, f).unwrap();
+                let r = request();
+                let start = std::time::Instant::now();
+                (0..5).for_each(|_| drop(decode(&r, out.get_ref(), 1.).unwrap()));
+                println!("{side} {f:?} {:?}, {} bytes", start.elapsed() / 5, out.get_ref().len());
+            }
+        }
+    }
+
+    #[test]
+    fn formats_and_alpha() {
+        let mut r = request();
+        for f in [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::Gif, ImageFormat::WebP, ImageFormat::Ico] {
+            let mut out = Cursor::new(Vec::new());
+            let mut im = DynamicImage::new_rgb8(16, 16);
+            if f != ImageFormat::Jpeg {
+                im = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(16, 16, image::Rgba([255, 0, 0, 128])))
+            }
+            im.write_to(&mut out, f).unwrap();
+            let d = decode(&r, out.get_ref(), 1.).unwrap();
+            let p = d.pixels(0).unwrap();
+            assert_eq!((p.width, p.height), (16, 16));
+            if f == ImageFormat::Png {
+                assert_eq!(p.rgba[..4], [128, 0, 0, 128])
+            }
+        }
+        r.size = Size::new(12., 0.);
+        r.scale = 2.;
+        let d = decode(&r, include_bytes!("../../../tests/conformance/quick/visual_image/sample.svg"), 1.).unwrap();
+        let p = d.pixels(0).unwrap();
+        assert_eq!((p.width, p.height), (24, 12));
+        r.size = Size::default();
+        r.scale = 1.;
+        // A picture within one.
+        let png =
+            "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGP4z8DwH4QZYAwAR8oH+WdZbrcAAAAASUVORK5CYII=";
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><image width="4" height="4" href="data:image/png;base64,{png}"/></svg>"#
+        );
+        let d = decode(&r, svg.as_bytes(), 1.).unwrap();
+        assert_eq!(d.pixels(0).unwrap().rgba[20..24], [255, 0, 0, 255]);
+    }
+}
