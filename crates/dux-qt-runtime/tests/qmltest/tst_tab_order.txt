@@ -1,0 +1,23 @@
+PASS   : qmltestrunner::T::initTestCase()
+QDEBUG : qmltestrunner::T::test_a() qml: ?<s<?
+QDEBUG : qmltestrunner::T::test_a() qml: ?<t<?
+QDEBUG : qmltestrunner::T::test_a() qml: f<?<?
+QDEBUG : qmltestrunner::T::test_a() qml: b<?<?
+QDEBUG : qmltestrunner::T::test_a() qml: c<?<?
+QDEBUG : qmltestrunner::T::test_a() qml: ?<d<?
+QDEBUG : qmltestrunner::T::test_a() qml: a<?<?
+QDEBUG : qmltestrunner::T::test_a() qml: ?<s<?
+QDEBUG : qmltestrunner::T::test_a() qml: ?<t<?
+QDEBUG : qmltestrunner::T::test_a() qml: back
+QDEBUG : qmltestrunner::T::test_a() qml: ?<s<?
+QDEBUG : qmltestrunner::T::test_a() qml: a<?<?
+QDEBUG : qmltestrunner::T::test_a() qml: ?<d<?
+QDEBUG : qmltestrunner::T::test_a() qml: c<?<?
+QDEBUG : qmltestrunner::T::test_a() qml: b<?<?
+QDEBUG : qmltestrunner::T::test_a() qml: f<?<?
+QDEBUG : qmltestrunner::T::test_a() qml: ?<t<?
+QDEBUG : qmltestrunner::T::test_a() qml: ?<s<?
+QDEBUG : qmltestrunner::T::test_a() qml: a<?<?
+PASS   : qmltestrunner::T::test_a()
+PASS   : qmltestrunner::T::cleanupTestCase()
+Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted

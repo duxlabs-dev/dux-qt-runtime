@@ -1,0 +1,7 @@
+PASS   : qmltestrunner::TouchWindows::initTestCase()
+QDEBUG : qmltestrunner::TouchWindows::test_keyboard_elsewhere() qml: first got 50 60
+PASS   : qmltestrunner::TouchWindows::test_keyboard_elsewhere()
+QDEBUG : qmltestrunner::TouchWindows::test_keyboard_here() qml: second got 50 60
+PASS   : qmltestrunner::TouchWindows::test_keyboard_here()
+PASS   : qmltestrunner::TouchWindows::cleanupTestCase()
+Totals: 4 passed, 0 failed, 0 skipped, 0 blacklisted

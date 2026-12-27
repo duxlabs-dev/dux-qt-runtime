@@ -1,0 +1,41 @@
+PASS   : qmltestrunner::Fz::initTestCase()
+FAIL!  : qmltestrunner::Fz::test_a() Compared values are not the same with delta(0.005)
+   Actual   (): #ff0000
+   Expected (): #fc0000
+   Loc: [DIR/tst_fz.qml(8)]
+QDEBUG : qmltestrunner::Fz::test_a() qml: differs
+FAIL!  : qmltestrunner::Fz::test_b() Compared values are not the same with delta(0.02)
+   Actual   (): #ff0000
+   Expected (): #fc0000
+   Loc: [DIR/tst_fz.qml(8)]
+QDEBUG : qmltestrunner::Fz::test_b() qml: differs
+FAIL!  : qmltestrunner::Fz::test_c() Compared values are not the same with delta(2)
+   Actual   (): #ff0000
+   Expected (): #fc0000
+   Loc: [DIR/tst_fz.qml(8)]
+QDEBUG : qmltestrunner::Fz::test_c() qml: differs
+QDEBUG : qmltestrunner::Fz::test_d() qml: same
+PASS   : qmltestrunner::Fz::test_d()
+QDEBUG : qmltestrunner::Fz::test_e() qml: same
+PASS   : qmltestrunner::Fz::test_e()
+QDEBUG : qmltestrunner::Fz::test_f() qml: same
+PASS   : qmltestrunner::Fz::test_f()
+QDEBUG : qmltestrunner::Fz::test_g() qml: same
+PASS   : qmltestrunner::Fz::test_g()
+FAIL!  : qmltestrunner::Fz::test_h() Compared values are not the same with delta(5)
+   Actual   (): #ff0000
+   Expected (): #80ff0000
+   Loc: [DIR/tst_fz.qml(8)]
+QDEBUG : qmltestrunner::Fz::test_h() qml: differs
+QDEBUG : qmltestrunner::Fz::test_i() qml: two
+FAIL!  : qmltestrunner::Fz::test_i() 'wait for signal hit' returned FALSE. ()
+   Loc: [DIR/tst_fz.qml(17)]
+QDEBUG : qmltestrunner::Fz::test_i() qml: third failed
+FAIL!  : qmltestrunner::Fz::test_i() 'wait for signal hit' returned FALSE. ()
+   Loc: [DIR/tst_fz.qml(17)]
+QDEBUG : qmltestrunner::Fz::test_i() qml: fourth failed
+QDEBUG : qmltestrunner::Fz::test_j() qml: 1
+QDEBUG : qmltestrunner::Fz::test_j() qml: 2
+PASS   : qmltestrunner::Fz::test_j()
+PASS   : qmltestrunner::Fz::cleanupTestCase()
+Totals: 7 passed, 5 failed, 0 skipped, 0 blacklisted

@@ -1,0 +1,66 @@
+SKIP   : qmltestrunner::InitSkips::initTestCase() all
+   Loc: [DIR/tst_order.qml(25)]
+PASS   : qmltestrunner::InitSkips::cleanupTestCase()
+PASS   : qmltestrunner::CleanupFails::initTestCase()
+QDEBUG : qmltestrunner::CleanupFails::test_a() qml: ran
+FAIL!  : qmltestrunner::CleanupFails::test_a() in cleanup
+   Loc: [DIR/tst_order.qml(24)]
+PASS   : qmltestrunner::CleanupFails::cleanupTestCase()
+FAIL!  : qmltestrunner::InitCaseFails::initTestCase() case
+   Loc: [DIR/tst_order.qml(23)]
+QDEBUG : qmltestrunner::InitCaseFails::cleanupTestCase() qml: cleaned
+PASS   : qmltestrunner::InitCaseFails::cleanupTestCase()
+PASS   : qmltestrunner::InitFails::initTestCase()
+FAIL!  : qmltestrunner::InitFails::test_a() 'in init' returned FALSE. ()
+   Loc: [DIR/tst_order.qml(22)]
+QDEBUG : qmltestrunner::InitFails::test_a() qml: ran
+QDEBUG : qmltestrunner::InitFails::test_a() qml: cleanup anyway
+FAIL!  : qmltestrunner::InitFails::test_b() 'in init' returned FALSE. ()
+   Loc: [DIR/tst_order.qml(22)]
+QDEBUG : qmltestrunner::InitFails::test_b() qml: cleanup anyway
+PASS   : qmltestrunner::InitFails::cleanupTestCase()
+PASS   : qmltestrunner::initTestCase()
+PASS   : qmltestrunner::test_noname()
+PASS   : qmltestrunner::cleanupTestCase()
+QDEBUG : qmltestrunner::Order::initTestCase() qml: initTestCase true false true false
+PASS   : qmltestrunner::Order::initTestCase()
+QDEBUG : qmltestrunner::Order::test_failInit(g1) qml: init
+QDEBUG : qmltestrunner::Order::test_failInit(g1) qml: cleanup
+PASS   : qmltestrunner::Order::test_failInit(g1)
+QDEBUG : qmltestrunner::Order::test_failInit(g2) qml: init
+QDEBUG : qmltestrunner::Order::test_failInit(g2) qml: cleanup
+PASS   : qmltestrunner::Order::test_failInit(g2)
+WARNING: qmltestrunner::Order::test_none() no data supplied for test_none() by test_none_data()
+QDEBUG : qmltestrunner::Order::test_one(g1) qml: init
+QDEBUG : qmltestrunner::Order::test_one(g1) qml: one
+QDEBUG : qmltestrunner::Order::test_one(g1) qml: cleanup
+PASS   : qmltestrunner::Order::test_one(g1)
+QDEBUG : qmltestrunner::Order::test_one(g2) qml: init
+QDEBUG : qmltestrunner::Order::test_one(g2) qml: one
+QDEBUG : qmltestrunner::Order::test_one(g2) qml: cleanup
+PASS   : qmltestrunner::Order::test_one(g2)
+QDEBUG : qmltestrunner::Order::test_two(a) qml: init
+QDEBUG : qmltestrunner::Order::test_two(a) qml: two a 1
+QDEBUG : qmltestrunner::Order::test_two(a) qml: cleanup
+PASS   : qmltestrunner::Order::test_two(a)
+QDEBUG : qmltestrunner::Order::test_two(b) qml: init
+QDEBUG : qmltestrunner::Order::test_two(b) qml: two b 2
+FAIL!  : qmltestrunner::Order::test_two(b) Compared values are not the same
+   Actual   (): 2
+   Expected (): 1
+   Loc: [DIR/tst_order.qml(15)]
+QDEBUG : qmltestrunner::Order::test_two(b) qml: cleanup
+QDEBUG : qmltestrunner::Order::test_two(row 2) qml: init
+QDEBUG : qmltestrunner::Order::test_two(row 2) qml: two row 2 3
+FAIL!  : qmltestrunner::Order::test_two(row 2) Compared values are not the same
+   Actual   (): 3
+   Expected (): 1
+   Loc: [DIR/tst_order.qml(15)]
+QDEBUG : qmltestrunner::Order::test_two(row 2) qml: cleanup
+QDEBUG : qmltestrunner::Order::cleanupTestCase() qml: cleanupTestCase
+PASS   : qmltestrunner::Order::cleanupTestCase()
+PASS   : qmltestrunner::Second::initTestCase()
+QDEBUG : qmltestrunner::Second::test_x() qml: size 50 60 true
+PASS   : qmltestrunner::Second::test_x()
+PASS   : qmltestrunner::Second::cleanupTestCase()
+Totals: 19 passed, 6 failed, 1 skipped, 0 blacklisted

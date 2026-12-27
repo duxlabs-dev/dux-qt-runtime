@@ -1,0 +1,25 @@
+PASS   : qmltestrunner::Popups::initTestCase()
+QDEBUG : qmltestrunner::Popups::test_parts(popup) qml: [0.5,"c"]
+PASS   : qmltestrunner::Popups::test_parts(popup)
+QDEBUG : qmltestrunner::Popups::test_parts(menu) qml: [0.4,"m"]
+PASS   : qmltestrunner::Popups::test_parts(menu)
+QDEBUG : qmltestrunner::Popups::test_parts(dialog) qml: [0.3,"d"]
+PASS   : qmltestrunner::Popups::test_parts(dialog)
+QDEBUG : qmltestrunner::Popups::test_parts(tip) qml: [0.2,0.1]
+PASS   : qmltestrunner::Popups::test_parts(tip)
+QDEBUG : qmltestrunner::Popups::test_parts(group) qml: ["l",0.7,"g",1]
+PASS   : qmltestrunner::Popups::test_parts(group)
+QDEBUG : qmltestrunner::Popups::test_parts(scroll) qml: [90]
+PASS   : qmltestrunner::Popups::test_parts(scroll)
+QDEBUG : qmltestrunner::Popups::test_parts(spin) qml: [0.5,"sp"]
+PASS   : qmltestrunner::Popups::test_parts(spin)
+QDEBUG : qmltestrunner::Popups::test_parts(progress) qml: ["pr",0.2]
+PASS   : qmltestrunner::Popups::test_parts(progress)
+QDEBUG : qmltestrunner::Popups::test_parts(fields) qml: [0.6,0.8]
+PASS   : qmltestrunner::Popups::test_parts(fields)
+QDEBUG : qmltestrunner::Popups::test_parts(range) qml: [0.3,0.2]
+PASS   : qmltestrunner::Popups::test_parts(range)
+QDEBUG : qmltestrunner::Popups::test_parts(combo) qml: ["list",0.2,0.3]
+PASS   : qmltestrunner::Popups::test_parts(combo)
+PASS   : qmltestrunner::Popups::cleanupTestCase()
+Totals: 13 passed, 0 failed, 0 skipped, 0 blacklisted

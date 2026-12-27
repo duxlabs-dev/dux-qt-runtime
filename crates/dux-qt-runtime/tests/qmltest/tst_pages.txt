@@ -1,0 +1,61 @@
+PASS   : qmltestrunner::Pages::initTestCase()
+QDEBUG : qmltestrunner::Pages::test_held() qml: 1 | pressed 1 1; buttons 1; buttons 0; clicked 1; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 2 | pressed 2 2; buttons 2; buttons 0; clicked 2; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 4 | pressed 4 4; buttons 4; buttons 0; clicked 4; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 1 | pressed 1; clicked 1; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 2 | pressed 2; clicked 2; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 4 | pressed 4; clicked 4; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 1 | pressed 1; clicked 1; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 2 | pressed 2; clicked 2; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 4 | pressed 4; clicked 4; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 134217727 134217727 134217727
+QDEBUG : qmltestrunner::Pages::test_held() qml: set | accepts 134217727; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 134217727
+QDEBUG : qmltestrunner::Pages::test_held() qml: left | pressed 1; clicked 1; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: plain | under 1; 
+QDEBUG : qmltestrunner::Pages::test_held() qml: 134217727
+QDEBUG : qmltestrunner::Pages::test_held() qml: without | accepts 134217727; pressed 2; clicked 2; 
+PASS   : qmltestrunner::Pages::test_held()
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 62 20 6 6 188 28
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 2  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 8  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 15  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 18  | index 1; 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 22  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 28  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 34  | index 2; 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 40  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 48  | index 3; 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 55  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 2  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 8  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 15  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 18  | index 1; 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 22  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 28  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 34  | index 2; 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 40  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 48  | index 3; 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 55  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 80  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 95  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 2  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 8  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 15  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 18  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 22  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 28  | index 1; 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 34  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 40  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 48  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 55  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 80  | index 2; 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: 95  | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: right | under 2; 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: move | 
+QDEBUG : qmltestrunner::Pages::test_pages() qml: release | index 2; 
+PASS   : qmltestrunner::Pages::test_pages()
+QDEBUG : qmltestrunner::Pages::test_parts() qml: 0.5 false 9 0.3
+PASS   : qmltestrunner::Pages::test_parts()
+PASS   : qmltestrunner::Pages::cleanupTestCase()
+Totals: 5 passed, 0 failed, 0 skipped, 0 blacklisted

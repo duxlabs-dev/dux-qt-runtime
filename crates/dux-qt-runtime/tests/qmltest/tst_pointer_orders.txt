@@ -1,0 +1,43 @@
+PASS   : qmltestrunner::PointerOrders::initTestCase()
+QDEBUG : qmltestrunner::PointerOrders::test_click() qml: click area: containsMouse=true; entered; pressed; pressed=true; |; released true; pressed=false; clicked; containsMouse=false; exited; 
+QDEBUG : qmltestrunner::PointerOrders::test_click() qml: click hovered: containsMouse=true; entered; pressed; pressed=true; |; released true; pressed=false; clicked; 
+QDEBUG : qmltestrunner::PointerOrders::test_click() qml: click tapped: pressed=true; |; tapped 1; single; pressed=false; 
+QDEBUG : qmltestrunner::PointerOrders::test_click() qml: click dragged: pressed=true; |; tapped; pressed=false; 
+QDEBUG : qmltestrunner::PointerOrders::test_click() qml: click button: focus=true; pressed=true; down=true; pressed; |; pressed=false; down=false; released; clicked; 
+PASS   : qmltestrunner::PointerOrders::test_click()
+QDEBUG : qmltestrunner::PointerOrders::test_disable() qml: disable area: containsMouse=true; entered; pressed; pressed=true; |; |; released true; pressed=false; clicked; containsMouse=false; exited; 
+QDEBUG : qmltestrunner::PointerOrders::test_disable() qml: disable tapped: pressed=true; |; |; pressed=false; canceled; 
+QDEBUG : qmltestrunner::PointerOrders::test_disable() qml: disable dragged: pressed=true; |; |; pressed=false; tap canceled; 
+QDEBUG : qmltestrunner::PointerOrders::test_disable() qml: disable button: focus=true; pressed=true; down=true; pressed; |; pressed=false; down=false; canceled; focus=false; |; focus=true; 
+PASS   : qmltestrunner::PointerOrders::test_disable()
+QDEBUG : qmltestrunner::PointerOrders::test_hide() qml: hide area: containsMouse=true; entered; pressed; pressed=true; |; canceled; pressed=false; containsMouse=false; |; 
+QDEBUG : qmltestrunner::PointerOrders::test_hide() qml: hide tapped: pressed=true; |; |; pressed=false; canceled; 
+QDEBUG : qmltestrunner::PointerOrders::test_hide() qml: hide dragged: pressed=true; |; |; pressed=false; tap canceled; 
+QDEBUG : qmltestrunner::PointerOrders::test_hide() qml: hide button: focus=true; pressed=true; down=true; pressed; |; pressed=false; down=false; canceled; |; 
+PASS   : qmltestrunner::PointerOrders::test_hide()
+QDEBUG : qmltestrunner::PointerOrders::test_leave() qml: leave area: containsMouse=true; entered; pressed; pressed=true; at 60; |; containsMouse=false; exited; at 299; |; released false; pressed=false; 
+QDEBUG : qmltestrunner::PointerOrders::test_leave() qml: leave hovered: pressed; pressed=true; at 60; |; containsMouse=false; exited; at 199; |; released false; pressed=false; 
+QDEBUG : qmltestrunner::PointerOrders::test_leave() qml: leave tapped: pressed=true; hovered=true; pressed=false; canceled; |; hovered=false; |; 
+QDEBUG : qmltestrunner::PointerOrders::test_leave() qml: leave dragged: pressed=true; pressed=false; tap canceled; active=true; |; |; active=false; 
+QDEBUG : qmltestrunner::PointerOrders::test_leave() qml: leave button: focus=true; pressed=true; down=true; pressed; |; pressed=false; down=false; |; canceled; 
+PASS   : qmltestrunner::PointerOrders::test_leave()
+QDEBUG : qmltestrunner::PointerOrders::test_return() qml: return area: containsMouse=true; entered; pressed; pressed=true; containsMouse=false; exited; at 299; containsMouse=true; entered; at 40; |; released true; pressed=false; clicked; containsMouse=false; exited; 
+QDEBUG : qmltestrunner::PointerOrders::test_return() qml: return hovered: containsMouse=true; entered; pressed; pressed=true; containsMouse=false; exited; at 199; containsMouse=true; entered; at 40; |; released true; pressed=false; clicked; 
+QDEBUG : qmltestrunner::PointerOrders::test_return() qml: return tapped: pressed=true; pressed=false; canceled; hovered=true; |; 
+QDEBUG : qmltestrunner::PointerOrders::test_return() qml: return dragged: pressed=true; pressed=false; tap canceled; active=true; |; active=false; 
+QDEBUG : qmltestrunner::PointerOrders::test_return() qml: return button: focus=true; pressed=true; down=true; pressed; pressed=false; down=false; pressed=true; down=true; |; pressed=false; down=false; released; clicked; 
+PASS   : qmltestrunner::PointerOrders::test_return()
+QDEBUG : qmltestrunner::PointerOrders::test_touch() qml: touch area: containsMouse=true; entered; pressed; pressed=true; |; released true; pressed=false; clicked; containsMouse=false; exited; 
+QDEBUG : qmltestrunner::PointerOrders::test_touch() qml: touch hovered: pressed; pressed=true; |; released true; pressed=false; clicked; containsMouse=false; exited; 
+QDEBUG : qmltestrunner::PointerOrders::test_touch() qml: touch tapped: hovered=true; pressed=true; |; tapped 1; single; pressed=false; hovered=false; 
+QDEBUG : qmltestrunner::PointerOrders::test_touch() qml: touch dragged: pressed=true; |; tapped; pressed=false; 
+QDEBUG : qmltestrunner::PointerOrders::test_touch() qml: touch button: focus=true; pressed=true; down=true; pressed; |; pressed=false; down=false; released; clicked; 
+PASS   : qmltestrunner::PointerOrders::test_touch()
+QDEBUG : qmltestrunner::PointerOrders::test_wheel() qml: wheel area: wheel 120; 
+QDEBUG : qmltestrunner::PointerOrders::test_wheel() qml: wheel hovered: wheel 120; 
+QDEBUG : qmltestrunner::PointerOrders::test_wheel() qml: wheel tapped: 
+QDEBUG : qmltestrunner::PointerOrders::test_wheel() qml: wheel dragged: 
+QDEBUG : qmltestrunner::PointerOrders::test_wheel() qml: wheel button: 
+PASS   : qmltestrunner::PointerOrders::test_wheel()
+PASS   : qmltestrunner::PointerOrders::cleanupTestCase()
+Totals: 9 passed, 0 failed, 0 skipped, 0 blacklisted

@@ -1,0 +1,9 @@
+PASS   : qmltestrunner::Two::initTestCase()
+PASS   : qmltestrunner::Two::test_a()
+PASS   : qmltestrunner::Two::cleanupTestCase()
+PASS   : qmltestrunner::One::initTestCase()
+PASS   : qmltestrunner::One::test_a()
+PASS   : qmltestrunner::One::test_b(x)
+PASS   : qmltestrunner::One::test_b(y)
+PASS   : qmltestrunner::One::cleanupTestCase()
+Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted

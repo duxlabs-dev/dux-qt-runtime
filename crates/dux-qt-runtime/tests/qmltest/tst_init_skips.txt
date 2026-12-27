@@ -1,0 +1,5 @@
+PASS   : qmltestrunner::InitSkips::initTestCase()
+SKIP   : qmltestrunner::InitSkips::test_a() not today
+   Loc: [DIR/tst_init_skips.qml(7)]
+PASS   : qmltestrunner::InitSkips::cleanupTestCase()
+Totals: 2 passed, 0 failed, 1 skipped, 0 blacklisted

@@ -1,0 +1,29 @@
+PASS   : qmltestrunner::E::initTestCase()
+QDEBUG : qmltestrunner::E::test_behind() qml: INSIDE; 
+QDEBUG : qmltestrunner::E::test_behind() qml: BEHIND; 
+QDEBUG : qmltestrunner::E::test_behind() qml: BEHIND; 
+QDEBUG : qmltestrunner::E::test_behind() qml: BEHIND; 
+QDEBUG : qmltestrunner::E::test_behind() qml: 
+QDEBUG : qmltestrunner::E::test_behind() qml: BEHIND; 
+PASS   : qmltestrunner::E::test_behind()
+QDEBUG : qmltestrunner::E::test_ends() qml: goes on edit 0 L U D CL SL PU
+QDEBUG : qmltestrunner::E::test_ends() qml: goes on edit 3 R U D CR SR PU
+QDEBUG : qmltestrunner::E::test_ends() qml: goes on line 0 L U D CL SL CH CE PU
+QDEBUG : qmltestrunner::E::test_ends() qml: goes on line 3 R U D CR SR CH CE PU
+PASS   : qmltestrunner::E::test_ends()
+QDEBUG : qmltestrunner::E::test_shortcut() qml: edit Ctrl+A Ctrl+C Ctrl+X Ctrl+V Ctrl+Z Ctrl+Shift+Z Shift+Del Ctrl+Ins Del Backspace Shift+Backspace Left Right Up(key) Down(key) Shift+Left Ctrl+Left Ctrl+Right Ctrl+Shift+Left Home End Shift+Home Ctrl+Home Ctrl+End Ctrl+Shift+End Return Enter Shift+Return Space Shift+Space Tab A Shift+A 5
+QDEBUG : qmltestrunner::E::test_shortcut() qml: line Ctrl+A Ctrl+C Ctrl+X Ctrl+V Ctrl+Z Ctrl+Shift+Z Shift+Del Ctrl+Ins Del Backspace Shift+Backspace Left Right Shift+Left Ctrl+Left Ctrl+Right Ctrl+Shift+Left Home End Shift+Home Ctrl+Home(key) Ctrl+End(key) Ctrl+Shift+End(key) Space Shift+Space A Shift+A 5
+QDEBUG : qmltestrunner::E::test_shortcut() qml: edit-ro 
+QDEBUG : qmltestrunner::E::test_shortcut() qml: line-ro 
+PASS   : qmltestrunner::E::test_shortcut()
+QDEBUG : qmltestrunner::E::test_stack() qml: s1 true
+QDEBUG : qmltestrunner::E::test_stack() qml: page true
+QDEBUG : qmltestrunner::E::test_stack() qml: fpage true
+QDEBUG : qmltestrunner::E::test_stack() qml: page true
+QDEBUG : qmltestrunner::E::test_stack() qml: s2
+QDEBUG : qmltestrunner::E::test_stack() qml: page true
+QDEBUG : qmltestrunner::E::test_stack() qml: e true
+QDEBUG : qmltestrunner::E::test_stack() qml: e true
+PASS   : qmltestrunner::E::test_stack()
+PASS   : qmltestrunner::E::cleanupTestCase()
+Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted

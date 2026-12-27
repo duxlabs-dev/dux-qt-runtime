@@ -1,0 +1,10 @@
+PASS   : qmltestrunner::Spy2::initTestCase()
+QDEBUG : qmltestrunner::Spy2::test_a() qml: true 1 0 1 1 object
+PASS   : qmltestrunner::Spy2::test_a()
+QDEBUG : qmltestrunner::Spy2::test_b_gone() qml: null false 2
+PASS   : qmltestrunner::Spy2::test_b_gone()
+QDEBUG : qmltestrunner::Spy2::test_d_target() qml: 1 true
+QDEBUG : qmltestrunner::Spy2::test_d_target() qml: 2
+PASS   : qmltestrunner::Spy2::test_d_target()
+PASS   : qmltestrunner::Spy2::cleanupTestCase()
+Totals: 5 passed, 0 failed, 0 skipped, 0 blacklisted

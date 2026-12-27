@@ -1,0 +1,25 @@
+PASS   : qmltestrunner::Mouse::initTestCase()
+QDEBUG : qmltestrunner::Mouse::test_a_click() qml: enter press(50 40 1 1 0) release(50 40 1 0 0) click(50 40 1 0 0) 
+QDEBUG : qmltestrunner::Mouse::test_a_click() qml: press(10 12 2 2 33554432) release(10 12 2 0 33554432) click(10 12 2 0 33554432) 
+QDEBUG : qmltestrunner::Mouse::test_a_click() qml: press(1 1 1 1 0) release(1 1 1 0 0) click(1 1 1 0 0) press(1 1 1 1 0) release(1 1 1 0 0) click(1 1 1 0 0) 
+PASS   : qmltestrunner::Mouse::test_a_click()
+QDEBUG : qmltestrunner::Mouse::test_b_later() qml: enter press(5 5 1 1 0) | release(5 5 1 0 0) click(5 5 1 0 0) exit 
+QDEBUG : qmltestrunner::Mouse::test_b_later() qml: later timer 
+PASS   : qmltestrunner::Mouse::test_b_later()
+QDEBUG : qmltestrunner::Mouse::test_c_move() qml: move(3 4 0 0 0) move(6 6 0 0 0) 
+QDEBUG : qmltestrunner::Mouse::test_c_move() qml: move(7 7 0 0 0) 
+QDEBUG : qmltestrunner::Mouse::test_c_move() qml: move(50 40 0 0 0) 
+PASS   : qmltestrunner::Mouse::test_c_move()
+QDEBUG : qmltestrunner::Mouse::test_d_drag() qml: enter press(10 10 1 1 0) move(21 10 0 1 0) move(40 10 0 1 0) release(40 10 1 0 0) click(40 10 1 0 0) 
+QDEBUG : qmltestrunner::Mouse::test_d_drag() qml: press(10 10 1 1 67108864) move(21 21 0 1 67108864) move(23 30 0 1 67108864) move(36 50 0 1 67108864) move(50 70 0 1 67108864) release(50 70 1 0 67108864) click(50 70 1 0 67108864) 
+QDEBUG : qmltestrunner::Mouse::test_d_drag() qml: press(10 10 1 1 0) move(21 21 0 1 0) move(12 11 0 1 0) release(12 11 1 0 0) click(12 11 1 0 0) 
+QDEBUG : qmltestrunner::Mouse::test_d_drag() qml: press(10 10 1 1 0) move(10 21 0 1 0) move(5 23 0 1 0) release(5 23 1 0 0) click(5 23 1 0 0) 
+PASS   : qmltestrunner::Mouse::test_d_drag()
+QDEBUG : qmltestrunner::Mouse::test_g_turned() qml: turned(2 5 1 1 0) 
+PASS   : qmltestrunner::Mouse::test_g_turned()
+QDEBUG : qmltestrunner::Mouse::test_i_outside() qml: 
+PASS   : qmltestrunner::Mouse::test_i_outside()
+QDEBUG : qmltestrunner::Mouse::test_l_delay() qml: true true
+PASS   : qmltestrunner::Mouse::test_l_delay()
+PASS   : qmltestrunner::Mouse::cleanupTestCase()
+Totals: 9 passed, 0 failed, 0 skipped, 0 blacklisted

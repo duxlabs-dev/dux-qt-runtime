@@ -1,0 +1,39 @@
+PASS   : qmltestrunner::OwnDataSkips::initTestCase()
+SKIP   : qmltestrunner::OwnDataSkips::test_a() not here
+   Loc: [DIR/tst_init_data.qml(44)]
+WARNING: qmltestrunner::OwnDataSkips::test_a() no data supplied for test_a() by test_a_data()
+QDEBUG : qmltestrunner::OwnDataSkips::test_b(shared) qml: b ran shared
+PASS   : qmltestrunner::OwnDataSkips::test_b(shared)
+PASS   : qmltestrunner::OwnDataSkips::cleanupTestCase()
+PASS   : qmltestrunner::InitDataEmpty::initTestCase()
+QDEBUG : qmltestrunner::InitDataEmpty::test_a() qml: a ran null
+PASS   : qmltestrunner::InitDataEmpty::test_a()
+PASS   : qmltestrunner::InitDataEmpty::cleanupTestCase()
+PASS   : qmltestrunner::InitDataIsNew::initTestCase()
+QDEBUG : qmltestrunner::InitDataIsNew::test_a(row) qml: 1
+PASS   : qmltestrunner::InitDataIsNew::test_a(row)
+QDEBUG : qmltestrunner::InitDataIsNew::test_b(row) qml: 2
+PASS   : qmltestrunner::InitDataIsNew::test_b(row)
+PASS   : qmltestrunner::InitDataIsNew::cleanupTestCase()
+PASS   : qmltestrunner::InitDataSkips::initTestCase()
+SKIP   : qmltestrunner::InitDataSkips::test_a() no data today
+   Loc: [DIR/tst_init_data.qml(24)]
+QDEBUG : qmltestrunner::InitDataSkips::test_b(own) qml: b ran
+PASS   : qmltestrunner::InitDataSkips::test_b(own)
+PASS   : qmltestrunner::InitDataSkips::cleanupTestCase()
+PASS   : qmltestrunner::InitDataFails::initTestCase()
+FAIL!  : qmltestrunner::InitDataFails::test_a() 'bad' returned FALSE. ()
+   Loc: [DIR/tst_init_data.qml(19)]
+PASS   : qmltestrunner::InitDataFails::cleanupTestCase()
+PASS   : qmltestrunner::InitDataThrows::initTestCase()
+QDEBUG : qmltestrunner::InitDataThrows::test_a() qml: asked for data
+FAIL!  : qmltestrunner::InitDataThrows::test_a() Uncaught exception: nope is not defined
+   Loc: [DIR/tst_init_data.qml(10)]
+QDEBUG : qmltestrunner::InitDataThrows::test_b(own) qml: init
+QDEBUG : qmltestrunner::InitDataThrows::test_b(own) qml: b ran
+PASS   : qmltestrunner::InitDataThrows::test_b(own)
+QDEBUG : qmltestrunner::InitDataThrows::test_c() qml: asked for data
+FAIL!  : qmltestrunner::InitDataThrows::test_c() Uncaught exception: nope is not defined
+   Loc: [DIR/tst_init_data.qml(10)]
+PASS   : qmltestrunner::InitDataThrows::cleanupTestCase()
+Totals: 18 passed, 3 failed, 2 skipped, 0 blacklisted

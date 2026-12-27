@@ -1,0 +1,64 @@
+PASS   : qmltestrunner::Turns::initTestCase()
+QDEBUG : qmltestrunner::Turns::test_a() qml: cleanup
+QDEBUG : qmltestrunner::Turns::test_a() qml: later a
+QDEBUG : qmltestrunner::Turns::test_a() qml: timer
+PASS   : qmltestrunner::Turns::test_a()
+QDEBUG : qmltestrunner::Turns::test_b() qml: cleanup
+QDEBUG : qmltestrunner::Turns::test_b() qml: later b
+QDEBUG : qmltestrunner::Turns::test_b() qml: timer
+QDEBUG : qmltestrunner::Turns::test_b() qml: gone 1
+QDEBUG : qmltestrunner::Turns::test_b() qml: gone 2
+PASS   : qmltestrunner::Turns::test_b()
+QDEBUG : qmltestrunner::Turns::test_c() qml: c
+QDEBUG : qmltestrunner::Turns::test_c() qml: cleanup
+PASS   : qmltestrunner::Turns::test_c()
+QDEBUG : qmltestrunner::Turns::test_d() qml: d
+QDEBUG : qmltestrunner::Turns::test_d() qml: cleanup
+QDEBUG : qmltestrunner::Turns::test_d() qml: gone own
+PASS   : qmltestrunner::Turns::test_d()
+FAIL!  : qmltestrunner::Turns::test_e() x
+   Loc: [DIR/tst_turns.qml(11)]
+QDEBUG : qmltestrunner::Turns::test_e() qml: cleanup
+XFAIL  : qmltestrunner::Turns::test_f() why
+   Loc: [DIR/tst_turns.qml(12)]
+QDEBUG : qmltestrunner::Turns::test_f() qml: caught
+FAIL!  : qmltestrunner::Turns::test_f() 'verify()' returned FALSE. ()
+   Loc: [DIR/tst_turns.qml(12)]
+QDEBUG : qmltestrunner::Turns::test_f() qml: cleanup
+SKIP   : qmltestrunner::Turns::test_g() s
+   Loc: [DIR/tst_turns.qml(13)]
+QDEBUG : qmltestrunner::Turns::test_g() qml: cleanup
+FAIL!  : qmltestrunner::Turns::test_h() Uncaught exception: boom
+   Loc: [DIR/tst_turns.qml(14)]
+QDEBUG : qmltestrunner::Turns::test_h() qml: cleanup
+XPASS  : qmltestrunner::Turns::test_i() '' returned TRUE unexpectedly. ()
+   Loc: [DIR/tst_turns.qml(15)]
+QDEBUG : qmltestrunner::Turns::test_i() qml: cleanup
+XFAIL  : qmltestrunner::Turns::test_j() why
+   Loc: [DIR/tst_turns.qml(16)]
+QDEBUG : qmltestrunner::Turns::test_j() qml: undefined undefined undefined
+QDEBUG : qmltestrunner::Turns::test_j() qml: cleanup
+PASS   : qmltestrunner::Turns::test_j()
+QDEBUG : qmltestrunner::Turns::test_k() qml: undefined undefined undefined undefined
+QDEBUG : qmltestrunner::Turns::test_k() qml: cleanup
+PASS   : qmltestrunner::Turns::test_k()
+XFAIL  : qmltestrunner::Turns::test_l() why
+   Loc: [DIR/tst_turns.qml(18)]
+QDEBUG : qmltestrunner::Turns::test_l() qml: cleanup
+PASS   : qmltestrunner::Turns::test_l()
+QDEBUG : qmltestrunner::Turns::test_o() qml: cleanup
+INFO   : qmltestrunner::Turns::test_o() Did not receive message: ""
+FAIL!  : qmltestrunner::Turns::test_o() Not all expected messages were received
+QWARN  : qmltestrunner::Turns::test_p() qml: not exact
+FAIL!  : qmltestrunner::Turns::test_p() Received a warning that resulted in a failure:
+exact
+   Loc: [file://DIR/tst_turns.qml(20)]
+QDEBUG : qmltestrunner::Turns::test_p() qml: cleanup
+QCRITICAL: qmltestrunner::Turns::test_q() qml: a
+QDEBUG : qmltestrunner::Turns::test_q() qml: cleanup
+INFO   : qmltestrunner::Turns::test_q() Did not receive message: "a"
+FAIL!  : qmltestrunner::Turns::test_q() Not all expected messages were received
+QDEBUG : qmltestrunner::Turns::test_r() qml: cleanup
+PASS   : qmltestrunner::Turns::test_r()
+PASS   : qmltestrunner::Turns::cleanupTestCase()
+Totals: 10 passed, 7 failed, 1 skipped, 0 blacklisted

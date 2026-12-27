@@ -1,0 +1,7 @@
+PASS   : qmltestrunner::Size2::initTestCase()
+QDEBUG : qmltestrunner::Size2::test_a() qml: 77 33 77
+QDEBUG : qmltestrunner::Size2::test_a() qml: 90
+QDEBUG : qmltestrunner::Size2::test_a() qml: 90 120
+PASS   : qmltestrunner::Size2::test_a()
+PASS   : qmltestrunner::Size2::cleanupTestCase()
+Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted

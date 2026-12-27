@@ -1,0 +1,6 @@
+PASS   : qmltestrunner::Fixed::initTestCase()
+QDEBUG : qmltestrunner::Fixed::test_k() qml: b:UP ,  :UP , Backspace:, Delete:, Return:UP , Left:, Home:, Tab:UP , Up:UP , ^V:UP , ^X:UP , ^Z:UP , ^C:UP , ^A:UP 
+QDEBUG : qmltestrunner::Fixed::test_k() qml: b:UP ,  :UP , Backspace:UP , Delete:UP , Return:UP , Left:UP , Home:UP , Tab:UP , Up:UP , ^V:UP UP , ^X:UP UP , ^Z:UP UP , ^C:UP , ^A:UP 
+PASS   : qmltestrunner::Fixed::test_k()
+PASS   : qmltestrunner::Fixed::cleanupTestCase()
+Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted

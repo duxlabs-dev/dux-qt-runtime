@@ -1,0 +1,18 @@
+PASS   : qmltestrunner::TipTimes::initTestCase()
+QDEBUG : qmltestrunner::TipTimes::test_attached() qml: asked false
+QDEBUG : qmltestrunner::TipTimes::test_attached() qml: there true
+QDEBUG : qmltestrunner::TipTimes::test_attached() qml: gone false
+PASS   : qmltestrunner::TipTimes::test_attached()
+QDEBUG : qmltestrunner::TipTimes::test_delay() qml: opened false
+QDEBUG : qmltestrunner::TipTimes::test_delay() qml: later true
+QDEBUG : qmltestrunner::TipTimes::test_delay() qml: given up false
+QDEBUG : qmltestrunner::TipTimes::test_delay() qml: shown false
+QDEBUG : qmltestrunner::TipTimes::test_delay() qml: later true x
+PASS   : qmltestrunner::TipTimes::test_delay()
+QDEBUG : qmltestrunner::TipTimes::test_timeout() qml: opened true
+QDEBUG : qmltestrunner::TipTimes::test_timeout() qml: later false
+QDEBUG : qmltestrunner::TipTimes::test_timeout() qml: without true
+QDEBUG : qmltestrunner::TipTimes::test_timeout() qml: given one false
+PASS   : qmltestrunner::TipTimes::test_timeout()
+PASS   : qmltestrunner::TipTimes::cleanupTestCase()
+Totals: 5 passed, 0 failed, 0 skipped, 0 blacklisted

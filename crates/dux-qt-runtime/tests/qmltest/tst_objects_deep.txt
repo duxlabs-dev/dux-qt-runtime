@@ -1,0 +1,7 @@
+PASS   : qmltestrunner::ObjectsDeep::initTestCase()
+PASS   : qmltestrunner::ObjectsDeep::test_missing_child()
+QDEBUG : qmltestrunner::ObjectsDeep::test_save_fails() qml: true
+QDEBUG : qmltestrunner::ObjectsDeep::test_save_fails() qml: true
+PASS   : qmltestrunner::ObjectsDeep::test_save_fails()
+PASS   : qmltestrunner::ObjectsDeep::cleanupTestCase()
+Totals: 4 passed, 0 failed, 0 skipped, 0 blacklisted

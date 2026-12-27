@@ -1,0 +1,28 @@
+PASS   : qmltestrunner::Objects::initTestCase()
+QDEBUG : qmltestrunner::Objects::test_grab() qml: 20 10 #ffffff 255 function function object
+QDEBUG : qmltestrunner::Objects::test_grab() qml: cleanup
+PASS   : qmltestrunner::Objects::test_grab()
+QDEBUG : qmltestrunner::Objects::test_later() qml: cleanup
+PASS   : qmltestrunner::Objects::test_later()
+QDEBUG : qmltestrunner::Objects::test_qml() qml: cleanup
+QDEBUG : qmltestrunner::Objects::test_qml() qml: gone
+PASS   : qmltestrunner::Objects::test_qml()
+QDEBUG : qmltestrunner::Objects::test_render() qml: cleanup
+PASS   : qmltestrunner::Objects::test_render()
+QWARN  : qmltestrunner::Objects::test_required() file://DIR/tst_objects.qml:6:35: Required property must was not initialized
+QDEBUG : qmltestrunner::Objects::test_required() qml: cleanup
+PASS   : qmltestrunner::Objects::test_required()
+QDEBUG : qmltestrunner::Objects::test_temporary() qml: cleanup
+QDEBUG : qmltestrunner::Objects::test_temporary() qml: destroyed t
+PASS   : qmltestrunner::Objects::test_temporary()
+FAIL!  : qmltestrunner::Objects::test_throwing_wait() property x
+   Actual   (): 0
+   Expected (): 9
+   Loc: [DIR/tst_objects.qml(14)]
+QDEBUG : qmltestrunner::Objects::test_throwing_wait() qml: caught QtQuickTest::fail Error: QtQuickTest::fail
+QDEBUG : qmltestrunner::Objects::test_throwing_wait() qml: after
+QDEBUG : qmltestrunner::Objects::test_throwing_wait() qml: cleanup
+QDEBUG : qmltestrunner::Objects::test_wait() qml: cleanup
+PASS   : qmltestrunner::Objects::test_wait()
+PASS   : qmltestrunner::Objects::cleanupTestCase()
+Totals: 9 passed, 1 failed, 0 skipped, 0 blacklisted

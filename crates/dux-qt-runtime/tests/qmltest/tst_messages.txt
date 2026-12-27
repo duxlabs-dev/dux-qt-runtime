@@ -1,0 +1,70 @@
+PASS   : qmltestrunner::Messages::initTestCase()
+FAIL!  : qmltestrunner::Messages::test_r_throw() Uncaught exception: nothing is not defined
+   Loc: [DIR/tst_messages.qml(7)]
+FAIL!  : qmltestrunner::Messages::test_r_throw2() Uncaught exception: mine
+   Loc: [DIR/tst_messages.qml(8)]
+FAIL!  : qmltestrunner::Messages::test_s_fuzzy() Compared values are not the same with delta(0.5)
+   Actual   (): 1
+   Expected (): 2
+   Loc: [DIR/tst_messages.qml(9)]
+FAIL!  : qmltestrunner::Messages::test_s_fuzzy_color() Compared values are not the same with delta(2)
+   Actual   (): #ff0000
+   Expected (): #fe0000
+   Loc: [DIR/tst_messages.qml(11)]
+FAIL!  : qmltestrunner::Messages::test_s_fuzzy_msg() far
+   Actual   (): 1
+   Expected (): 2
+   Loc: [DIR/tst_messages.qml(10)]
+XFAIL  : qmltestrunner::Messages::test_t_expect() known
+   Loc: [DIR/tst_messages.qml(12)]
+PASS   : qmltestrunner::Messages::test_t_expect()
+XFAIL  : qmltestrunner::Messages::test_t_expect_continue() known
+   Loc: [DIR/tst_messages.qml(13)]
+PASS   : qmltestrunner::Messages::test_t_expect_continue()
+XPASS  : qmltestrunner::Messages::test_t_expect_pass() QCOMPARE(, ) returned TRUE unexpectedly.
+   Loc: [DIR/tst_messages.qml(14)]
+WARNING: qmltestrunner::Messages::test_u_warn() careful
+   Loc: [DIR/tst_messages.qml(15)]
+QDEBUG : qmltestrunner::Messages::test_u_warn() qml: log
+QWARN  : qmltestrunner::Messages::test_u_warn() qml: warned
+QCRITICAL: qmltestrunner::Messages::test_u_warn() qml: err
+QINFO  : qmltestrunner::Messages::test_u_warn() qml: info
+QDEBUG : qmltestrunner::Messages::test_u_warn() qml: dbg
+PASS   : qmltestrunner::Messages::test_u_warn()
+FAIL!  : qmltestrunner::Messages::test_v_failon() Received a warning that resulted in a failure:
+bad thing
+   Loc: [file://DIR/tst_messages.qml(19)]
+PASS   : qmltestrunner::Messages::test_v_ignore()
+PASS   : qmltestrunner::Messages::test_v_ignore_re()
+INFO   : qmltestrunner::Messages::test_v_ignore_unseen() Did not receive message: "never"
+FAIL!  : qmltestrunner::Messages::test_v_ignore_unseen() Not all expected messages were received
+FAIL!  : qmltestrunner::Messages::test_w_try() property width
+   Actual   (): 0
+   Expected (): 5
+   Loc: [DIR/tst_messages.qml(20)]
+FAIL!  : qmltestrunner::Messages::test_w_try_msg() wide
+   Actual   (): 0
+   Expected (): 5
+   Loc: [DIR/tst_messages.qml(21)]
+FAIL!  : qmltestrunner::Messages::test_w_tryverify() 'function returned false' returned FALSE. ()
+   Loc: [DIR/tst_messages.qml(22)]
+FAIL!  : qmltestrunner::Messages::test_w_tryverify_msg() 'never so' returned FALSE. ()
+   Loc: [DIR/tst_messages.qml(23)]
+FAIL!  : qmltestrunner::Messages::test_x_func() Compared values are not the same
+   Actual   (): function() { [native code] }
+   Expected (): 1
+   Loc: [DIR/tst_messages.qml(24)]
+FAIL!  : qmltestrunner::Messages::test_x_regex() Compared values are not the same
+   Actual   (): /a/
+   Expected (): /b/
+   Loc: [DIR/tst_messages.qml(25)]
+FAIL!  : qmltestrunner::Messages::test_y_undefined_msg() Compared values are not the same
+   Actual   (): undefined
+   Expected (): 1
+   Loc: [DIR/tst_messages.qml(26)]
+FAIL!  : qmltestrunner::Messages::test_z_nested() Compared values are not the same
+   Actual   (): deep
+   Expected (): deeper
+   Loc: [DIR/tst_messages.qml(28)]
+PASS   : qmltestrunner::Messages::cleanupTestCase()
+Totals: 7 passed, 16 failed, 0 skipped, 0 blacklisted

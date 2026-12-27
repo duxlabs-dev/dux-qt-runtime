@@ -1,0 +1,33 @@
+PASS   : qmltestrunner::Own::initTestCase()
+PASS   : qmltestrunner::Own::test_long_wait()
+FAIL!  : qmltestrunner::Own::test_nl() a
+b
+   Loc: [DIR/tst_fail_modes.qml(9)]
+FAIL!  : qmltestrunner::Own::test_qtype() 5
+   Loc: [DIR/tst_fail_modes.qml(9)]
+QWARN  : qmltestrunner::Own::test_warn_binding() qml: %s and %1 5
+PASS   : qmltestrunner::Own::test_warn_binding()
+QWARN  : qmltestrunner::Own::test_warn_ref() file://DIR/tst_fail_modes.qml:9: ReferenceError: nope is not defined (exception occurred during delayed function evaluation)
+PASS   : qmltestrunner::Own::test_warn_ref()
+PASS   : qmltestrunner::Own::cleanupTestCase()
+PASS   : qmltestrunner::Weird/name::initTestCase()
+FAIL!  : qmltestrunner::Weird/name::test_a() Compared values are not the same
+   Actual   (): 1
+   Expected (): 2
+   Loc: [DIR/tst_fail_modes.qml(8)]
+PASS   : qmltestrunner::Weird/name::cleanupTestCase()
+PASS   : qmltestrunner::SkipInInit::initTestCase()
+SKIP   : qmltestrunner::SkipInInit::test_a() init says
+   Loc: [DIR/tst_fail_modes.qml(7)]
+PASS   : qmltestrunner::SkipInInit::cleanupTestCase()
+PASS   : qmltestrunner::InitDataBad::initTestCase()
+PASS   : qmltestrunner::InitDataBad::test_a()
+PASS   : qmltestrunner::InitDataBad::cleanupTestCase()
+FAIL!  : qmltestrunner::InitThrows::initTestCase() Uncaught exception: nope is not defined
+   Loc: [DIR/tst_fail_modes.qml(5)]
+PASS   : qmltestrunner::InitThrows::cleanupTestCase()
+PASS   : qmltestrunner::CleanupCase::initTestCase()
+PASS   : qmltestrunner::CleanupCase::test_a()
+FAIL!  : qmltestrunner::CleanupCase::cleanupTestCase() end
+   Loc: [DIR/tst_fail_modes.qml(4)]
+Totals: 15 passed, 5 failed, 1 skipped, 0 blacklisted

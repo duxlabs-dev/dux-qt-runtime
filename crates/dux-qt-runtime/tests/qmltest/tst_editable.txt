@@ -1,0 +1,63 @@
+PASS   : qmltestrunner::Editable::initTestCase()
+QDEBUG : qmltestrunner::Editable::test_combo_left() qml: left | edit q;  | [q,,1,false]
+QDEBUG : qmltestrunner::Editable::test_combo_left() qml: 0 q
+PASS   : qmltestrunner::Editable::test_combo_left()
+QDEBUG : qmltestrunner::Editable::test_combo_mouse() qml: click text |  | [one,,2,true]
+QDEBUG : qmltestrunner::Editable::test_combo_mouse() qml: false
+QDEBUG : qmltestrunner::Editable::test_combo_mouse() qml: click arrow | pressed true; down true; pressed false; down false; down true;  | [one,,3,false]
+QDEBUG : qmltestrunner::Editable::test_combo_mouse() qml: true
+QDEBUG : qmltestrunner::Editable::test_combo_mouse() qml: false false 0 100 100 40
+PASS   : qmltestrunner::Editable::test_combo_mouse()
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: focus |  | [one,,3,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: t | edit onet;  | [onet,,4,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: h | edit oneth;  | [oneth,,5,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: x | edit onethx;  | [onethx,,6,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: backspace | edit oneth;  | [oneth,,5,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: backspace | edit onet;  | [onet,,4,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: return | accepted 0 onet; index -1; display ;  | [onet,,4,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: f | edit four;  | [four,our,1,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: return | index 3; display Four; edit Four; accepted 3 Four;  | [Four,,4,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: all |  | [Four,Four,4,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: z | edit z; accepted 3 z; index -1; display ;  | [z,,1,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: o | edit one;  | [one,ne,1,true]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: left | index 0; display one; activated;  | [one,,1,false]
+QDEBUG : qmltestrunner::Editable::test_combo_type() qml: 0 one
+PASS   : qmltestrunner::Editable::test_combo_type()
+QDEBUG : qmltestrunner::Editable::test_numbers() qml: 4 | edit 4;  | [4,,1,true]
+QDEBUG : qmltestrunner::Editable::test_numbers() qml: 0 | edit 40; acceptable false;  | [40,,2,true]
+QDEBUG : qmltestrunner::Editable::test_numbers() qml: return |  | [40,,2,true]
+QDEBUG : qmltestrunner::Editable::test_numbers() qml: 2 | edit 22; acceptable true;  | [22,2,1,true]
+QDEBUG : qmltestrunner::Editable::test_numbers() qml: a |  | [22,2,1,true]
+QDEBUG : qmltestrunner::Editable::test_numbers() qml: return | index 1; display 22; accepted 1 22;  | [22,,2,true]
+PASS   : qmltestrunner::Editable::test_numbers()
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: focus |  | [5 px,,4,true]
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: 4 | display 4;  | [4,,1,true]
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: 1 | display 41;  | [41,,2,true]
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: .5 | display 415;  | [415,,3,true]
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: return | display 500 px; value 500; modified;  | [500 px,,6,true]
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: step | display 7;  | [7,,1,true]
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: left | display 8; display 16 px; value 16; modified;  | [16 px,,5,false]
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: 16
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: true true
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: not editable |  | [16 px,,5,true]
+QDEBUG : qmltestrunner::Editable::test_spins(custom) qml: true true
+PASS   : qmltestrunner::Editable::test_spins(custom)
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: focus |  | [5.00,,4,true]
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: 4 | display 4;  | [4,,1,true]
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: 1 | display 41;  | [41,,2,true]
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: .5 | display 41.; display 41.5;  | [41.5,,4,true]
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: return | display 41.50; value 41.5; modified;  | [41.50,,5,true]
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: step | display 7; display 42.50; value 42.5; modified;  | [42.50,,5,true]
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: left | display 8; display 8.00; value 8; modified;  | [8.00,,4,false]
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: 8
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: true true
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: not editable |  | [8.00,,4,true]
+QDEBUG : qmltestrunner::Editable::test_spins(double) qml: true true
+PASS   : qmltestrunner::Editable::test_spins(double)
+QDEBUG : qmltestrunner::Editable::test_templ() qml: focus |  | [one,,3,true]
+QDEBUG : qmltestrunner::Editable::test_templ() qml: x | edit onex;  | [onex,,4,true]
+QDEBUG : qmltestrunner::Editable::test_templ() qml: t | edit two;  | [two,wo,1,true]
+QDEBUG : qmltestrunner::Editable::test_templ() qml: return | index 1; accepted;  | [two,,3,true]
+PASS   : qmltestrunner::Editable::test_templ()
+PASS   : qmltestrunner::Editable::cleanupTestCase()
+Totals: 9 passed, 0 failed, 0 skipped, 0 blacklisted

@@ -1,0 +1,15 @@
+PASS   : qmltestrunner::RowTags::initTestCase()
+QDEBUG : qmltestrunner::RowTags::test_tag(row 0) qml: row 0
+PASS   : qmltestrunner::RowTags::test_tag(row 0)
+QDEBUG : qmltestrunner::RowTags::test_tag(row 1) qml: row 1
+PASS   : qmltestrunner::RowTags::test_tag(row 1)
+QDEBUG : qmltestrunner::RowTags::test_tag(row 2) qml: row 2
+PASS   : qmltestrunner::RowTags::test_tag(row 2)
+QDEBUG : qmltestrunner::RowTags::test_tag(row 3) qml: row 3
+PASS   : qmltestrunner::RowTags::test_tag(row 3)
+QDEBUG : qmltestrunner::RowTags::test_tag(row 4) qml: row 4
+PASS   : qmltestrunner::RowTags::test_tag(row 4)
+QDEBUG : qmltestrunner::RowTags::test_tag(z) qml: z
+PASS   : qmltestrunner::RowTags::test_tag(z)
+PASS   : qmltestrunner::RowTags::cleanupTestCase()
+Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted

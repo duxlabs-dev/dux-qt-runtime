@@ -1,0 +1,41 @@
+PASS   : qmltestrunner::DialogParts::initTestCase()
+QDEBUG : qmltestrunner::DialogParts::test_bare() qml: 48 40 0 0 false false
+PASS   : qmltestrunner::DialogParts::test_bare()
+QDEBUG : qmltestrunner::DialogParts::test_dialog() qml: mine ours T 1 24 24 0 false 8 8 2 2 1 2
+QDEBUG : qmltestrunner::DialogParts::test_dialog() qml: [true,true,0,true,true,true,24,true,40,true,true,true]
+QDEBUG : qmltestrunner::DialogParts::test_dialog() qml: [false,true,0,true,true,true,24,true,40,true,true,true]
+QDEBUG : qmltestrunner::DialogParts::test_dialog() qml: [false,false,0,true,true,true,24,true,40,true,true,true]
+QDEBUG : qmltestrunner::DialogParts::test_dialog() qml: null
+QDEBUG : qmltestrunner::DialogParts::test_dialog() qml: accepted 1; aboutToHide 1; closed 1; rejected 0; aboutToHide 0; closed 0
+PASS   : qmltestrunner::DialogParts::test_dialog()
+QDEBUG : qmltestrunner::DialogParts::test_focus() qml: OK, Cancel 1, first 1, second 1, last 1, OK 1, last 1, second 1, first 1, Cancel 1, Cancel 0, OK 1, OK 1
+PASS   : qmltestrunner::DialogParts::test_focus()
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 4
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 0 Reset,Yes,OK*,Discard,No,Cancel,Apply,Help 2
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 0 Cancel,Help -1
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 0 Save*,Close 0
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 1 Help,Reset,Apply,Discard,Cancel,OK*,No,Yes 5
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 1 Help,Cancel -1
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 1 Close,Save* 1
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 2 Help,Reset,Yes,No,OK*,Apply,Discard,Cancel 4
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 2 Help,Cancel -1
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 2 Save*,Close 0
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 3 Help,Reset,Apply,Discard,Cancel,OK*,No,Yes 5
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 3 Help,Cancel -1
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 3 Close,Save* 1
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 4 Help,Reset,Apply,Cancel,No,Discard,OK*,Yes 6
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 4 Help,Cancel -1
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: 4 Close,Save* 1
+QDEBUG : qmltestrunner::DialogParts::test_order() qml: r1,r5,r-1 2
+PASS   : qmltestrunner::DialogParts::test_order()
+QDEBUG : qmltestrunner::DialogParts::test_room() qml: 0 true true true true true false false 0 true
+QDEBUG : qmltestrunner::DialogParts::test_room() qml: 1 false false false true false true false 0 true
+QDEBUG : qmltestrunner::DialogParts::test_room() qml: 2 false true false false false true false 0 true
+QDEBUG : qmltestrunner::DialogParts::test_room() qml: 4 false false true false false true false 0 true
+QDEBUG : qmltestrunner::DialogParts::test_room() qml: 34 false true false false true false false 0 true
+QDEBUG : qmltestrunner::DialogParts::test_room() qml: 65 false false false true false false true 0 true
+PASS   : qmltestrunner::DialogParts::test_room()
+QDEBUG : qmltestrunner::DialogParts::test_scroll_view() qml: mine 80 80 300 40
+PASS   : qmltestrunner::DialogParts::test_scroll_view()
+PASS   : qmltestrunner::DialogParts::cleanupTestCase()
+Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted

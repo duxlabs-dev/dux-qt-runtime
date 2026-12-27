@@ -1,0 +1,101 @@
+PASS   : qmltestrunner::Misc::initTestCase()
+FAIL!  : qmltestrunner::Misc::test_b_deep() A property name as string or index is required for tryCompare
+   Loc: [DIR/tst_misc.qml(10)]
+FAIL!  : qmltestrunner::Misc::test_b_index() property length
+   Actual   (): 2
+   Expected (): 3
+   Loc: [DIR/tst_misc.qml(11)]
+FAIL!  : qmltestrunner::Misc::test_c_args() A property name as string or index is required for tryCompare
+   Loc: [DIR/tst_misc.qml(12)]
+FAIL!  : qmltestrunner::Misc::test_c_args2() A value is required for tryCompare
+   Loc: [DIR/tst_misc.qml(13)]
+FAIL!  : qmltestrunner::Misc::test_c_args3() First argument must be a function
+   Loc: [DIR/tst_misc.qml(14)]
+FAIL!  : qmltestrunner::Misc::test_c_tryverify2() Uncaught exception: inside
+   Loc: [DIR/tst_misc.qml(17)]
+FAIL!  : qmltestrunner::Misc::test_c_verify3() More than two arguments given to verify(). Did you mean tryVerify() or tryCompare()?
+   Loc: [DIR/tst_misc.qml(15)]
+PASS   : qmltestrunner::Misc::test_c_verifymsg()
+QDEBUG : qmltestrunner::Misc::test_e_render() qml: false
+QDEBUG : qmltestrunner::Misc::test_e_render() qml: true
+PASS   : qmltestrunner::Misc::test_e_render()
+QDEBUG : qmltestrunner::Misc::test_f_polish() qml: false true
+QDEBUG : qmltestrunner::Misc::test_f_polish() qml: true
+PASS   : qmltestrunner::Misc::test_f_polish()
+QDEBUG : qmltestrunner::Misc::test_h_tag(x y) qml: x y 1
+PASS   : qmltestrunner::Misc::test_h_tag(x y)
+QDEBUG : qmltestrunner::Misc::test_h_tag(5) qml: 5 undefined
+PASS   : qmltestrunner::Misc::test_h_tag(5)
+XFAIL  : qmltestrunner::Misc::test_k_expect_tag(a) only a
+   Loc: [DIR/tst_misc.qml(23)]
+PASS   : qmltestrunner::Misc::test_k_expect_tag(a)
+FAIL!  : qmltestrunner::Misc::test_k_expect_tag(b) Compared values are not the same
+   Actual   (): 1
+   Expected (): 2
+   Loc: [DIR/tst_misc.qml(23)]
+XFAIL  : qmltestrunner::Misc::test_l_expect_abort() later
+   Loc: [DIR/tst_misc.qml(24)]
+PASS   : qmltestrunner::Misc::test_l_expect_abort()
+FAIL!  : qmltestrunner::Misc::test_l_expect_none() QEXPECT_FAIL was called without any subsequent verification statements
+SKIP   : qmltestrunner::Misc::test_m_skip_after() one
+   Loc: [DIR/tst_misc.qml(26)]
+FAIL!  : qmltestrunner::Misc::test_n_failskip() one
+   Loc: [DIR/tst_misc.qml(28)]
+SKIP   : qmltestrunner::Misc::test_n_failskip() two
+   Loc: [DIR/tst_misc.qml(28)]
+FAIL!  : qmltestrunner::Misc::test_n_failtwice() one
+   Loc: [DIR/tst_misc.qml(27)]
+FAIL!  : qmltestrunner::Misc::test_n_failtwice() two
+   Loc: [DIR/tst_misc.qml(27)]
+QDEBUG : qmltestrunner::Misc::test_o_results() qml: false object
+PASS   : qmltestrunner::Misc::test_o_results()
+FAIL!  : qmltestrunner::Misc::test_p_fuzzy_nan() Compared values are not the same with delta(1)
+   Actual   (): 1
+   Expected (): x
+   Loc: [DIR/tst_misc.qml(31)]
+FAIL!  : qmltestrunner::Misc::test_p_fuzzy_types() Compared values are not the same with delta(1)
+   Actual   (): a
+   Expected (): b
+   Loc: [DIR/tst_misc.qml(30)]
+FAIL!  : qmltestrunner::Misc::test_q_bool() Compared values are not the same
+   Actual   (): true
+   Expected (): 1
+   Loc: [DIR/tst_misc.qml(38)]
+PASS   : qmltestrunner::Misc::test_q_date()
+PASS   : qmltestrunner::Misc::test_q_int()
+FAIL!  : qmltestrunner::Misc::test_q_list() Compared values are not the same
+   Actual   (): [a,b]
+   Expected (): a,b
+   Loc: [DIR/tst_misc.qml(39)]
+FAIL!  : qmltestrunner::Misc::test_q_msgs() 5
+   Actual   (): 1
+   Expected (): 2
+   Loc: [DIR/tst_misc.qml(32)]
+FAIL!  : qmltestrunner::Misc::test_q_msgs2() Compared values are not the same
+   Actual   (): []
+   Expected (): []
+   Loc: [DIR/tst_misc.qml(33)]
+FAIL!  : qmltestrunner::Misc::test_q_same() Compared values are not the same
+   Actual   (): []
+   Expected (): [object Object]
+   Loc: [DIR/tst_misc.qml(34)]
+FAIL!  : qmltestrunner::Misc::test_q_str() Compared values are not the same
+   Actual   (): 1
+   Expected (): 1
+   Loc: [DIR/tst_misc.qml(37)]
+FAIL!  : qmltestrunner::Misc::test_r_lines() Compared values are not the same
+   Actual   (): a
+b
+   Expected (): c
+   Loc: [DIR/tst_misc.qml(41)]
+FAIL!  : qmltestrunner::Misc::test_r_long() Compared values are not the same
+   Actual   (): aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   Expected (): b
+   Loc: [DIR/tst_misc.qml(40)]
+PASS   : qmltestrunner::Misc::test_s_ignore_reference()
+QWARN  : qmltestrunner::Misc::test_s_warnobj() qml: hush
+PASS   : qmltestrunner::Misc::test_s_warnobj()
+QDEBUG : qmltestrunner::Misc::test_t_enum() qml: 0 1
+PASS   : qmltestrunner::Misc::test_t_enum()
+PASS   : qmltestrunner::Misc::cleanupTestCase()
+Totals: 15 passed, 21 failed, 1 skipped, 0 blacklisted

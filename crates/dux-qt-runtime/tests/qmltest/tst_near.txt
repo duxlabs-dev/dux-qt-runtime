@@ -1,0 +1,7 @@
+PASS   : qmltestrunner::Near::initTestCase()
+QDEBUG : qmltestrunner::Near::test_near() qml: false false true true true true true true false false false true true true false true false
+PASS   : qmltestrunner::Near::test_near()
+QDEBUG : qmltestrunner::Near::test_types() qml: true true false true false false true false true true true false false true false false true true false false true true true true
+PASS   : qmltestrunner::Near::test_types()
+PASS   : qmltestrunner::Near::cleanupTestCase()
+Totals: 4 passed, 0 failed, 0 skipped, 0 blacklisted

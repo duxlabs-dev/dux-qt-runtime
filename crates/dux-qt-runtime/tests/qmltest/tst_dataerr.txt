@@ -1,0 +1,6 @@
+PASS   : qmltestrunner::DataErr::initTestCase()
+FAIL!  : qmltestrunner::DataErr::test_i_dataerror() Uncaught exception: nothing is not defined
+   Loc: [DIR/tst_dataerr.qml(3)]
+PASS   : qmltestrunner::DataErr::test_z()
+PASS   : qmltestrunner::DataErr::cleanupTestCase()
+Totals: 3 passed, 1 failed, 0 skipped, 0 blacklisted

@@ -1,0 +1,76 @@
+PASS   : qmltestrunner::Hold::initTestCase()
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: press | currentIndex 0; pressed true; down true; 
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: release | pressed false; down false; popup true; highlightedIndex 0; down true; 
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: move | 
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: press | 
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: release | clicked 1; highlightedIndex 1; highlighted 1; currentIndex 1; activated 1; popup false; highlightedIndex -1; down false; 
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: closed | 
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: click | pressed true; down true; pressed false; down false; popup true; highlightedIndex 1; down true; 
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: click | pressed true; pressed false; popup false; highlightedIndex -1; down false; 
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: closed | 
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: moved out | pressed true; down true; pressed false; down false; 
+QDEBUG : qmltestrunner::Hold::test_combo_mouse() qml: release outside | 
+PASS   : qmltestrunner::Hold::test_combo_mouse()
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: press | pressed true; down true; 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: half | 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: full | progress 1; activated; held; 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: release | pressed false; down false; released; 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: after | progress 0; 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: 0 false
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: press | pressed true; down true; 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: early release | pressed false; down false; released; clicked; 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: after | progress 0; 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: 0 false
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: out | pressed true; down true; pressed false; down false; 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: release outside | progress 0; 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: 0 false
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: key held | pressed true; down true; progress 1; activated; 
+QDEBUG : qmltestrunner::Hold::test_delay(off) qml: key up | pressed false; down false; checked true; released; clicked; 
+PASS   : qmltestrunner::Hold::test_delay(off)
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: press | progress 1; checked true; pressed true; down true; 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: half | 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: full | held; 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: release | pressed false; down false; released; 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: after | 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: 1 true
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: press | pressed true; down true; 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: early release | pressed false; down false; progress 0; checked false; released; clicked; 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: after | 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: 0 false
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: out | pressed true; down true; pressed false; down false; 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: release outside | progress 0; 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: 0 false
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: key held | pressed true; down true; progress 1; activated; 
+QDEBUG : qmltestrunner::Hold::test_delay(on) qml: key up | pressed false; down false; checked true; released; clicked; 
+PASS   : qmltestrunner::Hold::test_delay(on)
+QDEBUG : qmltestrunner::Hold::test_spin(Up) qml: press | up true; value 6; modified 6; 
+QDEBUG : qmltestrunner::Hold::test_spin(Up) qml: release | up false; 
+QDEBUG : qmltestrunner::Hold::test_spin(Up) qml: press | up true; value 7; modified 7; 
+QDEBUG : qmltestrunner::Hold::test_spin(Up) qml: release | up false; 
+QDEBUG : qmltestrunner::Hold::test_spin(Up) qml: press | 
+QDEBUG : qmltestrunner::Hold::test_spin(Up) qml: release | 
+QDEBUG : qmltestrunner::Hold::test_spin(Up) qml: false true
+PASS   : qmltestrunner::Hold::test_spin(Up)
+QDEBUG : qmltestrunner::Hold::test_spin(Down) qml: press | down true; value 4; modified 4; 
+QDEBUG : qmltestrunner::Hold::test_spin(Down) qml: release | down false; 
+QDEBUG : qmltestrunner::Hold::test_spin(Down) qml: press | down true; value 3; modified 3; 
+QDEBUG : qmltestrunner::Hold::test_spin(Down) qml: release | down false; 
+QDEBUG : qmltestrunner::Hold::test_spin(Down) qml: press | down true; value 2; modified 2; 
+QDEBUG : qmltestrunner::Hold::test_spin(Down) qml: release | down false; 
+QDEBUG : qmltestrunner::Hold::test_spin(Down) qml: true true
+PASS   : qmltestrunner::Hold::test_spin(Down)
+QDEBUG : qmltestrunner::Hold::test_spin_mouse() qml: press | up true; 
+QDEBUG : qmltestrunner::Hold::test_spin_mouse() qml: release | value 6; up false; modified 6; 
+QDEBUG : qmltestrunner::Hold::test_spin_mouse() qml: press | up true; 
+QDEBUG : qmltestrunner::Hold::test_spin_mouse() qml: out | up false; 
+QDEBUG : qmltestrunner::Hold::test_spin_mouse() qml: release | 
+QDEBUG : qmltestrunner::Hold::test_spin_mouse() qml: press | down true; 
+QDEBUG : qmltestrunner::Hold::test_spin_mouse() qml: 5
+QDEBUG : qmltestrunner::Hold::test_spin_mouse() qml: release after hold | value 5; modified 5; down false; 
+PASS   : qmltestrunner::Hold::test_spin_mouse()
+QDEBUG : qmltestrunner::Hold::test_tdelay() qml: press | progress 1; activated; 
+QDEBUG : qmltestrunner::Hold::test_tdelay() qml: later | 
+QDEBUG : qmltestrunner::Hold::test_tdelay() qml: release | progress 0; clicked; 
+PASS   : qmltestrunner::Hold::test_tdelay()
+PASS   : qmltestrunner::Hold::cleanupTestCase()
+Totals: 9 passed, 0 failed, 0 skipped, 0 blacklisted

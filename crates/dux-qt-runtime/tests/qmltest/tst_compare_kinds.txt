@@ -1,0 +1,8 @@
+PASS   : qmltestrunner::CompareKinds::initTestCase()
+QDEBUG : qmltestrunner::CompareKinds::test_exec() qml: false true
+QDEBUG : qmltestrunner::CompareKinds::test_exec() qml: true false false
+PASS   : qmltestrunner::CompareKinds::test_exec()
+QDEBUG : qmltestrunner::CompareKinds::test_vector3d() qml: true false
+PASS   : qmltestrunner::CompareKinds::test_vector3d()
+PASS   : qmltestrunner::CompareKinds::cleanupTestCase()
+Totals: 4 passed, 0 failed, 0 skipped, 0 blacklisted
