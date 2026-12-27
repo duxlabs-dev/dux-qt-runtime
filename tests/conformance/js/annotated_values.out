@@ -1,0 +1,548 @@
+zero QSizeF(-1, -1) QSizeF(-1, -1) QPointF(0, 0) QRectF(0, 0, 0, 0) Invalid Date
+fs undef string undefined
+fs nul string null
+fs yes string true
+fs num string 3.7
+fs text string x
+fs numr string 1.5
+fs obj string [object Object]
+fs arr string 1,2
+fs arrs string a
+fs one string 1
+fs strs string a,b
+fs mixed string a,1
+fs date string Thu Jan 1 00:00:00 1970 GMT
+fs item string QQuickItem
+fs re string /a/
+fs url string file:///a
+fs pt string QPointF(1, 2)
+fi undef number 0
+fi nul number 0
+fi yes number 1
+fi num number 3
+fi text number 0
+fi numr number 1
+fi obj number 0
+fi arr number 0
+fi arrs number 0
+fi one number 1
+fi strs number 0
+fi mixed number 0
+fi date number 5
+fi item number 0
+fi re number 0
+fi url number 0
+fi pt number 0
+fd undef number NaN
+fd nul number 0
+fd yes number 1
+fd num number 3.7
+fd text number NaN
+fd numr number 1.5
+fd obj number NaN
+fd arr number NaN
+fd arrs number NaN
+fd one number 1
+fd strs number NaN
+fd mixed number NaN
+fd date number 5
+fd item number NaN
+fd re number NaN
+fd url number NaN
+fd pt number NaN
+fb undef boolean false
+fb nul boolean false
+fb yes boolean true
+fb num boolean true
+fb text boolean true
+fb numr boolean true
+fb obj boolean true
+fb arr boolean true
+fb arrs boolean true
+fb one boolean true
+fb strs boolean true
+fb mixed boolean true
+fb date boolean true
+fb item boolean true
+fb re boolean true
+fb url boolean true
+fb pt boolean true
+fu undef object 
+fu nul object 
+fu yes object 
+fu num object 
+fu text object x
+fu numr object 1.5
+fu obj object 
+fu arr object 
+fu arrs object 
+fu one object 
+fu strs object 
+fu mixed object 
+fu date object 
+fu item object 
+fu re object 
+fu url object file:///a
+fu pt object 
+W Could not find any constructor for value type QQuickColorValueType to call with value undefined
+W Could not find any constructor for value type QQuickColorValueType to call with value undefined
+fc undef undefined
+fc nul object #000000
+fc yes object #000000
+fc num object #000000
+fc text object #000000
+fc numr object #000000
+fc obj object #000000
+fc arr object #000000
+fc arrs object #000000
+fc one object #000000
+fc strs object #000000
+fc mixed object #000000
+fc date object #000000
+fc item object #000000
+fc re object #000000
+fc url object #000000
+fc pt object #000000
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+fp undef undefined
+W Could not find any constructor for value type QQmlPointFValueType to call with value null
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+fp nul undefined
+W Could not find any constructor for value type QQmlPointFValueType to call with value true
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+fp yes undefined
+W Could not find any constructor for value type QQmlPointFValueType to call with value 3.7
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+fp num undefined
+W Could not find any constructor for value type QQmlPointFValueType to call with value x
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+fp text undefined
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1.5
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+fp numr undefined
+fp obj object QPointF(1, 0)
+fp arr object QPointF(0, 0)
+fp arrs object QPointF(0, 0)
+fp one object QPointF(0, 0)
+fp strs object QPointF(0, 0)
+fp mixed object QPointF(0, 0)
+fp date object QPointF(0, 0)
+fp item object QPointF(5, 6)
+fp re object QPointF(0, 0)
+fp url object QPointF(0, 0)
+fp pt object QPointF(1, 2)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value undefined
+W Could not find any constructor for value type QQmlSizeFValueType to call with value undefined
+fz undef undefined
+W Could not find any constructor for value type QQmlSizeFValueType to call with value null
+W Could not find any constructor for value type QQmlSizeFValueType to call with value undefined
+fz nul undefined
+W Could not find any constructor for value type QQmlSizeFValueType to call with value true
+W Could not find any constructor for value type QQmlSizeFValueType to call with value undefined
+fz yes undefined
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 3.7
+W Could not find any constructor for value type QQmlSizeFValueType to call with value undefined
+fz num undefined
+W Could not find any constructor for value type QQmlSizeFValueType to call with value x
+W Could not find any constructor for value type QQmlSizeFValueType to call with value undefined
+fz text undefined
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 1.5
+W Could not find any constructor for value type QQmlSizeFValueType to call with value undefined
+fz numr undefined
+fz obj object QSizeF(-1, -1)
+fz arr object QSizeF(-1, -1)
+fz arrs object QSizeF(-1, -1)
+fz one object QSizeF(-1, -1)
+fz strs object QSizeF(-1, -1)
+fz mixed object QSizeF(-1, -1)
+fz date object QSizeF(-1, -1)
+fz item object QSizeF(7, 8)
+fz re object QSizeF(-1, -1)
+fz url object QSizeF(-1, -1)
+fz pt object QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlRectFValueType to call with value undefined
+W Could not find any constructor for value type QQmlRectFValueType to call with value undefined
+fr undef undefined
+W Could not find any constructor for value type QQmlRectFValueType to call with value null
+W Could not find any constructor for value type QQmlRectFValueType to call with value undefined
+fr nul undefined
+W Could not find any constructor for value type QQmlRectFValueType to call with value true
+W Could not find any constructor for value type QQmlRectFValueType to call with value undefined
+fr yes undefined
+W Could not find any constructor for value type QQmlRectFValueType to call with value 3.7
+W Could not find any constructor for value type QQmlRectFValueType to call with value undefined
+fr num undefined
+W Could not find any constructor for value type QQmlRectFValueType to call with value x
+W Could not find any constructor for value type QQmlRectFValueType to call with value undefined
+fr text undefined
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1.5
+W Could not find any constructor for value type QQmlRectFValueType to call with value undefined
+fr numr undefined
+fr obj object QRectF(1, 0, 0, 0)
+fr arr object QRectF(0, 0, 0, 0)
+fr arrs object QRectF(0, 0, 0, 0)
+fr one object QRectF(0, 0, 0, 0)
+fr strs object QRectF(0, 0, 0, 0)
+fr mixed object QRectF(0, 0, 0, 0)
+fr date object QRectF(0, 0, 0, 0)
+fr item object QRectF(5, 6, 7, 8)
+fr re object QRectF(0, 0, 0, 0)
+fr url object QRectF(0, 0, 0, 0)
+fr pt object QRectF(1, 2, 0, 0)
+fw undef object Invalid Date
+fw nul object Invalid Date
+fw yes object Invalid Date
+fw num object Invalid Date
+fw text object Invalid Date
+fw numr object Invalid Date
+fw obj object Invalid Date
+fw arr object Invalid Date
+fw arrs object Invalid Date
+fw one object Invalid Date
+fw strs object Invalid Date
+fw mixed object Invalid Date
+fw date object Thu Jan 1 00:00:00 1970 GMT
+fw item object Invalid Date
+fw re object Invalid Date
+fw url object Invalid Date
+fw pt object Invalid Date
+fl undef []
+fl nul []
+fl yes []
+fl num []
+fl text []
+fl numr []
+fl obj []
+fl arr [number 1,number 2]
+fl arrs [number 0]
+fl one [number 1]
+fl strs [number 0,number 0]
+fl mixed [number 0,number 1]
+fl date []
+fl item []
+fl re []
+fl url []
+fl pt []
+fo undef null
+fo nul null
+fo yes null
+fo num null
+fo text null
+fo numr null
+fo obj null
+fo arr null
+fo arrs null
+fo one null
+fo strs null
+fo mixed null
+fo date null
+fo item object QQuickItem
+fo re null
+fo url null
+fo pt null
+s undef string  ! Error: Cannot assign [undefined] to QString
+s nul string 
+s yes string true
+s num string 3.7
+s text string x
+s numr string 1.5
+s obj string 1.5 ! Error: Cannot assign QJSValue to QString
+s arr string 
+s arrs string a
+s one string 
+s strs string ab
+s mixed string a
+s date string Thu Jan 1 00:00:00 1970 GMT
+s item string Thu Jan 1 00:00:00 1970 GMT ! Error: Cannot assign QObject* to QString
+s re string Thu Jan 1 00:00:00 1970 GMT ! Error: Cannot assign QRegularExpression to QString
+s url string file:///a
+s pt string file:///a ! Error: Cannot assign QPointF to QString
+v2 undef object QVector2D(0, 0) ! Error: Cannot assign [undefined] to QVector2D
+v2 nul object QVector2D(0, 0)
+W Could not find any constructor for value type QQuickVector2DValueType to call with value QVariant(bool, true)
+v2 yes object QVector2D(0, 0) ! Error: Cannot assign bool to QVector2D
+W Could not find any constructor for value type QQuickVector2DValueType to call with value QVariant(double, 3.7)
+v2 num object QVector2D(0, 0) ! Error: Cannot assign double to QVector2D
+v2 text object QVector2D(0, 0)
+v2 numr object QVector2D(0, 0)
+v2 obj object QVector2D(1, 0)
+v2 arr object QVector2D(0, 0)
+v2 arrs object QVector2D(0, 0)
+v2 one object QVector2D(0, 0)
+v2 strs object QVector2D(0, 0)
+v2 mixed object QVector2D(0, 0)
+W Could not find any constructor for value type QQuickVector2DValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+v2 date object QVector2D(0, 0) ! Error: Cannot assign QDateTime to QVector2D
+v2 item object QVector2D(5, 6)
+W Could not find any constructor for value type QQuickVector2DValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+v2 re object QVector2D(5, 6) ! Error: Cannot assign QRegularExpression to QVector2D
+W Could not find any constructor for value type QQuickVector2DValueType to call with value QVariant(QUrl, QUrl(file:///a))
+v2 url object QVector2D(5, 6) ! Error: Cannot assign QUrl to QVector2D
+v2 pt object QVector2D(1, 2)
+v4 undef object QVector4D(0, 0, 0, 0) ! Error: Cannot assign [undefined] to QVector4D
+v4 nul object QVector4D(0, 0, 0, 0)
+W Could not find any constructor for value type QQuickVector4DValueType to call with value QVariant(bool, true)
+v4 yes object QVector4D(0, 0, 0, 0) ! Error: Cannot assign bool to QVector4D
+W Could not find any constructor for value type QQuickVector4DValueType to call with value QVariant(double, 3.7)
+v4 num object QVector4D(0, 0, 0, 0) ! Error: Cannot assign double to QVector4D
+v4 text object QVector4D(0, 0, 0, 0)
+v4 numr object QVector4D(0, 0, 0, 0)
+v4 obj object QVector4D(1, 0, 0, 0)
+v4 arr object QVector4D(0, 0, 0, 0)
+v4 arrs object QVector4D(0, 0, 0, 0)
+v4 one object QVector4D(0, 0, 0, 0)
+v4 strs object QVector4D(0, 0, 0, 0)
+v4 mixed object QVector4D(0, 0, 0, 0)
+W Could not find any constructor for value type QQuickVector4DValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+v4 date object QVector4D(0, 0, 0, 0) ! Error: Cannot assign QDateTime to QVector4D
+v4 item object QVector4D(5, 6, 0, 0)
+W Could not find any constructor for value type QQuickVector4DValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+v4 re object QVector4D(5, 6, 0, 0) ! Error: Cannot assign QRegularExpression to QVector4D
+W Could not find any constructor for value type QQuickVector4DValueType to call with value QVariant(QUrl, QUrl(file:///a))
+v4 url object QVector4D(5, 6, 0, 0) ! Error: Cannot assign QUrl to QVector4D
+v4 pt object QVector4D(1, 2, 0, 0)
+q undef object QQuaternion(1, 0, 0, 0) ! Error: Cannot assign [undefined] to QQuaternion
+q nul object QQuaternion(1, 0, 0, 0)
+W Could not find any constructor for value type QQuickQuaternionValueType to call with value QVariant(bool, true)
+q yes object QQuaternion(1, 0, 0, 0) ! Error: Cannot assign bool to QQuaternion
+W Could not find any constructor for value type QQuickQuaternionValueType to call with value QVariant(double, 3.7)
+q num object QQuaternion(1, 0, 0, 0) ! Error: Cannot assign double to QQuaternion
+q text object QQuaternion(1, 0, 0, 0)
+q numr object QQuaternion(1, 0, 0, 0)
+q obj object QQuaternion(1, 1, 0, 0)
+q arr object QQuaternion(1, 0, 0, 0)
+q arrs object QQuaternion(1, 0, 0, 0)
+q one object QQuaternion(1, 0, 0, 0)
+q strs object QQuaternion(1, 0, 0, 0)
+q mixed object QQuaternion(1, 0, 0, 0)
+W Could not find any constructor for value type QQuickQuaternionValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+q date object QQuaternion(1, 0, 0, 0) ! Error: Cannot assign QDateTime to QQuaternion
+q item object QQuaternion(1, 5, 6, 0)
+W Could not find any constructor for value type QQuickQuaternionValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+q re object QQuaternion(1, 5, 6, 0) ! Error: Cannot assign QRegularExpression to QQuaternion
+W Could not find any constructor for value type QQuickQuaternionValueType to call with value QVariant(QUrl, QUrl(file:///a))
+q url object QQuaternion(1, 5, 6, 0) ! Error: Cannot assign QUrl to QQuaternion
+q pt object QQuaternion(1, 1, 2, 0)
+m undef object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) ! Error: Cannot assign [undefined] to QMatrix4x4
+m nul object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value QVariant(bool, true)
+m yes object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) ! Error: Cannot assign bool to QMatrix4x4
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value QVariant(double, 3.7)
+m num object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) ! Error: Cannot assign double to QMatrix4x4
+m text object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+m numr object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+m obj object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+m arr object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+m arrs object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+m one object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+m strs object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+m mixed object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+m date object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) ! Error: Cannot assign QDateTime to QMatrix4x4
+m item object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+m re object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) ! Error: Cannot assign QRegularExpression to QMatrix4x4
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value QVariant(QUrl, QUrl(file:///a))
+m url object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) ! Error: Cannot assign QUrl to QMatrix4x4
+m pt object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+lr undef [] ! Error: Cannot assign [undefined] to QList<double>
+lr nul [number 0]
+lr yes [number 1]
+lr num [number 3.7]
+lr text [number 0]
+lr numr [number 0,number 0,number 0]
+lr obj [number 0]
+lr arr [number 1,number 2]
+lr arrs [number NaN]
+lr one [number 1]
+lr strs [number NaN,number NaN]
+lr mixed [number NaN,number 1]
+lr date [number 0]
+lr item [number 0]
+lr re [number 0]
+lr url [number 0]
+lr pt [number 0]
+lb undef [] ! Error: Cannot assign [undefined] to QList<bool>
+lb nul [boolean false]
+lb yes [boolean true]
+lb num [boolean true]
+lb text [boolean true]
+lb numr [boolean true,boolean true,boolean true]
+lb obj [boolean false]
+lb arr [boolean true,boolean true]
+lb arrs [boolean true]
+lb one [boolean true]
+lb strs [boolean true,boolean true]
+lb mixed [boolean true,boolean true]
+lb date [boolean false]
+lb item [boolean false]
+lb re [boolean false]
+lb url [boolean false]
+lb pt [boolean false]
+lu undef [] ! Error: Cannot assign [undefined] to QList<QUrl>
+lu nul []
+lu yes []
+lu num []
+lu text [object x]
+lu numr [object 1.5]
+lu obj []
+W Could not convert array value at position 0 from int to QUrl
+W Could not convert array value at position 1 from int to QUrl
+lu arr [object ,object ]
+lu arrs [object a]
+W Could not convert array value at position 0 from int to QUrl
+lu one [object ]
+lu strs [object a,object b]
+W Could not convert array value at position 1 from int to QUrl
+lu mixed [object a,object ]
+lu date []
+lu item []
+lu re []
+lu url [object file:///a]
+lu pt []
+lp undef [] ! Error: Cannot assign [undefined] to QList<QPointF>
+lp nul [object QPointF(0, 0)]
+lp yes [object QPointF(0, 0)]
+lp num [object QPointF(0, 0)]
+lp text [object QPointF(0, 0)]
+lp numr [object QPointF(0, 0),object QPointF(0, 0),object QPointF(0, 0)]
+lp obj [object QPointF(0, 0)]
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 1)
+W Could not convert array value at position 0 from int to QPointF
+W Could not find any constructor for value type QQmlPointFValueType to call with value 2
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 2)
+W Could not convert array value at position 1 from int to QPointF
+lp arr [object QPointF(0, 0),object QPointF(0, 0)]
+W Could not find any constructor for value type QQmlPointFValueType to call with value a
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QString, a)
+W Could not convert array value at position 0 from QString to QPointF
+lp arrs [object QPointF(0, 0)]
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 1)
+W Could not convert array value at position 0 from int to QPointF
+lp one [object QPointF(0, 0)]
+W Could not find any constructor for value type QQmlPointFValueType to call with value a
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QString, a)
+W Could not convert array value at position 0 from QString to QPointF
+W Could not find any constructor for value type QQmlPointFValueType to call with value b
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QString, b)
+W Could not convert array value at position 1 from QString to QPointF
+lp strs [object QPointF(0, 0),object QPointF(0, 0)]
+W Could not find any constructor for value type QQmlPointFValueType to call with value a
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QString, a)
+W Could not convert array value at position 0 from QString to QPointF
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 1)
+W Could not convert array value at position 1 from int to QPointF
+lp mixed [object QPointF(0, 0),object QPointF(0, 0)]
+lp date [object QPointF(0, 0)]
+lp item [object QPointF(0, 0)]
+lp re [object QPointF(0, 0)]
+lp url [object QPointF(0, 0)]
+lp pt [object QPointF(1, 2)]
+lc undef [] ! Error: Cannot assign [undefined] to QList<QColor>
+lc nul [object #000000]
+lc yes [object #000000]
+lc num [object #000000]
+lc text [object #000000]
+lc numr [object #000000,object #000000,object #000000]
+lc obj [object #000000]
+lc arr [object #000000,object #000000]
+lc arrs [object #000000]
+lc one [object #000000]
+lc strs [object #000000,object #000000]
+lc mixed [object #000000,object #000000]
+lc date [object #000000]
+lc item [object #000000]
+lc re [object #000000]
+lc url [object #000000]
+lc pt [object #000000]
+p QPointF(5, 6)
+sz QSizeF(7, 8)
+QSize(3, 4)
+QSize(3, 4)
+QSize(5, 0)
+QSize(7, 8)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+Error: Cannot assign int to QSize
+QSize(7, 8)
+s QVector3D(1, 2, 3) string file:///a ! Error: Cannot assign QVector3D to QString
+p QVector3D(1, 2, 3) object QPointF(1, 2)
+sz QVector3D(1, 2, 3) object QSizeF(-1, -1)
+r QVector3D(1, 2, 3) object QRectF(1, 2, 0, 0)
+c QVector3D(1, 2, 3) object #000000
+v2 QVector3D(1, 2, 3) object QVector2D(1, 2)
+v4 QVector3D(1, 2, 3) object QVector4D(1, 2, 3, 0)
+q QVector3D(1, 2, 3) object QQuaternion(1, 1, 2, 3)
+m QVector3D(1, 2, 3) object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+w QVector3D(1, 2, 3) object Invalid Date ! Error: Cannot assign QVector3D to QDateTime
+i QVector3D(1, 2, 3) number 0 ! Error: Cannot assign QVector3D to int
+d QVector3D(1, 2, 3) number NaN
+b QVector3D(1, 2, 3) boolean true
+s QVector4D(1, 2, 3, 4) string file:///a ! Error: Cannot assign QVector4D to QString
+p QVector4D(1, 2, 3, 4) object QPointF(1, 2)
+sz QVector4D(1, 2, 3, 4) object QSizeF(-1, -1)
+r QVector4D(1, 2, 3, 4) object QRectF(1, 2, 0, 0)
+c QVector4D(1, 2, 3, 4) object #000000
+v2 QVector4D(1, 2, 3, 4) object QVector2D(1, 2)
+v4 QVector4D(1, 2, 3, 4) object QVector4D(1, 2, 3, 4)
+q QVector4D(1, 2, 3, 4) object QQuaternion(1, 1, 2, 3)
+m QVector4D(1, 2, 3, 4) object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+w QVector4D(1, 2, 3, 4) object Invalid Date ! Error: Cannot assign QVector4D to QDateTime
+i QVector4D(1, 2, 3, 4) number 0 ! Error: Cannot assign QVector4D to int
+d QVector4D(1, 2, 3, 4) number NaN
+b QVector4D(1, 2, 3, 4) boolean true
+s QRectF(1, 2, 3, 4) string file:///a ! Error: Cannot assign QRectF to QString
+p QRectF(1, 2, 3, 4) object QPointF(1, 2)
+sz QRectF(1, 2, 3, 4) object QSizeF(3, 4)
+r QRectF(1, 2, 3, 4) object QRectF(1, 2, 3, 4)
+c QRectF(1, 2, 3, 4) object #000000
+v2 QRectF(1, 2, 3, 4) object QVector2D(1, 2)
+v4 QRectF(1, 2, 3, 4) object QVector4D(1, 2, 0, 0)
+q QRectF(1, 2, 3, 4) object QQuaternion(1, 1, 2, 0)
+m QRectF(1, 2, 3, 4) object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+w QRectF(1, 2, 3, 4) object Invalid Date ! Error: Cannot assign QRectF to QDateTime
+i QRectF(1, 2, 3, 4) number 0 ! Error: Cannot assign QRectF to int
+d QRectF(1, 2, 3, 4) number NaN
+b QRectF(1, 2, 3, 4) boolean true
+s QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) string A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+p QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) object QPointF(0, 0)
+sz QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) object QSizeF(-1, -1)
+r QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) object QRectF(0, 0, 0, 0)
+c QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) object #000000
+v2 QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) object QVector2D(0, 0)
+v4 QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) object QVector4D(0, 0, 0, 0)
+q QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) object QQuaternion(1, 0, 0, 0)
+m QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+w QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) object Invalid Date ! Error: Cannot assign QFont to QDateTime
+i QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) number 0 ! Error: Cannot assign QFont to int
+d QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) number NaN
+b QFont(A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0) boolean true
+s QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) string A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0 ! Error: Cannot assign QMatrix4x4 to QString
+p QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) object QPointF(0, 0)
+sz QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) object QSizeF(-1, -1)
+r QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) object QRectF(0, 0, 0, 0)
+c QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) object #000000
+v2 QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) object QVector2D(0, 0)
+v4 QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) object QVector4D(0, 0, 0, 0)
+q QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) object QQuaternion(1, 0, 0, 0)
+m QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+w QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) object Invalid Date ! Error: Cannot assign QMatrix4x4 to QDateTime
+i QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) number 0 ! Error: Cannot assign QMatrix4x4 to int
+d QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) number NaN
+b QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) boolean true
+s QQuaternion(1, 2, 3, 4) string A,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0 ! Error: Cannot assign QQuaternion to QString
+p QQuaternion(1, 2, 3, 4) object QPointF(2, 3)
+sz QQuaternion(1, 2, 3, 4) object QSizeF(-1, -1)
+r QQuaternion(1, 2, 3, 4) object QRectF(2, 3, 0, 0)
+c QQuaternion(1, 2, 3, 4) object #000000
+v2 QQuaternion(1, 2, 3, 4) object QVector2D(2, 3)
+v4 QQuaternion(1, 2, 3, 4) object QVector4D(2, 3, 4, 0)
+q QQuaternion(1, 2, 3, 4) object QQuaternion(1, 2, 3, 4)
+m QQuaternion(1, 2, 3, 4) object QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+w QQuaternion(1, 2, 3, 4) object Invalid Date ! Error: Cannot assign QQuaternion to QDateTime
+i QQuaternion(1, 2, 3, 4) number 0 ! Error: Cannot assign QQuaternion to int
+d QQuaternion(1, 2, 3, 4) number NaN
+b QQuaternion(1, 2, 3, 4) boolean true

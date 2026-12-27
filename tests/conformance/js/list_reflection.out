@@ -1,0 +1,41 @@
+loop 0,1
+keys 0,1 0,1,length
+copied ok
+mixed marker,tail
+0 false false false
+length true false false
+push true false false
+values 3 7,9,9 2
+loop 0
+keys 0 0,length
+copied ok
+mixed marker,tail
+0 false false false
+length true false false
+push true false false
+values 2 one,one 1
+loop 
+keys  length
+copied ok
+mixed marker,tail
+0 false false false
+length true false false
+push true false false
+values 0  0
+loop 0
+keys 0 0,length
+copied ok
+mixed marker,tail
+0 false false false
+length true false false
+push true false false
+values 2 9,9 1
+loop 0,1
+keys 0,1 0,1,length
+copied 0,1,ok
+mixed 0,1,marker,tail
+0 true true true
+length true true false
+push true false false
+values 2 7,9 2
+14,18 1 9 7,9

@@ -1,0 +1,10 @@
+W file:///conformance/js/annotated_functions.qml:10: x should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+W file:///conformance/js/annotated_functions.qml:10: 5 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+d
+W file:///conformance/js/annotated_functions.qml:10: 1 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+W file:///conformance/js/annotated_functions.qml:10: QQuickItem_QML_0(0xN) should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+x 5 5 undefined [1] a QQuickItem_QML_0(0xN)
+W file:///conformance/js/annotated_functions.qml:10: y should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+W file:///conformance/js/annotated_functions.qml:10: 5 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+W file:///conformance/js/annotated_functions.qml:10: v should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+W file:///conformance/js/annotated_functions.qml:10: 5 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.

@@ -1,0 +1,11 @@
+W file:///conformance/js/annotated_void.qml:8: 6 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+W file:///conformance/js/annotated_void.qml:10: 10 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+6 10
+W file:///conformance/js/annotated_void.qml:11: 12 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+W file:///conformance/js/annotated_void.qml:13: null should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+W file:///conformance/js/annotated_void.qml:13: false should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+W file:///conformance/js/annotated_void.qml:13: hi should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+null false hi undefined
+W file:///conformance/js/annotated_void.qml:7: 8 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+W file:///conformance/js/annotated_void.qml:14: 9 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+8 9

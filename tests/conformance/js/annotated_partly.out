@@ -1,0 +1,13 @@
+number
+number
+W file:///conformance/js/annotated_partly.qml:9: string should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+string
+numbernumber
+1number
+number
+W file:///conformance/js/annotated_partly.qml:9: string should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+string
+W file:///conformance/js/annotated_partly.qml:9: string should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+string
+W file:///conformance/js/annotated_partly.qml:9: string should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+string

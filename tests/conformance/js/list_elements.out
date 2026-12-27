@@ -1,0 +1,503 @@
+li 0 set number 0
+li 0 push number 0
+li 1 set number 0
+li 1 push number 0
+li 2 set number 1
+li 2 push number 1
+li 3 set number 3
+li 3 push number 4
+li 4 set number 0
+li 4 push number 0
+li 5 set number 1
+li 5 push number 0
+li 6 set number 0
+li 6 push number 0
+li 7 set number 0
+li 7 push number 0
+li 8 set number 0
+li 8 push number 0
+li 9 set number 0
+li 9 push number 0
+li 10 set number 5
+li 10 push number 0
+li 11 set number 0
+li 11 push number 0
+li 12 set number 0
+li 12 push number 0
+li 13 set number 0
+li 13 push number 0
+li 14 set number 0
+li 14 push number 0
+li 15 set number 0
+li 15 push number 0
+lr 0 set number NaN
+lr 0 push number NaN
+lr 1 set number 0
+lr 1 push number 0
+lr 2 set number 1
+lr 2 push number 1
+lr 3 set number 3.7
+lr 3 push number 3.7
+lr 4 set number NaN
+lr 4 push number NaN
+lr 5 set number 1.5
+lr 5 push number 1.5
+lr 6 set number 0
+lr 6 push number 0
+lr 7 set number NaN
+lr 7 push number NaN
+lr 8 set number NaN
+lr 8 push number NaN
+lr 9 set number NaN
+lr 9 push number NaN
+lr 10 set number 5
+lr 10 push number 5
+lr 11 set number NaN
+lr 11 push number NaN
+lr 12 set number NaN
+lr 12 push number NaN
+lr 13 set number NaN
+lr 13 push number NaN
+lr 14 set number NaN
+lr 14 push number NaN
+lr 15 set number NaN
+lr 15 push number NaN
+lb 0 set boolean false
+lb 0 push boolean false
+lb 1 set boolean false
+lb 1 push boolean false
+lb 2 set boolean true
+lb 2 push boolean true
+lb 3 set boolean true
+lb 3 push boolean true
+lb 4 set boolean true
+lb 4 push boolean true
+lb 5 set boolean true
+lb 5 push boolean true
+lb 6 set boolean false
+lb 6 push boolean false
+lb 7 set boolean true
+lb 7 push boolean true
+lb 8 set boolean true
+lb 8 push boolean true
+lb 9 set boolean true
+lb 9 push boolean true
+lb 10 set boolean true
+lb 10 push boolean true
+lb 11 set boolean true
+lb 11 push boolean true
+lb 12 set boolean true
+lb 12 push boolean true
+lb 13 set boolean true
+lb 13 push boolean true
+lb 14 set boolean true
+lb 14 push boolean true
+lb 15 set boolean true
+lb 15 push boolean true
+ls 0 set string undefined
+ls 0 push string 
+ls 1 set string null
+ls 1 push string 
+ls 2 set string true
+ls 2 push string true
+ls 3 set string 3.7
+ls 3 push string 3.7
+ls 4 set string x
+ls 4 push string x
+ls 5 set string 1.5
+ls 5 push string 1.5
+ls 6 set string 
+ls 6 push string 
+ls 7 set string [object Object]
+ls 7 push string 
+ls 8 set string 1,2
+ls 8 push string 
+ls 9 set string a
+ls 9 push string a
+ls 10 set string Thu Jan 1 00:00:00 1970 GMT
+ls 10 push string Thu Jan 1 00:00:00 1970 GMT
+ls 11 set string QQuickItem
+ls 11 push string 
+ls 12 set string /a/
+ls 12 push string 
+ls 13 set string QPointF(1, 2)
+ls 13 push string 
+ls 14 set string #ff0000
+ls 14 push string #ff0000
+ls 15 set string blue
+ls 15 push string blue
+lu 0 set object 
+lu 0 push object 
+W Could not convert array value at position 0 from std::nullptr_t to QUrl
+lu 1 set object 
+lu 1 push object 
+W Could not convert array value at position 0 from bool to QUrl
+lu 2 set object 
+lu 2 push object 
+W Could not convert array value at position 0 from double to QUrl
+lu 3 set object 
+lu 3 push object 
+lu 4 set object x
+lu 4 push object x
+lu 5 set object 1.5
+lu 5 push object 1.5
+lu 6 set object 
+lu 6 push object 
+W Could not convert array value at position 0 from QVariantMap to QUrl
+lu 7 set object 
+lu 7 push object 
+W Could not convert array value at position 0 from QVariantList to QUrl
+lu 8 set object 
+lu 8 push object 
+W Could not convert array value at position 0 from QVariantList to QUrl
+lu 9 set object 
+lu 9 push object 
+W Could not convert array value at position 0 from QDateTime to QUrl
+lu 10 set object 
+lu 10 push object 
+W Could not convert array value at position 0 from QObject* to QUrl
+lu 11 set object 
+lu 11 push object 
+W Could not convert array value at position 0 from QRegularExpression to QUrl
+lu 12 set object 
+lu 12 push object 
+W Could not convert array value at position 0 from QPointF to QUrl
+lu 13 set object 
+lu 13 push object 
+W Could not convert array value at position 0 from QColor to QUrl
+lu 14 set object 
+lu 14 push object 
+lu 15 set object blue
+lu 15 push object blue
+ld 0 set object Invalid Date
+ld 0 push object Invalid Date
+W Could not convert array value at position 0 from std::nullptr_t to QDateTime
+ld 1 set object Invalid Date
+ld 1 push object Invalid Date
+W Could not convert array value at position 0 from bool to QDateTime
+ld 2 set object Invalid Date
+ld 2 push object Invalid Date
+W Could not convert array value at position 0 from double to QDateTime
+ld 3 set object Invalid Date
+ld 3 push object Invalid Date
+W Could not convert array value at position 0 from QString to QDateTime
+ld 4 set object Invalid Date
+ld 4 push object Invalid Date
+W Could not convert array value at position 0 from QString to QDateTime
+ld 5 set object Invalid Date
+ld 5 push object Invalid Date
+W Could not convert array value at position 0 from QString to QDateTime
+ld 6 set object Invalid Date
+ld 6 push object Invalid Date
+W Could not convert array value at position 0 from QVariantMap to QDateTime
+ld 7 set object Invalid Date
+ld 7 push object Invalid Date
+W Could not convert array value at position 0 from QVariantList to QDateTime
+ld 8 set object Invalid Date
+ld 8 push object Invalid Date
+W Could not convert array value at position 0 from QVariantList to QDateTime
+ld 9 set object Invalid Date
+ld 9 push object Invalid Date
+ld 10 set object Thu Jan 1 00:00:00 1970 GMT
+ld 10 push object Thu Jan 1 00:00:00 1970 GMT
+W Could not convert array value at position 0 from QObject* to QDateTime
+ld 11 set object Invalid Date
+ld 11 push object Invalid Date
+W Could not convert array value at position 0 from QRegularExpression to QDateTime
+ld 12 set object Invalid Date
+ld 12 push object Invalid Date
+W Could not convert array value at position 0 from QPointF to QDateTime
+ld 13 set object Invalid Date
+ld 13 push object Invalid Date
+W Could not convert array value at position 0 from QColor to QDateTime
+ld 14 set object Invalid Date
+ld 14 push object Invalid Date
+W Could not convert array value at position 0 from QString to QDateTime
+ld 15 set object Invalid Date
+ld 15 push object Invalid Date
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(Invalid)
+lp 0 set object QPointF(0, 0)
+lp 0 push object QPointF(0, 0)
+W Could not find any constructor for value type QQmlPointFValueType to call with value null
+lp 1 set object QPointF(0, 0)
+lp 1 push object QPointF(0, 0)
+W Could not find any constructor for value type QQmlPointFValueType to call with value true
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not convert array value at position 0 from bool to QPointF
+lp 2 set object QPointF(0, 0)
+lp 2 push object QPointF(0, 0)
+W Could not find any constructor for value type QQmlPointFValueType to call with value 3.7
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+W Could not convert array value at position 0 from double to QPointF
+lp 3 set object QPointF(0, 0)
+lp 3 push object QPointF(0, 0)
+W Could not find any constructor for value type QQmlPointFValueType to call with value x
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QString, x)
+W Could not convert array value at position 0 from QString to QPointF
+lp 4 set object QPointF(0, 0)
+lp 4 push object QPointF(0, 0)
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1.5
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QString, 1.5)
+W Could not convert array value at position 0 from QString to QPointF
+lp 5 set object QPointF(0, 0)
+lp 5 push object QPointF(0, 0)
+W Could not find any constructor for value type QQmlPointFValueType to call with value 
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QString, )
+W Could not convert array value at position 0 from QString to QPointF
+lp 6 set object QPointF(0, 0)
+lp 6 push object QPointF(0, 0)
+lp 7 set object QPointF(1, 0)
+lp 7 push object QPointF(1, 0)
+lp 8 set object QPointF(0, 0)
+lp 8 push object QPointF(0, 0)
+lp 9 set object QPointF(0, 0)
+lp 9 push object QPointF(0, 0)
+lp 10 set object QPointF(0, 0)
+lp 10 push object QPointF(0, 0)
+lp 11 set object QPointF(5, 6)
+lp 11 push object QPointF(0, 0)
+lp 12 set object QPointF(0, 0)
+lp 12 push object QPointF(0, 0)
+lp 13 set object QPointF(1, 2)
+lp 13 push object QPointF(1, 2)
+lp 14 set object QPointF(0, 0)
+lp 14 push object QPointF(0, 0)
+W Could not find any constructor for value type QQmlPointFValueType to call with value blue
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QString, blue)
+W Could not convert array value at position 0 from QString to QPointF
+lp 15 set object QPointF(0, 0)
+lp 15 push object QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value undefined
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(Invalid)
+lz 0 set object QSizeF(-1, -1)
+lz 0 push object QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value null
+lz 1 set object QSizeF(-1, -1)
+lz 1 push object QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value true
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(bool, true)
+W Could not convert array value at position 0 from bool to QSizeF
+lz 2 set object QSizeF(-1, -1)
+lz 2 push object QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 3.7
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(double, 3.7)
+W Could not convert array value at position 0 from double to QSizeF
+lz 3 set object QSizeF(-1, -1)
+lz 3 push object QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value x
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QString, x)
+W Could not convert array value at position 0 from QString to QSizeF
+lz 4 set object QSizeF(-1, -1)
+lz 4 push object QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 1.5
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QString, 1.5)
+W Could not convert array value at position 0 from QString to QSizeF
+lz 5 set object QSizeF(-1, -1)
+lz 5 push object QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QString, )
+W Could not convert array value at position 0 from QString to QSizeF
+lz 6 set object QSizeF(-1, -1)
+lz 6 push object QSizeF(-1, -1)
+lz 7 set object QSizeF(-1, -1)
+lz 7 push object QSizeF(-1, -1)
+lz 8 set object QSizeF(-1, -1)
+lz 8 push object QSizeF(-1, -1)
+lz 9 set object QSizeF(-1, -1)
+lz 9 push object QSizeF(-1, -1)
+lz 10 set object QSizeF(-1, -1)
+lz 10 push object QSizeF(-1, -1)
+lz 11 set object QSizeF(7, 8)
+lz 11 push object QSizeF(-1, -1)
+lz 12 set object QSizeF(-1, -1)
+lz 12 push object QSizeF(-1, -1)
+lz 13 set object QSizeF(-1, -1)
+lz 13 push object QSizeF(-1, -1)
+lz 14 set object QSizeF(-1, -1)
+lz 14 push object QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value blue
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QString, blue)
+W Could not convert array value at position 0 from QString to QSizeF
+lz 15 set object QSizeF(-1, -1)
+lz 15 push object QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlRectFValueType to call with value undefined
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(Invalid)
+lt 0 set object QRectF(0, 0, 0, 0)
+lt 0 push object QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQmlRectFValueType to call with value null
+lt 1 set object QRectF(0, 0, 0, 0)
+lt 1 push object QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQmlRectFValueType to call with value true
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(bool, true)
+W Could not convert array value at position 0 from bool to QRectF
+lt 2 set object QRectF(0, 0, 0, 0)
+lt 2 push object QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQmlRectFValueType to call with value 3.7
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(double, 3.7)
+W Could not convert array value at position 0 from double to QRectF
+lt 3 set object QRectF(0, 0, 0, 0)
+lt 3 push object QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQmlRectFValueType to call with value x
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QString, x)
+W Could not convert array value at position 0 from QString to QRectF
+lt 4 set object QRectF(0, 0, 0, 0)
+lt 4 push object QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1.5
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QString, 1.5)
+W Could not convert array value at position 0 from QString to QRectF
+lt 5 set object QRectF(0, 0, 0, 0)
+lt 5 push object QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQmlRectFValueType to call with value 
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QString, )
+W Could not convert array value at position 0 from QString to QRectF
+lt 6 set object QRectF(0, 0, 0, 0)
+lt 6 push object QRectF(0, 0, 0, 0)
+lt 7 set object QRectF(1, 0, 0, 0)
+lt 7 push object QRectF(1, 0, 0, 0)
+lt 8 set object QRectF(0, 0, 0, 0)
+lt 8 push object QRectF(0, 0, 0, 0)
+lt 9 set object QRectF(0, 0, 0, 0)
+lt 9 push object QRectF(0, 0, 0, 0)
+lt 10 set object QRectF(0, 0, 0, 0)
+lt 10 push object QRectF(0, 0, 0, 0)
+lt 11 set object QRectF(5, 6, 7, 8)
+lt 11 push object QRectF(0, 0, 0, 0)
+lt 12 set object QRectF(0, 0, 0, 0)
+lt 12 push object QRectF(0, 0, 0, 0)
+lt 13 set object QRectF(1, 2, 0, 0)
+lt 13 push object QRectF(0, 0, 0, 0)
+lt 14 set object QRectF(0, 0, 0, 0)
+lt 14 push object QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQmlRectFValueType to call with value blue
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QString, blue)
+W Could not convert array value at position 0 from QString to QRectF
+lt 15 set object QRectF(0, 0, 0, 0)
+lt 15 push object QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQuickColorValueType to call with value undefined
+W Could not find any constructor for value type QQuickColorValueType to call with value QVariant(Invalid)
+lc 0 set object #000000
+lc 0 push object #000000
+lc 1 set object #000000
+lc 1 push object #000000
+lc 2 set object #000000
+lc 2 push object #000000
+lc 3 set object #000000
+lc 3 push object #000000
+lc 4 set object #000000
+lc 4 push object #000000
+lc 5 set object #000000
+lc 5 push object #000000
+lc 6 set object #000000
+lc 6 push object #000000
+lc 7 set object #000000
+lc 7 push object #000000
+lc 8 set object #000000
+lc 8 push object #000000
+lc 9 set object #000000
+lc 9 push object #000000
+lc 10 set object #000000
+lc 10 push object #000000
+lc 11 set object #000000
+lc 11 push object #000000
+lc 12 set object #000000
+lc 12 push object #000000
+lc 13 set object #000000
+lc 13 push object #000000
+lc 14 set object #ff0000
+lc 14 push object #ff0000
+lc 15 set object #0000ff
+lc 15 push object #0000ff
+W Could not find any constructor for value type QQuickVector3DValueType to call with value undefined
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(Invalid)
+l3 0 set object QVector3D(0, 0, 0)
+l3 0 push object QVector3D(0, 0, 0)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value null
+l3 1 set object QVector3D(0, 0, 0)
+l3 1 push object QVector3D(0, 0, 0)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value true
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(bool, true)
+W Could not convert array value at position 0 from bool to QVector3D
+l3 2 set object QVector3D(0, 0, 0)
+l3 2 push object QVector3D(0, 0, 0)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 3.7
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(double, 3.7)
+W Could not convert array value at position 0 from double to QVector3D
+l3 3 set object QVector3D(0, 0, 0)
+l3 3 push object QVector3D(0, 0, 0)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value x
+l3 4 set object QVector3D(0, 0, 0)
+l3 4 push object QVector3D(0, 0, 0)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1.5
+l3 5 set object QVector3D(0, 0, 0)
+l3 5 push object QVector3D(0, 0, 0)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 
+l3 6 set object QVector3D(0, 0, 0)
+l3 6 push object QVector3D(0, 0, 0)
+l3 7 set object QVector3D(1, 0, 0)
+l3 7 push object QVector3D(1, 0, 0)
+l3 8 set object QVector3D(0, 0, 0)
+l3 8 push object QVector3D(0, 0, 0)
+l3 9 set object QVector3D(0, 0, 0)
+l3 9 push object QVector3D(0, 0, 0)
+l3 10 set object QVector3D(0, 0, 0)
+l3 10 push object QVector3D(0, 0, 0)
+l3 11 set object QVector3D(5, 6, 0)
+l3 11 push object QVector3D(0, 0, 0)
+l3 12 set object QVector3D(0, 0, 0)
+l3 12 push object QVector3D(0, 0, 0)
+l3 13 set object QVector3D(1, 2, 0)
+l3 13 push object QVector3D(0, 0, 0)
+l3 14 set object QVector3D(0, 0, 0)
+l3 14 push object QVector3D(0, 0, 0)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value blue
+l3 15 set object QVector3D(0, 0, 0)
+l3 15 push object QVector3D(0, 0, 0)
+pi 0 number 0
+pi 1 number 0
+pi 2 number 1
+pi 3 number 4
+pi 4 number 0
+pi 5 number 0
+pi 6 number 0
+pi 7 number 0
+pi 8 number 0
+pi 9 number 0
+pi 10 number 0
+pi 11 number 0
+pi 12 number 0
+pi 13 number 0
+pi 14 number 0
+pi 15 number 0
+ps 0 string 
+ps 1 string 
+ps 2 string true
+ps 3 string 3.7
+ps 4 string x
+ps 5 string 1.5
+ps 6 string 
+ps 7 string 
+ps 8 string 
+ps 9 string a
+ps 10 string Thu Jan 1 00:00:00 1970 GMT
+ps 11 string 
+ps 12 string 
+ps 13 string 
+ps 14 string #ff0000
+ps 15 string blue
+pr 0 object QRectF(0, 0, 0, 0)
+pr 1 object QRectF(0, 0, 0, 0)
+pr 2 object QRectF(0, 0, 0, 0)
+pr 3 object QRectF(0, 0, 0, 0)
+pr 4 object QRectF(0, 0, 0, 0)
+pr 5 object QRectF(0, 0, 0, 0)
+pr 6 object QRectF(0, 0, 0, 0)
+pr 7 object QRectF(1, 0, 0, 0)
+pr 8 object QRectF(0, 0, 0, 0)
+pr 9 object QRectF(0, 0, 0, 0)
+pr 10 object QRectF(0, 0, 0, 0)
+pr 11 object QRectF(0, 0, 0, 0)
+pr 12 object QRectF(0, 0, 0, 0)
+pr 13 object QRectF(0, 0, 0, 0)
+pr 14 object QRectF(0, 0, 0, 0)
+pr 15 object QRectF(0, 0, 0, 0)

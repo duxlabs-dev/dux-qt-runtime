@@ -1,0 +1,16 @@
+int number 0
+real number NaN
+string string undefined
+bool boolean false
+0 NaN undefined false
+int number 0
+real number 0
+string string null
+bool boolean false
+0 0 null false
+int number 0
+real number NaN
+string string undefined
+bool boolean false
+0 NaN undefined false
+0 NaN null
