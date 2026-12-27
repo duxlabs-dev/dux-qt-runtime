@@ -1,0 +1,260 @@
+made n 0  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+made b 1  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+made i 3  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+made d 3  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+made s 0 x QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+made o 0  QPointF(1, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+made a 0  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+made w 0  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+made it 0  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+made qt 0  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+made cp 0  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+made p 0  QPointF(1, 2)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QUrl, QUrl(file:///a))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QUrl, QUrl(file:///a))
+made u 0 file:///a QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QUrl, QUrl(file:///a))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QUrl, QUrl(file:///a))
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+made r 0  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QUrl, QUrl(file:///a))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QUrl, QUrl(file:///a))
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+made f 0  QPointF(0, 0)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QUrl, QUrl(file:///a))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QUrl, QUrl(file:///a))
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(QQmlListReference, )
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QQmlListReference, )
+made l 0  QPointF(0, 0)
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QQmlListReference to int
+W file:///conformance/js/unlike_warnings.qml:16:89: Unable to assign QQmlListReference to QString
+W file:///conformance/js/unlike_warnings.qml:16:60: Unable to assign QQmlListReference to QPointF
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign QQmlListReference to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign QQmlListReference to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QQmlListReference to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign QQmlListReference to QDateTime
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign QQmlListReference to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QQmlListReference to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:19:37: Unable to assign QQmlListReference to QSize
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:16:89: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:16:60: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:19:99: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:19:37: Unable to assign a function to a property of any type other than var.
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QRegularExpression to int
+W file:///conformance/js/unlike_warnings.qml:16:89: Unable to assign QRegularExpression to QString
+W file:///conformance/js/unlike_warnings.qml:16:60: Unable to assign QRegularExpression to QPointF
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign QRegularExpression to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign QRegularExpression to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QRegularExpression to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign QRegularExpression to QDateTime
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign QRegularExpression to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QRegularExpression to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:19:37: Unable to assign QRegularExpression to QSize
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QUrl to int
+W file:///conformance/js/unlike_warnings.qml:16:60: Unable to assign QUrl to QPointF
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign QUrl to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QUrl to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign QUrl to QDateTime
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign QUrl to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:99: Unable to assign QUrl to double
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QUrl to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:19:37: Unable to assign QUrl to QSize
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QPointF to int
+W file:///conformance/js/unlike_warnings.qml:16:89: Unable to assign QPointF to QString
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign QPointF to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign QPointF to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QPointF to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign QPointF to QDateTime
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign QPointF to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QPointF to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QQmlComponent to int
+W file:///conformance/js/unlike_warnings.qml:16:89: Unable to assign QQmlComponent to QString
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign QQmlComponent to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QQmlComponent to QQuickRectangle
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign QQmlComponent to QDateTime
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QQmlComponent to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QObject to int
+W file:///conformance/js/unlike_warnings.qml:16:89: Unable to assign QObject to QString
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign QObject to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign QObject to QQmlComponent
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QObject to QQuickRectangle
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign QObject to QDateTime
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QObject to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QQuickItem to int
+W file:///conformance/js/unlike_warnings.qml:16:89: Unable to assign QQuickItem to QString
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign QQuickItem to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign QQuickItem to QQmlComponent
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QQuickItem to QQuickRectangle
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign QQuickItem to QDateTime
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QQuickItem to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QDateTime to int
+W file:///conformance/js/unlike_warnings.qml:16:60: Unable to assign QDateTime to QPointF
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign QDateTime to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign QDateTime to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QDateTime to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign QDateTime to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QDateTime to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:19:37: Unable to assign QDateTime to QSize
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QJSValue to int
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign QJSValue to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign QJSValue to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QJSValue to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign QJSValue to QDateTime
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign QJSValue to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QJSValue to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QJSValue to int
+W file:///conformance/js/unlike_warnings.qml:16:89: Unable to assign QJSValue to QString
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign QJSValue to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign QJSValue to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QJSValue to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign QJSValue to QDateTime
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign QJSValue to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QJSValue to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign QString to int
+W file:///conformance/js/unlike_warnings.qml:16:60: Unable to assign QString to QPointF
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign QString to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign QString to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign QString to QDateTime
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign QString to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign QString to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:19:37: Unable to assign QString to QSize
+W file:///conformance/js/unlike_warnings.qml:16:60: Unable to assign double to QPointF
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign double to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign double to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign double to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign double to QDateTime
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign double to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:37: Unable to assign double to QSize
+W file:///conformance/js/unlike_warnings.qml:16:60: Unable to assign int to QPointF
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign int to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign int to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign int to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign int to QDateTime
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign int to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:37: Unable to assign int to QSize
+W file:///conformance/js/unlike_warnings.qml:16:60: Unable to assign bool to QPointF
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign bool to QUrl
+W file:///conformance/js/unlike_warnings.qml:17:57: Unable to assign bool to QQmlComponent*
+W file:///conformance/js/unlike_warnings.qml:17:24: Unable to assign bool to QQuickRectangle*
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign bool to QDateTime
+W file:///conformance/js/unlike_warnings.qml:18:24: Unable to assign bool to QObject*
+W file:///conformance/js/unlike_warnings.qml:19:37: Unable to assign bool to QSize
+W file:///conformance/js/unlike_warnings.qml:15:33: Unable to assign null to int
+W file:///conformance/js/unlike_warnings.qml:16:33: Unable to assign null to QUrl
+W file:///conformance/js/unlike_warnings.qml:18:56: Unable to assign null to QDateTime
+W file:///conformance/js/unlike_warnings.qml:19:60: Unable to assign null to QQuickImage::FillMode
+W file:///conformance/js/unlike_warnings.qml:22:38: Unable to assign QObject to QQuickRectangle
+W file:///conformance/js/unlike_warnings.qml:22:12: Unable to assign QQuickItem to QQuickRectangle

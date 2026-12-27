@@ -1,0 +1,635 @@
+i undef 7
+i null 7
+i yes 1
+i int 3
+i real 3
+i big -727379968
+i nan 0
+i text 7
+i num 12
+i numr 2
+i empty 7
+i red 7
+i obj 7
+i bare 7
+i arr 7
+i arrs 7
+i none 7
+i date 7
+i item 7
+i qt 7
+i comp 7
+i point 7
+i size 7
+i color 7
+i url 7
+i regexp 7
+i fn 7
+i list 7
+i dates 7
+i pts 7
+i szs 7
+d undef 7
+d null 0
+d yes 1
+d int 3
+d real 3.7
+d big 1000000000000
+d nan NaN
+d text NaN
+d num 12
+d numr 1.5
+d empty 0
+d red NaN
+d obj NaN
+d bare NaN
+d arr NaN
+d arrs NaN
+d none 0
+d date 5
+d item NaN
+d qt NaN
+d comp NaN
+d point NaN
+d size NaN
+d color NaN
+d url 7
+d regexp NaN
+d fn 7
+d list NaN
+d dates NaN
+d pts NaN
+d szs NaN
+b undef false
+b null false
+b yes true
+b int true
+b real true
+b big true
+b nan false
+b text true
+b num true
+b numr true
+b empty false
+b red true
+b obj true
+b bare true
+b arr true
+b arrs true
+b none true
+b date true
+b item true
+b qt true
+b comp true
+b point true
+b size true
+b color true
+b url true
+b regexp true
+b fn true
+b list true
+b dates true
+b pts true
+b szs true
+s undef 7
+s null 
+s yes true
+s int 3
+s real 3.7
+s big 1e+12
+s nan nan
+s text x
+s num 12
+s numr 1.5
+s empty 
+s red blue
+s obj 7
+s bare 7
+s arr 
+s arrs a
+s none 
+s date Thu Jan 1 00:00:00 1970 GMT
+s item 7
+s qt 7
+s comp 7
+s point 7
+s size 7
+s color #0000ff
+s url file:///a
+s regexp 7
+s fn 7
+s list 7
+s dates 2020-01-02
+s pts 3,4
+s szs 3x4
+u undef file:///7
+u null file:///7
+u yes file:///7
+u int file:///7
+u real file:///7
+u big file:///7
+u nan file:///7
+u text x
+u num 12
+u numr 1.5
+u empty 
+u red blue
+u obj file:///7
+u bare file:///7
+u arr file:///7
+u arrs file:///7
+u none file:///7
+u date file:///7
+u item file:///7
+u qt file:///7
+u comp file:///7
+u point file:///7
+u size file:///7
+u color file:///7
+u url file:///a
+u regexp file:///7
+u fn file:///7
+u list file:///7
+u dates 2020-01-02
+u pts 3,4
+u szs 3x4
+c undef #ff0000
+c null #000000
+c yes #000000
+c int #000000
+c real #000000
+c big #000000
+c nan #000000
+c text #000000
+c num #000000
+c numr #000000
+c empty #000000
+c red #0000ff
+c obj #000000
+c bare #000000
+c arr #000000
+c arrs #000000
+c none #000000
+c date #000000
+c item #000000
+c qt #000000
+c comp #000000
+c point #000000
+c size #000000
+c color #0000ff
+c url #000000
+W Could not find any constructor for value type QQuickColorValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+c regexp #ff0000
+c fn #ff0000
+W Could not find any constructor for value type QQuickColorValueType to call with value QVariant(QQmlListReference, )
+c list #ff0000
+c dates #000000
+c pts #000000
+c szs #000000
+w undef Thu Jan 1 00:00:00 1970 GMT
+w null Thu Jan 1 00:00:00 1970 GMT
+w yes Thu Jan 1 00:00:00 1970 GMT
+w int Thu Jan 1 00:00:00 1970 GMT
+w real Thu Jan 1 00:00:00 1970 GMT
+w big Thu Jan 1 00:00:00 1970 GMT
+w nan Thu Jan 1 00:00:00 1970 GMT
+w text Thu Jan 1 00:00:00 1970 GMT
+w num Thu Jan 1 00:00:00 1970 GMT
+w numr Thu Jan 1 00:00:00 1970 GMT
+w empty Thu Jan 1 00:00:00 1970 GMT
+w red Thu Jan 1 00:00:00 1970 GMT
+w obj Thu Jan 1 00:00:00 1970 GMT
+w bare Thu Jan 1 00:00:00 1970 GMT
+w arr Thu Jan 1 00:00:00 1970 GMT
+w arrs Thu Jan 1 00:00:00 1970 GMT
+w none Thu Jan 1 00:00:00 1970 GMT
+w date Thu Jan 1 00:00:00 1970 GMT
+w item Thu Jan 1 00:00:00 1970 GMT
+w qt Thu Jan 1 00:00:00 1970 GMT
+w comp Thu Jan 1 00:00:00 1970 GMT
+w point Thu Jan 1 00:00:00 1970 GMT
+w size Thu Jan 1 00:00:00 1970 GMT
+w color Thu Jan 1 00:00:00 1970 GMT
+w url Thu Jan 1 00:00:00 1970 GMT
+w regexp Thu Jan 1 00:00:00 1970 GMT
+w fn Thu Jan 1 00:00:00 1970 GMT
+w list Thu Jan 1 00:00:00 1970 GMT
+w dates Thu Jan 2 00:00:00 2020 GMT
+w pts Thu Jan 1 00:00:00 1970 GMT
+w szs Thu Jan 1 00:00:00 1970 GMT
+p undef QPointF(7, 7)
+p null QPointF(0, 0)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(bool, true)
+p yes QPointF(7, 7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(int, 3)
+p int QPointF(7, 7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 3.7)
+p real QPointF(7, 7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, 1e+12)
+p big QPointF(7, 7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(double, nan)
+p nan QPointF(7, 7)
+p text QPointF(7, 7)
+p num QPointF(7, 7)
+p numr QPointF(7, 7)
+p empty QPointF(7, 7)
+p red QPointF(7, 7)
+p obj QPointF(1, 2)
+p bare QPointF(0, 0)
+p arr QPointF(0, 0)
+p arrs QPointF(0, 0)
+p none QPointF(0, 0)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+p date QPointF(7, 7)
+p item QPointF(0, 0)
+p qt QPointF(0, 0)
+p comp QPointF(0, 0)
+p point QPointF(1, 2)
+p size QPointF(0, 0)
+p color QPointF(0, 0)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QUrl, QUrl(file:///a))
+p url QPointF(7, 7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+p regexp QPointF(7, 7)
+p fn QPointF(7, 7)
+W Could not find any constructor for value type QQmlPointFValueType to call with value QVariant(QQmlListReference, )
+p list QPointF(7, 7)
+p dates QPointF(7, 7)
+p pts QPointF(3, 4)
+p szs QPointF(7, 7)
+z undef QSizeF(7, 7)
+z null QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(bool, true)
+z yes QSizeF(7, 7)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(int, 3)
+z int QSizeF(7, 7)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(double, 3.7)
+z real QSizeF(7, 7)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(double, 1e+12)
+z big QSizeF(7, 7)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(double, nan)
+z nan QSizeF(7, 7)
+z text QSizeF(7, 7)
+z num QSizeF(7, 7)
+z numr QSizeF(7, 7)
+z empty QSizeF(7, 7)
+z red QSizeF(7, 7)
+z obj QSizeF(3, 4)
+z bare QSizeF(-1, -1)
+z arr QSizeF(-1, -1)
+z arrs QSizeF(-1, -1)
+z none QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+z date QSizeF(7, 7)
+z item QSizeF(0, 0)
+z qt QSizeF(-1, -1)
+z comp QSizeF(-1, -1)
+z point QSizeF(-1, -1)
+z size QSizeF(1, 2)
+z color QSizeF(-1, -1)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QUrl, QUrl(file:///a))
+z url QSizeF(7, 7)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+z regexp QSizeF(7, 7)
+z fn QSizeF(7, 7)
+W Could not find any constructor for value type QQmlSizeFValueType to call with value QVariant(QQmlListReference, )
+z list QSizeF(7, 7)
+z dates QSizeF(7, 7)
+z pts QSizeF(7, 7)
+z szs QSizeF(3, 4)
+r undef QRectF(7, 7, 7, 7)
+r null QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(bool, true)
+r yes QRectF(7, 7, 7, 7)
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(int, 3)
+r int QRectF(7, 7, 7, 7)
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(double, 3.7)
+r real QRectF(7, 7, 7, 7)
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(double, 1e+12)
+r big QRectF(7, 7, 7, 7)
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(double, nan)
+r nan QRectF(7, 7, 7, 7)
+r text QRectF(7, 7, 7, 7)
+r num QRectF(7, 7, 7, 7)
+r numr QRectF(7, 7, 7, 7)
+r empty QRectF(7, 7, 7, 7)
+r red QRectF(7, 7, 7, 7)
+r obj QRectF(1, 2, 3, 4)
+r bare QRectF(0, 0, 0, 0)
+r arr QRectF(0, 0, 0, 0)
+r arrs QRectF(0, 0, 0, 0)
+r none QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+r date QRectF(7, 7, 7, 7)
+r qt QRectF(0, 0, 0, 0)
+r comp QRectF(0, 0, 0, 0)
+r point QRectF(1, 2, 0, 0)
+r size QRectF(0, 0, 1, 2)
+r color QRectF(0, 0, 0, 0)
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QUrl, QUrl(file:///a))
+r url QRectF(7, 7, 7, 7)
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+r regexp QRectF(7, 7, 7, 7)
+r fn QRectF(7, 7, 7, 7)
+W Could not find any constructor for value type QQmlRectFValueType to call with value QVariant(QQmlListReference, )
+r list QRectF(7, 7, 7, 7)
+r dates QRectF(7, 7, 7, 7)
+r pts QRectF(7, 7, 7, 7)
+r szs QRectF(7, 7, 7, 7)
+f undef Seven 7
+f null default 
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(bool, true)
+f yes Seven 7
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(int, 3)
+f int Seven 7
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(double, 3.7)
+f real Seven 7
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(double, 1e+12)
+f big Seven 7
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(double, nan)
+f nan Seven 7
+f text x 
+f num 12 
+f numr 1.5 
+f red blue 
+f obj default 
+f bare default 
+f arr default 
+f arrs default 
+f none default 
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+f date Seven 7
+f item default 
+f qt default 
+f comp default 
+f point default 
+f size default 
+f color default 
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QUrl, QUrl(file:///a))
+f url Seven 7
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+f regexp Seven 7
+f fn Seven 7
+W Could not find any constructor for value type QQuickFontValueType to call with value QVariant(QQmlListReference, )
+f list Seven 7
+f dates 2020-01-02 
+f pts 3 
+f szs 3x4 
+v undef v7,7,7
+v null v0,0,0
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(bool, true)
+v yes v7,7,7
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(int, 3)
+v int v7,7,7
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(double, 3.7)
+v real v7,7,7
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(double, 1e+12)
+v big v7,7,7
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(double, nan)
+v nan v7,7,7
+v text v0,0,0
+v num v0,0,0
+v numr v0,0,0
+v empty v0,0,0
+v red v0,0,0
+v obj v1,2,0
+v bare v0,0,0
+v arr v0,0,0
+v arrs v0,0,0
+v none v0,0,0
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(QDateTime, QDateTime(1970-01-01 00:00:00.005 UTC Qt::LocalTime))
+v date v7,7,7
+v item v0,0,0
+v qt v0,0,0
+v comp v0,0,0
+v point v1,2,0
+v size v0,0,0
+v color v0,0,0
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(QUrl, QUrl(file:///a))
+v url v7,7,7
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(QRegularExpression, QRegularExpression(a, QRegularExpression::PatternOptions(NoPatternOption)))
+v regexp v7,7,7
+v fn v7,7,7
+W Could not find any constructor for value type QQuickVector3DValueType to call with value QVariant(QQmlListReference, )
+v list v7,7,7
+v dates v0,0,0
+v pts v0,0,0
+v szs v0,0,0
+o undef null
+o null null
+o yes null
+o int null
+o real null
+o big null
+o nan null
+o text null
+o num null
+o numr null
+o empty null
+o red null
+o obj null
+o bare null
+o arr null
+o arrs null
+o none null
+o date null
+o item QQuickImage
+o qt null
+o comp null
+o point null
+o size null
+o color null
+o url null
+o regexp null
+o fn null
+o list null
+o dates null
+o pts null
+o szs null
+q undef null
+q null null
+q yes null
+q int null
+q real null
+q big null
+q nan null
+q text null
+q num null
+q numr null
+q empty null
+q red null
+q obj null
+q bare null
+q arr null
+q arrs null
+q none null
+q date null
+q item QQuickImage
+q qt QObject
+q comp QQmlComponent
+q point null
+q size null
+q color null
+q url null
+q regexp null
+q fn null
+q list null
+q dates null
+q pts null
+q szs null
+k undef null
+k null null
+k yes null
+k int null
+k real null
+k big null
+k nan null
+k text null
+k num null
+k numr null
+k empty null
+k red null
+k obj null
+k bare null
+k arr null
+k arrs null
+k none null
+k date null
+k item null
+k qt null
+k comp QQmlComponent
+k point null
+k size null
+k color null
+k url null
+k regexp null
+k fn null
+k list null
+k dates null
+k pts null
+k szs null
+l undef []
+l null []
+l yes []
+l int []
+l real []
+l big []
+l nan []
+l text []
+l num []
+l numr []
+l empty []
+l red []
+l obj []
+l bare []
+l arr []
+l arrs []
+l none []
+l date []
+l item [QQuickImage]
+W Cannot append QObject(0xN) to a QML list of QQuickItem*
+l qt []
+W Cannot append QQmlComponent(0xN) to a QML list of QQuickItem*
+l comp []
+l point []
+l size []
+l color []
+l url []
+l regexp []
+l fn []
+l list [QQuickImage]
+l dates []
+l pts []
+l szs []
+li undef [7]
+li null [0]
+li yes [1]
+li int [3]
+li real [4]
+li big [-727379968]
+li nan [0]
+li text [120]
+li num [49,50]
+li numr [49,46,53]
+li empty []
+li red [98,108,117,101]
+li obj [0]
+li bare [0]
+li arr [1,2]
+li arrs [0]
+li none []
+li date [0]
+li item [0]
+li qt [0]
+li comp [0]
+li point [0]
+li size [0]
+li color [0]
+li url [0]
+li regexp [0]
+li fn [7]
+li list [0]
+li dates [50,48,50,48,45,48,49,45,48,50]
+li pts [51,44,52]
+li szs [51,120,52]
+ls undef [7]
+ls null []
+ls yes [true]
+ls int [3]
+ls real [3.7]
+ls big [1e+12]
+ls nan [nan]
+ls text [x]
+ls num [1,2]
+ls numr [1,.,5]
+ls empty []
+ls red [b,l,u,e]
+ls obj []
+ls bare []
+ls arr [1,2]
+ls arrs [a]
+ls none []
+ls date [1970-01-01T00:00:00.005]
+ls item []
+ls qt []
+ls comp []
+ls point []
+ls size []
+ls color [#0000ff]
+ls url [file:///a]
+ls regexp []
+ls fn [7]
+ls list []
+ls dates [2,0,2,0,-,0,1,-,0,2]
+ls pts [3,,,4]
+ls szs [3,x,4]
+a undef undefined
+a null null
+a yes true
+a int 3
+a real 3.7
+a big 1000000000000
+a nan NaN
+a text x
+a num 12
+a numr 1.5
+a empty 
+a red blue
+a obj [object Object]
+a bare [object Object]
+a arr [1,2]
+a arrs [a]
+a none []
+a date Thu Jan 1 00:00:00 1970 GMT
+a item QQuickImage
+a qt QObject
+a comp QQmlComponent
+a point QPointF(1, 2)
+a size QSizeF(1, 2)
+a color #0000ff
+a url file:///a
+a regexp /a/
+a list [QQuickImage]
+a dates 2020-01-02
+a pts 3,4
+a szs 3x4
