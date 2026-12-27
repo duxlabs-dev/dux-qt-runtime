@@ -1,0 +1,17 @@
+start combo 31 italic 23 italic 23 italic bold demi 23 italic
+popups 23 italic 23 23
+menu 19 19 23 23
+others 31 31 italic 31 bold 40
+tip 23
+window combo 31 italic 27 italic 27 italic bold demi 27 italic
+popups 27 italic 27 27
+menu 19 19 27 27
+others 31 31 italic 31 bold 40
+pane combo 35 italic 27 italic 27 italic bold demi 27 italic
+popups 27 italic 27 27
+menu 19 19 27 27
+others 35 35 italic 35 bold 40
+own combo 15 italic 15 italic 15 italic bold demi 15 italic
+popups 16 italic 27 27
+menu 19 19 27 27
+others 35 16 italic 35 bold 40

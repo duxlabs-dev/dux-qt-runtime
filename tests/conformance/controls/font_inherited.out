@@ -1,0 +1,22 @@
+start 21 - - | 21 - - | 21 - - | 21 - - | 21 bold - | 21 bold italic | 30 bold - | 30 bold - | 21 - - | 21 - - | 21 - -
+text 9
+popups true true
+own 17 - - | 17 - -
+plain changed 25 false
+check changed 25
+resized 25 - - | 25 - - | 25 - - | 25 - - | 25 bold - | 25 bold italic | 30 bold - | 30 bold - | 25 - - | 25 - - | 25 - -
+plain changed 25 true
+bold 25 bold - | 25 bold - | 25 bold - | 25 bold - | 25 bold - | 25 bold italic | 30 bold - | 30 bold - | 25 bold - | 25 bold - | 25 bold -
+check changed 25
+not in the box 25 bold - | 25 bold - | 25 bold - | 25 bold - | 25 - - | 25 - italic | 30 - - | 30 - - | 25 bold - | 25 bold - | 25 bold -
+plain changed 11 true
+check changed 26
+own size 11 bold - | 26 bold -
+plain changed 11 false
+check changed 40
+whole 11 - - | 40 - - | 40 - - | 40 - - | 40 - - | 40 - italic | 30 - - | 30 - - | 40 - - | 40 - - | 40 - -
+plain changed 11 false
+moved 11 - italic
+made 40 - -
+moved 33 - italic
+alone true

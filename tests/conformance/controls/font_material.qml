@@ -1,0 +1,8 @@
+// Material's fonts, where it is the first style.
+import QtQuick
+import QtQuick.Controls.Material as M
+Item { id: r; width: 400; height: 300
+ function f(x) { const n = x.font; return [n.pixelSize, n.weight, n.italic].join(" ") }
+ M.Page { id: mp; font.italic: true; M.CheckDelegate { id: mcd } M.SwitchDelegate { id: msd } M.MenuBarItem { id: mbi } M.Frame { id: mfr } M.Slider { id: msl } M.ProgressBar { id: mpb } M.Dial { id: mdi } M.ScrollView { id: msv } M.PageIndicator { id: mpi } M.DelayButton { id: mdb } M.DialogButtonBox { id: mdx } M.RadioButton { id: mrb } M.StackView { id: mst } M.SwipeView { id: mswp } M.SplitView { id: msp } M.ScrollBar { id: msb } M.Drawer { id: mdr }M.Button { id: ma } M.TextField { id: mt } M.Label { id: ml } M.ItemDelegate { id: mi } M.ComboBox { id: mc } M.SpinBox { id: ms } M.TextArea { id: mta } M.TabButton { id: mtb } M.CheckBox { id: mck } M.GroupBox { id: mg } M.Switch { id: msw } M.Pane { id: mpa } M.ToolButton { id: mtl } M.RoundButton { id: mr } M.ToolBar { id: mto } M.Menu { id: mm; M.MenuItem { id: mmi } } M.Popup { id: mpp } M.Dialog { id: mdl } M.SearchField { id: mse } M.RadioDelegate { id: mrd } M.TabBar { id: mta1 } M.MenuBar { id: mbb } M.ToolTip { id: mtt } M.Tumbler { id: mtu } }
+ Timer { interval: 100; running: true; onTriggered: { for (const [k, x] of Object.entries({mcd,msd,mbi,mfr,msl,mpb,mdi,msv,mpi,mdb,mdx,mrb,mst,mswp,msp,msb,mdr,mp,ma,mt,ml,mi,mc,ms,mta,mtb,mck,mg,msw,mpa,mtl,mr,mto,mm,mmi,mpp,mdl,mse,mrd,mta1,mbb,mtt,mtu})) console.log(k, f(x)); 
+  mp.font.pixelSize = 40; for (const [k, x] of Object.entries({ma,mt,ml,mi,mc,mmi,mse})) console.log(k, f(x)); mp.font.pixelSize = undefined; console.log(f(mp)); Qt.quit() } } }

@@ -1,0 +1,74 @@
+-- start
+25 true false true
+25 false false true
+25 true false false
+25 false false false
+25 true true false
+25 false false false
+25 false false false
+25 false false false
+25 false false false
+25 false true false
+25 false false false
+-- open
+25 true false true
+25 false false true
+25 true false false
+25 false false false
+25 true true false
+25 false false false
+25 false false false
+25 false false false
+25 false false false
+25 false true false
+25 false false false
+-- set
+40 true false true
+40 false false true
+8 true true false
+25 false true false
+8 true true false
+25 false false false
+25 false false false
+25 false false false
+25 false false false
+25 false true false
+25 false false false
+-- popup bold
+40 true false true
+40 true false true
+8 true true false
+25 false true false
+8 true true false
+25 false false false
+25 false false false
+25 false false false
+25 false false false
+25 false true false
+25 false false false
+-- again
+41 true false true
+40 true false true
+8 true true true
+25 false true true
+8 true true false
+25 false false false
+25 false false false
+25 false false false
+25 false false false
+25 false true false
+25 false false false
+-- reopen
+41 true false true
+40 true false true
+8 true true true
+25 false true true
+8 true true false
+25 false false false
+25 false false false
+25 false false false
+25 false false false
+25 false true false
+25 false false false
+true false
+true
