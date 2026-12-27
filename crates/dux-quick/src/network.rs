@@ -1,0 +1,517 @@
+//! XHR and Image share the host's HTTP connection pool. Both hooks run on workers.
+use crate::image::{self, ImageProvider, ImageReply};
+use dux_engine::{
+    Engine,
+    xhr::{Network, Request, Response, Transfer, Transport},
+};
+use dux_scene::Size;
+use std::{
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+    time::Duration,
+};
+use ureq::ResponseExt as _;
+use ureq::tls::{Certificate, RootCerts, TlsConfig};
+use url::Url;
+
+pub fn register(e: &Engine) {
+    let pool = Arc::new(Pool::default());
+    e.provided_or(|| Network(Arc::new(Client { pool: pool.clone(), stall: None })));
+    image::set_network_provider(e, Arc::new(Client { pool, stall: Some(TIMEOUT) }));
+}
+
+const TIMEOUT: Duration = Duration::from_secs(60);
+
+struct Client {
+    pool: Arc<Pool>,
+    stall: Option<Duration>,
+}
+
+#[derive(Default)]
+struct Pool {
+    config: OnceLock<ureq::config::Config>,
+    idle: Mutex<Vec<ureq::Agent>>,
+}
+
+fn config() -> ureq::config::Config {
+    let store = rustls_native_certs::load_native_certs();
+    let roots = RootCerts::from(store.certs.iter().map(|der| Certificate::from_der(der.as_ref()).to_owned()));
+    let tls = TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(Arc::new(rustls_rustcrypto::provider()))
+        .root_certs(roots)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .http_status_as_error(false)
+        .timeout_resolve(Some(TIMEOUT))
+        .timeout_connect(Some(TIMEOUT))
+        .timeout_per_write(Some(TIMEOUT))
+        .max_idle_connections(1)
+        .build()
+}
+
+fn file_policy(method: &str, allowed: impl Fn(&str) -> bool) -> Result<(), String> {
+    let name = match method {
+        "GET" => "QML_XHR_ALLOW_FILE_READ",
+        "PUT" => "QML_XHR_ALLOW_FILE_WRITE",
+        _ => return Err("XMLHttpRequest: Unsupported method used on a local file".into()),
+    };
+    if allowed(name) {
+        return Ok(());
+    }
+    Err(format!(
+        "XMLHttpRequest: Using {method} on a local file is disabled by default.\nSet {name} to 1 to enable this feature."
+    ))
+}
+
+fn read(mut source: impl std::io::Read, transfer: &Transfer) -> Result<Vec<u8>, String> {
+    let mut body = Vec::new();
+    let mut buf = [0; 16384];
+    while !transfer.cancelled() {
+        let n = source.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Ok(body);
+        }
+        if body.len() + n > 128 * 1024 * 1024 {
+            return Err("response exceeds 128 MiB".into());
+        }
+        body.extend_from_slice(&buf[..n]);
+    }
+    Err("request cancelled".into())
+}
+
+fn file(url: &Url, req: &Request, transfer: &Transfer) -> Result<Response, String> {
+    let path = crate::local_path(url).ok_or("Invalid file URL")?;
+    if req.method == "PUT" {
+        std::fs::write(path, &req.body).map_err(|e| e.to_string())?;
+        return Ok(Response { status: 200, reason: "OK".into(), ..Default::default() });
+    }
+    let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let body = read(f, transfer)?;
+    let headers = vec![("Content-Length".into(), body.len().to_string())];
+    Ok(Response { status: 200, reason: "OK".into(), headers, body, url: None })
+}
+
+impl Transport for Client {
+    fn check(&self, req: &Request) -> Result<(), String> {
+        if Url::parse(&req.url).is_ok_and(|url| url.scheme() == "file") {
+            file_policy(&req.method, |name| std::env::var(name).as_deref() == Ok("1"))?;
+        }
+        Ok(())
+    }
+
+    fn host(&self, req: &Request) -> String {
+        Url::parse(&req.url).ok().and_then(|url| url.host_str().map(str::to_owned)).unwrap_or_default()
+    }
+
+    fn request(&self, req: Request) -> Result<Response, String> {
+        self.transfer(req, &Transfer::default())
+    }
+
+    fn transfer(&self, req: Request, transfer: &Transfer) -> Result<Response, String> {
+        let mut url = Url::parse(&req.url).map_err(|e| e.to_string())?;
+        match url.scheme() {
+            "file" => {
+                self.check(&req)?;
+                return file(&url, &req, transfer);
+            }
+            "http" | "https" => (),
+            _ => return Err("Unsupported URL scheme".into()),
+        }
+        url.set_fragment(None);
+        let mut builder = ureq::http::Request::builder().method(req.method.as_str()).uri(url.as_str());
+        // What Qt says of itself. Some servers refuse others.
+        for (key, value) in [("User-Agent", "Mozilla/5.0"), ("Accept-Language", "en,*")] {
+            if !req.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case(key)) {
+                builder = builder.header(key, value);
+            }
+        }
+        for (key, value) in req.headers {
+            builder = builder.header(key, value);
+        }
+        // Each checked-out agent serves one transfer. Agent::shutdown can
+        // then interrupt a blocked read without disturbing any other request.
+        let idle = self.pool.idle.lock().unwrap_or_else(PoisonError::into_inner).pop();
+        let agent = idle.unwrap_or_else(|| ureq::Agent::new_with_config(self.pool.config.get_or_init(config).clone()));
+        let stop = agent.clone();
+        transfer.interrupt_with(move || stop.shutdown())?;
+        // Without a body no length of it either.
+        let answer = if req.body.is_empty() && !matches!(req.method.as_str(), "POST" | "PUT" | "PATCH") {
+            builder.body(()).map(|r| {
+                // A long poll may stay silent. A large image may keep arriving
+                // for minutes, but a stalled read must release its worker.
+                let r = agent.configure_request(r).timeout_per_read(self.stall).build();
+                agent.run(r)
+            })
+        } else {
+            builder.body(req.body).map(|r| agent.run(r))
+        };
+        let answer = answer.map_err(|e| e.to_string())?.map_err(|e| match e {
+            // Windows has other words for it than Qt.
+            ureq::Error::Io(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => "io: Connection refused".into(),
+            e => e.to_string(),
+        })?;
+        let end = answer.get_uri().to_string();
+        let (parts, mut body) = answer.into_parts();
+        let headers = parts
+            .headers
+            .iter()
+            .map(|(k, v)| (k.to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
+            .collect();
+        let data = read(body.as_reader(), transfer)?;
+        drop(body);
+        if transfer.detach() {
+            self.pool.idle.lock().unwrap_or_else(PoisonError::into_inner).push(agent);
+        }
+        Ok(Response {
+            status: parts.status.as_u16(),
+            reason: parts.status.canonical_reason().unwrap_or_default().into(),
+            headers,
+            body: data,
+            url: Some(end),
+        })
+    }
+}
+
+impl ImageProvider for Client {
+    fn transport(self: Arc<Self>) -> Option<Arc<dyn Transport>> {
+        Some(self)
+    }
+    fn request(&self, _: &str, _: Size, _: f64, _: ImageReply) {
+        unreachable!("images use the transport")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dux_engine::Value;
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+        sync::mpsc,
+    };
+
+    #[test]
+    fn progress_and_long_polls_have_no_total_deadline() {
+        let limits = config().timeouts();
+        assert_eq!(limits.global, None);
+        assert!(limits.connect.is_some());
+    }
+
+    #[test]
+    fn only_a_stalled_image_times_out() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", server.local_addr().unwrap());
+        let pool = Arc::new(Pool::default());
+        let server = std::thread::spawn(move || {
+            for delay in [80, 550, 550] {
+                let (mut socket, _) = server.accept().unwrap();
+                for line in BufReader::new(&socket).lines() {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
+                write!(socket, "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 6\r\n\r\n").unwrap();
+                for _ in 0..6 {
+                    std::thread::sleep(Duration::from_millis(delay));
+                    if socket.write_all(b"x").is_err() {
+                        break;
+                    }
+                    if delay > 100 {
+                        _ = socket.write_all(b"xxxxx");
+                        break;
+                    }
+                }
+            }
+        });
+        let fetch = |stall| {
+            let client = Client { pool: pool.clone(), stall };
+            Transport::request(&client, Request { method: "GET".into(), url: url.clone(), ..Default::default() })
+        };
+        let limit = Some(Duration::from_millis(350));
+        assert_eq!(fetch(limit).unwrap().body, b"xxxxxx");
+        assert!(fetch(limit).is_err());
+        assert_eq!(fetch(None).unwrap().body, b"xxxxxx");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn file_access() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let url = Url::parse(&format!("file://{}", path.display())).unwrap();
+        assert!(file_policy("GET", |_| false).is_err());
+        assert!(file_policy("GET", |name| name.ends_with("READ")).is_ok());
+        assert!(file_policy("PUT", |name| name.ends_with("READ")).is_err());
+        assert!(file_policy("POST", |_| true).is_err());
+        assert!(file_policy("HEAD", |_| true).is_err());
+        let read = file(&url, &Request::default(), &Transfer::default());
+        assert_eq!(read.unwrap().body, std::fs::read(path).unwrap());
+    }
+
+    #[test]
+    fn worker_replies() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let thread = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut socket, _) = server.accept().unwrap();
+                let mut reader = BufReader::new(&socket);
+                let mut lines = reader.by_ref().lines().map(Result::unwrap);
+                let first = lines.next().unwrap();
+                let headers = lines.take_while(|line| !line.is_empty()).collect::<Vec<_>>();
+                let (code, body) = if first.starts_with("POST /data ") {
+                    assert!(headers.iter().any(|h| h.eq_ignore_ascii_case("test: hello")));
+                    let mut buf = [0; 3];
+                    reader.read_exact(&mut buf).unwrap();
+                    assert_eq!(&buf, b"abc");
+                    ("404 Not Found", "missing")
+                } else {
+                    assert!(first.starts_with("GET /icon.svg "));
+                    (
+                        "200 OK",
+                        r#"<svg xmlns="http://www.w3.org/2000/svg" width="7" height="9"><rect width="7" height="9"/></svg>"#,
+                    )
+                };
+                write!(
+                    socket,
+                    "HTTP/1.1 {code}\r\nConnection: close\r\nTest: reply\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let o = crate::fixture::create(
+            r#"import QtQuick
+Image {
+    property string result
+    function load(base) {
+        let x = new XMLHttpRequest()
+        x.open("POST", base + "/data")
+        x.setRequestHeader("Test", "hello")
+        x.onload = function() { result = x.status + x.responseText + x.getResponseHeader("TEST") }
+        x.onerror = function() { result = x.statusText }
+        x.send("abc")
+        source = base + "/icon.svg"
+    }
+}"#,
+        );
+        let e = o.engine();
+        let (tx, rx) = mpsc::channel();
+        e.set_waker(Arc::new(move || {
+            let _ = tx.send(std::thread::current().name().unwrap_or("").to_string());
+        }));
+        e.invoke(&o, "load", &[Value::str(base)]).unwrap().unwrap();
+        let mut threads = Vec::new();
+        for _ in 0..2 {
+            threads.push(rx.recv_timeout(Duration::from_secs(5)).unwrap());
+            e.poll();
+        }
+        threads.sort();
+        assert_eq!(threads, ["qml-request", "quick-worker"]);
+        assert_eq!(o.get_named("result").unwrap().to_string(), "404missingreply");
+        assert_eq!(o.get_named("implicitWidth").unwrap().number(), 7.);
+        thread.join().unwrap();
+        e.shut_down();
+    }
+
+    #[test]
+    fn xhr_and_images_share_host_capacity_and_cancel_queued_work() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let o = crate::fixture::create(
+            r#"import QtQuick
+Image {
+    property var requests: []
+    function load(base) {
+        for(let i=0;i<7;++i) {
+            let x=new XMLHttpRequest()
+            x.open("GET",base+"/"+i)
+            x.send()
+            requests.push(x)
+        }
+        source=base+"/image"
+    }
+    function stop() { requests[6].abort(); source="" }
+}"#,
+        );
+        let e = o.engine();
+        e.invoke(&o, "load", &[Value::str(base)]).unwrap().unwrap();
+        let mut sockets = Vec::new();
+        let start = std::time::Instant::now();
+        while sockets.len() < 6 {
+            assert!(start.elapsed() < Duration::from_secs(5));
+            if let Ok((s, _)) = server.accept() {
+                sockets.push(s)
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(server.accept().is_err(), "seventh concurrent connection");
+        e.invoke(&o, "stop", &[]).unwrap().unwrap();
+        for mut s in sockets {
+            s.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(150));
+        assert!(server.accept().is_err(), "cancelled request reached the server");
+        e.shut_down();
+    }
+
+    #[test]
+    fn destroying_owner_stops_only_images_and_shutdown_stops_xhr() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let o = crate::fixture::create(
+            r#"import QtQuick
+Image {
+    function start(base) {
+        let x=new XMLHttpRequest()
+        x.open("GET",base+"/request")
+        x.send()
+        source=base+"/image"
+    }
+}"#,
+        );
+        let e = o.engine();
+        e.invoke(&o, "start", &[Value::str(format!("http://{}", server.local_addr().unwrap()))]).unwrap().unwrap();
+        let sockets = (0..2)
+            .map(|_| {
+                let (s, _) = server.accept().unwrap();
+                s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                let mut reader = BufReader::new(s);
+                let mut first = String::new();
+                reader.read_line(&mut first).unwrap();
+                while !reader.fill_buf().unwrap().is_empty() {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if line == "\r\n" {
+                        break;
+                    }
+                }
+                (first, reader)
+            })
+            .collect::<Vec<_>>();
+        o.destroy();
+        let mut xhr = None;
+        for (line, mut s) in sockets {
+            if line.contains("/image") {
+                assert_eq!(s.read(&mut [0]).unwrap(), 0);
+            } else {
+                s.get_ref().set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+                assert!(
+                    matches!(s.read(&mut [0]),Err(e) if matches!(e.kind(),std::io::ErrorKind::WouldBlock|std::io::ErrorKind::TimedOut))
+                );
+                xhr = Some(s);
+            }
+        }
+        e.shut_down();
+        let mut xhr = xhr.unwrap();
+        xhr.get_ref().set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        assert_eq!(xhr.read(&mut [0]).unwrap(), 0);
+    }
+}
+
+#[cfg(test)]
+mod bursts {
+    use crate::{fixture, worker};
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    const WAIT: Duration = Duration::from_secs(20);
+
+    // Keep each HTTP/1.1 connection open for subsequent requests. Start
+    // replying only after the sender has gone away on the engine thread.
+    fn serve(stream: TcpStream) -> (usize, usize) {
+        // macOS hands on the listener's mode.
+        stream.set_nonblocking(false).unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        let mut reader = BufReader::new(stream);
+        let (mut gets, mut posts) = (0, 0);
+        loop {
+            let mut first = String::new();
+            if reader.read_line(&mut first).unwrap() == 0 {
+                return (gets, posts);
+            }
+            let mut length = 0;
+            loop {
+                let mut header = String::new();
+                assert_ne!(reader.read_line(&mut header).unwrap(), 0);
+                if header == "\r\n" {
+                    break;
+                }
+                if let Some(n) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = n.trim().parse::<usize>().unwrap();
+                }
+            }
+            if first.starts_with("POST /closed ") {
+                assert_eq!(length, 200000);
+                let mut bytes = vec![0; length];
+                reader.read_exact(&mut bytes).unwrap();
+                assert!(bytes.iter().all(|&b| b == b'y'));
+                posts += 1;
+            } else {
+                assert!(first.starts_with("GET /"));
+                gets += 1;
+            }
+            reader.get_mut().write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
+        }
+    }
+
+    #[test]
+    fn four_hundred_gets_and_a_post_from_a_closed_sender() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let source = include_str!("../../../tests/network/requests.qml").replace("BASE", &base);
+        let o = fixture::create(source);
+        o.engine().poll();
+        let mut workers = vec![];
+        let start = Instant::now();
+        while !o.get_named("done").unwrap().truthy() {
+            assert!(start.elapsed() < WAIT);
+            if let Ok((socket, _)) = server.accept() {
+                assert!(workers.len() < 6, "connections were not reused");
+                workers.push(thread::spawn(move || serve(socket)));
+            }
+            o.engine().poll();
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(o.get_named("ok").unwrap().number(), 400.);
+        assert!(o.get_named("saved").unwrap().truthy());
+        drop(o);
+        let mut totals = (0, 0);
+        for worker in workers {
+            let (gets, posts) = worker.join().unwrap();
+            totals.0 += gets;
+            totals.1 += posts;
+        }
+        assert_eq!(totals, (400, 1));
+    }
+
+    #[test]
+    fn a_list_of_images_never_decodes_on_the_ui_thread() {
+        // Hold the three workers. Any fallback to the calling thread would
+        // deliver a reply at the first poll, before the gates open.
+        let mut gates = Vec::new();
+        for _ in 0..3 {
+            let (open, gate) = mpsc::channel::<()>();
+            gates.push(open);
+            worker::submit(move || {
+                let _ = gate.recv_timeout(WAIT);
+            });
+        }
+        let o = fixture::create(include_str!("../../../tests/network/images.qml"));
+        o.engine().poll();
+        assert_eq!(o.get_named("ready").unwrap().number(), 0.);
+        drop(gates);
+        let start = Instant::now();
+        while !o.get_named("done").unwrap().truthy() {
+            assert!(start.elapsed() < WAIT);
+            o.engine().poll();
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(o.get_named("ready").unwrap().number(), 1500.);
+    }
+}
