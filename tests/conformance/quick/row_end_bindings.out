@@ -1,0 +1,344 @@
+  changed word 0 w0
+  changed fromWin 0 1
+  changed fromRow 0 2
+  changed deep 0 3
+  changed word 4 w4
+  changed index 4 4
+  changed fromWin 4 1
+  changed fromRow 4 2
+  changed deep 4 3
+-- one row
+  returned
+  value 0 33
+  changed fromWin 0 11
+  changed fromRow 0 22
+  changed deep 0 23
+  value 4 33
+  changed fromWin 4 11
+  changed fromRow 4 22
+  changed deep 4 23
+  hears after 0
+  hears after 4
+  value 0 333
+  changed fromWin 0 111
+  changed fromRow 0 222
+  changed deep 0 223
+  value 4 333
+  changed fromWin 4 111
+  changed fromRow 4 222
+  changed deep 4 223
+  hears later 0
+  hears later 4
+-- more
+  changed word 8 w8
+  changed index 8 8
+  changed fromWin 8 111
+  changed fromRow 8 222
+  changed deep 8 223
+  start 4 111 222 223 333
+  run deep 0 222
+  run fromRow 0 111
+  run fromWin 0 111
+  run deep 4 222
+  run fromRow 4 111
+  run fromWin 4 111
+  run deep 8 222
+  run fromRow 8 111
+  run fromWin 8 111
+  value 0 336
+  value 4 336
+  value 8 336
+  run fromWin 0 112
+  changed fromWin 0 112
+  run fromRow 0 112
+  changed fromRow 0 224
+  run deep 0 224
+  changed deep 0 225
+  run fromWin 4 112
+  changed fromWin 4 112
+  run fromRow 4 112
+  changed fromRow 4 224
+  run deep 4 224
+  changed deep 4 225
+  run fromWin 8 112
+  changed fromWin 8 112
+  run fromRow 8 112
+  changed fromRow 8 224
+  run deep 8 224
+  changed deep 8 225
+  after shared 4 112 224 225 336
+  changed fromWin 4 50
+  run fromRow 4 50
+  changed fromRow 4 100
+  run deep 4 100
+  changed deep 4 101
+  after write 4 50 100 101
+  hears while 0
+  hears while 4
+  hears while 8
+  changed word 4 changed4
+  end 4 changed4
+  returned
+  value 0 366
+  value 8 366
+  run fromWin 0 122
+  changed fromWin 0 122
+  run fromRow 0 122
+  changed fromRow 0 244
+  run deep 0 244
+  changed deep 0 245
+  run fromWin 8 122
+  changed fromWin 8 122
+  run fromRow 8 122
+  changed fromRow 8 244
+  run deep 8 244
+  changed deep 8 245
+  hears after 0
+  hears after 8
+  value 0 666
+  value 8 666
+  run fromWin 0 222
+  changed fromWin 0 222
+  run fromRow 0 222
+  changed fromRow 0 444
+  run deep 0 444
+  changed deep 0 445
+  run fromWin 8 222
+  changed fromWin 8 222
+  run fromRow 8 222
+  changed fromRow 8 444
+  run deep 8 444
+  changed deep 8 445
+  hears later 0
+  hears later 8
+-- far
+  start 8 222 444 445 666
+  run deep 0 444
+  run fromRow 0 222
+  run fromWin 0 222
+  run deep 8 444
+  run fromRow 8 222
+  run fromWin 8 222
+  value 0 669
+  value 8 669
+  run fromWin 0 223
+  changed fromWin 0 223
+  run fromRow 0 223
+  changed fromRow 0 446
+  run deep 0 446
+  changed deep 0 447
+  run fromWin 8 223
+  changed fromWin 8 223
+  run fromRow 8 223
+  changed fromRow 8 446
+  run deep 8 446
+  changed deep 8 447
+  after shared 8 223 446 447 669
+  changed fromWin 8 50
+  run fromRow 8 50
+  changed fromRow 8 100
+  run deep 8 100
+  changed deep 8 101
+  after write 8 50 100 101
+  hears while 0
+  hears while 8
+  changed word 8 changed8
+  end 8 changed8
+  changed word 16 w16
+  changed index 16 16
+  run fromWin 16 223
+  changed fromWin 16 223
+  run fromRow 16 223
+  changed fromRow 16 446
+  run deep 16 446
+  changed deep 16 447
+  changed word 20 w20
+  changed index 20 20
+  run fromWin 20 223
+  changed fromWin 20 223
+  run fromRow 20 223
+  changed fromRow 20 446
+  run deep 20 446
+  changed deep 20 447
+  returned
+  value 0 699
+  run fromWin 0 233
+  changed fromWin 0 233
+  run fromRow 0 233
+  changed fromRow 0 466
+  run deep 0 466
+  changed deep 0 467
+  value 16 699
+  run fromWin 16 233
+  changed fromWin 16 233
+  run fromRow 16 233
+  changed fromRow 16 466
+  run deep 16 466
+  changed deep 16 467
+  value 20 699
+  run fromWin 20 233
+  changed fromWin 20 233
+  run fromRow 20 233
+  changed fromRow 20 466
+  run deep 20 466
+  changed deep 20 467
+  hears after 0
+  hears after 16
+  hears after 20
+  value 0 999
+  run fromWin 0 333
+  changed fromWin 0 333
+  run fromRow 0 333
+  changed fromRow 0 666
+  run deep 0 666
+  changed deep 0 667
+  value 16 999
+  run fromWin 16 333
+  changed fromWin 16 333
+  run fromRow 16 333
+  changed fromRow 16 666
+  run deep 16 666
+  changed deep 16 667
+  value 20 999
+  run fromWin 20 333
+  changed fromWin 20 333
+  run fromRow 20 333
+  changed fromRow 20 666
+  run deep 20 666
+  changed deep 20 667
+  hears later 0
+  hears later 16
+  hears later 20
+-- remove
+  changed index 16 -1
+  changed index 20 19
+  start 16 333 666 667 999
+  run deep 0 666
+  run fromRow 0 333
+  run fromWin 0 333
+  run deep 16 666
+  run fromRow 16 333
+  run fromWin 16 333
+  run deep 20 666
+  run fromRow 20 333
+  run fromWin 20 333
+  value 0 1002
+  run fromWin 0 334
+  changed fromWin 0 334
+  run fromRow 0 334
+  changed fromRow 0 668
+  run deep 0 668
+  changed deep 0 669
+  value 16 1002
+  run fromWin 16 334
+  changed fromWin 16 334
+  run fromRow 16 334
+  changed fromRow 16 668
+  run deep 16 668
+  changed deep 16 669
+  value 20 1002
+  run fromWin 20 334
+  changed fromWin 20 334
+  run fromRow 20 334
+  changed fromRow 20 668
+  run deep 20 668
+  changed deep 20 669
+  after shared 16 334 668 669 1002
+  changed fromWin 16 50
+  run fromRow 16 50
+  changed fromRow 16 100
+  run deep 16 100
+  changed deep 16 101
+  after write 16 50 100 101
+  hears while 0
+  hears while 16
+  hears while 20
+  end 16 w16
+  returned
+  value 0 1032
+  run fromWin 0 344
+  changed fromWin 0 344
+  run fromRow 0 344
+  changed fromRow 0 688
+  run deep 0 688
+  changed deep 0 689
+  value 20 1032
+  run fromWin 20 344
+  changed fromWin 20 344
+  run fromRow 20 344
+  changed fromRow 20 688
+  run deep 20 688
+  changed deep 20 689
+  hears after 0
+  hears after 20
+  value 0 1332
+  run fromWin 0 444
+  changed fromWin 0 444
+  run fromRow 0 444
+  changed fromRow 0 888
+  run deep 0 888
+  changed deep 0 889
+  value 20 1332
+  run fromWin 20 444
+  changed fromWin 20 444
+  run fromRow 20 444
+  changed fromRow 20 888
+  run deep 20 888
+  changed deep 20 889
+  hears later 0
+  hears later 20
+-- clear
+  changed index 0 -1
+  changed index 20 -1
+  start 20 444 888 889 1332
+  run deep 0 888
+  run fromRow 0 444
+  run fromWin 0 444
+  run deep 20 888
+  run fromRow 20 444
+  run fromWin 20 444
+  value 0 1335
+  run fromWin 0 445
+  changed fromWin 0 445
+  run fromRow 0 445
+  changed fromRow 0 890
+  run deep 0 890
+  changed deep 0 891
+  value 20 1335
+  run fromWin 20 445
+  changed fromWin 20 445
+  run fromRow 20 445
+  changed fromRow 20 890
+  run deep 20 890
+  changed deep 20 891
+  after shared 20 445 890 891 1335
+  changed fromWin 20 50
+  run fromRow 20 50
+  changed fromRow 20 100
+  run deep 20 100
+  changed deep 20 101
+  after write 20 50 100 101
+  hears while 0
+  hears while 20
+  end 20 w20
+  start 0 445 890 891 1335
+  run deep 0 890
+  run fromRow 0 445
+  run fromWin 0 445
+  value 0 1338
+  run fromWin 0 446
+  changed fromWin 0 446
+  run fromRow 0 446
+  changed fromRow 0 892
+  run deep 0 892
+  changed deep 0 893
+  after shared 0 446 892 893 1338
+  changed fromWin 0 50
+  run fromRow 0 50
+  changed fromRow 0 100
+  run deep 0 100
+  changed deep 0 101
+  after write 0 50 100 101
+  hears while 0
+  end 0 w0
+  returned

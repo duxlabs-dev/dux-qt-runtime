@@ -1,0 +1,293 @@
+list remove
+   -
+   visible 1 false false
+   parent 1
+   ends 1 false false
+list scroll
+   visible 1 false false
+   parent 1
+   ends 1 false false
+   -
+list clear
+   -
+   visible 2 false false
+   parent 2
+   ends 2 false false
+   visible 1 false false
+   parent 1
+   ends 1 false false
+   visible 0 false false
+   parent 0
+   ends 0 false false
+list other model
+   ends 1 true true
+   ends 2 true true
+   ends 0 true true
+   -
+list model null
+   ends 1 true true
+   ends 2 true true
+   ends 0 true true
+   -
+list delegate
+   visible 1 false false
+   parent 1
+   ends 1 false false
+   visible 2 false false
+   parent 2
+   ends 2 false false
+   visible 0 false false
+   parent 0
+   ends 0 false false
+   -
+list set
+   ends 1 true true
+   ends 2 true true
+   ends 0 true true
+   -
+grid remove
+   -
+   visible 1 false false
+   parent 1
+   ends 1 false false
+grid scroll
+   visible 1 false false
+   parent 1
+   ends 1 false false
+   visible 2 false false
+   parent 2
+   ends 2 false false
+   -
+grid clear
+   -
+   visible 5 false false
+   parent 5
+   ends 5 false false
+   visible 4 false false
+   parent 4
+   ends 4 false false
+   visible 3 false false
+   parent 3
+   ends 3 false false
+   visible 2 false false
+   parent 2
+   ends 2 false false
+   visible 1 false false
+   parent 1
+   ends 1 false false
+   visible 0 false false
+   parent 0
+   ends 0 false false
+grid other model
+   ends 1 true true
+   ends 2 true true
+   ends 3 true true
+   ends 4 true true
+   ends 5 true true
+   ends 0 true true
+   -
+grid model null
+   ends 1 true true
+   ends 2 true true
+   ends 3 true true
+   ends 4 true true
+   ends 5 true true
+   ends 0 true true
+   -
+grid delegate
+   visible 1 false false
+   parent 1
+   ends 1 false false
+   visible 2 false false
+   parent 2
+   ends 2 false false
+   visible 3 false false
+   parent 3
+   ends 3 false false
+   visible 4 false false
+   parent 4
+   ends 4 false false
+   visible 5 false false
+   parent 5
+   ends 5 false false
+   visible 0 false false
+   parent 0
+   ends 0 false false
+   -
+grid set
+   ends 1 true true
+   ends 2 true true
+   ends 3 true true
+   ends 4 true true
+   ends 5 true true
+   ends 0 true true
+   -
+path remove
+   -
+   ends 1 true true
+path scroll
+   ends 1 true true
+   ends 2 true true
+   -
+path clear
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   -
+path other model
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   -
+path model null
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   -
+path delegate
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   -
+path set
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   -
+repeater remove
+   ends 1 true true
+   -
+repeater scroll
+   -
+repeater clear
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   ends 3 true true
+   ends 4 true true
+   ends 5 true true
+   -
+repeater other model
+   ends 5 true true
+   ends 4 true true
+   ends 3 true true
+   ends 2 true true
+   ends 1 true true
+   ends 0 true true
+   -
+repeater model null
+   ends 5 true true
+   ends 4 true true
+   ends 3 true true
+   ends 2 true true
+   ends 1 true true
+   ends 0 true true
+   -
+repeater delegate
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   ends 3 true true
+   ends 4 true true
+   ends 5 true true
+   -
+repeater set
+   ends 5 true true
+   ends 4 true true
+   ends 3 true true
+   ends 2 true true
+   ends 1 true true
+   ends 0 true true
+   -
+instantiator remove
+   ends 1 true true
+   -
+instantiator scroll
+   -
+instantiator clear
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   ends 3 true true
+   ends 4 true true
+   ends 5 true true
+   -
+instantiator other model
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   ends 3 true true
+   ends 4 true true
+   ends 5 true true
+   -
+instantiator model null
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   ends 3 true true
+   ends 4 true true
+   ends 5 true true
+   -
+instantiator delegate
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   ends 3 true true
+   ends 4 true true
+   ends 5 true true
+   -
+instantiator set
+   ends 0 true true
+   ends 1 true true
+   ends 2 true true
+   ends 3 true true
+   ends 4 true true
+   ends 5 true true
+   -
+delegate model remove
+   -
+   visible 1 false false
+   parent 1
+   ends 1 false false
+delegate model scroll
+   visible 1 false false
+   parent 1
+   ends 1 false false
+   -
+delegate model clear
+   -
+   visible 2 false false
+   parent 2
+   ends 2 false false
+   visible 1 false false
+   parent 1
+   ends 1 false false
+   visible 0 false false
+   parent 0
+   ends 0 false false
+delegate model other model
+   ends 1 true true
+   ends 2 true true
+   ends 0 true true
+   -
+delegate model model null
+   ends 1 true true
+   ends 2 true true
+   ends 0 true true
+   -
+delegate model delegate
+   visible 1 false false
+   parent 1
+   ends 1 false false
+   visible 2 false false
+   parent 2
+   ends 2 false false
+   visible 0 false false
+   parent 0
+   ends 0 false false
+   -
+delegate model set
+   ends 1 true true
+   ends 2 true true
+   ends 0 true true
+   -

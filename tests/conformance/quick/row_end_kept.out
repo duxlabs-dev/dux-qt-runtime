@@ -1,0 +1,221 @@
+  s 0 10
+  s 1 10
+  s 2 10
+  s 3 10
+  s 4 10
+  before kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+-- row
+  s 5 10
+  returned kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  s 0 20
+  s 1 20
+  s 2 20
+  s 3 20
+  s 4 20
+  s 5 20
+  s 0 30
+  s 1 30
+  s 2 30
+  s 3 30
+  s 4 30
+  s 5 30
+  later kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  before kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+-- part
+  s 6 30
+  part ends 1
+  ends 1 part
+  returned kept false TypeError TypeError part true 1 3 30 closure TypeError
+  s 0 40
+  s 2 40
+  s 3 40
+  s 4 40
+  s 5 40
+  s 6 40
+  s 0 50
+  s 2 50
+  s 3 50
+  s 4 50
+  s 5 50
+  s 6 50
+  later kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  before kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+-- closure
+  s 7 50
+  part ends 2
+  ends 2 closure
+  returned kept false TypeError TypeError part false TypeError TypeError TypeError closure 4
+  s 0 60
+  s 3 60
+  s 4 60
+  s 5 60
+  s 6 60
+  s 7 60
+  s 0 70
+  s 3 70
+  s 4 70
+  s 5 70
+  s 6 70
+  s 7 70
+  later kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  before kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+-- part ends
+  s 8 70
+  part ends 3
+  ends 3 part ends
+  returned kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  s 0 80
+  s 4 80
+  s 5 80
+  s 6 80
+  s 7 80
+  s 8 80
+  s 0 90
+  s 4 90
+  s 5 90
+  s 6 90
+  s 7 90
+  s 8 90
+  later kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  before kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+-- row ends
+  s 9 90
+  part ends 4
+  ends 4 row ends
+  Invalid attempt to destroy() an indestructible object
+  returned kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  s 0 100
+  s 5 100
+  s 6 100
+  s 7 100
+  s 8 100
+  s 9 100
+  s 0 110
+  s 5 110
+  s 6 110
+  s 7 110
+  s 8 110
+  s 9 110
+  later kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  before kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+-- makes
+  s 10 110
+  part ends 5
+  ends 5 makes
+  made true true
+  returned kept true 5 11 part false TypeError TypeError TypeError closure TypeError
+  s 0 120
+  s 6 120
+  s 7 120
+  s 8 120
+  s 9 120
+  s 10 120
+  extra ends 5 12
+  s 0 130
+  s 6 130
+  s 7 130
+  s 8 130
+  s 9 130
+  s 10 130
+  later kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  before kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+-- three
+  s 11 130
+  s 12 130
+  s 13 130
+  part ends 6
+  ends 6 nothing
+  part ends 7
+  ends 7 row
+  part ends 8
+  ends 8 part
+  returned kept true 7 130 part true 8 13 130 closure TypeError
+  s 0 140
+  s 9 140
+  s 10 140
+  s 11 140
+  s 12 140
+  s 13 140
+  s 0 150
+  s 9 150
+  s 10 150
+  s 11 150
+  s 12 150
+  s 13 150
+  later kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  before kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+-- far
+  part ends 9
+  ends 9 closure
+  part ends 10
+  ends 10 part ends
+  part ends 11
+  ends 11 row ends
+  Invalid attempt to destroy() an indestructible object
+  part ends 12
+  ends 12 makes
+  made true true
+  part ends 13
+  ends 13 nothing
+  s 24 150
+  s 25 150
+  s 26 150
+  s 27 150
+  s 28 150
+  returned kept true 12 15 part false TypeError TypeError TypeError closure 18
+  s 0 160
+  s 24 160
+  s 25 160
+  s 26 160
+  s 27 160
+  s 28 160
+  extra ends 12 16
+  s 0 170
+  s 24 170
+  s 25 170
+  s 26 170
+  s 27 170
+  s 28 170
+  later kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  before kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+-- back
+  part ends 24
+  ends 24 part ends
+  part ends 25
+  ends 25 row ends
+  Invalid attempt to destroy() an indestructible object
+  part ends 26
+  ends 26 makes
+  made true true
+  part ends 27
+  ends 27 nothing
+  part ends 28
+  ends 28 row
+  s 1 170
+  s 2 170
+  s 3 170
+  s 4 170
+  returned kept true 28 170 part false TypeError TypeError TypeError closure TypeError
+  s 0 180
+  s 1 180
+  s 2 180
+  s 3 180
+  s 4 180
+  extra ends 26 18
+  s 0 190
+  s 1 190
+  s 2 190
+  s 3 190
+  s 4 190
+  later kept false TypeError TypeError part false TypeError TypeError TypeError closure TypeError
+  part ends 4
+  ends 4 row ends
+  Invalid attempt to destroy() an indestructible object
+  part ends 3
+  ends 3 part ends
+  part ends 2
+  ends 2 closure
+  part ends 1
+  ends 1 part
+  part ends 0
+  ends 0 row

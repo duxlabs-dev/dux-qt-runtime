@@ -1,0 +1,392 @@
+  parent guest.in guest
+  parent guest ?
+  parent guest2 ?
+  s guest2 1
+  s guest.in 1
+  s guest 1
+  shelf 
+  parent a.in0 a0
+  parent a0 in0
+  parent b0 in0
+  s b0 1
+  s a.in0 1
+  s a0 1
+  shelf a0
+  parent a0 ?
+  parent a.in1 a1
+  parent a1 in1
+  parent b1 in1
+  s b1 1
+  s a.in1 1
+  s a1 1
+  parent a1 b1
+  parent a.in2 a2
+  parent a2 in2
+  parent b2 in2
+  s b2 1
+  s a.in2 1
+  s a2 1
+  parent a.in3 a3
+  parent a3 in3
+  parent b3 in3
+  s b3 1
+  s a.in3 1
+  s a3 1
+  parent b3 ?
+  parent a.in4 a4
+  parent a4 in4
+  parent b4 in4
+  s b4 1
+  s a.in4 1
+  s a4 1
+-- guests in
+  parent guest row0
+  parent guest2 row1
+  returned
+  s guest2 2
+  s guest.in 2
+  s guest 2
+  s b0 2
+  s a.in0 2
+  s a0 2
+  s b1 2
+  s a.in1 2
+  s a1 2
+  s b2 2
+  s a.in2 2
+  s a2 2
+  s b3 2
+  s a.in3 2
+  s a3 2
+  s b4 2
+  s a.in4 2
+  s a4 2
+  later 1 true true true
+  s guest2 3
+  s guest.in 3
+  s guest 3
+  s b0 3
+  s a.in0 3
+  s a0 3
+  s b1 3
+  s a.in1 3
+  s a1 3
+  s b2 3
+  s a.in2 3
+  s a2 3
+  s b3 3
+  s a.in3 3
+  s a3 3
+  s b4 3
+  s a.in4 3
+  s a4 3
+-- row 0
+  returned
+  s guest2 4
+  s guest.in 4
+  s guest 4
+  s b0 4
+  s a.in0 4
+  s a0 4
+  s b1 4
+  s a.in1 4
+  s a1 4
+  s b2 4
+  s a.in2 4
+  s a2 4
+  s b3 4
+  s a.in3 4
+  s a3 4
+  s b4 4
+  s a.in4 4
+  s a4 4
+  later 1 true true true
+  s guest2 5
+  s guest.in 5
+  s guest 5
+  s b0 5
+  s a.in0 5
+  s a0 5
+  s b1 5
+  s a.in1 5
+  s a1 5
+  s b2 5
+  s a.in2 5
+  s a2 5
+  s b3 5
+  s a.in3 5
+  s a3 5
+  s b4 5
+  s a.in4 5
+  s a4 5
+-- row 1
+  visible a.in1 false
+  visible a1 false
+  visible b1 false
+  visible guest2 false
+  handler 1
+  visible guest2 true
+  parent guest2 ?
+  ends b1 true
+  ends a.in1 true
+  ends a1 true
+  returned
+  s guest2 6
+  s guest.in 6
+  s guest 6
+  s b0 6
+  s a.in0 6
+  s a0 6
+  s b2 6
+  s a.in2 6
+  s a2 6
+  s b3 6
+  s a.in3 6
+  s a3 6
+  s b4 6
+  s a.in4 6
+  s a4 6
+  later 1 true true true
+  s guest2 7
+  s guest.in 7
+  s guest 7
+  s b0 7
+  s a.in0 7
+  s a0 7
+  s b2 7
+  s a.in2 7
+  s a2 7
+  s b3 7
+  s a.in3 7
+  s a3 7
+  s b4 7
+  s a.in4 7
+  s a4 7
+-- row 2
+  visible a.in2 false
+  visible a2 false
+  visible b2 false
+  handler 2
+  shelf a0 a2
+  visible a.in2 true
+  visible a2 true
+  parent a2 ?
+  ends b2 true
+  ends a.in2 true
+  ends a2 true
+  returned
+  s guest2 8
+  s guest.in 8
+  s guest 8
+  s b0 8
+  s a.in0 8
+  s a0 8
+  s b3 8
+  s a.in3 8
+  s a3 8
+  s b4 8
+  s a.in4 8
+  s a4 8
+  shelf a0
+  later 1 true true true
+  s guest2 9
+  s guest.in 9
+  s guest 9
+  s b0 9
+  s a.in0 9
+  s a0 9
+  s b3 9
+  s a.in3 9
+  s a3 9
+  s b4 9
+  s a.in4 9
+  s a4 9
+-- row 3
+  visible a.in3 false
+  visible a3 false
+  handler 3
+  ends b3 true
+  ends a.in3 true
+  ends a3 true
+  returned
+  s guest2 10
+  s guest.in 10
+  s guest 10
+  s b0 10
+  s a.in0 10
+  s a0 10
+  s b4 10
+  s a.in4 10
+  s a4 10
+  later 1 true true true
+  s guest2 11
+  s guest.in 11
+  s guest 11
+  s b0 11
+  s a.in0 11
+  s a0 11
+  s b4 11
+  s a.in4 11
+  s a4 11
+-- row 4
+  visible a.in4 false
+  visible a4 false
+  visible b4 false
+  handler 4
+  visible guest.in false
+  visible guest false
+  parent guest b4
+  shelf a0 b4
+  visible guest.in true
+  visible guest true
+  visible b4 true
+  parent b4 ?
+  ends b4 true
+  ends a.in4 true
+  ends a4 true
+  returned
+  s guest2 12
+  s guest.in 12
+  s guest 12
+  s b0 12
+  s a.in0 12
+  s a0 12
+  shelf a0
+  visible guest.in false
+  visible guest false
+  parent guest none
+  later 1 false true false
+  s guest2 13
+  s guest.in 13
+  s guest 13
+  s b0 13
+  s a.in0 13
+  s a0 13
+-- far
+  parent a.in24 a24
+  parent a24 in24
+  parent b24 in24
+  s b24 13
+  s a.in24 13
+  s a24 13
+  parent a.in25 a25
+  parent a25 in25
+  parent b25 in25
+  s b25 13
+  s a.in25 13
+  s a25 13
+  parent a.in26 a26
+  parent a26 in26
+  parent b26 in26
+  s b26 13
+  s a.in26 13
+  s a26 13
+  parent a.in27 a27
+  parent a27 in27
+  parent b27 in27
+  s b27 13
+  s a.in27 13
+  s a27 13
+  parent a.in28 a28
+  parent a28 in28
+  parent b28 in28
+  s b28 13
+  s a.in28 13
+  s a28 13
+  returned
+  s guest2 14
+  s guest.in 14
+  s guest 14
+  s b0 14
+  s a.in0 14
+  s a0 14
+  s b24 14
+  s a.in24 14
+  s a24 14
+  s b25 14
+  s a.in25 14
+  s a25 14
+  s b26 14
+  s a.in26 14
+  s a26 14
+  s b27 14
+  s a.in27 14
+  s a27 14
+  s b28 14
+  s a.in28 14
+  s a28 14
+  later 1 false true false
+  s guest2 15
+  s guest.in 15
+  s guest 15
+  s b0 15
+  s a.in0 15
+  s a0 15
+  s b24 15
+  s a.in24 15
+  s a24 15
+  s b25 15
+  s a.in25 15
+  s a25 15
+  s b26 15
+  s a.in26 15
+  s a26 15
+  s b27 15
+  s a.in27 15
+  s a27 15
+  s b28 15
+  s a.in28 15
+  s a28 15
+-- clear
+  visible a.in28 false
+  visible a28 false
+  visible b28 false
+  handler 28
+  ends b28 true
+  ends a.in28 true
+  ends a28 true
+  visible a.in27 false
+  visible a27 false
+  visible b27 false
+  handler 27
+  ends b27 true
+  ends a.in27 true
+  ends a27 true
+  visible a.in26 false
+  visible a26 false
+  visible b26 false
+  handler 26
+  ends b26 true
+  ends a.in26 true
+  ends a26 true
+  visible a.in25 false
+  visible a25 false
+  visible b25 false
+  handler 25
+  ends b25 true
+  ends a.in25 true
+  ends a25 true
+  visible a.in24 false
+  visible a24 false
+  visible b24 false
+  handler 24
+  ends b24 true
+  ends a.in24 true
+  ends a24 true
+  visible b0 false
+  handler 0
+  ends b0 true
+  ends a.in0 true
+  ends a0 true
+  returned
+  s guest2 16
+  s guest.in 16
+  s guest 16
+  shelf 
+  later 0 false true false
+  s guest2 17
+  s guest.in 17
+  s guest 17
+  ends guest2 true
+  ends guest.in true
+  ends guest false

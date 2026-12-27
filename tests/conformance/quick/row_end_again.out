@@ -1,0 +1,68 @@
+  new 0
+  new 1
+  new 2
+  new 3
+  new 4
+-- append
+  new 5
+  returned 26 0
+-- mark
+  new 6
+  ends 1 1
+  marked 2
+  did mark 40 51
+  returned 51 0
+-- aside
+  new 7
+  ends 2 2
+  aside ends
+  did aside 40 76
+  returned 76 0
+-- remove
+  new 8
+  ends 3 3
+  did remove 39 101
+  returned 101 0
+-- current
+  new 9
+  ends 4 4
+  ends 0 0
+  did current 39 126
+  returned 126 6
+-- scroll
+  new 10
+  new 11
+  ends 5 5
+  did scroll 39 201
+  returned 201 6
+-- mark
+  ends 7 7
+  did mark 39 400
+  ends 8 8
+  ends 9 9
+  ends 10 10
+  ends 11 11
+  new 16
+  new 17
+  new 18
+  new 19
+  new 20
+  returned 400 6
+-- none
+  ends 16 16
+  ends 17 17
+  ends 18 18
+  ends 19 19
+  ends 20 20
+  new 2
+  new 3
+  new 4
+  new 5
+  new 1
+  returned 30 6
+  ends 1 1
+  ends 5 5
+  ends 4 4
+  ends 3 3
+  ends 2 2
+  ends 6 6

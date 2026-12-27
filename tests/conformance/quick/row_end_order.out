@@ -1,0 +1,244 @@
+  parent 0 true
+  parent 0 true
+  parent 0 true
+  parent 0 true
+  parent 0 true
+-- scroll one row
+  parent 0 true
+  returned
+-- scroll two rows
+  parent 0 true
+  parent 0 true
+  end 1 row
+  end 1 plain
+  end 1 part1
+  end 1 part0
+  end 1 loaded
+  end 1 last.in
+  end 1 last
+  end 1 in
+  end 2 row
+  end 2 plain
+  end 2 part1
+  end 2 part0
+  end 2 loaded
+  end 2 last.in
+  end 2 last
+  end 2 in
+  returned
+-- back
+  parent 0 true
+  parent 0 true
+  end 7 row
+  end 7 plain
+  end 7 part1
+  end 7 part0
+  end 7 loaded
+  end 7 last.in
+  end 7 last
+  end 7 in
+  end 6 row
+  end 6 plain
+  end 6 part1
+  end 6 part0
+  end 6 loaded
+  end 6 last.in
+  end 6 last
+  end 6 in
+  end 5 row
+  end 5 plain
+  end 5 part1
+  end 5 part0
+  end 5 loaded
+  end 5 last.in
+  end 5 last
+  end 5 in
+  returned
+-- far
+  end 1 row
+  end 1 plain
+  end 1 part1
+  end 1 part0
+  end 1 loaded
+  end 1 last.in
+  end 1 last
+  end 1 in
+  end 2 row
+  end 2 plain
+  end 2 part1
+  end 2 part0
+  end 2 loaded
+  end 2 last.in
+  end 2 last
+  end 2 in
+  end 3 row
+  end 3 plain
+  end 3 part1
+  end 3 part0
+  end 3 loaded
+  end 3 last.in
+  end 3 last
+  end 3 in
+  end 4 row
+  end 4 plain
+  end 4 part1
+  end 4 part0
+  end 4 loaded
+  end 4 last.in
+  end 4 last
+  end 4 in
+  parent 0 true
+  parent 0 true
+  parent 0 true
+  parent 0 true
+  parent 0 true
+  returned
+-- remove
+  remove 21
+  end 21 row
+  end 21 plain
+  end 21 part1
+  end 21 part0
+  end 21 loaded
+  end 21 last.in
+  end 21 last
+  end 21 in
+  parent 0 true
+  returned
+-- remove two
+  remove 20
+  remove 22
+  end 22 row
+  end 22 plain
+  end 22 part1
+  end 22 part0
+  end 22 loaded
+  end 22 last.in
+  end 22 last
+  end 22 in
+  end 20 row
+  end 20 plain
+  end 20 part1
+  end 20 part0
+  end 20 loaded
+  end 20 last.in
+  end 20 last
+  end 20 in
+  parent 0 true
+  parent 0 true
+  returned
+-- move away
+  end 23 row
+  end 23 plain
+  end 23 part1
+  end 23 part0
+  end 23 loaded
+  end 23 last.in
+  end 23 last
+  end 23 in
+  parent 0 true
+  returned
+-- another delegate
+  end 24 row
+  end 24 plain
+  end 24 part1
+  end 24 part0
+  end 24 loaded
+  end 24 last.in
+  end 24 last
+  end 24 in
+  end 25 row
+  end 25 plain
+  end 25 part1
+  end 25 part0
+  end 25 loaded
+  end 25 last.in
+  end 25 last
+  end 25 in
+  end 26 row
+  end 26 plain
+  end 26 part1
+  end 26 part0
+  end 26 loaded
+  end 26 last.in
+  end 26 last
+  end 26 in
+  end 27 row
+  end 27 plain
+  end 27 part1
+  end 27 part0
+  end 27 loaded
+  end 27 last.in
+  end 27 last
+  end 27 in
+  end 28 row
+  end 28 plain
+  end 28 part1
+  end 28 part0
+  end 28 loaded
+  end 28 last.in
+  end 28 last
+  end 28 in
+  end 0 row
+  end 0 plain
+  end 0 part1
+  end 0 part0
+  end 0 loaded
+  end 0 last.in
+  end 0 last
+  end 0 in
+  returned
+-- again
+  parent 0 true
+  parent 0 true
+  parent 0 true
+  parent 0 true
+  parent 0 true
+  returned
+-- clear
+  remove 0
+  remove 1
+  remove 2
+  remove 3
+  remove 4
+  end 4 row
+  end 4 plain
+  end 4 part1
+  end 4 part0
+  end 4 loaded
+  end 4 last.in
+  end 4 last
+  end 4 in
+  end 3 row
+  end 3 plain
+  end 3 part1
+  end 3 part0
+  end 3 loaded
+  end 3 last.in
+  end 3 last
+  end 3 in
+  end 2 row
+  end 2 plain
+  end 2 part1
+  end 2 part0
+  end 2 loaded
+  end 2 last.in
+  end 2 last
+  end 2 in
+  end 1 row
+  end 1 plain
+  end 1 part1
+  end 1 part0
+  end 1 loaded
+  end 1 last.in
+  end 1 last
+  end 1 in
+  end 0 row
+  end 0 plain
+  end 0 part1
+  end 0 part0
+  end 0 loaded
+  end 0 last.in
+  end 0 last
+  end 0 in
+  returned

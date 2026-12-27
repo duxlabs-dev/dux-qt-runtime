@@ -1,0 +1,35 @@
+  outside false
+  bound true
+-- binding
+  bound false
+  returned
+-- handler
+  hidden false
+  returned
+  in a parent true
+-- parent
+  in a parent false
+  returned
+  in a window true
+-- window
+  in a window false
+  returned
+  window true
+-- signal
+  window false
+  returned
+  focus true
+  focus false
+-- focus
+  returned
+-- connect
+  connected false
+  returned
+  outside true
+-- outside
+  outside false
+  returned
+  enabled false
+-- enabled
+  enabled true
+  returned

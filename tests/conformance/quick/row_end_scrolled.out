@@ -1,0 +1,23 @@
+-- far
+  ends 1 25 400
+  ends 2 50 400
+  ends 3 75 400
+  ends 4 100 400
+  at 400
+  returned 400 30
+-- fewer
+  ends 20 500 400
+  ends 19 475 400
+  ends 18 450 400
+  ends 17 425 400
+  ends 16 400 400
+  ends 0 0 400
+  returned 400 5
+-- clear
+  ends 29 500 400
+  ends 28 475 400
+  ends 27 450 400
+  ends 26 425 400
+  ends 25 400 400
+  at 0
+  returned 0 0

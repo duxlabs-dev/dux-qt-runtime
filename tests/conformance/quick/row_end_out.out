@@ -1,0 +1,89 @@
+list reset
+   kid.in ends true true
+   kid2 ends true true 10
+   ends true true true true 50 true true 10 true
+   -
+list remove
+   remove
+   kid window false
+   window false
+   kid.in visible false
+   kid visible false false false
+   kid2 visible false
+   visible false false
+   kid bound false
+   bound visible false
+   parent false false
+   bound parent false
+W file:///conformance/quick/row_end_out.qml:11: TypeError: Cannot read property 'width' of null
+   kid.in ends false true
+   kid2 ends false true 10
+   ends false false false false 50 false true 10 false
+   -
+list remove current
+   remove
+   isCurrent false
+   bound current false
+   focus false
+   kid window false
+   window false
+   kid.in visible false
+   kid visible false false false
+   kid2 visible false
+   visible false false
+   kid bound false
+   bound visible false
+   parent false false
+   bound parent false
+W file:///conformance/quick/row_end_out.qml:11: TypeError: Cannot read property 'width' of null
+   kid.in ends false true
+   kid2 ends false true 10
+   ends false false false false 50 false true 10 false
+   -
+list delegate
+   focus false
+   kid window false
+   window false
+   kid.in visible false
+   kid visible false false false
+   kid2 visible false
+   visible false false
+   kid bound false
+   bound visible false
+   parent false false
+   bound parent false
+W file:///conformance/quick/row_end_out.qml:11: TypeError: Cannot read property 'width' of null
+   kid.in ends false true
+   kid2 ends false true 10
+   ends false false false false 50 true true 10 false
+   -
+repeater
+   kid.in ends true true
+   kid2 ends true true 10
+   ends true true true true 50 false false 10 false
+   -
+grid
+   kid.in ends true true
+   kid2 ends true true 10
+   ends true true true true 50 true true 10 false
+   -
+path
+   kid.in ends true true
+   kid2 ends true true 10
+   ends true true true true 50 true true 10 false
+   -
+instantiator
+   kid.in ends true true
+   kid2 ends true true 10
+   ends true true true true 100 false false 10 false
+   -
+loader
+   kid.in ends true true
+   kid2 ends true true 10
+   ends true true true true 10 false false 10 false
+   -
+destroy
+   -
+   kid.in ends true true
+   kid2 ends true true 10
+   ends true true true true 100 false false 10 false
