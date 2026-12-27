@@ -1,0 +1,15 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+out=$1; group=$2; parts=$3; shift 3
+mkdir -p "$out"
+pids=()
+for ((i=0;i<parts;i++)); do
+  for runtime in qt rune; do
+    nice -n10 python3 run.py "$out" "$group" "$runtime" --parts "$parts" --part "$i" "$@" > "$out/$group-$runtime-$i.log" 2>&1 &
+    pids+=("$!")
+  done
+done
+result=0
+for pid in "${pids[@]}"; do wait "$pid" || result=1; done
+exit "$result"

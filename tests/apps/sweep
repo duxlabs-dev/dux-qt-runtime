@@ -1,0 +1,44 @@
+#!/bin/bash
+# Fresh directory per sweep. Some steps depend on prior actions in their part.
+set -euo pipefail
+cd "$(dirname "$0")"
+out=${1:?provide a new absolute output directory}
+[[ $out == /* ]] || { echo 'Absolute path required' >&2; exit 1; }
+shift
+if [[ ${1:-} == --confirm ]]; then
+    shift
+    [[ ! -e $out && ! -e $out-retry ]] || { echo 'Fresh directories required' >&2; exit 1; }
+    result=0
+    ./sweep "$out" "$@" || result=1
+    ./sweep "$out-retry" --retry "$@" || result=1
+    nice -n10 python3 confirm.py "$out" "$out-retry"
+    exit "$result"
+fi
+mkdir "$out"
+result=0
+while read -r group parts delay; do
+    echo "$group"
+    ./batch "$out" "$group" "$parts" --rest "$delay" "$@" || result=1
+done <<'LIST'
+pages 2 1.2
+bottom 4 .4
+navigate 1 .9
+popu 2 1
+widgets 1 .9
+modes 1 .75
+lock 1 1.1
+osd 1 .35
+cal 1 .55
+cal-events 1 .65
+cal-extra 1 .9
+cal-dialogs 1 .75
+cal-focus 1 .9
+calendar-settings 1 .65
+fall 3 .6
+files-moves 2 .65
+files-extra 1 .75
+files-settings 1 .65
+files-chooser 1 1.1
+LIST
+nice -n10 python3 compare.py "$out"
+exit "$result"

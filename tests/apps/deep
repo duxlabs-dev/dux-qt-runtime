@@ -1,0 +1,14 @@
+#!/bin/bash
+# Run with a new output directory. The groups have independent temporary homes.
+set -eu
+cd "$(dirname "$0")"
+out=${1:?give a fresh capture directory}
+mkdir "$out"
+./batch "$out" greeter 1 --rest .6
+./batch "$out" prompts 1 --rest .5
+./batch "$out" samples 1 --rest .7
+./batch "$out" extras 1 --rest .72
+./batch "$out" welcome 1 --rest .8
+./batch "$out" unfold 2 --rest .25
+nice -n10 python3 compare.py "$out"
+python3 check_deep.py "$out"

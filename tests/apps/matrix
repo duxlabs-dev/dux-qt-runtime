@@ -1,0 +1,56 @@
+#!/bin/bash
+# Each variant starts from the same fresh baseline. Pairs run in private buses.
+set -euo pipefail
+cd "$(dirname "$0")"
+root=${1:?provide an absolute output directory}
+[[ $root = /* ]] || { echo "Absolute path required" >&2; exit 1; }
+variant=${2:?provide a setup name}
+shift 2
+extra=("$@")
+pair() {
+    local group=$1 cases=$2
+    shift 2
+    local selection="$root/$variant/$group/selected.txt"
+    mkdir -p "$root/$variant/$group"
+    cut -f1 "steps/$group.txt" | grep -Ex "$cases" > "$selection"
+    if [[ ${LIST_ONLY:-0} != 1 ]]; then
+        ./batch "$root/$variant" "$group" 1 --rest .85 --only "^($cases)$" "$@" "${extra[@]}"
+    fi
+}
+case $variant in
+scale15|scale2)
+    scale=1.5
+    if [[ $variant = scale2 ]]; then scale=2; fi
+    pair cal 'c-month|c-week|c-day|c-agenda|c-5|c-new|c-goto|c-search|c-help|c-settings' --scale "$scale"
+    pair fall 'docs-list|docs-cols|docs-grid|pics-grid|sel-pdf|sel-md|quick-jpg|rename|ctx-file|settings|keys|empty' --scale "$scale"
+    pair popu 'p-powermenu|p-notepad|p-clipboard|p-spotlight-bar|p-workspace-rename|p-control-center|dash-overview|dash-media|cc-network|spot-apps|toast-warn|notify|bar-clock|bar-vol' --scale "$scale"
+    pair panel-checks ".*" --scale "$scale"
+    ;;
+light|green)
+    pair popu 'p-powermenu|p-notepad|p-clipboard|p-control-center|dash-overview|cc-network|bar-clock|bar-vol' --variant "$variant"
+    pair panel-checks "settings-open|notifications-open" --variant "$variant"
+    pair fall 'docs-list|docs-grid|sel-pdf|ctx-file|settings' --variant "$variant"
+    pair cal 'c-month|c-week|c-agenda|c-new|c-settings' --variant "$variant"
+    ;;
+bottom|left|right|floating|large)
+    pair edges '.*' --variant "$variant"
+    pair bar-ipc ".*" --variant "$variant"
+    pair bar-services ".*" --variant "$variant"
+    ;;
+ar|de|zh)
+    pair cal 'c-month|c-week|c-day|c-agenda|c-5|c-new|c-goto|c-settings' --variant "$variant"
+    pair fall 'docs-list|docs-cols|docs-grid|settings|keys' --variant "$variant"
+    pair popu 'p-control-center|dash-overview|cc-network|p-clipboard|p-powermenu' --variant "$variant"
+    ;;
+monday|sunday|12h|24h)
+    pair cal c-week --variant "$variant"
+    ;;
+multi)
+    pair cal-outputs ".*" --retry
+    pair outputs ".*" --retry
+    ;;
+*) echo "Unknown variant $variant" >&2; exit 2 ;;
+esac
+if [[ ${LIST_ONLY:-0} != 1 ]]; then
+    nice -n10 python3 compare.py "$root/$variant"
+fi
