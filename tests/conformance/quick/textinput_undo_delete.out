@@ -1,0 +1,12 @@
+now "one two three" 0 "" false false
+now "one two three" 1 "o" false false
+now "one two three" 2 "on" false false
+now "e two three" 0 "" true false
+now "one two three" 2 "on" false true
+now "one two three" 2 "" false true
+now "e two three" 0 "" true false
+now "one two three" 2 "on" false true
+now "e two three" 0 "" true false
+now " two three" 0 "" true false
+now "one two three" 2 "on" false true
+now " two three" 0 "" true false

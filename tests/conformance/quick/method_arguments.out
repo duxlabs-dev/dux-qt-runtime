@@ -1,0 +1,130 @@
+W @file:///conformance/quick/method_arguments.qml:16
+W Too many arguments, ignoring 1
+timer undefined
+W @file:///conformance/quick/method_arguments.qml:17
+W Too many arguments, ignoring 1
+focus undefined
+focus undefined
+focus undefined
+childAt threw Error: Insufficient arguments
+childAt null
+W @file:///conformance/quick/method_arguments.qml:22
+W Too many arguments, ignoring 1
+childAt null
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1
+W "Could not convert argument 0 from 1 to QPointF"
+W 	 "@file:///conformance/quick/method_arguments.qml:23"
+W 	 "t@file:///conformance/quick/method_arguments.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_arguments.qml:23"
+contains threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlPointFValueType to call with value a
+W "Could not convert argument 0 from a to QPointF"
+W 	 "@file:///conformance/quick/method_arguments.qml:24"
+W 	 "t@file:///conformance/quick/method_arguments.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_arguments.qml:24"
+contains threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+contains false
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1,2
+W "Could not convert argument 0 from 1,2 to QPointF"
+W 	 "@file:///conformance/quick/method_arguments.qml:26"
+W 	 "t@file:///conformance/quick/method_arguments.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_arguments.qml:26"
+contains threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W @file:///conformance/quick/method_arguments.qml:27
+W Too many arguments, ignoring 1
+contains false
+contains threw Error: Insufficient arguments
+W Could not find any constructor for value type QQmlPointFValueType to call with value null
+W "Could not convert argument 0 from null to QPointF"
+W 	 "@file:///conformance/quick/method_arguments.qml:29"
+W 	 "t@file:///conformance/quick/method_arguments.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_arguments.qml:29"
+contains threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QPointF"
+W 	 "@file:///conformance/quick/method_arguments.qml:30"
+W 	 "t@file:///conformance/quick/method_arguments.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_arguments.qml:30"
+contains threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+contains false
+insert undefined
+W @file:///conformance/quick/method_arguments.qml:33
+W Too many arguments, ignoring 1
+insert undefined
+insert undefined
+insert undefined
+insert undefined
+text [object Object]undefinednull11abc
+select threw Error: Insufficient arguments
+select undefined
+selected o
+getText [o
+remove undefined
+text [object Object]undefinednull11abc
+positionAt threw Error: Unable to determine callable overload.  Candidates are:
+    positionAt(double)
+    positionAt(double,double)
+    positionAt(double,double,QQuickTextInput::CursorPosition)
+W @file:///conformance/quick/method_arguments.qml:45
+W Too many arguments, ignoring 1
+positionAt 0
+positionAt 0
+ensureVisible threw Error: Insufficient arguments
+W @file:///conformance/quick/method_arguments.qml:48
+W Too many arguments, ignoring 1
+copy undefined
+W @file:///conformance/quick/method_arguments.qml:49
+W Too many arguments, ignoring 1
+toggle undefined
+destroy undefined
+toString string
+W @file:///conformance/quick/method_arguments.qml:52
+W Too many arguments, ignoring 1
+connect undefined
+indexAt threw Error: Insufficient arguments
+W @file:///conformance/quick/method_arguments.qml:54
+W Too many arguments, ignoring 1
+indexAt -1
+itemAtIndex null
+itemAtIndex threw Error: Insufficient arguments
+W @file:///conformance/quick/method_arguments.qml:57
+W Too many arguments, ignoring 1
+lm undefined
+W file:///conformance/quick/method_arguments.qml:5:5: QML ListModel: append: value is not an object
+lm undefined
+W file:///conformance/quick/method_arguments.qml:5:5: QML ListModel: append: value is not an object
+lm undefined
+lm threw Error: Insufficient arguments
+lm undefined
+W file:///conformance/quick/method_arguments.qml:5:5: QML ListModel: remove: incorrect number of arguments
+lm undefined
+W file:///conformance/quick/method_arguments.qml:5:5: QML ListModel: insert: value is not an object
+lm undefined
+lm threw Error: Insufficient arguments
+lm threw Error: Insufficient arguments
+W "Could not convert argument 0 from 1 to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_arguments.qml:66"
+W 	 "t@file:///conformance/quick/method_arguments.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_arguments.qml:66"
+map threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W @file:///conformance/quick/method_arguments.qml:67
+W Too many arguments, ignoring 1
+map QRectF(2, 3, 4, 5)
+W "Could not convert argument 0 from a to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_arguments.qml:68"
+W 	 "t@file:///conformance/quick/method_arguments.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_arguments.qml:68"
+map threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1
+W "Could not convert argument 0 from 1 to QPointF"
+W 	 "@file:///conformance/quick/method_arguments.qml:69"
+W 	 "t@file:///conformance/quick/method_arguments.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_arguments.qml:69"
+map threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W @file:///conformance/quick/method_arguments.qml:70
+W Too many arguments, ignoring 1
+next true
+next true
+W @file:///conformance/quick/method_arguments.qml:72
+W Too many arguments, ignoring 1
+polish undefined

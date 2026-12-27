@@ -1,0 +1,472 @@
+string num 1.5
+int num a
+double num 1.5
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1.5
+W "Could not convert argument 0 from 1.5 to QPointF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:21"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:21"
+point num threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from 1.5 to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item num threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1.5
+W "Could not convert argument 1 from 1.5 to QRectF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:23"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:23"
+item2 num threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item3 num QPointF(6, 1.5)
+W "Could not convert argument 0 from 1.5 to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url num threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var num false
+string nan NaN
+int nan 
+double nan NaN
+W Could not find any constructor for value type QQmlPointFValueType to call with value NaN
+W "Could not convert argument 0 from NaN to QPointF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:21"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:21"
+point nan threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from NaN to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item nan threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlRectFValueType to call with value NaN
+W "Could not convert argument 1 from NaN to QRectF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:23"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:23"
+item2 nan threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item3 nan QPointF(6, nan)
+W "Could not convert argument 0 from NaN to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url nan threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var nan false
+string big 1e+21
+int big 
+double big 1e+21
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1e+21
+W "Could not convert argument 0 from 1e+21 to QPointF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:21"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:21"
+point big threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from 1e+21 to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item big threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1e+21
+W "Could not convert argument 1 from 1e+21 to QRectF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:23"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:23"
+item2 big threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item3 big QPointF(6, 1e+21)
+W "Could not convert argument 0 from 1e+21 to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url big threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var big false
+string str x
+int str 
+double str NaN
+W Could not find any constructor for value type QQmlPointFValueType to call with value x
+W "Could not convert argument 0 from x to QPointF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:21"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:21"
+point str threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from x to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item str threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlRectFValueType to call with value x
+W "Could not convert argument 1 from x to QRectF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:23"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:23"
+item2 str threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item3 str QPointF(6, nan)
+url str x
+var str false
+string nul null
+int nul 
+double nul 0
+W Could not find any constructor for value type QQmlPointFValueType to call with value null
+W "Could not convert argument 0 from null to QPointF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:21"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:21"
+point nul threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item nul QPointF(6, 1)
+W Could not find any constructor for value type QQmlRectFValueType to call with value null
+W "Could not convert argument 1 from null to QRectF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:23"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:23"
+item2 nul threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item3 nul QPointF(6, 0)
+W "Could not convert argument 0 from null to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url nul threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var nul false
+string und undefined
+int und 
+double und NaN
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QPointF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:21"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:21"
+point und threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item und QPointF(6, 1)
+W Could not find any constructor for value type QQmlRectFValueType to call with value undefined
+W "Could not convert argument 1 from undefined to QRectF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:23"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:23"
+item2 und threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1
+W "Could not convert argument 1 from 1 to QRectF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:24"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:24"
+item3 und threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from undefined to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url und threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var und false
+string obj [object Object]
+int obj 
+double obj NaN
+point obj false
+W "Could not convert argument 0 from [object Object] to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item obj threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 obj QRectF(5, 0, 0, 0)
+item3 obj QPointF(6, nan)
+W "Could not convert argument 0 from [object Object] to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url obj threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var obj false
+string vo ts
+int vo abcdefg
+double vo 7
+point vo false
+W "Could not convert argument 0 from ts to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item vo threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 vo QRectF(5, 0, 0, 0)
+item3 vo QPointF(6, 7)
+W "Could not convert argument 0 from ts to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url vo threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var vo false
+string arr 1
+int arr a
+double arr 1
+point arr false
+W "Could not convert argument 0 from 1 to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item arr threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 arr QRectF(5, 0, 0, 0)
+item3 arr QPointF(6, 1)
+W "Could not convert argument 0 from 1 to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url arr threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var arr false
+string arr2 1,2
+int arr2 
+double arr2 NaN
+point arr2 false
+W "Could not convert argument 0 from 1,2 to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item arr2 threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 arr2 QRectF(5, 0, 0, 0)
+item3 arr2 QPointF(6, nan)
+W "Could not convert argument 0 from 1,2 to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url arr2 threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var arr2 false
+string item QQuickItem_QML_0(0xN)
+int item 
+double item NaN
+point item false
+item item QPointF(6, 1)
+item2 item QRectF(5, 0, 0, 0)
+item3 item QPointF(6, nan)
+W "Could not convert argument 0 from QQuickItem_QML_0(0xN) to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url item threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var item true
+string bool true
+int bool a
+double bool 1
+W Could not find any constructor for value type QQmlPointFValueType to call with value true
+W "Could not convert argument 0 from true to QPointF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:21"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:21"
+point bool threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from true to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item bool threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlRectFValueType to call with value true
+W "Could not convert argument 1 from true to QRectF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:23"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:23"
+item2 bool threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item3 bool QPointF(6, 1)
+W "Could not convert argument 0 from true to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url bool threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var bool false
+string color #ff0000
+int color 
+double color NaN
+point color false
+W "Could not convert argument 0 from #ff0000 to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item color threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 color QRectF(5, 0, 0, 0)
+item3 color QPointF(6, nan)
+W "Could not convert argument 0 from #ff0000 to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url color threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var color false
+string date Thu Jan 1 00:00:00 1970 GMT
+int date 
+double date 0
+point date false
+W "Could not convert argument 0 from Thu Jan 1 00:00:00 1970 GMT to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item date threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 date QRectF(5, 0, 0, 0)
+item3 date QPointF(6, 0)
+W "Could not convert argument 0 from Thu Jan 1 00:00:00 1970 GMT to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url date threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var date false
+string fn function fn() { [native code] }
+int fn 
+double fn NaN
+point fn false
+W "Could not convert argument 0 from function fn() { [native code] } to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item fn threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 fn QRectF(5, 0, 0, 0)
+item3 fn QPointF(6, nan)
+W "Could not convert argument 0 from function fn() { [native code] } to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url fn threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var fn false
+string re /a/
+int re 
+double re NaN
+point re false
+W "Could not convert argument 0 from /a/ to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item re threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 re QRectF(5, 0, 0, 0)
+item3 re QPointF(6, nan)
+W "Could not convert argument 0 from /a/ to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url re threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var re false
+string sym [object Math]
+int sym 
+double sym NaN
+point sym false
+W "Could not convert argument 0 from [object Math] to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item sym threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 sym QRectF(5, 0, 0, 0)
+item3 sym QPointF(6, nan)
+W "Could not convert argument 0 from [object Math] to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url sym threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var sym false
+string pt QPointF(1, 2)
+int pt 
+double pt NaN
+point pt false
+W "Could not convert argument 0 from QPointF(1, 2) to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item pt threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 pt QPointF(6, 2)
+item3 pt QPointF(6, nan)
+W "Could not convert argument 0 from QPointF(1, 2) to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url pt threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var pt false
+string rect QRectF(1, 2, 3, 4)
+int rect 
+double rect NaN
+point rect false
+W "Could not convert argument 0 from QRectF(1, 2, 3, 4) to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item rect threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 rect QRectF(6, 2, 3, 4)
+item3 rect QPointF(6, nan)
+W "Could not convert argument 0 from QRectF(1, 2, 3, 4) to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url rect threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var rect false
+string list 1,2
+int list 
+double list NaN
+point list false
+W "Could not convert argument 0 from 1,2 to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item list threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 list QRectF(5, 0, 0, 0)
+item3 list QPointF(6, nan)
+W "Could not convert argument 0 from 1,2 to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url list threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var list false
+string type QtQuick/Text
+int type 
+double type NaN
+point type false
+W "Could not convert argument 0 from QtQuick/Text to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item type threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item2 type QRectF(5, 0, 0, 0)
+item3 type QPointF(6, nan)
+W "Could not convert argument 0 from QtQuick/Text to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url type threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var type false
+string en 2
+int en ab
+double en 2
+W Could not find any constructor for value type QQmlPointFValueType to call with value 2
+W "Could not convert argument 0 from 2 to QPointF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:21"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:21"
+point en threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from 2 to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:22"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:22"
+item en threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlRectFValueType to call with value 2
+W "Could not convert argument 1 from 2 to QRectF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:23"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:23"
+item2 en threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item3 en QPointF(6, 2)
+W "Could not convert argument 0 from 2 to QUrl"
+W 	 "@file:///conformance/quick/method_argument_values.qml:25"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:25"
+url en threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+var en false
+W "Could not convert argument 0 from QQmlTimer(0xN) to const QQuickItem*"
+W 	 "@file:///conformance/quick/method_argument_values.qml:28"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:28"
+item threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1
+W "Could not convert argument 1 from 1 to QRectF"
+W 	 "@file:///conformance/quick/method_argument_values.qml:29"
+W 	 "t@file:///conformance/quick/method_argument_values.qml:14"
+W 	 "expression for onCompleted@file:///conformance/quick/method_argument_values.qml:29"
+item threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+item threw Error: Unable to determine callable overload.  Candidates are:
+    mapToItem(const QQuickItem*,double,double,double,double)
+    mapToItem(const QQuickItem*,QRectF)
+    mapToItem(const QQuickItem*,double,double)
+    mapToItem(const QQuickItem*,QPointF)
+item threw Error: Unable to determine callable overload.  Candidates are:
+    mapToItem(const QQuickItem*,double,double,double,double)
+    mapToItem(const QQuickItem*,QRectF)
+    mapToItem(const QQuickItem*,double,double)
+    mapToItem(const QQuickItem*,QPointF)
+W @file:///conformance/quick/method_argument_values.qml:32
+W Too many arguments, ignoring 1
+item QPointF(6, 2)
+item QRectF(6, 2, 3, 4)
+item QRectF(6, 2, 3, 4)
+item QPointF(6, 2)
+item QRectF(5, 0, 1, 2)
+item QPointF(nan, 1)

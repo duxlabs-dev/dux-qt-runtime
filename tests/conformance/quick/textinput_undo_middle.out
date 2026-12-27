@@ -1,0 +1,15 @@
+now "one two three" 0 "" false false
+now "one two three" 1 "" false false
+now "one two three" 2 "n" false false
+now "oae two three" 2 "" true false
+now "oabe two three" 3 "" true false
+now "oabe two three" 2 "" true false
+now "oacbe two three" 3 "" true false
+now "oabe two three" 2 "" true true
+now "one two three" 2 "n" false true
+now "one two three" 2 "n" false true
+now "one two three" 2 "n" false true
+now "oabe two three" 3 "" true true
+now "oacbe two three" 3 "" true false
+now "oacbe two three" 3 "" true false
+now "oacbe two three" 3 "" true false
