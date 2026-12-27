@@ -1,0 +1,12 @@
+enter
+false true 20
+exit
+true false 20
+enter
+false true 20
+false true 21
+exit
+false false 21
+enter
+false true 20
+exit

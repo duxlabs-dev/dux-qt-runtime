@@ -1,0 +1,4 @@
+QQuaternion(1, 0, 0, 0) QVector2D(0, 0) QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+QQuaternion(1, 2, 3, 4)
+false false
+tapped true 15

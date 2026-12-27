@@ -1,0 +1,23 @@
+Element is not creatable.
+DragAxis is only available as a grouped property of DragHandler or PinchHandler.
+Element is not creatable.
+GestureEvent is only available in the context of handling the gestureStarted signal from MultiPointTouchArea.
+ImageBase is an abstract base class.
+InputDevice is only available via read-only properties.
+ItemView is an abstract base class.
+Cannot create instance of abstract class PaintedItem.
+PointerDevice is only available via read-only properties.
+SafeArea can only be used via the attached property.
+ScreenInfo can only be used via the attached property, or by retrieving it from Application's screens property.
+Cannot create instance of abstract class ShaderEffectMesh.
+TextDocument is only available as a property of TextEdit or TextArea.
+TextSelection made
+BorderImageMesh made
+FontInfo made
+Shear made
+PathInterpolator made
+1 5 1 1
+2 4 2 2
+8 2 15 0
+3 2 4 2
+undefined 0

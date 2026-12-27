@@ -1,0 +1,28 @@
+on path 0
+on path 1
+current 0 true
+add
+addDisplaced
+displaced
+move
+moveDisplaced
+populate
+remove
+removeDisplaced
+fw
+loops
+filter
+int locale
+double locale
+image
+color
+opacity
+size
+prop
+current 0 false
+current 1 true
+h
+v
+effective
+property
+include

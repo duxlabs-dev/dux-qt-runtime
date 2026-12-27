@@ -1,0 +1,9 @@
+W file:///conformance/quick/flexbox_anchored.qml:11:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use FlexboxLayout alignment properties instead.
+W file:///conformance/quick/flexbox_anchored.qml:12:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use FlexboxLayout alignment properties instead.
+step 0
+W file:///conformance/quick/flexbox_anchored.qml:11:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use FlexboxLayout alignment properties instead.
+W file:///conformance/quick/flexbox_anchored.qml:12:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use FlexboxLayout alignment properties instead.
+step 1
+W file:///conformance/quick/flexbox_anchored.qml:11:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use FlexboxLayout alignment properties instead.
+W file:///conformance/quick/flexbox_anchored.qml:12:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use FlexboxLayout alignment properties instead.
+step 2

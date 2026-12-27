@@ -1,0 +1,16 @@
+on false contains false 0 0
+entered
+on true contains true 80 80
+on true contains true 73 80
+on true contains true 73 80
+on true contains true 74 80
+exited
+on false contains false 74 80
+on false contains false 74 80
+entered
+on true contains true 67 80
+on true contains true 60 80
+on true contains true 59 80
+on true contains true 56 77
+on true contains true 57 77
+exited

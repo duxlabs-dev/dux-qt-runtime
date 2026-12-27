@@ -1,0 +1,101 @@
+n 1
+item 1
+n 2
+item 2
+-- append
+rowsAboutToBeInserted QModelIndex() 2 2 count 2 2
+rowsInserted QModelIndex() 2 2 count 3 3
+n 3
+item 3
+countChanged 3
+-- appendArray
+rowsAboutToBeInserted QModelIndex() 3 4 count 3 3
+rowsInserted QModelIndex() 3 4 count 5 5
+n 4
+item 4
+n 5
+item 5
+countChanged 5
+-- insert
+rowsAboutToBeInserted QModelIndex() 1 1 count 5 5
+rowsInserted QModelIndex() 1 1 count 6 6
+n 6
+item 6
+countChanged 6
+-- appendEmpty
+-- set
+dataChanged QModelIndex(0,0,0x0,QQmlListModel(0xN)) QModelIndex(0,0,0x0,QQmlListModel(0xN)) [1,0] count 6 6
+n 10
+-- setSame
+-- setProperty
+dataChanged QModelIndex(1,0,0x0,QQmlListModel(0xN)) QModelIndex(1,0,0x0,QQmlListModel(0xN)) [0] count 6 6
+-- setAtEnd
+rowsAboutToBeInserted QModelIndex() 6 6 count 6 6
+rowsInserted QModelIndex() 6 6 count 7 7
+n 11
+item 11
+countChanged 7
+-- move
+rowsAboutToBeMoved QModelIndex() 0 0 QModelIndex() 3 count 7 7
+rowsMoved QModelIndex() 0 0 QModelIndex() 3 count 7 7
+-- moveBack
+rowsAboutToBeMoved QModelIndex() 3 4 QModelIndex() 1 count 7 7
+rowsMoved QModelIndex() 3 4 QModelIndex() 1 count 7 7
+-- moveSame
+-- move2
+rowsAboutToBeMoved QModelIndex() 0 1 QModelIndex() 5 count 7 7
+rowsMoved QModelIndex() 0 1 QModelIndex() 5 count 7 7
+-- remove
+rowsAboutToBeRemoved QModelIndex() 1 1 count 7 7
+rowsRemoved QModelIndex() 1 1 count 6 6
+gone 2
+countChanged 6
+-- remove2
+rowsAboutToBeRemoved QModelIndex() 0 1 count 6 6
+rowsRemoved QModelIndex() 0 1 count 4 4
+gone 4
+gone 10
+countChanged 4
+-- removeNone
+W file:///conformance/quick/item_model_signals.qml:4:5: QML ListModel: remove: indices [0 - 0] out of range [0 - 4]
+-- write
+dataChanged QModelIndex(0,0,0x0,QQmlListModel(0xN)) QModelIndex(0,0,0x0,QQmlListModel(0xN)) [1] count 4 4
+n 77
+-- clear
+rowsAboutToBeRemoved QModelIndex() 0 3 count 4 4
+rowsRemoved QModelIndex() 0 3 count 0 0
+gone 77
+gone 3
+gone 5
+gone 11
+countChanged 0
+-- clearEmpty
+-- again
+rowsAboutToBeInserted QModelIndex() 0 0 count 0 0
+rowsInserted QModelIndex() 0 0 count 1 1
+n 1
+item 1
+countChanged 1
+-- setData
+W <Unknown File>: Can't assign to existing role 't' of different type [Number -> String]
+dataChanged QModelIndex(0,0,0x0,QQmlListModel(0xN)) QModelIndex(0,0,0x0,QQmlListModel(0xN)) [0] count 1 1
+-- newRole
+dataChanged QModelIndex(0,0,0x0,QQmlListModel(0xN)) QModelIndex(0,0,0x0,QQmlListModel(0xN)) [2] count 1 1
+-- dyn
+d about 0 0 0
+d ins 0 0 1
+d count 1
+d about 1 1 1
+d ins 1 1 2
+d count 2
+d data QModelIndex(0,0,0x0,QQmlListModel(0xN)) QModelIndex(0,0,0x0,QQmlListModel(0xN)) [0,2]
+d about 0 1 2
+d ins 0 1 4
+d count 4
+d about rem 0 1 4
+d rem 0 1 2
+d count 2
+d about rem 0 1 2
+d rem 0 1 0
+d count 0
+gone 1

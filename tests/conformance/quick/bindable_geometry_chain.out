@@ -1,0 +1,12 @@
+read radius 0
+root 10
+read width 10
+width 20 0
+read radius 20
+radius 20
+ready
+root 15
+read width 15
+width 30 20
+read radius 30
+radius 30

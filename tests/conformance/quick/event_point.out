@@ -1,0 +1,8 @@
+Unknown=0 Stationary=4 Pressed=1 Updated=2 Released=8
+single accepted true, id 0, state 8, rotation 0, ellipseDiameters QSizeF(0, 0)
+   position 22,13, pressPosition 20,10, grabPosition 20,10, scenePosition 32,33, scenePressPosition 30,30, sceneGrabPosition 30,30
+   true true true 1 -1 undefined undefined number
+   1020 1000 1010 0.02 QPointF(22, 13) QPointF(32, 33)
+single accepted true, id 0, state 8, rotation 0, ellipseDiameters QSizeF(0, 0)
+   position 23,11, pressPosition 20,10, grabPosition 20,10, scenePosition 33,31, scenePressPosition 30,30, sceneGrabPosition 30,30
+   true true true 2 -1 undefined undefined number

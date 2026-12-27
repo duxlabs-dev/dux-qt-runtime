@@ -1,0 +1,70 @@
+strong right
+strong forward
+strong left
+pressed
+clicked
+tab right
+tap grab 1
+tapped 2
+tap grab 2
+tab forward
+tap grab 1
+tapped 16
+tap grab 2
+tab left
+pressed
+clicked
+tab, area right
+tap grab 1
+tapped 2
+tap grab 2
+tab, area forward
+tap grab 1
+tapped 16
+tap grab 2
+tab, area left
+pressed
+clicked
+no focus right
+tap grab 1
+tapped 2
+tap grab 2
+no focus forward
+tap grab 1
+tapped 16
+tap grab 2
+no focus left
+pressed
+clicked
+strong, no handler right
+strong, no handler forward
+strong, no handler left
+pressed
+clicked
+tab, no handler right
+tap grab 1
+tapped 2
+tap grab 2
+tab, no handler forward
+tap grab 1
+tapped 16
+tap grab 2
+tab, no handler left
+pressed
+clicked
+click right
+click forward
+click left
+pressed
+clicked
+none, no handler right
+tap grab 1
+tapped 2
+tap grab 2
+none, no handler forward
+tap grab 1
+tapped 16
+tap grab 2
+none, no handler left
+pressed
+clicked

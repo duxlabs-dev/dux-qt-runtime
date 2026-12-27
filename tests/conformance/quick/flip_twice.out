@@ -1,0 +1,5 @@
+1 0 1 2 2
+W file:///conformance/quick/flip_twice.qml:3:1: QML Flipable: front is a write-once property
+false true
+W file:///conformance/quick/flip_twice.qml:3:1: QML Flipable: front is a write-once property
+QQuickItem(0xN) true

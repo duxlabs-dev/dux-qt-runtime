@@ -1,0 +1,19 @@
+50 40 50 50
+-- widths
+empty 20 50
+own 20 20
+sized 20 60
+fit 20 10
+-- heights
+empty 20 5
+own 20 5
+sized 20 5
+fit 10 5
+-- crop
+fit 20 10
+-- stretch
+fit 20 5
+-- source
+late 40 20
+-- none
+late 0 0

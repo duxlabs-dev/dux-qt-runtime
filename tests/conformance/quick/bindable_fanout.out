@@ -1,0 +1,12 @@
+read a 10
+read b 10
+read c 10
+direct
+read c 30
+read b 30
+read a 30
+width 30
+read c 40
+read b 40
+read a 40
+width 40

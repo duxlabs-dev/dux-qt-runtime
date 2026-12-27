@@ -1,0 +1,50 @@
+path
+shape path
+-- image
+painted 60 50
+painted 60 70
+-- scale
+x
+scale 2 1 1
+scale 2 3 1
+origin
+-- animations
+loops 3
+target true
+-- grid
+across 2
+across in effect 2
+down 64
+-- validators
+locale de_DE
+locale fr_FR
+-- palette
+palette 1
+-- binding
+object
+-- path
+stroke
+shape path
+shape path
+shape path
+path
+shape path
+-- mesh
+resolution
+mesh
+-- borders
+left
+top
+-- layer
+layer name
+layer size
+-- transitions
+add true
+add displaced
+displaced
+move
+move displaced
+populate
+remove
+remove displaced
+add false

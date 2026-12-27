@@ -1,0 +1,30 @@
+empty 0 - -
+side 1
+mirrored 1 - -
+side 0
+both 0 - -
+side 1
+one 1 - -
+front 1 0 false -
+back 1 0 false 1 true
+true 2
+W file:///conformance/quick/flip_transforms.qml:8:9: QML Flipable: back is a write-once property
+other back 1 0 false 1 true
+QQuickFlipable(0xN) 1 2
+side 0
+plain 0 1 true 0 false
+scale 0 1 true 0 false
+rotation 0 1 true 0 false
+90 0 1 true 0 false
+side 1
+91 1 0 false 1 true
+side 0
+270 0 1 true 0 false
+271 0 1 true 0 false
+outer 0 1 true 0 false
+moved 0 1 true 0 false
+moved back 0 1 true 0 false
+outer plain 0 1 true 0 false
+none 0 1 true 0 false
+flat 0 1 true 0 false
+own 0 1 true 0.5 false

@@ -1,0 +1,5 @@
+text 0, finished, accepted
+text 3, cursor abx
+text 2, cursor ab
+cursor yab, text 1
+cursor ab, text 0

@@ -1,0 +1,24 @@
+read a 0
+read b 0
+width 10 0 0
+read b 10
+b 10
+read a 10
+a 10
+bound
+width 20 10 10
+read b 20
+b 20
+read a 20
+a 20
+direct
+read b 30
+b 30
+read a 30
+a 30
+width 30 30 30
+read b 40
+b 40
+read a 40
+a 40
+width 40 40 40

@@ -1,0 +1,46 @@
+no arguments threw Unable to determine callable overload.  Candidates are:
+    grabToImage(QJSValue)
+    grabToImage(QJSValue,QSize)
+W file:///conformance/quick/grab_image.qml:7:5: QML Rectangle: grabToImage: 'callback' is not a function
+bad callback false
+W file:///conformance/quick/grab_image.qml:9:5: QML Item: grabToImage: item's width and/or height are less than 1: QSize(0, 0)
+empty false
+empty with a size true
+W file:///conformance/quick/grab_image.qml:10:5: QML Item: grabToImage: item's width and/or height are less than 1: QSize(0, 4)
+small false
+W file:///conformance/quick/grab_image.qml:13:26: QML Rectangle: grabToImage: item is not attached to a window
+nowhere false
+hidden true
+half true
+no width true
+gone true
+out true
+plain true
+big true
+asked
+later
+empty done
+hidden done
+half done
+round 1 11 7 11
+no width done
+odd 1 30 10 30
+out done
+plain done object object function true
+/tmp/dux-grab.png true
+file:///tmp/dux-grab.png true
+file:///tmp/dux-grab.png true
+/nonexistent/a.png false
+/tmp/dux-grab false
+/tmp/dux-grab.nope false
+plain 1 30 10 30
+W Ignoring sourceSize request for image url that came from grabToImage. Use the targetSize parameter of the grabToImage() function instead.
+sized 1 5 5 30
+big done 30 1
+big 1 60 40 60
+late 1 30 10 30
+bogus 2 0 0 0
+W file:///conformance/quick/grab_image.qml:21:5: QML Show: Protocol "itemgrabber" is unknown
+bogus 3 0 0 0
+W file:///conformance/quick/grab_image.qml:7:5: QML Rectangle: grabToImage: item's window is not visible
+no window false

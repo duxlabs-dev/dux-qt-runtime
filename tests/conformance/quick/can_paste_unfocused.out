@@ -1,0 +1,18 @@
+input false false false edit false false false
+line true
+doc true
+signal true
+copied
+input false true true edit false true true
+doc false
+doc readOnly true
+line false
+line readOnly true
+input false false false edit false false false
+doc true
+doc readOnly false
+line true
+line readOnly false
+input false true true edit false true true
+copied
+input false true true edit false true true

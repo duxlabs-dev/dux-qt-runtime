@@ -1,0 +1,25 @@
+object object false
+-1
+id number -1
+device object null
+position object QPointF(0, 0)
+pressPosition object QPointF(0, 0)
+grabPosition object QPointF(0, 0)
+scenePosition object QPointF(0, 0)
+scenePressPosition object QPointF(0, 0)
+sceneGrabPosition object QPointF(0, 0)
+globalPosition object QPointF(0, 0)
+globalPressPosition object QPointF(0, 0)
+globalGrabPosition object QPointF(0, 0)
+velocity object QVector2D(0, 0)
+state number 0
+ellipseDiameters object QSizeF(0, 0)
+pressure number 1
+rotation number 0
+timeHeld number 0
+accepted boolean false
+timestamp number 0
+pressTimestamp number 0
+lastTimestamp number 0
+no undefined
+-1
