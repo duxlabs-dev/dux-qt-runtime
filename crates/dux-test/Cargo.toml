@@ -1,0 +1,16 @@
+[package]
+name = "dux-test"
+description = "QtTest: TestCase, SignalSpy, and what plays input and reports the results."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dux-engine.workspace = true
+dux-quick.workspace = true
+dux-scene.workspace = true
+
+[lints]
+workspace = true

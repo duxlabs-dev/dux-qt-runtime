@@ -924,6 +924,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dux-test"
+version = "0.4.93"
+dependencies = [
+ "dux-engine",
+ "dux-quick",
+ "dux-scene",
+]
+
+[[package]]
 name = "ecdsa"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
