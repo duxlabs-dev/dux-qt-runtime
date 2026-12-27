@@ -1,0 +1,88 @@
+PASS   : qmltestrunner::PopupClose::initTestCase()
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml: drag out plain: |;  true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml: drag out focused: |;  true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml: drag out modal: |;  true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml: drag out never: |;  true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml: drag out escape: |;  true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml: drag out outside parent: |;  true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml: drag out release: |;  true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml: drag out dialog: |;  true
+QDEBUG : qmltestrunner::PopupClose::test_drag_out() qml:   focus back true
+PASS   : qmltestrunner::PopupClose::test_drag_out()
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml: escape plain:  true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml: escape focused: focus false; about to hide; opened false; button focus true; closed;  false
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml: escape modal: focus false; about to hide; opened false; button focus true; closed;  false
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml: escape never:  true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml: escape escape: focus false; about to hide; opened false; button focus true; closed;  false
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml: escape outside parent:  true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml: escape release:  true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml: escape dialog: rejected; button focus true; closed 0;  false
+QDEBUG : qmltestrunner::PopupClose::test_escape() qml:   focus back true
+PASS   : qmltestrunner::PopupClose::test_escape()
+QDEBUG : qmltestrunner::PopupClose::test_far() qml: far plain: about to hide; opened false; closed; pressed behind; |; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_far() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_far() qml: far focused: focus false; about to hide; opened false; button focus true; closed; pressed behind; |; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_far() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_far() qml: far modal: focus false; about to hide; opened false; button focus true; closed; |;  false
+QDEBUG : qmltestrunner::PopupClose::test_far() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_far() qml: far never: pressed behind; |; released behind; clicked behind;  true
+QDEBUG : qmltestrunner::PopupClose::test_far() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_far() qml: far escape: pressed behind; |; released behind; clicked behind;  true
+QDEBUG : qmltestrunner::PopupClose::test_far() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_far() qml: far outside parent: about to hide; opened false; closed; pressed behind; |; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_far() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_far() qml: far release: pressed behind; |; about to hide; opened false; closed; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_far() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_far() qml: far dialog: rejected; button focus true; closed 0; |;  false
+QDEBUG : qmltestrunner::PopupClose::test_far() qml:   focus back true
+PASS   : qmltestrunner::PopupClose::test_far()
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml: on parent plain: about to hide; opened false; closed; pressed behind; |; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml: on parent focused: focus false; about to hide; opened false; button focus true; closed; pressed behind; |; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml: on parent modal: focus false; about to hide; opened false; button focus true; closed; |;  false
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml: on parent never: pressed behind; |; released behind; clicked behind;  true
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml: on parent escape: pressed behind; |; released behind; clicked behind;  true
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml: on parent outside parent: pressed behind; |; released behind; clicked behind;  true
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml: on parent release: pressed behind; |; about to hide; opened false; closed; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml: on parent dialog: rejected; button focus true; closed 0; |;  false
+QDEBUG : qmltestrunner::PopupClose::test_on_parent() qml:   focus back true
+PASS   : qmltestrunner::PopupClose::test_on_parent()
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml: touch plain: about to hide; opened false; closed; pressed behind; |; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml: touch focused: focus false; about to hide; opened false; button focus true; closed; pressed behind; |; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml: touch modal: focus false; about to hide; opened false; button focus true; closed; |;  false
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml: touch never: pressed behind; |; released behind; clicked behind;  true
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml: touch escape: pressed behind; |; released behind; clicked behind;  true
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml: touch outside parent: about to hide; opened false; closed; pressed behind; |; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml: touch release: pressed behind; |; about to hide; opened false; closed; released behind; clicked behind;  false
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml:   focus back true
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml: touch dialog: rejected; button focus true; closed 0; |;  false
+QDEBUG : qmltestrunner::PopupClose::test_touch() qml:   focus back true
+PASS   : qmltestrunner::PopupClose::test_touch()
+PASS   : qmltestrunner::PopupClose::cleanupTestCase()
+Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted

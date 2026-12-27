@@ -1,0 +1,65 @@
+PASS   : qmltestrunner::ComboPopup::initTestCase()
+QDEBUG : qmltestrunner::ComboPopup::test_popup(few) qml: closed 120 8 0 12 0 0 18 false false
+QDEBUG : qmltestrunner::ComboPopup::test_popup(few) qml: open 0 false false true 120 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(few) qml: list 3 1 0 8 120 true true 0 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(few) qml: row 120 b true 400 false true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(few) qml: scrolled true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(few) qml: highlighted 2 2 1
+QDEBUG : qmltestrunner::ComboPopup::test_popup(few) qml: highlighted 2 2 1
+QDEBUG : qmltestrunner::ComboPopup::test_popup(few) qml: highlighted 2 2 1
+QDEBUG : qmltestrunner::ComboPopup::test_popup(few) qml: closed -1 -1 3
+PASS   : qmltestrunner::ComboPopup::test_popup(few)
+QDEBUG : qmltestrunner::ComboPopup::test_popup(many) qml: closed 120 8 0 12 0 0 18 false false
+QDEBUG : qmltestrunner::ComboPopup::test_popup(many) qml: open 0 false false true 120 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(many) qml: list 60 30 0 8 120 true true 0 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(many) qml: row 120 30 true 400 false true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(many) qml: scrolled true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(many) qml: highlighted 31 31 30
+QDEBUG : qmltestrunner::ComboPopup::test_popup(many) qml: highlighted 32 32 30
+QDEBUG : qmltestrunner::ComboPopup::test_popup(many) qml: highlighted 59 59 30
+QDEBUG : qmltestrunner::ComboPopup::test_popup(many) qml: closed -1 -1 60
+PASS   : qmltestrunner::ComboPopup::test_popup(many)
+QDEBUG : qmltestrunner::ComboPopup::test_popup(low) qml: closed 120 8 0 12 0 0 18 false false
+QDEBUG : qmltestrunner::ComboPopup::test_popup(low) qml: open 0 false false true 120 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(low) qml: list 5 2 0 8 120 true true 0 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(low) qml: row 120 2 true 400 false true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(low) qml: scrolled true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(low) qml: highlighted 3 3 2
+QDEBUG : qmltestrunner::ComboPopup::test_popup(low) qml: highlighted 4 4 2
+QDEBUG : qmltestrunner::ComboPopup::test_popup(low) qml: highlighted 4 4 2
+QDEBUG : qmltestrunner::ComboPopup::test_popup(low) qml: closed -1 -1 5
+PASS   : qmltestrunner::ComboPopup::test_popup(low)
+QDEBUG : qmltestrunner::ComboPopup::test_popup(right) qml: closed 120 8 0 12 0 0 18 false false
+QDEBUG : qmltestrunner::ComboPopup::test_popup(right) qml: open 0 false false true 120 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(right) qml: list 5 0 0 8 120 true true 0 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(right) qml: row 120 0 true 400 false true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(right) qml: scrolled true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(right) qml: highlighted 1 1 0
+QDEBUG : qmltestrunner::ComboPopup::test_popup(right) qml: highlighted 2 2 0
+QDEBUG : qmltestrunner::ComboPopup::test_popup(right) qml: highlighted 4 4 0
+QDEBUG : qmltestrunner::ComboPopup::test_popup(right) qml: closed -1 -1 5
+PASS   : qmltestrunner::ComboPopup::test_popup(right)
+QDEBUG : qmltestrunner::ComboPopup::test_popup(empty) qml: closed 120 8 0 12 0 0 18 false false
+QDEBUG : qmltestrunner::ComboPopup::test_popup(empty) qml: open 0 false false false 120 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(empty) qml: list 0 -1 0 8 120 true true 0 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(empty) qml: highlighted -1 -1 -1
+QDEBUG : qmltestrunner::ComboPopup::test_popup(empty) qml: highlighted -1 -1 -1
+QDEBUG : qmltestrunner::ComboPopup::test_popup(empty) qml: highlighted -1 -1 -1
+QDEBUG : qmltestrunner::ComboPopup::test_popup(empty) qml: closed -1 -1 0
+PASS   : qmltestrunner::ComboPopup::test_popup(empty)
+QDEBUG : qmltestrunner::ComboPopup::test_popup(styled) qml: closed 200 8 0 12 0 0 18 false false
+QDEBUG : qmltestrunner::ComboPopup::test_popup(styled) qml: open 20 false false true 200 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(styled) qml: list 3 0 0 8 200 true true 0 true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(styled) qml: row 200 0 true 400 false true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(styled) qml: scrolled true
+QDEBUG : qmltestrunner::ComboPopup::test_popup(styled) qml: highlighted 1 1 0
+QDEBUG : qmltestrunner::ComboPopup::test_popup(styled) qml: highlighted 2 2 0
+QDEBUG : qmltestrunner::ComboPopup::test_popup(styled) qml: highlighted 2 2 0
+QDEBUG : qmltestrunner::ComboPopup::test_popup(styled) qml: closed -1 -1 3
+PASS   : qmltestrunner::ComboPopup::test_popup(styled)
+QDEBUG : qmltestrunner::ComboPopup::test_without_delegate() qml: 0 1   null  -1
+QDEBUG : qmltestrunner::ComboPopup::test_without_delegate() qml: 1
+QDEBUG : qmltestrunner::ComboPopup::test_without_delegate() qml: 0 
+PASS   : qmltestrunner::ComboPopup::test_without_delegate()
+PASS   : qmltestrunner::ComboPopup::cleanupTestCase()
+Totals: 9 passed, 0 failed, 0 skipped, 0 blacklisted

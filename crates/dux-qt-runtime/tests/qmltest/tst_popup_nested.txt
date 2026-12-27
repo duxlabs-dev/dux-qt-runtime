@@ -1,0 +1,50 @@
+PASS   : qmltestrunner::N::initTestCase()
+QDEBUG : qmltestrunner::N::test_a() qml: = open true true true true true true
+QDEBUG : qmltestrunner::N::test_a() qml: = closed false false false false false 
+QDEBUG : qmltestrunner::N::test_a() qml: = again true true true true true true
+QDEBUG : qmltestrunner::N::test_a() qml: = k false false false false false 
+QDEBUG : qmltestrunner::N::test_a() qml: = k alone false false false false false 
+QDEBUG : qmltestrunner::N::test_a() qml: = inner true true true true true true
+QDEBUG : qmltestrunner::N::test_a() qml: = hidden true true true true true true
+QDEBUG : qmltestrunner::N::test_a() qml: = shown true true true true true true
+QDEBUG : qmltestrunner::N::test_a() qml: = root true true true true true true
+QDEBUG : qmltestrunner::N::test_a() qml: = root back true true true true true true
+PASS   : qmltestrunner::N::test_a()
+QDEBUG : qmltestrunner::N::test_b() qml: OK+
+QDEBUG : qmltestrunner::N::test_b() qml: true 0
+QDEBUG : qmltestrunner::N::test_b() qml: Cancel+
+QDEBUG : qmltestrunner::N::test_b() qml: Cancel+
+QDEBUG : qmltestrunner::N::test_b() qml: b+
+QDEBUG : qmltestrunner::N::test_b() qml: b+
+QDEBUG : qmltestrunner::N::test_b() qml: true 0
+QDEBUG : qmltestrunner::N::test_b() qml: b+
+QDEBUG : qmltestrunner::N::test_b() qml: b+
+QDEBUG : qmltestrunner::N::test_b() qml: b+
+QDEBUG : qmltestrunner::N::test_b() qml: OK+
+QDEBUG : qmltestrunner::N::test_b() qml: true 0
+QDEBUG : qmltestrunner::N::test_b() qml: Cancel+
+QDEBUG : qmltestrunner::N::test_b() qml: Cancel+
+QDEBUG : qmltestrunner::N::test_b() qml: b+
+QDEBUG : qmltestrunner::N::test_b() qml: tf+
+QDEBUG : qmltestrunner::N::test_b() qml: true 0
+QDEBUG : qmltestrunner::N::test_b() qml: OK+
+QDEBUG : qmltestrunner::N::test_b() qml: Cancel+
+QDEBUG : qmltestrunner::N::test_b() qml: b+
+QDEBUG : qmltestrunner::N::test_b() qml: ?+
+QDEBUG : qmltestrunner::N::test_b() qml: true 0
+QDEBUG : qmltestrunner::N::test_b() qml: x+
+QDEBUG : qmltestrunner::N::test_b() qml: x+
+QDEBUG : qmltestrunner::N::test_b() qml: b+
+QDEBUG : qmltestrunner::N::test_b() qml: ?+
+QDEBUG : qmltestrunner::N::test_b() qml: true undefined
+QDEBUG : qmltestrunner::N::test_b() qml: Yes+
+QDEBUG : qmltestrunner::N::test_b() qml: Yes+
+QDEBUG : qmltestrunner::N::test_b() qml: b+
+QDEBUG : qmltestrunner::N::test_b() qml: ?+
+QDEBUG : qmltestrunner::N::test_b() qml: true 0
+QDEBUG : qmltestrunner::N::test_b() qml: y+
+QDEBUG : qmltestrunner::N::test_b() qml: y+
+QDEBUG : qmltestrunner::N::test_b() qml: b+
+PASS   : qmltestrunner::N::test_b()
+PASS   : qmltestrunner::N::cleanupTestCase()
+Totals: 4 passed, 0 failed, 0 skipped, 0 blacklisted

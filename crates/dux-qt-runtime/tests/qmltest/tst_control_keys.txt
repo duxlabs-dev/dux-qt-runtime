@@ -1,0 +1,360 @@
+PASS   : qmltestrunner::ControlKeys::initTestCase()
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Up: currentIndex 0; editText ab; activated 0;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Down: currentIndex 2; editText bd; activated 2;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Home: currentIndex 0; editText ab; activated 0;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: End: currentIndex 3; editText Be; activated 3;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Space: pressed true; down true;  | highlightedIndex 1; popup true; pressed false; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Return:  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Enter:  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Select: pressed true; down true;  | highlightedIndex 1; popup true; pressed false; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: B: currentIndex 2; editText bd; activated 2; up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(combo) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(combo)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Up: currentIndex 0; editText ab; activated 0;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Down: currentIndex 2; editText bd; activated 2;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Left:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Home:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: End:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Space: editText bc ;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Return: accepted ;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Enter: accepted ;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: B: editText bcb;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: 5: editText bc5;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboEditable) qml: Backspace: editText b;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(comboEditable)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Up:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Down: currentIndex 1; editText 1; activated 1;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Home:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: End: currentIndex 2; editText 2; activated 2;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Space: pressed true; down true;  | pressed false; down false; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Return:  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Enter:  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Select: pressed true; down true;  | pressed false; down false; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(comboWithoutPopup)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Up: value 6; valueModified ;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Down: value 4; valueModified ;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spin) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(spin)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Up: value 6; valueModified ;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Down: value 4; valueModified ;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Left:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Home:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: End:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Space:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: B:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: 5:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinEditable) qml: Backspace:  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(spinEditable)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Up: value 0; valueModified ;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Down: value 6; valueModified ;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinWrap) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(spinWrap)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Up: value 6; valueModified ;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Down: value 4; valueModified ;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(spinDouble) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(spinDouble)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Up: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Down: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Left: pressed true; position 0.4; value 0.4; moved ;  | pressed false; up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Right: pressed true; position 0.6; value 0.6; moved ;  | pressed false; up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(slider) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(slider)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Up: pressed true; position 0.6; value 0.6; moved ;  | pressed false; up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Down: pressed true; position 0.4; value 0.4; moved ;  | pressed false; up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(sliderVertical) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(sliderVertical)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Up: pressed true; position 0.6; value 0.6; moved ;  | pressed false; up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Down: pressed true; position 0.4; value 0.4; moved ;  | pressed false; up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Left: pressed true; position 0.4; value 0.4; moved ;  | pressed false; up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Right: pressed true; position 0.6; value 0.6; moved ;  | pressed false; up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Home: pressed true; position 0; value 0; moved ;  | pressed false; up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: End: pressed true; position 1; value 1; moved ;  | pressed false; up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(dial) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(dial)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Up: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Down: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Space: pressed true; down true;  | pressed false; down false; checked true; toggled ; clicked ; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Select: pressed true; down true;  | pressed false; down false; checked true; toggled ; clicked ; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(button) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(button)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Up: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Down: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Space: pressed true; down true;  | pressed false; down false; clicked ; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Select: pressed true; down true;  | pressed false; down false; clicked ; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(delayButton) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(delayButton)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Up: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Down: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Space: pressed true; down true;  | pressed false; down false; clicked ; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Select: pressed true; down true;  | pressed false; down false; clicked ; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(item) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(item)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Up: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Down: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Space: pressed true; down true;  | pressed false; down false; triggered ; clicked ; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Return: pressed true; down true;  | pressed false; down false; triggered ; clicked ; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Enter: pressed true; down true;  | pressed false; down false; triggered ; clicked ; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Select: pressed true; down true;  | pressed false; down false; triggered ; clicked ; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuItem) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(menuItem)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Up: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Down: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(bar) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(bar)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Up: currentIndex 1; up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Down: currentIndex 3; up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(tumbler) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(tumbler)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Up:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Down:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Left:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Right:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(scroll) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(scroll)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Up: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Down: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Left: currentIndex 0;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Right: currentIndex 2;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Escape: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(swipe) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(swipe)
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Up: up;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Down: up;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Left: up;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Right: up;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Home: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: End: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Return: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Enter: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Escape: up;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Back: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_closed(menuBar) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_closed(menuBar)
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Up: highlightedIndex 0; highlighted 0;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Down: highlightedIndex 2; highlighted 2;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Left: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Home: highlightedIndex 0; highlighted 0;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: End: highlightedIndex 3; highlighted 3;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Space: pressed true;  | activated 1; highlightedIndex -1; popup false; pressed false; down false; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Return: pressed true;  | activated 1; highlightedIndex -1; popup false; pressed false; down false; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Enter: pressed true;  | activated 1; highlightedIndex -1; popup false; pressed false; down false; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Escape: highlightedIndex -1; down false; popup false;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Back: highlightedIndex -1; down false; popup false;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Select: pressed true;  | activated 1; highlightedIndex -1; popup false; pressed false; down false; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: B: highlightedIndex 2; highlighted 2; up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(combo) qml: Backspace: up;  | up; 
+PASS   : qmltestrunner::ControlKeys::test_open(combo)
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Up: highlightedIndex 0; highlighted 0;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Down: highlightedIndex 2; highlighted 2;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Left:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Right: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Home:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: End:  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: PageUp: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Space: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Return: accepted ; pressed true;  | activated 1; highlightedIndex -1; popup false; pressed false; down false; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Enter: accepted ; pressed true;  | activated 1; highlightedIndex -1; popup false; pressed false; down false; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Escape: highlightedIndex -1; down false; popup false;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Back: highlightedIndex -1; down false; popup false;  | 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Select: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: B: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: 5: up;  | up; 
+QDEBUG : qmltestrunner::ControlKeys::test_open(comboEditable) qml: Backspace:  | up; 
+PASS   : qmltestrunner::ControlKeys::test_open(comboEditable)
+PASS   : qmltestrunner::ControlKeys::cleanupTestCase()
+Totals: 23 passed, 0 failed, 0 skipped, 0 blacklisted
