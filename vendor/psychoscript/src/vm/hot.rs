@@ -1,0 +1,1591 @@
+//! The instructions programs spend their time in, on the operands they usually get, in a loop of their own.
+//!
+//! `Vm::run_frames` knows every instruction and every operand, and is too large for a compiler to keep the place in
+//! the code and in the stack in registers: each instruction then waits for the one before it to store them. This loop
+//! is small enough. It has no semantics of its own: an instruction or an operand it doesn't know, a limit about to be
+//! reached and anything that may throw or stop the run it leaves, untouched, to `run_frames`.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+use super::{FrameKind, Handler, Heap, NATIVE_FUEL, Vm, arith_num, compare, fast_index, to_i32};
+use crate::builtins::array::{call_arguments, next_call};
+use crate::bytecode::{self as bc, Arith, FuncProto, Op};
+use crate::native::NativeOp;
+use crate::object::*;
+use crate::shape::ShapeTable;
+use crate::strings::Strings;
+use crate::value::{Id, Slot, Value};
+
+/// Operands an expression can stack up here. What needs more goes on in `run_frames`.
+const ROOM: usize = 16;
+
+#[inline(always)]
+fn make_room(stack: &mut Vec<Slot>) {
+    stack.resize(stack.len() + ROOM, Slot::UNDEF);
+}
+
+/// Why the loop ended.
+pub(super) enum Stop {
+    /// The instruction at the innermost frame's `pc` is not for it, or that frame runs no bytecode.
+    Other,
+    /// A call pushed a frame that parked the run.
+    Parked,
+}
+
+/// The functions that ran lately in a run, and which goes next to make room.
+#[derive(Default)]
+pub(super) struct Protos([Option<Arc<FuncProto>>; 8], usize);
+
+impl Protos {
+    /// Makes `func` the function of the frame that goes on.
+    #[inline(always)]
+    pub(super) fn switch(&mut self, func: &mut Option<Arc<FuncProto>>, to: &Arc<FuncProto>) {
+        let is = |f: &Option<Arc<FuncProto>>| f.as_ref().is_some_and(|f| Arc::ptr_eq(f, to));
+        if is(func) {
+            return;
+        }
+        if let Some(known) = self.0.iter_mut().find(|f| is(f)) {
+            std::mem::swap(func, known);
+            return;
+        }
+        self.0[self.1] = func.replace(to.clone());
+        self.1 = (self.1 + 1) % self.0.len();
+    }
+}
+
+/// Whether a value counts as true, unless that takes more than a look at it.
+#[inline(always)]
+fn truth(v: Slot) -> Option<bool> {
+    if v.is_num() {
+        let x = v.f();
+        return Some(x != 0.0 && !x.is_nan());
+    }
+    match v {
+        Slot::TRUE => Some(true),
+        Slot::FALSE | Slot::UNDEF | Slot::NULL => Some(false),
+        v => v.obj().map(|_| true),
+    }
+}
+
+#[inline(always)]
+fn text_truth(atoms: &Strings, v: Slot) -> Option<bool> {
+    match v.str_id() {
+        Some(s) => Some(atoms.byte_len(s) != 0),
+        None => truth(v),
+    }
+}
+
+fn is_host(heap: &Heap, v: Slot) -> bool {
+    v.obj().is_some_and(|id| matches!(heap[id as usize].kind, Kind::HostObject(_)))
+}
+
+/// Whether two values are the same by `===`. A host object may equal another, and labels are looked at elsewhere.
+#[inline(always)]
+fn same(heap: &Heap, atoms: &Strings, a: Slot, b: Slot) -> Option<bool> {
+    if a.is_num() && b.is_num() {
+        return Some(a.f() == b.f());
+    }
+    if a.is_lbl() || b.is_lbl() {
+        return None;
+    }
+    if a == b {
+        return Some(true);
+    }
+    if let (Some(x), Some(y)) = (a.str_id(), b.str_id()) {
+        return Some(atoms.byte_len(x) == atoms.byte_len(y) && atoms.bytes(x) == atoms.bytes(y));
+    }
+    if a.obj().is_some() && is_host(heap, b) {
+        return None;
+    }
+    Some(false)
+}
+
+/// `==` with null or undefined, or of two numbers or strings.
+#[inline(always)]
+fn alike(heap: &Heap, atoms: &Strings, a: Slot, b: Slot) -> Option<bool> {
+    if a.is_nullish() || b.is_nullish() {
+        let other = if a.is_nullish() { b } else { a };
+        return (!other.is_lbl() && !is_host(heap, other)).then(|| other.is_nullish());
+    }
+    if a.is_num() && b.is_num() || a.is_str() && b.is_str() {
+        return same(heap, atoms, a, b);
+    }
+    None
+}
+
+/// The value of `key` in a record of its own, where the last one read here had it.
+#[inline(always)]
+fn own_at(
+    heap: &Heap,
+    shapes: &ShapeTable,
+    global: Id,
+    id: Id,
+    key: Atom,
+    ic: &AtomicU32,
+) -> Option<Slot> {
+    let o = &heap[id as usize];
+    if !matches!(o.kind, Kind::Ordinary) || id == global {
+        return None;
+    }
+    let (shape, values) = o.props.shaped_parts()?;
+    if shape.is_empty() {
+        return None;
+    }
+    let at = ic.load(Relaxed) as usize;
+    if shapes.get(shape).key_at(at) != Some(key) {
+        return None;
+    }
+    values.get(at).copied()
+}
+
+/// The functions that are an instruction or two.
+#[inline(always)]
+fn of_number(fast: FastMath, x: f64) -> Option<Slot> {
+    Some(Slot::num(match fast {
+        FastMath::Floor => x.floor(),
+        FastMath::Ceil => x.ceil(),
+        FastMath::Round => crate::builtins::string::math_round(x),
+        FastMath::Abs => x.abs(),
+        FastMath::Sqrt => x.sqrt(),
+        FastMath::IsFinite => return Some(Slot::bool(x.is_finite())),
+        FastMath::IsNaN => return Some(Slot::bool(x.is_nan())),
+        _ => return None,
+    }))
+}
+
+#[inline(always)]
+fn of_numbers(fast: FastMath, x: f64, y: f64) -> Option<Slot> {
+    Some(Slot::num(match fast {
+        FastMath::Min => crate::builtins::string::math_min2(x, y),
+        FastMath::Max => crate::builtins::string::math_max2(x, y),
+        _ => return None,
+    }))
+}
+
+impl Vm {
+    /// A property as an instruction reads it.
+    #[inline(always)]
+    fn read_known(&mut self, func: &FuncProto, slot: usize, o: Slot, key: Atom) -> Option<Slot> {
+        let ic = &func.ic_slots()[slot];
+        match o.obj() {
+            Some(id) => {
+                let own = own_at(&self.heap, &self.shapes, self.realm.global_this, id, key, ic);
+                if own.is_some() {
+                    return own;
+                }
+                // The length of an array, in most loops.
+                if key == self.names.length
+                    && let o = &self.heap[id as usize]
+                    && let Kind::Array(items) = &o.kind
+                    && o.flags & SPARSE == 0
+                {
+                    return Some(Slot::index(items.len()));
+                }
+                self.read_other(ic, id, key)
+            }
+            None if o.is_str() && key == self.names.length => {
+                Some(Slot::index(self.atoms.sref(o.payload()).len16()))
+            }
+            None => None,
+        }
+    }
+
+    #[inline(never)]
+    fn read_other(&mut self, ic: &AtomicU32, id: Id, key: Atom) -> Option<Slot> {
+        if let Kind::HostObject(o) = self.heap[id as usize].kind
+            && let Some(v) = self.scope_values.member(o, key)
+        {
+            return Some(v);
+        }
+        self.ic_read_at(ic, id, key)
+    }
+
+    /// A method as an instruction reads it, of an object or a primitive.
+    #[inline(always)]
+    fn method_known(&mut self, ic: &AtomicU32, o: Slot, key: Atom) -> Option<Slot> {
+        // `Math`'s, mostly.
+        if let Some(id) = o.obj()
+            && let o = &self.heap[id as usize]
+            && matches!(o.kind, Kind::Ordinary)
+            && let Some(p) = o.props.listed().get(ic.load(Relaxed) as usize)
+            && p.key == key
+            && p.flags & (ACCESSOR | PENDING_STACK) == 0
+            && !p.slot().is_uninit()
+            && id != self.realm.global_this
+        {
+            return Some(p.slot());
+        }
+        self.method_other(ic, o, key)
+    }
+
+    #[inline(never)]
+    fn method_other(&mut self, ic: &AtomicU32, o: Slot, key: Atom) -> Option<Slot> {
+        let id = match o {
+            o if o.obj().is_some() => o.payload(),
+            o if o.is_str() && key != self.names.length && self.atoms.index(key).is_none() => {
+                self.realm.string_proto
+            }
+            o if o.is_num() => self.realm.number_proto,
+            Slot::TRUE | Slot::FALSE => self.realm.boolean_proto,
+            _ => return None,
+        };
+        self.read_other(ic, id, key)
+    }
+
+    /// The next element of an array walked by its own iterator, `Uninit` after the last one.
+    #[inline(never)]
+    fn next_item(&mut self, id: Id) -> Option<Slot> {
+        let (target, pos) = match self.heap[id as usize].kind {
+            Kind::ArrayIter { target, pos, kind: IterKind::Values } => (target, pos),
+            Kind::ListIter { .. } => return self.next_name(id),
+            _ => return None,
+        };
+        let o = &self.heap[target as usize];
+        let Kind::Array(items) = &o.kind else { return None };
+        if self.heap.marking || o.flags & SPARSE != 0 {
+            return None;
+        }
+        let v = items.get(pos as usize).copied();
+        if v.is_some_and(|v| v.is_uninit()) {
+            return None;
+        }
+        if let Kind::ArrayIter { pos, .. } = &mut self.heap[id as usize].kind {
+            *pos = if v.is_some() { pos.saturating_add(1) } else { u32::MAX };
+        }
+        Some(v.unwrap_or(Slot::UNINIT))
+    }
+
+    /// The next name of a `for`-`in` over a record that still has it.
+    fn next_name(&mut self, id: Id) -> Option<Slot> {
+        let o = &self.heap[id as usize];
+        let Kind::ListIter { items, pos } = &o.kind else { return None };
+        let Some(&key) = items.get(*pos as usize) else {
+            return Some(Slot::UNINIT);
+        };
+        let (Value::Str(name), Some(Value::Obj(of))) =
+            (key, o.props.get(self.names.prototype, &self.shapes))
+        else {
+            return None;
+        };
+        let name = self.atoms.intern_id(name);
+        let of = &self.heap[of as usize];
+        if self.heap.marking
+            || !matches!(of.kind, Kind::Ordinary)
+            || of.props.find(name, &self.shapes).is_none()
+        {
+            return None;
+        }
+        if let Kind::ListIter { pos, .. } = &mut self.heap[id as usize].kind {
+            *pos += 1;
+        }
+        Some(Slot::pack(key))
+    }
+
+    /// A comparison or arithmetic of two values that aren't both numbers.
+    #[inline(never)]
+    fn compared(&mut self, op: Arith, a: Slot, b: Slot, plain: &mut bool) -> Option<Slot> {
+        if a.obj().is_some() && matches!(op, Arith::Lt | Arith::Le | Arith::Gt | Arith::Ge) {
+            return self.times_here(op, a, b, plain);
+        }
+        match op {
+            Arith::StrictEq => same(&self.heap, &self.atoms, a, b).map(Slot::bool),
+            Arith::StrictNe => same(&self.heap, &self.atoms, a, b).map(|r| Slot::bool(!r)),
+            Arith::Add => self.joined(a, b),
+            op if a.is_str() && b.is_str() => {
+                let order = self.atoms.sref(a.payload()).cmp16(self.atoms.sref(b.payload()));
+                Some(Slot::bool(match op {
+                    Arith::Lt => order.is_lt(),
+                    Arith::Le => order.is_le(),
+                    Arith::Gt => order.is_gt(),
+                    Arith::Ge => order.is_ge(),
+                    _ => return None,
+                }))
+            }
+            op => self.times(op, a, b, plain),
+        }
+    }
+
+    /// `+` of strings, or of one and a number.
+    #[inline(never)]
+    fn joined(&mut self, a: Slot, b: Slot) -> Option<Slot> {
+        if !(a.is_str() && (b.is_str() || b.is_num()) || a.is_num() && b.is_str()) {
+            return None;
+        }
+        for v in [a, b] {
+            if v.is_str() {
+                self.atoms.clear_builder(v.payload());
+            }
+        }
+        self.add(a.get(), b.get()).ok().map(Slot::pack)
+    }
+
+    /// `+=` on a local that holds a string, which grows in place while only the local has it.
+    #[inline(never)]
+    fn grown(&mut self, a: Slot, b: Slot) -> Option<Slot> {
+        if a.is_str() && b.is_str() && a != b && self.atoms.is_builder(a.payload()) {
+            let long = self.atoms.byte_len(a.payload()) + self.atoms.byte_len(b.payload());
+            if long > crate::ops::MAX_STRING_LEN {
+                return None;
+            }
+            self.atoms.push_in_place(a.payload(), b.payload());
+            return Some(a);
+        }
+        let v = self.joined(a, b)?;
+        self.atoms.set_builder(v.payload());
+        Some(v)
+    }
+
+    /// An element that isn't in an array: of a typed array, or one that neither the array nor what it inherits from
+    /// has.
+    #[inline(never)]
+    fn element_beyond(&mut self, id: Id, i: usize) -> Option<Slot> {
+        let o = &self.heap[id as usize];
+        if let Kind::Bytes(b) = &o.kind
+            && let Some(x) = b.usual_num(self, i)
+        {
+            return Some(Slot::num(x));
+        }
+        match &o.kind {
+            Kind::Bytes(b) if b.elem.has_elements() && !b.elem.is_big() => {
+                Some(b.num(self, i).map_or(Slot::UNDEF, Slot::num))
+            }
+            Kind::Array(_) if o.flags & (SPARSE | ACCESSORS) == 0 => {
+                self.elements_plain(id).then_some(Slot::UNDEF)
+            }
+            _ => None,
+        }
+    }
+
+    /// Writes an element of a typed array.
+    #[inline(never)]
+    fn set_number(&mut self, id: Id, i: usize, v: Slot) -> bool {
+        let Kind::Bytes(b) = &self.heap[id as usize].kind else {
+            return false;
+        };
+        if !b.elem.has_elements() || b.elem.is_big() || !v.is_num() {
+            return false;
+        }
+        let b = **b;
+        b.set_num(self, i, v.f());
+        true
+    }
+
+    /// An iterator over an array nothing changed the iteration of.
+    #[inline(never)]
+    fn walk(&mut self, v: Slot) -> Option<Id> {
+        let target = v.obj()?;
+        if !matches!(self.heap[target as usize].kind, Kind::Array(_)) || !self.array_walked(target)
+        {
+            return None;
+        }
+        let it = Kind::ArrayIter { target, pos: 0, kind: IterKind::Values };
+        Some(self.alloc(Obj::new(Some(self.realm.iter_proto), it)))
+    }
+
+    /// Whether closing an iterator does nothing.
+    fn closes_quietly(&self, it: Slot) -> bool {
+        match it.obj() {
+            Some(id) => matches!(self.heap[id as usize].kind, Kind::ArrayIter { .. }),
+            None => !it.is_lbl(),
+        }
+    }
+
+    /// The innermost frame ran a built-in's callback that returned `r`: sets its receiver and parameters to those of
+    /// the callback's next call, if it is one of the usual ones.
+    #[inline(never)]
+    fn called_again(&mut self, func: &FuncProto, r: Slot) -> bool {
+        let [.., caller, f] = &self.frames[..] else {
+            return false;
+        };
+        let FrameKind::Native(op, _) = caller.kind else {
+            return false;
+        };
+        if !matches!(op, NativeOp::ArrayEach | NativeOp::SortWith | NativeOp::ArrayReduce) {
+            return false;
+        }
+        let (argc, params) = (call_arguments(op), func.nparams as usize);
+        // One unit for the built-in's step, one for the call.
+        if self.budget.get() <= 2 || self.suspend_wanted || func.needs_extra && argc > params {
+            return false;
+        }
+        let (base, handlers) = (f.base, f.hbase as usize);
+        let Some((this, args)) = next_call(self, op, caller.base, r) else {
+            return false;
+        };
+        *self.budget.get_mut() -= 2;
+        self.handlers.truncate(handlers);
+        if !func.is_arrow {
+            self.stack[base - 1] = this;
+        }
+        let locals = &mut self.stack[base..base + func.nlocals as usize];
+        // Few, mostly: no call for them.
+        for local in &mut *locals {
+            *local = Slot::UNDEF;
+        }
+        for (local, arg) in locals[..params].iter_mut().zip(&args[..argc]) {
+            *local = *arg;
+        }
+        true
+    }
+
+    /// A date's time, or a number, and how many of the two were dates.
+    #[inline(always)]
+    fn time_or_number(&self, v: Slot) -> Option<(f64, i32)> {
+        if v.is_num() {
+            return Some((v.f(), 0));
+        }
+        let o = &self.heap[v.obj()? as usize];
+        let Kind::Date(t) = o.kind else { return None };
+        (o.props.is_empty() && o.proto() == Some(self.realm.std.date)).then_some((t, 1))
+    }
+
+    /// The result of an operator on dates that convert as they came (see `Vm::date_op`).
+    #[inline(never)]
+    fn times(&mut self, op: Arith, a: Slot, b: Slot, plain: &mut bool) -> Option<Slot> {
+        self.times_here(op, a, b, plain)
+    }
+
+    #[inline(always)]
+    fn times_here(&mut self, op: Arith, a: Slot, b: Slot, plain: &mut bool) -> Option<Slot> {
+        if matches!(op, Arith::Add | Arith::StrictEq | Arith::StrictNe) {
+            return None;
+        }
+        let ((x, n), (y, m)) = (self.time_or_number(a)?, self.time_or_number(b)?);
+        if n + m == 0 || self.budget.get() <= n + m {
+            return None;
+        }
+        if !*plain {
+            *plain = self.dates_are_plain();
+        }
+        if !*plain {
+            return None;
+        }
+        *self.budget.get_mut() -= n + m;
+        self.host.meter.fuel += n + m;
+        Some(arith_num(op, x, y))
+    }
+
+    /// The property a string names, of an object that keeps its properties like a record.
+    #[inline(never)]
+    fn read_named(&mut self, id: Id, s: Slot) -> Option<Slot> {
+        if !matches!(
+            self.heap[id as usize].kind,
+            Kind::Ordinary | Kind::Array(_) | Kind::Closure(_)
+        ) {
+            return None;
+        }
+        let key = self.atoms.intern_id(s.payload());
+        if key == self.names.length || key == self.names.stack {
+            return None;
+        }
+        self.ic_read_at(&AtomicU32::new(0), id, key)
+    }
+
+    #[inline(never)]
+    fn write_named(&mut self, id: Id, s: Slot, v: Slot) -> bool {
+        if !matches!(self.heap[id as usize].kind, Kind::Ordinary) {
+            return false;
+        }
+        let key = self.atoms.intern_id(s.payload());
+        self.write_data(&AtomicU32::new(0), id, key, v)
+    }
+
+    /// Writes a property of a record: one it has, or a new one that no prototype has a say in.
+    #[inline(never)]
+    fn write_data(&mut self, ic: &AtomicU32, id: Id, key: Atom, v: Slot) -> bool {
+        let holds = v.obj().is_some();
+        // Without a live session an object in an object may close a circle, which is an error.
+        if v.is_lbl() || v.is_uninit() || holds && self.live.is_none() {
+            return false;
+        }
+        if holds {
+            self.heap.mark_contained_slot(v);
+        }
+        self.ic_write_at(ic, id, key, v) || self.add_data(id, key, v)
+    }
+
+    fn add_data(&mut self, id: Id, key: Atom, v: Slot) -> bool {
+        let o = &self.heap[id as usize];
+        if !matches!(o.kind, Kind::Ordinary)
+            || o.flags != 0
+            || id == self.realm.global_this
+            || id == self.realm.iter_proto
+            || o.props.find(key, &self.shapes).is_some()
+        {
+            return false;
+        }
+        let mut above = o.proto();
+        let mut links = 0;
+        while let Some(p) = above {
+            let p = &self.heap[p as usize];
+            // As in `ic_read`: the built-in objects have no key the program made up.
+            let lacks = matches!(p.props, Props::Shared(_))
+                && self.atoms.base_atoms > 0
+                && key >= self.atoms.base_atoms
+                || p.props.find(key, &self.shapes).is_none();
+            if !matches!(p.kind, Kind::Ordinary) || !lacks {
+                return false;
+            }
+            above = self.climb(&mut links, p.proto());
+        }
+        self.heap[id as usize].props.add_slot(key, v, &mut self.shapes);
+        true
+    }
+
+    /// Runs the innermost frame, and those it calls, as far as this loop goes. An error is one the instruction before
+    /// the frame's `pc` threw.
+    #[inline(never)]
+    pub(super) fn run_hot(
+        &mut self,
+        func: &mut Option<Arc<FuncProto>>,
+        others: &mut Protos,
+    ) -> Result<Stop, Value> {
+        'frame: loop {
+            let fi = self.frames.len() - 1;
+            let f = &self.frames[fi];
+            if matches!(f.kind, FrameKind::Native(..)) {
+                return Ok(Stop::Other);
+            }
+            others.switch(func, &f.func);
+            let Some(func) = func.as_deref() else {
+                return Ok(Stop::Other);
+            };
+            let code: &[Op] = &func.code;
+            let base = f.base;
+            // What is left of the code: cheaper to step through than a place in it, see `pc!`.
+            let Some(ahead) = code.get(f.pc..) else {
+                return Ok(Stop::Other);
+            };
+            let mut ahead = ahead.iter();
+            // The frame's locals and operands and some room, all of it readable: `sp` says where the operands end.
+            let mut sp = self.stack.len() - base;
+            make_room(&mut self.stack);
+            let mut st = &mut self.stack[base..];
+            // Whether dates still convert as they came; looked up again after anything that could change it.
+            let mut plain = false;
+            let mut scope = None;
+
+            // Where the next instruction is.
+            macro_rules! pc {
+                () => {
+                    code.len() - ahead.as_slice().len()
+                };
+            }
+            macro_rules! jump {
+                ($t:expr) => {
+                    ahead = code[$t as usize..].iter()
+                };
+            }
+            // Runs what needs the VM whole, and takes the frame's part of the stack up again.
+            macro_rules! vm {
+                ($e:expr) => {{
+                    let r = $e;
+                    st = &mut self.stack[base..];
+                    r
+                }};
+            }
+            // The same for what looks at how long the stack is.
+            macro_rules! synced {
+                ($e:expr) => {{
+                    self.stack.truncate(base + sp);
+                    let r = $e;
+                    sp = self.stack.len() - base;
+                    make_room(&mut self.stack);
+                    st = &mut self.stack[base..];
+                    r
+                }};
+            }
+            // An object is made, or the run is over its limit of them.
+            macro_rules! made {
+                ($id:expr) => {
+                    if $id == Id::MAX {
+                        self.stack.truncate(base + sp);
+                        self.frames[fi].pc = pc!();
+                        return Err(Value::Undef);
+                    }
+                };
+            }
+            macro_rules! put {
+                ($v:expr) => {{
+                    let v = $v;
+                    if let Some(top) = st.get_mut(sp) {
+                        *top = v;
+                        sp += 1;
+                        continue;
+                    }
+                }};
+            }
+            macro_rules! two {
+                () => {
+                    (st[sp - 2], st[sp - 1])
+                };
+            }
+            // Replaces the upper two operands.
+            macro_rules! put2 {
+                ($v:expr) => {{
+                    st[sp - 2] = $v;
+                    sp -= 1;
+                    continue;
+                }};
+            }
+            macro_rules! numbers {
+                ($x:ident, $y:ident => $r:expr) => {{
+                    let (a, b) = two!();
+                    if a.is_num() && b.is_num() {
+                        let ($x, $y) = (a.f(), b.f());
+                        put2!($r);
+                    }
+                }};
+            }
+            macro_rules! times {
+                ($op:expr, $a:expr, $b:expr) => {
+                    vm!(self.times($op, $a, $b, &mut plain))
+                };
+            }
+            macro_rules! ordered {
+                ($op:expr, $o:tt) => {{
+                    numbers!(x, y => Slot::bool(x $o y));
+                    let (a, b) = two!();
+                    if let Some(r) = vm!(self.compared($op, a, b, &mut plain)) {
+                        put2!(r);
+                    }
+                }};
+            }
+            // A string on its way out of a local is no longer the local's alone.
+            macro_rules! seen {
+                ($v:expr) => {{
+                    let v = $v;
+                    if v.is_str() {
+                        self.atoms.clear_builder(v.payload());
+                    }
+                    v
+                }};
+            }
+            macro_rules! local {
+                ($i:expr) => {
+                    st[$i as usize]
+                };
+            }
+            // Charges a jump back, unless something waits for one.
+            macro_rules! back {
+                () => {{
+                    let free = self.budget.get() > 1 && !self.suspend_wanted;
+                    if free {
+                        *self.budget.get_mut() -= 1;
+                    }
+                    free
+                }};
+            }
+            macro_rules! element {
+                ($arr:expr, $n:expr) => {
+                    match ($arr.obj(), fast_index($n)) {
+                        (Some(id), Some(i)) => match &self.heap[id as usize].kind {
+                            Kind::Array(items) if i < items.len() => {
+                                Some(items[i]).filter(|s| !s.is_uninit())
+                            }
+                            Kind::Array(_) | Kind::Bytes(_) => vm!(self.element_beyond(id, i)),
+                            _ => None,
+                        },
+                        _ => None,
+                    }
+                };
+            }
+            // Writes an element an array has, or its next.
+            macro_rules! set_element {
+                ($arr:expr, $n:expr, $v:expr) => {
+                    'set: {
+                        let v: Slot = $v;
+                        let (Some(id), Some(i)) = ($arr.obj(), fast_index($n)) else {
+                            break 'set false;
+                        };
+                        if v.is_lbl() || v.obj().is_some() && self.live.is_none() {
+                            break 'set false;
+                        }
+                        let o = &self.heap[id as usize];
+                        let Kind::Array(items) = &o.kind else {
+                            break 'set vm!(self.set_number(id, i, v));
+                        };
+                        if o.flags != 0 {
+                            break 'set false;
+                        }
+                        let (n, has) = (items.len(), items.get(i).is_some_and(|v| !v.is_uninit()));
+                        if has {
+                            if let Kind::Array(items) = &mut self.heap[id as usize].kind {
+                                items[i] = v;
+                            }
+                        } else if i != n || !vm!(self.array_append_slot(id, i, v)) {
+                            break 'set false;
+                        }
+                        self.heap.mark_contained_slot(v);
+                        true
+                    }
+                };
+            }
+            // `Math.max` and its like: what a name gives, and at once the method that is read of it.
+            macro_rules! method_of {
+                ($v:expr) => {
+                    if let Some(&Op::GetMethod(a, slot)) = ahead.as_slice().first()
+                        && sp + 1 < st.len()
+                        && let Some(f) =
+                            vm!(self.method_known(&func.ic_slots()[slot as usize], $v, a))
+                    {
+                        (st[sp], st[sp + 1]) = (f, $v);
+                        sp += 2;
+                        ahead.next();
+                        continue;
+                    }
+                };
+            }
+            macro_rules! branch {
+                ($r:expr, $t:expr) => {{
+                    let r: bool = $r;
+                    if !r {
+                        jump!($t);
+                    }
+                    continue;
+                }};
+            }
+
+            loop {
+                let Some(&op) = ahead.next() else {
+                    return Ok(Stop::Other);
+                };
+                // An arm that is done goes on with the next instruction. One that isn't has changed nothing.
+                match op {
+                    // With it every instruction has its place in the table, and none is checked against its end.
+                    Op::Nop => continue,
+                    Op::Pop => {
+                        sp -= 1;
+                        continue;
+                    }
+                    Op::Dup => put!(seen!(st[sp - 1])),
+                    Op::Dup2 => {
+                        let (a, b) = two!();
+                        if sp + 2 <= st.len() {
+                            st[sp] = a;
+                            st[sp + 1] = b;
+                            sp += 2;
+                            continue;
+                        }
+                    }
+                    Op::Swap => {
+                        let (a, b) = two!();
+                        (st[sp - 2], st[sp - 1]) = (b, a);
+                        continue;
+                    }
+                    Op::Undef => put!(Slot::UNDEF),
+                    Op::Null => put!(Slot::NULL),
+                    Op::True => put!(Slot::TRUE),
+                    Op::False => put!(Slot::FALSE),
+                    Op::Uninit => put!(Slot::UNINIT),
+                    Op::Int(i) => put!(Slot::finite(i as f64)),
+                    Op::Const(i) => put!(self.consts[i as usize]),
+                    Op::GetLocal(i) => put!(seen!(local!(i))),
+                    Op::GetLocal2(a, b) => {
+                        if sp + 2 <= st.len() {
+                            st[sp] = seen!(local!(a));
+                            st[sp + 1] = seen!(local!(b));
+                            sp += 2;
+                            continue;
+                        }
+                    }
+                    Op::SetLocal(i) => {
+                        sp -= 1;
+                        local!(i) = st[sp];
+                        continue;
+                    }
+                    Op::GetLocalChk(i, _) => {
+                        let v = local!(i);
+                        if !v.is_uninit() {
+                            put!(seen!(v));
+                        }
+                    }
+                    Op::NewCell(i) => {
+                        let c = vm!(self.new_cell());
+                        local!(i) = Slot(c);
+                        continue;
+                    }
+                    Op::GetCell(i) => {
+                        put!(self.cells.get(local!(i).0 as usize).copied().unwrap_or(Slot::UNINIT))
+                    }
+                    Op::GetCellChk(i, _) => {
+                        if let Some(&v) = self.cells.get(local!(i).0 as usize)
+                            && !v.is_uninit()
+                        {
+                            put!(v);
+                        }
+                    }
+                    Op::SetCell(i) => {
+                        if !self.heap.marking
+                            && let Some(cell) = self.cells.get_mut(local!(i).0 as usize)
+                        {
+                            sp -= 1;
+                            *cell = st[sp];
+                            continue;
+                        }
+                    }
+                    Op::GetUpval(i) => {
+                        put!(self.cells[self.frames[fi].upvals[i as usize] as usize])
+                    }
+                    Op::GetUpvalChk(i, _) => {
+                        let v = self.cells[self.frames[fi].upvals[i as usize] as usize];
+                        if !v.is_uninit() {
+                            put!(v);
+                        }
+                    }
+                    Op::SetUpval(i) => {
+                        if !self.heap.marking {
+                            sp -= 1;
+                            self.cells[self.frames[fi].upvals[i as usize] as usize] = st[sp];
+                            continue;
+                        }
+                    }
+                    Op::ScopeGet(slot, unit) => {
+                        let scope = match scope {
+                            Some(scope) => scope,
+                            None => *scope.insert(vm!(self.closure_scope(base))),
+                        };
+                        if let Some(v) = self.scope_values.get(unit, scope, slot) {
+                            method_of!(v);
+                            put!(v);
+                        }
+                        if sp < st.len() {
+                            self.frames[fi].pc = pc!();
+                            plain = false;
+                            match synced!(self.read_scope(unit, scope, slot, false)) {
+                                Ok(v) => put!(Slot::pack(v)),
+                                Err(e) => {
+                                    self.stack.truncate(base + sp);
+                                    return Err(e);
+                                }
+                            }
+                        }
+                    }
+                    Op::GetGlobal(g) => {
+                        let v = Slot::pack(self.globals[g as usize]);
+                        if !v.is_uninit() {
+                            method_of!(v);
+                            put!(v);
+                        }
+                    }
+                    Op::This => {
+                        let v = vm!(self.stack[base - 1]);
+                        put!(v);
+                    }
+
+                    Op::GetProp(a, slot) => {
+                        let o = st[sp - 1];
+                        if let Some(v) = vm!(self.read_known(func, slot as usize, o, a)) {
+                            st[sp - 1] = v;
+                            continue;
+                        }
+                    }
+                    Op::GetPropLocal(packed, a) => {
+                        let o = local!(packed & 0xffff);
+                        if let Some(v) = vm!(self.read_known(func, (packed >> 16) as usize, o, a)) {
+                            put!(v);
+                        }
+                    }
+                    Op::SetProp(a, slot) => {
+                        let (o, v) = two!();
+                        if let Some(id) = o.obj()
+                            && vm!(self.write_data(&func.ic_slots()[slot as usize], id, a, v))
+                        {
+                            plain = false;
+                            put2!(v);
+                        }
+                    }
+                    Op::DefineField(a) => {
+                        let (o, v) = two!();
+                        if let Some(id) = o.obj() {
+                            vm!(self.define_slot(id, a, v));
+                            sp -= 1;
+                            continue;
+                        }
+                    }
+                    Op::GetElem => {
+                        let (o, k) = two!();
+                        if k.is_num() {
+                            if let Some(v) = element!(o, k.f()) {
+                                put2!(v);
+                            }
+                        } else if k.is_str()
+                            && let Some(id) = o.obj()
+                            && let Some(v) = vm!(self.read_named(id, k))
+                        {
+                            put2!(v);
+                        }
+                    }
+                    Op::GetElemLocalInt(arr, index) => {
+                        if let Some(v) = element!(local!(arr), f64::from(index)) {
+                            put!(v);
+                        }
+                    }
+                    Op::GetElemLocalOff(off, arr, idx) => {
+                        let (o, k) = (local!(arr), local!(idx));
+                        if k.is_num() {
+                            if let Some(v) = element!(o, k.f() + f64::from(off)) {
+                                put!(v);
+                            }
+                        } else if k.is_str()
+                            && off == 0
+                            && let Some(id) = o.obj()
+                            && let Some(v) = vm!(self.read_named(id, k))
+                        {
+                            put!(v);
+                        }
+                    }
+                    Op::SetElem | Op::SetElemDrop => {
+                        let (o, k, v) = (st[sp - 3], st[sp - 2], st[sp - 1]);
+                        let done = if k.is_num() {
+                            set_element!(o, k.f(), v)
+                        } else if k.is_str()
+                            && let Some(id) = o.obj()
+                        {
+                            plain = false;
+                            vm!(self.write_named(id, k, v))
+                        } else {
+                            false
+                        };
+                        if done {
+                            sp -= 3;
+                            if matches!(op, Op::SetElem) {
+                                st[sp] = v;
+                                sp += 1;
+                            }
+                            continue;
+                        }
+                    }
+                    Op::PrepElemLocalOff(off, arr, idx) => {
+                        let (o, k) = (local!(arr), local!(idx));
+                        if k.is_num()
+                            && sp + 2 <= st.len()
+                            && let Some(id) = o.obj()
+                            && matches!(
+                                self.heap[id as usize].kind,
+                                Kind::Bytes(_) | Kind::Array(_) | Kind::Ordinary
+                            )
+                        {
+                            st[sp] = o;
+                            st[sp + 1] =
+                                if off == 0 { k } else { Slot::num(k.f() + f64::from(off)) };
+                            sp += 2;
+                            continue;
+                        }
+                    }
+                    Op::SetElemLocalOff(off, arr, idx) => {
+                        let (o, k, v) = (local!(arr), local!(idx), st[sp - 1]);
+                        let done = if k.is_num() {
+                            set_element!(o, k.f() + f64::from(off), v)
+                        } else if k.is_str()
+                            && off == 0
+                            && let Some(id) = o.obj()
+                        {
+                            plain = false;
+                            vm!(self.write_named(id, k, v))
+                        } else {
+                            false
+                        };
+                        if done {
+                            sp -= 1;
+                            continue;
+                        }
+                    }
+                    Op::GetMethod(a, slot) => {
+                        let o = st[sp - 1];
+                        if sp < st.len()
+                            && let Some(f) =
+                                vm!(self.method_known(&func.ic_slots()[slot as usize], o, a))
+                        {
+                            st[sp - 1] = f;
+                            st[sp] = o;
+                            sp += 1;
+                            continue;
+                        }
+                    }
+
+                    Op::NewObject(n) => {
+                        if sp < st.len() {
+                            let id = vm!(self.new_object_op());
+                            made!(id);
+                            if n != 0 {
+                                self.heap[id as usize].props.reserve_exact(n as usize);
+                            }
+                            st[sp] = Slot::pack(Value::Obj(id));
+                            sp += 1;
+                            continue;
+                        }
+                    }
+                    Op::NewArray(n) => {
+                        if sp < st.len() {
+                            let id = synced!(self.new_array_from_stack(n as usize));
+                            made!(id);
+                            st[sp] = Slot::pack(Value::Obj(id));
+                            sp += 1;
+                            continue;
+                        }
+                    }
+                    Op::ToAddend => {
+                        let v = st[sp - 1];
+                        if v.is_str() || v.is_num() {
+                            continue;
+                        }
+                    }
+                    // Without room the error is raised where the place of this instruction is known.
+                    Op::Concat(n) if self.atoms.bufs_len() < self.gc.max_strings as usize => {
+                        let n = n as usize;
+                        let from = &st[sp - n..sp];
+                        let mut buf = [0; 192];
+                        if let Some(len) = self.atoms.write_parts(from, &mut buf)
+                            && let Ok(text) = std::str::from_utf8(&buf[..len])
+                            && let Ok(id) = vm!(self.string_of_str_checked(text))
+                        {
+                            sp -= n;
+                            put!(Slot::pack(Value::Str(id)));
+                        }
+                        let from = &st[sp - n..sp];
+                        if from.iter().all(|p| p.is_str()) {
+                            let mut parts = std::mem::take(&mut self.concat_parts);
+                            parts.extend(from.iter().map(|p| p.payload()));
+                            let long: usize = parts.iter().map(|p| self.atoms.byte_len(*p)).sum();
+                            let v = if long <= crate::ops::MAX_STRING_LEN {
+                                vm!(self.concat_strs_checked(&parts))
+                            } else {
+                                Value::Uninit
+                            };
+                            parts.clear();
+                            self.concat_parts = parts;
+                            if let Value::Str(_) = v {
+                                sp -= n;
+                                put!(Slot::pack(v));
+                            }
+                        }
+                    }
+                    Op::WriteKey => {
+                        let (o, k) = two!();
+                        if (k.is_str() || k.is_num())
+                            && let Some(id) = o.obj()
+                            && matches!(
+                                self.heap[id as usize].kind,
+                                Kind::Ordinary | Kind::Array(_) | Kind::Bytes(_)
+                            )
+                        {
+                            continue;
+                        }
+                    }
+                    Op::ToKey => {
+                        let k = st[sp - 1];
+                        if k.is_str() || k.is_num() {
+                            continue;
+                        }
+                    }
+
+                    Op::Add => {
+                        numbers!(x, y => Slot::num(x + y));
+                        let (a, b) = two!();
+                        if let Some(v) = vm!(self.joined(a, b)) {
+                            put2!(v);
+                        }
+                    }
+                    Op::Sub => {
+                        numbers!(x, y => Slot::num(x - y));
+                        let (a, b) = two!();
+                        if let Some(r) = times!(Arith::Sub, a, b) {
+                            put2!(r);
+                        }
+                    }
+                    Op::Mul => numbers!(x, y => Slot::num(x * y)),
+                    Op::Div => numbers!(x, y => Slot::num(x / y)),
+                    Op::Mod => numbers!(x, y => arith_num(Arith::Mod, x, y)),
+                    Op::BitAnd => {
+                        numbers!(x, y => Slot::finite((to_i32(x) & to_i32(y)) as f64))
+                    }
+                    Op::BitOr => {
+                        numbers!(x, y => Slot::finite((to_i32(x) | to_i32(y)) as f64))
+                    }
+                    Op::BitXor => {
+                        numbers!(x, y => Slot::finite((to_i32(x) ^ to_i32(y)) as f64))
+                    }
+                    Op::Shl => {
+                        numbers!(x, y => Slot::finite(to_i32(x).wrapping_shl(to_i32(y) as u32) as f64))
+                    }
+                    Op::Shr => {
+                        numbers!(x, y => Slot::finite(to_i32(x).wrapping_shr(to_i32(y) as u32) as f64))
+                    }
+                    Op::UShr => numbers!(x, y => {
+                        Slot::finite((to_i32(x) as u32).wrapping_shr(to_i32(y) as u32) as f64)
+                    }),
+                    Op::BitNot => {
+                        let a = st[sp - 1];
+                        if a.is_num() {
+                            st[sp - 1] = Slot::finite(!to_i32(a.f()) as f64);
+                            continue;
+                        }
+                    }
+                    Op::Lt => ordered!(Arith::Lt, <),
+                    Op::Le => ordered!(Arith::Le, <=),
+                    Op::Gt => ordered!(Arith::Gt, >),
+                    Op::Ge => ordered!(Arith::Ge, >=),
+                    Op::StrictEq | Op::StrictNe => {
+                        let (a, b) = two!();
+                        if let Some(r) = same(&self.heap, &self.atoms, a, b) {
+                            put2!(Slot::bool(r == matches!(op, Op::StrictEq)));
+                        }
+                    }
+                    Op::Eq | Op::Ne => {
+                        let (a, b) = two!();
+                        if let Some(r) = alike(&self.heap, &self.atoms, a, b) {
+                            put2!(Slot::bool(r == matches!(op, Op::Eq)));
+                        }
+                    }
+                    Op::AddI(k) => {
+                        let a = st[sp - 1];
+                        if a.is_num() {
+                            st[sp - 1] = Slot::num(a.f() + f64::from(k));
+                            continue;
+                        }
+                    }
+                    Op::SubI(k) => {
+                        let a = st[sp - 1];
+                        if a.is_num() {
+                            st[sp - 1] = Slot::num(a.f() - f64::from(k));
+                            continue;
+                        }
+                    }
+                    Op::MulI(k) => {
+                        let a = st[sp - 1];
+                        if a.is_num() {
+                            st[sp - 1] = Slot::num(a.f() * f64::from(k));
+                            continue;
+                        }
+                    }
+                    Op::DivI(k) => {
+                        let a = st[sp - 1];
+                        if a.is_num() {
+                            st[sp - 1] = Slot::num(a.f() / f64::from(k));
+                            continue;
+                        }
+                    }
+                    Op::ArithI(op, k) => {
+                        let a = st[sp - 1];
+                        if a.is_num() {
+                            st[sp - 1] = arith_num(op, a.f(), f64::from(k));
+                            continue;
+                        }
+                    }
+                    Op::ArithLocals(op, a, b) => {
+                        let (a, b) = (local!(a), local!(b));
+                        if a.is_num() && b.is_num() {
+                            put!(arith_num(op, a.f(), b.f()));
+                        } else if let Some(r) = vm!(self.compared(op, a, b, &mut plain)) {
+                            put!(r);
+                        }
+                    }
+                    Op::ArithLocalR(op, b) => {
+                        let (a, b) = (st[sp - 1], local!(b));
+                        if a.is_num() && b.is_num() {
+                            st[sp - 1] = arith_num(op, a.f(), b.f());
+                            continue;
+                        } else if let Some(r) = vm!(self.compared(op, a, b, &mut plain)) {
+                            st[sp - 1] = r;
+                            continue;
+                        }
+                    }
+                    Op::ArithLocalL(op, a) => {
+                        let (a, b) = (local!(a), st[sp - 1]);
+                        if a.is_num() && b.is_num() {
+                            st[sp - 1] = arith_num(op, a.f(), b.f());
+                            continue;
+                        } else if let Some(r) = vm!(self.compared(op, a, b, &mut plain)) {
+                            st[sp - 1] = r;
+                            continue;
+                        }
+                    }
+                    Op::Neg => {
+                        let a = st[sp - 1];
+                        if a.is_num() {
+                            st[sp - 1] = Slot::num(-a.f());
+                            continue;
+                        }
+                    }
+                    Op::ToNumber | Op::ToNumeric => {
+                        if st[sp - 1].is_num() {
+                            continue;
+                        }
+                    }
+                    Op::Inc => {
+                        let a = st[sp - 1];
+                        if a.is_num() {
+                            st[sp - 1] = Slot::num(a.f() + 1.0);
+                            continue;
+                        }
+                    }
+                    Op::Dec => {
+                        let a = st[sp - 1];
+                        if a.is_num() {
+                            st[sp - 1] = Slot::num(a.f() - 1.0);
+                            continue;
+                        }
+                    }
+                    Op::Not => {
+                        let v = st[sp - 1];
+                        if let Some(r) = text_truth(&self.atoms, v) {
+                            st[sp - 1] = Slot::bool(!r);
+                            continue;
+                        }
+                    }
+                    Op::ToStr => {
+                        if st[sp - 1].is_str() {
+                            continue;
+                        }
+                    }
+                    Op::AddLocal(i) => {
+                        let (a, b) = (local!(i), st[sp - 1]);
+                        if a.is_num() && b.is_num() {
+                            local!(i) = Slot::num(a.f() + b.f());
+                            sp -= 1;
+                            continue;
+                        } else if let Some(v) = vm!(self.grown(a, b)) {
+                            local!(i) = v;
+                            sp -= 1;
+                            continue;
+                        }
+                    }
+                    Op::AddLocalI(i, k) => {
+                        let v = local!(i);
+                        if v.is_num() {
+                            local!(i) = Slot::num(v.f() + f64::from(k));
+                            continue;
+                        }
+                    }
+                    Op::SubLocalI(i, k) => {
+                        let v = local!(i);
+                        if v.is_num() {
+                            local!(i) = Slot::num(v.f() - f64::from(k));
+                            continue;
+                        }
+                    }
+                    Op::IncLocal(i) => {
+                        let v = local!(i);
+                        if v.is_num() {
+                            local!(i) = Slot::num(v.f() + 1.0);
+                            continue;
+                        }
+                    }
+                    Op::DecLocal(i) => {
+                        let v = local!(i);
+                        if v.is_num() {
+                            local!(i) = Slot::num(v.f() - 1.0);
+                            continue;
+                        }
+                    }
+                    Op::ForLoopLt(ab, t) | Op::ForLoopLe(ab, t) => {
+                        let (i, n) = (local!(ab & 0xffff), local!(ab >> 16));
+                        if i.is_num() && n.is_num() && back!() {
+                            let next = i.f() + 1.0;
+                            local!(ab & 0xffff) = Slot::num(next);
+                            let on =
+                                next < n.f() || matches!(op, Op::ForLoopLe(..)) && next <= n.f();
+                            if on {
+                                jump!(t);
+                            }
+                            continue;
+                        }
+                    }
+                    Op::LocalStore(kind, x, y) => {
+                        let a = local!(x >> 16);
+                        let r = if kind < bc::LOCAL_OP_GET_ELEM {
+                            let b = local!(y);
+                            if a.is_num() && b.is_num() {
+                                let (a, b) = (a.f(), b.f());
+                                Some(Slot::num(match kind {
+                                    bc::LOCAL_OP_ADD => a + b,
+                                    bc::LOCAL_OP_SUB => a - b,
+                                    bc::LOCAL_OP_MUL => a * b,
+                                    _ => a / b,
+                                }))
+                            } else {
+                                match kind {
+                                    bc::LOCAL_OP_SUB => times!(Arith::Sub, a, b),
+                                    _ => None,
+                                }
+                            }
+                        } else if kind == bc::LOCAL_OP_GET_ELEM {
+                            let k = local!(y & 0xffff);
+                            if k.is_num() {
+                                element!(a, k.f() + f64::from((y >> 16) as u8))
+                            } else if k.is_str()
+                                && (y >> 16) as u8 == 0
+                                && let Some(id) = a.obj()
+                            {
+                                vm!(self.read_named(id, k))
+                            } else {
+                                None
+                            }
+                        } else {
+                            let k = f64::from(y as i32);
+                            a.is_num().then(|| {
+                                let a = a.f();
+                                Slot::num(match kind {
+                                    bc::LOCAL_OP_ADD_I => a + k,
+                                    bc::LOCAL_OP_SUB_I => a - k,
+                                    bc::LOCAL_OP_SUB_IMM => k - a,
+                                    bc::LOCAL_OP_MUL_I => a * k,
+                                    _ => a / k,
+                                })
+                            })
+                        };
+                        if let Some(r) = r {
+                            local!(x as u8) = r;
+                            continue;
+                        }
+                    }
+
+                    Op::Jump(t) => {
+                        if t as usize >= pc!() || back!() {
+                            jump!(t);
+                            continue;
+                        }
+                    }
+                    Op::JumpIfFalse(t) => {
+                        let v = st[sp - 1];
+                        if let Some(r) = text_truth(&self.atoms, v) {
+                            sp -= 1;
+                            branch!(r, t);
+                        }
+                    }
+                    Op::JumpIfTrue(t) => {
+                        let v = st[sp - 1];
+                        if let Some(r) = text_truth(&self.atoms, v)
+                            && (!r || t as usize >= pc!() || back!())
+                        {
+                            sp -= 1;
+                            branch!(!r, t);
+                        }
+                    }
+                    Op::JumpUnless(cmp, t) => {
+                        let (a, b) = two!();
+                        if a.is_num() && b.is_num() {
+                            sp -= 2;
+                            branch!(compare(cmp, a.f(), b.f()), t);
+                        }
+                        if let Some(r) = vm!(self.compared(cmp, a, b, &mut plain)) {
+                            sp -= 2;
+                            branch!(r == Slot::TRUE, t);
+                        }
+                    }
+                    Op::JumpUnlessI(cmp, k, t) => {
+                        let a = st[sp - 1];
+                        if a.is_num() {
+                            sp -= 1;
+                            branch!(compare(cmp, a.f(), f64::from(k)), t);
+                        }
+                    }
+                    Op::JumpIfFalseLtLocal(ab, t) => {
+                        let (a, b) = (local!(ab & 0xffff), local!(ab >> 16));
+                        if a.is_num() && b.is_num() {
+                            branch!(a.f() < b.f(), t);
+                        }
+                        if let Some(r) = vm!(self.compared(Arith::Lt, a, b, &mut plain)) {
+                            branch!(r == Slot::TRUE, t);
+                        }
+                    }
+                    Op::JumpIfFalseLeLocal(ab, t) => {
+                        let (a, b) = (local!(ab & 0xffff), local!(ab >> 16));
+                        if a.is_num() && b.is_num() {
+                            branch!(a.f() <= b.f(), t);
+                        }
+                        if let Some(r) = vm!(self.compared(Arith::Le, a, b, &mut plain)) {
+                            branch!(r == Slot::TRUE, t);
+                        }
+                    }
+                    Op::JumpIfFalseKeep(t) | Op::JumpIfTrueKeep(t) => {
+                        let v = st[sp - 1];
+                        if let Some(r) = text_truth(&self.atoms, v) {
+                            if r == matches!(op, Op::JumpIfTrueKeep(_)) {
+                                jump!(t);
+                            } else {
+                                sp -= 1;
+                            }
+                            continue;
+                        }
+                    }
+                    Op::JumpIfNotNullishKeep(t) => {
+                        let v = st[sp - 1];
+                        if !v.is_lbl() {
+                            if v.is_nullish() {
+                                sp -= 1;
+                            } else {
+                                jump!(t);
+                            }
+                            continue;
+                        }
+                    }
+                    Op::JumpIfNotUndef(t) => {
+                        let v = st[sp - 1];
+                        if !v.is_lbl() {
+                            branch!(v.is_undef(), t);
+                        }
+                    }
+                    Op::OptChain(t) => {
+                        let v = st[sp - 1];
+                        if !v.is_lbl() {
+                            if v.is_nullish() {
+                                st[sp - 1] = Slot::UNDEF;
+                                jump!(t);
+                            }
+                            continue;
+                        }
+                    }
+                    Op::PushCatch(t) | Op::PushFinally(t) => {
+                        self.handlers.push(Handler { pc: t, sp: sp as u32 });
+                        continue;
+                    }
+                    Op::PopTry => {
+                        if self.handlers.len() > self.frames[fi].hbase as usize {
+                            self.handlers.pop();
+                        }
+                        continue;
+                    }
+                    Op::GetIter(slot, _) => {
+                        let from = st[sp - 1];
+                        if let Some(id) = vm!(self.walk(from)) {
+                            made!(id);
+                            sp -= 1;
+                            local!(slot) = Slot::pack(Value::Obj(id));
+                            local!(slot + 1) = Slot::UNDEF;
+                            continue;
+                        }
+                    }
+                    Op::IterClose(slot) | Op::IterCloseQuiet(slot) => {
+                        let it = local!(slot);
+                        if vm!(self.closes_quietly(it)) {
+                            local!(slot) = Slot::UNDEF;
+                            continue;
+                        }
+                    }
+                    Op::IterNext(slot, exit) => {
+                        let (it, next) = (local!(slot), local!(slot + 1));
+                        if sp < st.len()
+                            && next.is_undef()
+                            && let Some(id) = it.obj()
+                            && let Some(v) = vm!(self.next_item(id))
+                        {
+                            if v.is_uninit() {
+                                local!(slot) = Slot::UNDEF;
+                                jump!(exit);
+                            } else {
+                                st[sp] = v;
+                                sp += 1;
+                            }
+                            continue;
+                        }
+                    }
+
+                    Op::Closure(idx) => {
+                        if sp < st.len() {
+                            let id = vm!(self.make_closure(idx));
+                            made!(id);
+                            st[sp] = Slot::pack(Value::Obj(id));
+                            sp += 1;
+                            continue;
+                        }
+                    }
+                    Op::Call(argc) => {
+                        let argc = argc as usize;
+                        let at = sp - argc - 2;
+                        if self.budget.get() > NATIVE_FUEL
+                            && let Some(id) = st[at].obj()
+                            && let Kind::Native { fast, .. } = self.heap[id as usize].kind
+                            && fast != FastMath::None
+                            && let Some(v) = match (argc, two!()) {
+                                (1, (_, x)) if x.is_num() && of_number(fast, 0.0).is_some() => {
+                                    of_number(fast, x.f())
+                                }
+                                (2, (x, y))
+                                    if x.is_num()
+                                        && y.is_num()
+                                        && of_numbers(fast, 0.0, 0.0).is_some() =>
+                                {
+                                    of_numbers(fast, x.f(), y.f())
+                                }
+                                _ => vm!(self.fast_native(fast, base + at, argc)),
+                            }
+                        {
+                            *self.budget.get_mut() -= NATIVE_FUEL;
+                            self.host.meter.fuel += NATIVE_FUEL;
+                            // A sum of calls.
+                            if v.is_num()
+                                && matches!(ahead.as_slice().first(), Some(Op::Add))
+                                && let Some(x) = at.checked_sub(1).map(|i| st[i])
+                                && x.is_num()
+                            {
+                                st[at - 1] = Slot::num(x.f() + v.f());
+                                sp = at;
+                                ahead.next();
+                                continue;
+                            }
+                            st[at] = v;
+                            sp = at + 1;
+                            continue;
+                        }
+                        self.frames[fi].pc = pc!();
+                        plain = false;
+                        self.stack.truncate(base + sp);
+                        if self.call_op(argc)? {
+                            if self.park {
+                                return Ok(Stop::Parked);
+                            }
+                            continue 'frame;
+                        }
+                        sp = self.stack.len() - base;
+                        make_room(&mut self.stack);
+                        st = &mut self.stack[base..];
+                        continue;
+                    }
+                    Op::New(argc) => {
+                        self.frames[fi].pc = pc!();
+                        plain = false;
+                        self.stack.truncate(base + sp);
+                        if self.construct_op(argc as usize)? {
+                            continue 'frame;
+                        }
+                        sp = self.stack.len() - base;
+                        make_room(&mut self.stack);
+                        st = &mut self.stack[base..];
+                        continue;
+                    }
+                    Op::Return => {
+                        let v = st[sp - 1];
+                        let f = &self.frames[fi];
+                        if matches!(f.kind, FrameKind::Normal)
+                            && !f.is_base
+                            && vm!(self.called_again(func, v))
+                        {
+                            jump!(0);
+                            sp = func.nlocals as usize;
+                            plain = false;
+                            continue;
+                        }
+                        let f = &self.frames[fi];
+                        if matches!(f.kind, FrameKind::Normal) && !f.is_base {
+                            let (v, handlers) = (st[sp - 1], f.hbase as usize);
+                            self.stack.truncate(base - 2);
+                            self.stack.push(v);
+                            self.handlers.truncate(handlers);
+                            if let Some(f) = self.frames.pop() {
+                                self.retire_frame(f);
+                            }
+                            continue 'frame;
+                        }
+                    }
+                    _ => {}
+                }
+                self.stack.truncate(base + sp);
+                self.frames[fi].pc = pc!() - 1;
+                return Ok(Stop::Other);
+            }
+        }
+    }
+}
