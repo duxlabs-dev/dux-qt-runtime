@@ -1,0 +1,9 @@
+destroy 45 0,0,20,true | 25,0,20,true
+reparent 45 0,0,20,true | 25,0,20,true
+nothing 45 0,0,20,false | 5,0,20,true | 25,0,20,true
+hide 45 0,0,20,true | 25,0,20,true | 50,0,20,false
+implicit 45 0,0,50,false | 0,0,20,true | 25,0,20,true
+grid 45 0,0,20,true | 25,0,20,true
+attached 45 0,0,20,false | 0,0,20,true | 25,0,20,true
+stack 20 0,0,20,true | 5,0,20,false
+height 45 0,0,9,false | 0,0,20,true | 25,0,20,true

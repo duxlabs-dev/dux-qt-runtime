@@ -1,0 +1,37 @@
+W file:///conformance/quick/layout_anchored_changes.qml:20:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+W file:///conformance/quick/layout_anchored_changes.qml:18:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+W file:///conformance/quick/layout_anchored_changes.qml:15:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+W file:///conformance/quick/layout_anchored_changes.qml:16:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+W file:///conformance/quick/layout_anchored_changes.qml:13:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+W file:///conformance/quick/layout_anchored_changes.qml:11:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 0
+W file:///conformance/quick/layout_anchored_changes.qml:18:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+W file:///conformance/quick/layout_anchored_changes.qml:13:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+W file:///conformance/quick/layout_anchored_changes.qml:11:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 1
+W file:///conformance/quick/layout_anchored_changes.qml:13:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+W file:///conformance/quick/layout_anchored_changes.qml:11:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 2
+W file:///conformance/quick/layout_anchored_changes.qml:13:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 3
+W file:///conformance/quick/layout_anchored_changes.qml:13:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 4
+W file:///conformance/quick/layout_anchored_changes.qml:13:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 5
+step 6
+W file:///conformance/quick/layout_anchored_changes.qml:13:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 7
+W file:///conformance/quick/layout_anchored_changes.qml:18:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 8
+W file:///conformance/quick/layout_anchored_changes.qml:18:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 9
+W file:///conformance/quick/layout_anchored_changes.qml:18:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 10
+W file:///conformance/quick/layout_anchored_changes.qml:20:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 11
+step 12
+step 13
+W file:///conformance/quick/layout_anchored_changes.qml:13:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 14
+W file:///conformance/quick/layout_anchored_changes.qml:13:9: QML B: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+step 15

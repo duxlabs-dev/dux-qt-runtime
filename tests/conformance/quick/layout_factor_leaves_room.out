@@ -1,0 +1,33 @@
+W file:///conformance/quick/layout_factor_leaves_room.qml:13:100: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_factor_leaves_room.qml:12:65: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_factor_leaves_room.qml:11:65: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+0 a 45 0,0,20,10 | 25,0,40,10
+0 b 45 0,0,20,10 | 25,0,40,10
+0 c 45 0,0,155,10 | 160,0,40,10
+0 d 45 0,0,20,10 | 25,0,20,10
+0 e 45 0,0,175,10 | 180,0,20,10
+0 f 45 0,0,175,10 | 180,0,20,10
+0 g 65 0,0,40,10 | 135,0,20,10
+0 h 65 0,0,40,10 | 135,0,20,10
+0 i 65 0,0,40,10 | 45,0,20,10
+0 j 65 0,0,40,10 | 45,0,20,10
+0 k 20 0,0,40,10 | 0,15,20,10
+0 l 40 0,0,40,10 | 0,15,20,10
+0 m 40 0,0,40,10 | 0,15,20,10
+0 n 105 0,0,156,10 | 161,0,39,10
+0 o 65 0,0,40,10 | 45,0,155,10
+1 a 45 0,0,20,10 | 25,0,40,10
+1 b 45 0,0,20,10 | 25,0,40,10
+1 c 45 0,0,155,10 | 160,0,40,10
+1 d 45 0,0,20,10 | 25,0,20,10
+1 e 45 0,0,175,10 | 180,0,20,10
+1 f 45 0,0,175,10 | 180,0,20,10
+1 g 65 0,0,40,10 | 135,0,20,10
+1 h 65 0,0,40,10 | 135,0,20,10
+1 i 65 0,0,40,10 | 45,0,20,10
+1 j 65 0,0,40,10 | 45,0,20,10
+1 k 40 0,0,40,10 | 0,15,20,10
+1 l 40 0,0,40,10 | 0,15,20,10
+1 m 40 0,0,40,10 | 0,15,20,10
+1 n 105 0,0,156,10 | 161,0,39,10
+1 o 65 0,0,40,10 | 45,0,155,10

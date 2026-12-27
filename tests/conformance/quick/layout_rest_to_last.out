@@ -1,0 +1,28 @@
+W file:///conformance/quick/layout_rest_to_last.qml:21:33: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:21:73: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:17:33: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:17:98: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:16:33: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:15:33: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:14:33: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:14:73: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:14:113: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:13:33: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:13:73: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:12:62: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:12:102: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:11:33: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:10:33: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_rest_to_last.qml:10:73: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+0 140 10 70 10 | 0,0,20,10 | 25,0,20,10 | 50,0,90,10
+1 140 10 45 10 | 0,0,20,10 | 25,0,115,10
+2 140 10 70 10 | 0,0,20,10 | 25,0,20,10 | 50,0,20,10
+3 140 10 70 10 | 0,0,20,10 | 25,0,20,10 | 50,0,90,10
+4 140 10 95 10 | 0,0,20,10 | 25,0,20,10 | 50,0,20,10 | 75,0,65,10
+5 140 10 70 10 | 0,0,20,10 | 25,0,20,10 | 50,0,90,10
+6 140 10 66 10 | 0,0,41,10 | 46,0,94,10
+7 140 10 70 10 | 0,0,20,10 | 25,0,20,10 | 50,0,90,10
+8 140 10 70 10 | 0,0,30,10 | 35,0,30,10 | 70,0,70,10
+9 140 10 70 10 | 0,0,30,10 | 35,0,40,10 | 80,0,60,10
+10 140 10 70 10 | 0,0,30,10 | 35,0,30,10 | 70,0,70,10
+11 240 10 95 10 | 0,0,20,10 | 25,0,20,10 | 50,0,20,10 | 75,0,165,10

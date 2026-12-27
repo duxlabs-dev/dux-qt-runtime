@@ -1,0 +1,18 @@
+W file:///conformance/quick/layout_stretch_fixed.qml:13:45: QML B: verticalStretchFactor requires fillHeight to also be set to true
+W file:///conformance/quick/layout_stretch_fixed.qml:13:83: QML B: verticalStretchFactor requires fillHeight to also be set to true
+W file:///conformance/quick/layout_stretch_fixed.qml:12:41: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_stretch_fixed.qml:12:99: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_stretch_fixed.qml:11:41: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_stretch_fixed.qml:11:81: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_stretch_fixed.qml:10:41: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_stretch_fixed.qml:10:81: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_stretch_fixed.qml:9:41: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_stretch_fixed.qml:8:29: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+W file:///conformance/quick/layout_stretch_fixed.qml:8:145: QML B: horizontalStretchFactor requires fillWidth to also be set to true
+0 0 20 10 | 51 0 7 10 | 69 0 0 10 | 74 0 20 10
+0 0 20 10 | 180 0 20 10
+0 0 20 10 | 40 0 20 10
+0 0 20 10 | 20 0 60 10
+0 0 0 10 | 100 0 0 10
+0 12 20 10 | 0 112 20 10
+0 0 100 10 | 250 0 50 10

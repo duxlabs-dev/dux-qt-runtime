@@ -1,0 +1,98 @@
+- completed
+alone hidden sized 100 50 | 0 20 41 10 | 52 20 48 10
+alone hidden 51 10 | 0 0 20 10 | 31 0 20 10
+in hidden sized 100 50 | 0 20 41 10 | 52 20 48 10
+in hidden 51 10 | 0 0 20 10 | 31 0 20 10
+in hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested hidden sized 100 50 | 0 0 20 10 | 0 0 20 10
+nested hidden 51 10 | 0 0 20 10 | 31 0 20 10
+nested sized 51 10 | 0 0 20 10 | 31 0 20 10
+nested hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested in hidden sized 51 10 | 0 0 20 10 | 31 0 20 10
+nested in hidden 51 10 | 0 0 20 10 | 31 0 20 10
+page sized 100 50 | 0 0 20 10 | 0 0 20 10
+page 51 10 | 0 0 20 10 | 31 0 20 10
+- later
+alone hidden sized 100 50 | 0 20 41 10 | 52 20 48 10
+alone hidden 51 10 | 0 0 20 10 | 31 0 20 10
+in hidden sized 100 50 | 0 20 41 10 | 52 20 48 10
+in hidden 51 10 | 0 0 20 10 | 31 0 20 10
+in hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested hidden sized 100 50 | 0 0 20 10 | 0 0 20 10
+nested hidden 51 10 | 0 0 20 10 | 31 0 20 10
+nested sized 51 10 | 0 0 20 10 | 31 0 20 10
+nested hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested in hidden sized 51 10 | 0 0 20 10 | 31 0 20 10
+nested in hidden 51 10 | 0 0 20 10 | 31 0 20 10
+page sized 100 50 | 0 0 20 10 | 0 0 20 10
+page 51 10 | 0 0 20 10 | 31 0 20 10
+- wider
+alone hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+alone hidden 140 10 | 0 0 59 10 | 70 0 70 10
+in hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+in hidden 140 10 | 0 0 59 10 | 70 0 70 10
+in hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+nested hidden 140 10 | 0 0 59 10 | 70 0 70 10
+nested sized 140 10 | 0 0 59 10 | 70 0 70 10
+nested hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested in hidden sized 140 10 | 0 0 59 10 | 70 0 70 10
+nested in hidden 140 10 | 0 0 59 10 | 70 0 70 10
+page sized 140 50 | 0 20 59 10 | 70 20 70 10
+page 140 10 | 0 0 59 10 | 70 0 70 10
+- wider later
+alone hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+alone hidden 140 10 | 0 0 59 10 | 70 0 70 10
+in hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+in hidden 140 10 | 0 0 59 10 | 70 0 70 10
+in hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+nested hidden 140 10 | 0 0 59 10 | 70 0 70 10
+nested sized 140 10 | 0 0 59 10 | 70 0 70 10
+nested hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested in hidden sized 140 10 | 0 0 59 10 | 70 0 70 10
+nested in hidden 140 10 | 0 0 59 10 | 70 0 70 10
+page sized 140 50 | 0 20 59 10 | 70 20 70 10
+page 140 10 | 0 0 59 10 | 70 0 70 10
+- larger child
+alone hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+alone hidden 140 10 | 0 0 59 10 | 70 0 70 10
+in hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+in hidden 140 10 | 0 0 59 10 | 70 0 70 10
+in hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+nested hidden 140 10 | 0 0 59 10 | 70 0 70 10
+nested sized 140 10 | 0 0 59 10 | 70 0 70 10
+nested hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested in hidden sized 140 10 | 0 0 59 10 | 70 0 70 10
+nested in hidden 140 10 | 0 0 59 10 | 70 0 70 10
+page sized 140 50 | 0 20 59 10 | 70 20 70 10
+page 140 10 | 0 0 59 10 | 70 0 70 10
+- shown
+alone hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+alone hidden 140 10 | 0 0 59 10 | 70 0 70 10
+in hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+in hidden 140 10 | 0 0 59 10 | 70 0 70 10
+in hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+nested hidden 140 10 | 0 0 59 10 | 70 0 70 10
+nested sized 140 10 | 0 0 59 10 | 70 0 70 10
+nested hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested in hidden sized 140 10 | 0 0 59 10 | 70 0 70 10
+nested in hidden 140 10 | 0 0 59 10 | 70 0 70 10
+page sized 140 50 | 0 20 59 10 | 70 20 70 10
+page 140 10 | 0 0 59 10 | 70 0 70 10
+- shown later
+alone hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+alone hidden 140 10 | 0 0 59 10 | 70 0 70 10
+in hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+in hidden 140 10 | 0 0 59 10 | 70 0 70 10
+in hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested hidden sized 140 50 | 0 20 59 10 | 70 20 70 10
+nested hidden 140 10 | 0 0 59 10 | 70 0 70 10
+nested sized 140 10 | 0 0 59 10 | 70 0 70 10
+nested hidden width 100 10 | 0 0 41 10 | 52 0 48 10
+nested in hidden sized 140 10 | 0 0 59 10 | 70 0 70 10
+nested in hidden 140 10 | 0 0 59 10 | 70 0 70 10
+page sized 140 50 | 0 20 59 10 | 70 20 70 10
+page 140 10 | 0 0 59 10 | 70 0 70 10

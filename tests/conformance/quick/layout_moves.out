@@ -1,0 +1,8 @@
+at once 70 0,0,20,true | 25,0,20,true | 50,0,20,true
+at once 70 0,0,20,true | 25,0,20,true | 50,0,20,true
+x 70 0,0,20,true | 25,0,20,true | 50,0,20,true
+y 70 0,0,20,true | 25,0,20,true | 50,0,20,true
+grid 70 0,0,20,true | 25,0,20,true | 50,0,20,true
+stack 20 0,0,20,true | 0,0,20,false | 0,0,20,false
+outer 70 5,0,20,true | 25,0,20,true | 50,0,20,true
+parent 70 5,0,20,true | 25,0,20,true | 50,0,20,true
