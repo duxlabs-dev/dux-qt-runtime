@@ -1,5 +1,6 @@
 #include "lock.hpp"
 
+#include <qnamespace.h>
 #include <qobjectdefs.h>
 #include <qtmetamacros.h>
 #include <wayland-ext-session-lock-v1-client-protocol.h>

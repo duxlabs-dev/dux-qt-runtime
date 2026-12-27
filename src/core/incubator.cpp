@@ -37,6 +37,18 @@ void QsQmlIncubator::statusChanged(QQmlIncubator::Status status) {
 }
 
 void QsIncubationController::initLoop() {
+	if (auto* frameDriver = qs::core::FrameAnimationDriver::instance()) {
+		this->wake.setTimerType(Qt::PreciseTimer);
+		this->wake.setSingleShot(true);
+		// clang-format off
+		QObject::connect(&this->wake, &QChronoTimer::timeout, this, &QsIncubationController::incubate);
+		QObject::connect(frameDriver, &qs::core::FrameAnimationDriver::betweenFrames, this, [this] {
+			if (this->incubatingObjectCount()) this->scheduleSlice();
+		});
+		// clang-format on
+		return;
+	}
+
 	auto* app = static_cast<QGuiApplication*>(QGuiApplication::instance()); // NOLINT
 	this->renderLoop = QSGRenderLoop::instance();
 
@@ -62,18 +74,6 @@ void QsIncubationController::initLoop() {
 	    this,
 	    &QsIncubationController::incubate
 	);
-
-	if (auto* frameDriver = qs::core::FrameAnimationDriver::instance()) {
-		this->wake.setTimerType(Qt::PreciseTimer);
-		this->wake.setSingleShot(true);
-		// clang-format off
-		QObject::connect(&this->wake, &QChronoTimer::timeout, this, &QsIncubationController::incubate);
-		QObject::connect(frameDriver, &qs::core::FrameAnimationDriver::betweenFrames, this, [this] {
-			if (this->incubatingObjectCount()) this->scheduleSlice();
-		});
-		// clang-format on
-		return;
-	}
 
 	auto* animationDriver = this->renderLoop->animationDriver();
 	if (animationDriver) {

@@ -167,7 +167,8 @@ void stopEmptyTextViewportObservation(QQuickWindow* window) {
 // so they keep the window after their parent leaves it, out of reach of cleanupNodesOnShutdown().
 QList<QQuickItem*> itemsOutsideScene(QQuickWindow* window) {
 	auto* proxied = qobject_cast<ProxiedWindow*>(window);
-	const QObject* anchor = proxied && proxied->proxy() ? static_cast<QObject*>(proxied->proxy()) : window;
+	const QObject* anchor =
+	    proxied && proxied->proxy() ? static_cast<QObject*>(proxied->proxy()) : window;
 	auto* generation = EngineGeneration::findObjectGeneration(anchor);
 	if (!generation) generation = EngineGeneration::currentGeneration();
 	if (!generation || !generation->root) return {};
@@ -182,7 +183,7 @@ QList<QQuickItem*> itemsOutsideScene(QQuickWindow* window) {
 		seen.insert(object);
 		pending.append(object->children());
 
-		auto* item = qobject_cast<QQuickItem*>(object);
+		auto* item = qobject_cast<QQuickItem*>(object); // NOLINT(misc-include-cleaner)
 		if (!item) continue;
 		for (auto* child: item->childItems()) pending.append(child);
 		if (QQuickItemPrivate::get(item)->window != window || item == window->contentItem()) continue;

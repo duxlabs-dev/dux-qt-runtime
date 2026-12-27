@@ -40,7 +40,7 @@ Multi-Arch: same
 Depends: ${shlibs:Depends},
          ${misc:Depends},
          qt6-wayland
-Recommends: libqt6svg6
+Recommends: libqt6svg6, bubblewrap
 Provides: libdux-qt-base0 (= ${binary:Version})
 Breaks: libdux-qt-base0 (<< ${binary:Version})
 Replaces: libdux-qt-base0 (<< ${binary:Version})

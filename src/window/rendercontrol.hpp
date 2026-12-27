@@ -13,6 +13,9 @@ class WindowRenderControl: public QQuickRenderControl {
 
 public:
 	static void setEnabled(bool enabled);
+	// Leaves finding out if the renderer is fit for it, which loads the graphics driver, to the
+	// first window.
+	static void enableWithFirstWindow();
 	static bool enabled();
 	static void setFactory(WindowRenderControl* (*factory)(), bool (*usable)());
 	static WindowRenderControl* create();

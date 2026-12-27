@@ -348,6 +348,43 @@ LinuxDmabufManager::LinuxDmabufManager(WlBufferManagerPrivate* manager)
 	new LinuxDmabufFeedback(this->get_default_feedback());
 }
 
+QList<WlBufferImportFormat> LinuxDmabufManager::importFormats() const {
+	QList<WlBufferImportFormat> formats;
+
+	for (const auto& [format, mods]: this->renderFormats.formats) {
+		WlBufferImportFormat entry = {.format = format, .modifiers = {}, .implicit = mods.implicit};
+		for (const auto modifier: mods.modifiers) entry.modifiers.append(modifier);
+		formats.append(entry);
+	}
+
+	return formats;
+}
+
+WlBuffer* LinuxDmabufManager::wrapForeign(const ForeignDmabuf& dmabuf, bool hasAlpha) {
+	if (dmabuf.planeCount < 1 || dmabuf.planeCount > 4) return nullptr;
+
+	auto buffer = std::unique_ptr<WlDmaBuffer>(new WlDmaBuffer());
+	buffer->planes = new WlDmaBuffer::Plane[dmabuf.planeCount]();
+
+	for (auto i = 0; i != dmabuf.planeCount; i++) {
+		const auto& plane = dmabuf.planes.at(i);
+		// The destructor closes fds other than 0, so 0 is not kept as one.
+		const auto fd = fcntl(plane.fd, F_DUPFD_CLOEXEC, 3);
+		if (fd == -1) return nullptr;
+
+		buffer->planes[i] = {.fd = fd, .offset = plane.offset, .stride = plane.stride}; // NOLINT
+		buffer->planeCount = i + 1;
+	}
+
+	buffer->width = dmabuf.width;
+	buffer->height = dmabuf.height;
+	buffer->format = dmabuf.format;
+	buffer->modifier = dmabuf.modifier;
+	buffer->foreign = true;
+	buffer->foreignAlpha = hasAlpha;
+	return buffer.release();
+}
+
 // Requesting feedback from an older zwp_linux_dmabuf_v1 is a fatal protocol error.
 bool LinuxDmabufManager::hasFeedback() const {
 	return this->isActive()
@@ -1128,6 +1165,11 @@ WlBufferQSGTexture* WlDmaBuffer::createQsgTextureGl(QQuickWindow* window) const 
 	    eglCreateImage(display, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr, attribs.data());
 
 	if (eglImage == EGL_NO_IMAGE) {
+		if (this->foreign) {
+			qCWarning(logDmabuf) << "The renderer refused a foreign dmabuf:" << eglGetError();
+			return nullptr;
+		}
+
 		qFatal() << "Failed to create egl image" << eglGetError();
 		return nullptr;
 	}
@@ -1144,7 +1186,9 @@ WlBufferQSGTexture* WlDmaBuffer::createQsgTextureGl(QQuickWindow* window) const 
 	auto* qsgTexture = QNativeInterface::QSGOpenGLTexture::fromNative(
 	    glTexture,
 	    window,
-	    QSize(static_cast<int>(this->width), static_cast<int>(this->height))
+	    QSize(static_cast<int>(this->width), static_cast<int>(this->height)),
+	    this->foreignAlpha ? QQuickWindow::TextureHasAlphaChannel
+	                       : QQuickWindow::CreateTextureOptions()
 	);
 
 	auto* tex = new WlDmaBufferQSGTexture(eglImage, glTexture, qsgTexture);
@@ -1433,7 +1477,8 @@ WlBufferQSGTexture* WlDmaBuffer::createQsgTextureVulkan(QQuickWindow* window) co
 		    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 		    static_cast<uint>(vkFormat),
 		    QSize(static_cast<int>(this->width), static_cast<int>(this->height)),
-		    {}
+		    this->foreignAlpha ? QQuickWindow::TextureHasAlphaChannel
+		                       : QQuickWindow::CreateTextureOptions()
 		);
 
 		// For opaque DRM formats (XRGB, XBGR, etc.), the alpha bytes are underfined.

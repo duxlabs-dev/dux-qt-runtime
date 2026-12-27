@@ -2,6 +2,7 @@
 #include <utility>
 
 #include <qlogging.h>
+#include <qnamespace.h>
 #include <qobject.h>
 #include <qqmlcomponent.h>
 #include <qqmlcontext.h>

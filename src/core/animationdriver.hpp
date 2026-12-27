@@ -30,6 +30,8 @@ public:
 
 	static void install();
 	static FrameAnimationDriver* instance();
+	// The windows turned out to draw through Qt's render loop, which requests no frames.
+	static void tickUnrequested();
 	static bool frameStarted(QWindow* window);
 	static void requestFrame(QWindow* window);
 	static void cancelFrame(QWindow* window);

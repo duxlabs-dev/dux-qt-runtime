@@ -15,6 +15,7 @@
   wayland-protocols,
   wayland-scanner,
   libxcb,
+  libxkbcommon,
   libdrm,
   libgbm ? null,
   vulkan-headers,
@@ -77,7 +78,7 @@
     cmakeFlags = prev.cmakeFlags ++ [ "-DCPPTRACE_UNWIND_WITH_LIBUNWIND=TRUE" ];
     buildInputs = prev.buildInputs ++ [ libunwind ];
   }))
-  ++ lib.optionals withWayland [ qt6.qtwayland wayland wayland-protocols ]
+  ++ lib.optionals withWayland [ qt6.qtwayland wayland wayland-protocols libxkbcommon ]
   ++ lib.optionals (withWayland && libgbm != null) [ libgbm vulkan-headers ]
   ++ lib.optional withX11 libxcb
   ++ lib.optional withPam pam

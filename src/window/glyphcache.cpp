@@ -1,7 +1,9 @@
 #include "glyphcache.hpp"
 
 #include <private/qquickrendercontrol_p.h>
+#include <private/qsgadaptationlayer_p.h>
 #include <private/qsgareaallocator_p.h>
+#include <private/qsgcontext_p.h>
 #include <private/qsgdefaultcontext_p.h>
 #include <private/qsgdefaultrendercontext_p.h>
 #include <private/qsgrhidistancefieldglyphcache_p.h>
@@ -40,6 +42,7 @@ public:
 
 	QSGDistanceFieldGlyphCache* distanceFieldGlyphCache(const QRawFont& font, int quality) override {
 		auto* cache = this->QSGDefaultRenderContext::distanceFieldGlyphCache(font, quality);
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
 		if (cache) useSingleAtlas(static_cast<GlyphCache&>(*cache));
 		return cache;
 	}

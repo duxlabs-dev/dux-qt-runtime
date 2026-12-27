@@ -5,6 +5,7 @@
 #include <qcoreapplication.h>
 #include <qguiapplication.h>
 #include <qlogging.h>
+#include <qnamespace.h>
 #include <qobject.h>
 #include <qqmlcomponent.h>
 #include <qqmlengine.h>

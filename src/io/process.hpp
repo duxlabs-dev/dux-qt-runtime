@@ -37,7 +37,9 @@ struct QProcessForeign {
 ///   }
 /// }
 /// ```
-class Process: public PostReloadHook {
+class Process
+    : public PostReloadHook
+    , private qs::io::process::ProcessRelay::Listener {
 	Q_OBJECT;
 	// clang-format off
 	/// If the process is currently running. Defaults to false.
@@ -254,8 +256,18 @@ private slots:
 private:
 	void startProcessIfReady();
 	void setupEnvironment(QProcess* process);
+	[[nodiscard]] qs::io::process::ProcessContext context() const;
+	void processEnded(qint32 exitCode, QProcess::ExitStatus exitStatus);
+
+	void relayStarted(qint64 processId) override;
+	void relayOutput(bool isStderr, const QByteArray& data) override;
+	void relayFinished(qint32 exitCode, bool crashed, const QString& error) override;
+	[[nodiscard]] const QObject* relayOwner() const override { return this; }
 
 	QProcess* process = nullptr;
+	// Set instead of process while the process runs through a ProcessRelay.
+	qint64 relayHandle = 0;
+	qint64 relayProcessId = 0;
 	QList<QString> mCommand;
 	QString mWorkingDirectory;
 	QVariantMap mEnvironment;

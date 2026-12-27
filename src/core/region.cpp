@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 
+#include <qnamespace.h>
 #include <qobject.h>
 #include <qpoint.h>
 #include <qqmllist.h>
@@ -36,13 +37,19 @@ struct RoundedRect {
 	Radii br {};
 
 	[[nodiscard]] double left(double y) const {
-		return rect.left()
-		     + std::max(cornerInset(tl, rect.top(), 1, y), cornerInset(bl, rect.bottom(), -1, y));
+		return this->rect.left()
+		     + std::max(
+		           cornerInset(this->tl, this->rect.top(), 1, y),
+		           cornerInset(this->bl, this->rect.bottom(), -1, y)
+		     );
 	}
 
 	[[nodiscard]] double right(double y) const {
-		return rect.right()
-		     - std::max(cornerInset(tr, rect.top(), 1, y), cornerInset(br, rect.bottom(), -1, y));
+		return this->rect.right()
+		     - std::max(
+		           cornerInset(this->tr, this->rect.top(), 1, y),
+		           cornerInset(this->br, this->rect.bottom(), -1, y)
+		     );
 	}
 };
 
@@ -68,7 +75,7 @@ QRegion rasterize(const RoundedRect& shape, bool inside) {
 		constexpr auto inf = std::numeric_limits<double>::infinity();
 		auto left = inside ? -inf : inf;
 		auto right = inside ? inf : -inf;
-		std::array<double, 6> samples {
+		const std::array<double, 6> samples {
 		    top,
 		    bottom,
 		    rect.top() + shape.tl.ry,
@@ -280,6 +287,12 @@ QQmlListProperty<PendingRegion> PendingRegion::regions() {
 	);
 }
 
+void PendingRegion::setRects(const QRegion& rects) {
+	if (rects == this->mRects) return;
+	this->mRects = rects;
+	emit this->changed();
+}
+
 bool PendingRegion::empty() const {
 	return this->mItem == nullptr && this->mX == 0 && this->mY == 0 && this->mWidth == 0
 	    && this->mHeight == 0;
@@ -370,6 +383,8 @@ QRegion PendingRegion::build(Bound bound) const {
 		}
 	}
 
+	region += this->mRects;
+
 	for (const auto& childRegion: this->mRegions) {
 		region = childRegion->applyTo(region);
 	}
@@ -392,7 +407,7 @@ QRegion PendingRegion::buildBounded(Bound bound) const {
 
 		RoundedRect shape {.rect = rect};
 		if (this->mShape == RegionShape::Ellipse) {
-			Radii r {.rx = rect.width() / 2, .ry = rect.height() / 2};
+			const Radii r {.rx = rect.width() / 2, .ry = rect.height() / 2};
 			shape.tl = shape.tr = shape.bl = shape.br = r;
 		} else {
 			auto w = rect.width();
@@ -413,6 +428,8 @@ QRegion PendingRegion::buildBounded(Bound bound) const {
 
 		region = rasterize(shape, bound == Bound::Inside);
 	}
+
+	region += this->mRects;
 
 	for (const auto& childRegion: this->mRegions) {
 		region = childRegion->applyTo(region, bound);
@@ -507,7 +524,7 @@ void PendingRegion::regionsReplace(
 	emit self->childrenChanged();
 }
 
-void PendingRegion::connectChild(PendingRegion* child) {
+void PendingRegion::connectChild(PendingRegion* child) const {
 	// clang-format off
 	QObject::connect(child, &QObject::destroyed, this, &PendingRegion::onChildDestroyed, Qt::UniqueConnection);
 	QObject::connect(child, &PendingRegion::changed, this, &PendingRegion::childrenChanged, Qt::UniqueConnection);

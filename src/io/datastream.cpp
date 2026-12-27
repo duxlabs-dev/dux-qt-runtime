@@ -66,7 +66,7 @@ void SplitParser::parseBytes(QByteArray& incoming, QByteArray& buffer) {
 	qsizetype start = &incoming == &buffer ? 0 : -blen;
 	for (auto readi = -std::min(blen, mlen - 1); readi <= ilen - mlen; readi++) {
 		for (auto marki = 0; marki < mlen; marki++) {
-			qint8 byte; // NOLINT
+			char byte; // NOLINT
 			if (readi + marki < 0) byte = buffer[blen + readi + marki];
 			else byte = incoming[readi + marki];
 

@@ -104,6 +104,8 @@ struct LaunchArgs {
 	QString configPath;
 	int debugPort = -1;
 	bool waitForDebug = false;
+	// A confined process drawing for another instance. It has no IPC of its own.
+	bool sandboxWorker = false;
 };
 
 void exitDaemon(int code);

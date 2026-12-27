@@ -18,6 +18,9 @@ public:
 		this->fallbackPeriod = std::max(MIN_UNRENDERED_PERIOD, period);
 	}
 
+	// For animations drawn by windows that request no frames.
+	void tickUnrequested() { this->fallbackPeriod = MIN_UNRENDERED_PERIOD; }
+
 	void forget(const void* window) { this->pending.erase(window); }
 
 	bool sample(std::int64_t now) {

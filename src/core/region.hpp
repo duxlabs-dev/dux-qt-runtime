@@ -161,6 +161,9 @@ public:
 
 	QQmlListProperty<PendingRegion> regions();
 
+	// Added to the shape, for a mask of many rects that is not made in QML.
+	void setRects(const QRegion& rects);
+
 	[[nodiscard]] bool empty() const;
 	[[nodiscard]] QRegion build(Bound bound = Bound::Exact) const;
 	[[nodiscard]] QRegion applyTo(QRegion& region, Bound bound = Bound::Exact) const;
@@ -206,7 +209,7 @@ private:
 	static void
 	regionsReplace(QQmlListProperty<PendingRegion>* prop, qsizetype i, PendingRegion* region);
 
-	void connectChild(PendingRegion* child);
+	void connectChild(PendingRegion* child) const;
 
 	enum CornerOverride : quint8 {
 		TopLeft = 0b1,
@@ -229,5 +232,6 @@ private:
 	quint8 mCornerOverrides = 0;
 	qint32 mMargin = 0;
 
+	QRegion mRects;
 	QList<PendingRegion*> mRegions;
 };
