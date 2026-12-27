@@ -1,0 +1,818 @@
+# Qt 6.12.1, cocoa. Written by record.py
+= plain from the middle
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Left
+    "one two-three four.five six" 13 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Right
+    "one two-three four.five six" 15 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Up
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Down
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Home
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k End
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageUp
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageDown
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace
+    "one two-threefour.five six" 13 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete
+    "one two-three our.five six" 14 u | canUndo displayText text textEdited
+= alt from the middle
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Left alt
+    "one two-three four.five six" 8 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Right alt
+    "one two-three four.five six" 18 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Up alt
+    "one two-three four.five six" 0 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Down alt
+    "one two-three four.five six" 27 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Home alt
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k End alt
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageUp alt
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageDown alt
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace alt
+    "one two-four.five six" 8 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete alt
+    "one two-three .five six" 14 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k A alt
+    "one two-three afour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k B alt
+    "one two-three bfour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k D alt
+    "one two-three dfour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k E alt
+    "one two-three efour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k F alt
+    "one two-three ffour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k H alt
+    "one two-three hfour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k K alt
+    "one two-three kfour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k N alt
+    "one two-three nfour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k O alt
+    "one two-three ofour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k P alt
+    "one two-three pfour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k T alt
+    "one two-three tfour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Y alt
+    "one two-three yfour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Z alt
+    "one two-three zfour.five six" 15 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+= ctrl from the middle
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Left ctrl
+    "one two-three four.five six" 0 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Right ctrl
+    "one two-three four.five six" 27 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Up ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Down ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Home ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k End ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageUp ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageDown ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace ctrl
+    "one two-four.five six" 8 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k A ctrl
+    "one two-three four.five six" 27 [0 27 "one two-three four.five six"] | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k B ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k D ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k E ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k F ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k H ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k K ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k N ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k O ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k P ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k T ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Y ctrl
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Z ctrl
+    "one two-three four.five six" 14 | 
+= meta from the middle
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Left meta
+    "one two-three four.five six" 0 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Right meta
+    "one two-three four.five six" 27 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Up meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Down meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Home meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k End meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageUp meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageDown meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace meta
+    "one two-threefour.five six" 13 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k A meta
+    "one two-three four.five six" 0 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k B meta
+    "one two-three four.five six" 13 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k D meta
+    "one two-three our.five six" 14 u | canUndo displayText text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k E meta
+    "one two-three four.five six" 27 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k F meta
+    "one two-three four.five six" 15 | cursorPosition selectionEnd selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k H meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k K meta
+    "one two-three our.five six" 14 u | canUndo displayText text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k N meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k O meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k P meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k T meta
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Y meta
+    "one two-three four.five six" 14 | 
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Z meta
+    "one two-three four.five six" 14 |  ignored
+= shift from the middle
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Left shift
+    "one two-three four.five six" 13 [13 14 " "] | cursorPosition selectedText selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Right shift
+    "one two-three four.five six" 15 [14 15 "f"] | cursorPosition selectedText selectionEnd
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Up shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Down shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Home shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k End shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageUp shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageDown shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace shift
+    "one two-threefour.five six" 13 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete shift
+    "one two-three four.five six" 14 |  ignored
+= alt shift from the middle
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Left alt shift
+    "one two-three four.five six" 8 [8 14 "three "] | cursorPosition selectedText selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Right alt shift
+    "one two-three four.five six" 18 [14 18 "four"] | cursorPosition selectedText selectionEnd
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Up alt shift
+    "one two-three four.five six" 0 [0 14 "one two-three "] | cursorPosition selectedText selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Down alt shift
+    "one two-three four.five six" 27 [14 27 "four.five six"] | cursorPosition selectedText selectionEnd
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Home alt shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k End alt shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageUp alt shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageDown alt shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace alt shift
+    "one two-threefour.five six" 13 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete alt shift
+    "one two-three four.five six" 14 |  ignored
+= ctrl shift from the middle
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Left ctrl shift
+    "one two-three four.five six" 0 [0 14 "one two-three "] | cursorPosition selectedText selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Right ctrl shift
+    "one two-three four.five six" 27 [14 27 "four.five six"] | cursorPosition selectedText selectionEnd
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Up ctrl shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Down ctrl shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Home ctrl shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k End ctrl shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageUp ctrl shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageDown ctrl shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace ctrl shift
+    "one two-four.five six" 8 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete ctrl shift
+    "one two-three four.five six" 14 |  ignored
+= meta shift from the middle
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Left meta shift
+    "one two-three four.five six" 0 [0 14 "one two-three "] | cursorPosition selectedText selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Right meta shift
+    "one two-three four.five six" 27 [14 27 "four.five six"] | cursorPosition selectedText selectionEnd
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Up meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Down meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Home meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k End meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageUp meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k PageDown meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace meta shift
+    "one two-threefour.five six" 13 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k A meta shift
+    "one two-three four.five six" 0 [0 14 "one two-three "] | cursorPosition selectedText selectionStart
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k B meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k D meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k E meta shift
+    "one two-three four.five six" 27 [14 27 "four.five six"] | cursorPosition selectedText selectionEnd
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k F meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k H meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k K meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k N meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k O meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k P meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k T meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Y meta shift
+    "one two-three four.five six" 14 |  ignored
+e t.reset(14, 14)
+    "one two-three four.five six" 14 | cursorPosition displayText selectionEnd selectionStart text
+k Z meta shift
+    "one two-three four.five six" 14 |  ignored
+= plain with a selection
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Left
+    "one two-three four.five six" 4 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Right
+    "one two-three four.five six" 14 | selectedText selectionEnd selectionStart
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Up
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Down
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Home
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k End
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k PageUp
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k PageDown
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Backspace
+    "one four.five six" 4 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text
+k Delete
+    "one four.five six" 4 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+= alt with a selection
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Left alt
+    "one two-three four.five six" 8 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Right alt
+    "one two-three four.five six" 18 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Up alt
+    "one two-three four.five six" 0 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Down alt
+    "one two-three four.five six" 27 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Home alt
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k End alt
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k PageUp alt
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k PageDown alt
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Backspace alt
+    "one four.five six" 4 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text
+k Delete alt
+    "one .five six" 4 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+= ctrl with a selection
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Left ctrl
+    "one two-three four.five six" 0 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Right ctrl
+    "one two-three four.five six" 27 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Up ctrl
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Down ctrl
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Home ctrl
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k End ctrl
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k PageUp ctrl
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k PageDown ctrl
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Backspace ctrl
+    "one four.five six" 4 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text
+k Delete ctrl
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+= meta with a selection
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Left meta
+    "one two-three four.five six" 0 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Right meta
+    "one two-three four.five six" 27 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Up meta
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Down meta
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Home meta
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k End meta
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k PageUp meta
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k PageDown meta
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Backspace meta
+    "one four.five six" 4 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(4, 14)
+    "one two-three four.five six" 14 [4 14 "two-three "] | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text
+k Delete meta
+    "one two-three four.five six" 14 [4 14 "two-three "] |  ignored
+= right to left
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Left
+    "שלום עולם abc טוב" 7 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Right
+    "שלום עולם abc טוב" 5 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Home
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k End
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace
+    "שלום ולם abc טוב" 5 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete
+    "שלום עלם abc טוב" 6 u | canUndo displayText text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Left alt
+    "שלום עולם abc טוב" 10 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Right alt
+    "שלום עולם abc טוב" 5 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Home alt
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k End alt
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace alt
+    "שלום ולם abc טוב" 5 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete alt
+    "שלום עabc טוב" 6 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Left ctrl
+    "שלום עולם abc טוב" 0 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Right ctrl
+    "שלום עולם abc טוב" 17 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Home ctrl
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k End ctrl
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace ctrl
+    "שלום ולם abc טוב" 5 u | canUndo cursorPosition displayText selectedText selectionEnd selectionStart text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete ctrl
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Left shift
+    "שלום עולם abc טוב" 7 [6 7 "ו"] | cursorPosition selectedText selectionEnd
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Right shift
+    "שלום עולם abc טוב" 5 [5 6 "ע"] | cursorPosition selectedText selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectedText selectionEnd selectionStart text
+k Home shift
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k End shift
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition displayText selectionEnd selectionStart text
+k Backspace shift
+    "שלום ולם abc טוב" 5 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition displayText selectionEnd selectionStart text
+k Delete shift
+    "שלום עולם abc טוב" 6 |  ignored
+= an accent for the letter held down
+t caffe
+    "caffe" 5 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+over -1 1 é
+    "caffé" 5 u | displayText selectedText selectionEnd selectionStart text textEdited
+t s
+    "caffés" 6 u | cursorPosition displayText selectionEnd selectionStart text textEdited
+e t.undo()
+    "" 0 r | canRedo canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+= composed text stays when the focus goes
+t a
+    "a" 1 u | canUndo cursorPosition displayText selectionEnd selectionStart text textEdited
+ime にほ
+    "a" 1 shows "aにほ" u | displayText
+focus 0
+    "a" 1 shows "aにほ" u | editingFinished
+focus 1
+    "a" 1 shows "aにほ" u | 
+t b
+    "ab" 2 shows "aにほb" u | cursorPosition displayText selectionEnd selectionStart text textEdited
