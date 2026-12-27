@@ -1,0 +1,31 @@
+[package]
+name = "dux-qml"
+description = "Parses and compiles QML documents into units, and caches them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+profile-qml = []
+
+[dependencies]
+filebuffer.workspace = true
+oxc_allocator = "0.159"
+oxc_ast = "0.159"
+oxc_ast_visit = "0.159"
+oxc_diagnostics = "0.159"
+oxc_parser = { version = "0.159", default-features = false }
+oxc_semantic = "0.159"
+oxc_span = "0.159"
+oxc_syntax = "0.159"
+psychoscript = { workspace = true, features = ["compiler"] }
+rustc-hash.workspace = true
+xxhash-rust.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

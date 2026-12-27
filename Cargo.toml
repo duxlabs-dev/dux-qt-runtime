@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/dux-scene",
     "vendor/psychoscript",
+    "crates/dux-qml",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -43,7 +44,11 @@ unused_result_ok = "warn"
 while_float = "warn"
 
 [workspace.dependencies]
+psychoscript = { path = "vendor/psychoscript", default-features = false }
+rustc-hash = "2"
+filebuffer = "1"
 memmap2 = "0.9"
+xxhash-rust = { version = "0.8", default-features = false, features = ["xxh3"] }
 
 [patch.crates-io]
 regress = { path = "vendor/regress" }
