@@ -1,0 +1,19 @@
+  later plain 0+20; add,set 0+20; set,add 0+20; add,set,add 0+20; add,set,lay 0+20; snap -5; snap 9 -5; snap -1 -5; one 9 -5
+-- 3
+  later plain 10+20; add,set 10+20; set,add 10+20; add,set,add 10+20; add,set,lay 10+20; snap -5; snap 9 -5; snap -1 -5; one 9 -5
+-- 0
+  later plain 0+20; add,set 0+20; set,add 0+20; add,set,add 0+20; add,set,lay 0+20; snap -5; snap 9 -5; snap -1 -5; one 9 -5
+-- 4
+  later plain 5+25; add,set 5+25; set,add 5+25; add,set,add 5+25; add,set,lay 5+25; snap -5; snap 9 -5; snap -1 -5; one 9 -5
+-- 7
+  later plain 83; add,set 0+25; set,add 5+25; add,set,add 0+25; add,set,lay 0+25; snap -5; snap 9 -5; snap -1 -5; one 9 -5
+-- 2
+  later plain 0+30; add,set 0+30; set,add 0+30; add,set,add 0+30; add,set,lay 0+30; snap -5; snap 9 -5; snap -1 -5; one 9 -5
+-- 8
+  later plain 38; add,set 0+30; set,add 0+30; add,set,add 0+30; add,set,lay 0+30; snap -5; snap 9 -5; snap -1 -5; one 9 -5
+-- 1
+  later plain 0+25; add,set 0+25; set,add 0+25; add,set,add 0+25; add,set,lay 0+25; snap -5; snap 9 -5; snap -1 -5; one 9 -5
+-- 9
+  later plain 13; add,set 10+20; set,add 10+20; add,set,add 10+20; add,set,lay 10+20; snap -5; snap 9 -5; snap -1 -5; one 9 -5
+-- 5
+  later plain away; add,set 0+30; set,add 0+30; add,set,add 0+30; add,set,lay 0+30; snap -5; snap 9 -5; snap -1 -5; one 9 -5

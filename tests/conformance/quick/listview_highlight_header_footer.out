@@ -1,0 +1,68 @@
+footer f
+header h
+hl made 0 0 true
+hlitem hl
+start n 30 cur 0 d0 pos 0 -12 size -1 627 org 0 -12 0:d0@0,0 1:d1@0,20 2:d2@0,40
+hl [hl,0,0,90,20,0] h [0,-12,1] f [0,600] item z 1
+then n 30 cur 0 d0 pos 0 -12 size -1 627 org 0 -12 0:d0@0,0 1:d1@0,20 2:d2@0,40
+step 0
+hl [hl,0,0,90,20,0] h [0,-12,1] f [0,600] item z 1
+now n 30 cur 0 d0 pos 0 -12 size -1 627 org 0 -12 0:d0@0,0 1:d1@0,20 2:d2@0,40
+then n 30 cur 0 d0 pos 0 -12 size -1 627 org 0 -12 0:d0@0,0 1:d1@0,20 2:d2@0,40
+step 1
+hl [hl,0,80,90,20,0] h [0,-12,1] f [0,600] item z 1
+now n 30 cur 4 d4 pos 0 40 size -1 627 org 0 -12 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+then n 30 cur 4 d4 pos 0 40 size -1 627 org 0 -12 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+step 2
+hl [hl,0,80,90,20,0] h [0,-12,1] f [0,600] item z undefined
+now n 30 cur 6 d6 pos 0 40 size -1 627 org 0 -12 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+then n 30 cur 6 d6 pos 0 40 size -1 627 org 0 -12 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+step 3
+hl [hl,0,80,90,20,0] h [0,-12,1] f [0,600] item z undefined
+hlitem 
+hl [,0,0,0,0,0] h [0,-12,1] f [0,600] item z undefined
+now n 30 cur 6 d6 pos 0 40 size -1 627 org 0 -12 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+then n 30 cur 6 d6 pos 0 40 size -1 627 org 0 -12 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+step 4
+hl [,0,0,0,0,0] h null f [0,600] item z undefined
+now n 30 cur 6 d6 pos 0 40 size -1 615 org 0 0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+then n 30 cur 6 d6 pos 0 40 size -1 615 org 0 0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+step 5
+hl [,0,0,0,0,0] h null f [0,85] item z undefined
+now n 30 cur 6 d6 pos 0 40 size -1 615 org 0 0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+then n 30 cur 6 d6 pos 0 40 size -1 615 org 0 0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+step 6
+hl [,0,0,0,0,0] h null f [0,85] item z undefined
+now n 30 cur 6 d6 pos 0 40 size -1 615 org 0 0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+then n 30 cur 6 d6 pos 0 40 size -1 615 org 0 0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80 5:d5@0,100
+step 7
+now n 30 cur 6 d6 pos 0 555 size -1 615 org 0 0 27:d27@0,540 28:d28@0,560 29:d29@0,580
+then n 30 cur 6 d6 pos 0 555 size -1 615 org 0 0 27:d27@0,540 28:d28@0,560 29:d29@0,580
+step 8
+hl [,0,0,0,0,0] h null f [0,600] item z undefined
+now n 30 cur 6 d6 pos 0 555 size -1 615 org 0 0 27:d27@0,540 28:d28@0,560 29:d29@0,580
+then n 30 cur 6 d6 pos 0 555 size -1 615 org 0 0 27:d27@0,540 28:d28@0,560 29:d29@0,580
+step 9
+header hh
+now n 30 cur 6 d6 pos 0 180 size -1 625 org 0 -10 9:d9@0,180 10:d10@0,200 11:d11@0,220 12:d12@0,240
+then n 30 cur 6 d6 pos 0 180 size -1 625 org 0 -10 9:d9@0,180 10:d10@0,200 11:d11@0,220 12:d12@0,240
+step 10
+hl [,0,0,0,0,0] h [0,180,1] f [0,225] item z undefined
+now n 30 cur 6 d6 pos 0 180 size -1 625 org 0 -10 9:d9@0,180 10:d10@0,200 11:d11@0,220 12:d12@0,240
+then n 30 cur 6 d6 pos 0 180 size -1 625 org 0 -10 9:d9@0,180 10:d10@0,200 11:d11@0,220 12:d12@0,240
+step 11
+hl [,0,0,0,0,0] h [0,220,1] f [0,275] item z undefined
+now n 30 cur 6 d6 pos 0 230 size -1 625 org 0 -10 11:d11@0,220 12:d12@0,240 13:d13@0,260 14:d14@0,280
+then n 30 cur 6 d6 pos 0 230 size -1 625 org 0 -10 11:d11@0,220 12:d12@0,240 13:d13@0,260 14:d14@0,280
+step 12
+hl [,0,0,0,0,0] h [0,220,1] f [0,275] item z undefined
+now n 30 cur 6 d6 pos 0 230 size -1 625 org 0 -10 11:d11@0,220 12:d12@0,240 13:d13@0,260 14:d14@0,280
+then n 30 cur 6 d6 pos 0 230 size -1 625 org 0 -10 11:d11@0,220 12:d12@0,240 13:d13@0,260 14:d14@0,280
+step 13
+hl [,0,0,0,0,0] h [0,220,1] f [0,270] item z undefined
+now n 30 cur 6 d6 pos 0 225 size -1 625 org 0 -10 11:d11@0,220 12:d12@0,240 13:d13@0,260 14:d14@0,280
+then n 30 cur 6 d6 pos 0 225 size -1 625 org 0 -10 11:d11@0,220 12:d12@0,240 13:d13@0,260 14:d14@0,280
+step 14
+hl [,0,0,0,0,0] h [0,220,1] f [0,270] item z undefined
+now n 30 cur 6 d6 pos 0 225 size -1 625 org 0 -10 11:d11@0,220 12:d12@0,240 13:d13@0,260 14:d14@0,280
+then n 30 cur 6 d6 pos 0 225 size -1 625 org 0 -10 11:d11@0,220 12:d12@0,240 13:d13@0,260 14:d14@0,280

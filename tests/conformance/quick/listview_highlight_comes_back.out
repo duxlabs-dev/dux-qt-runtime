@@ -1,0 +1,28 @@
+-- end
+  later a away, b away, d away, current 3 away
+-- near
+  later a away, b away, d away, current 3 0+20
+-- start
+  later a 0+20, b 0+20, d away, current 3 away
+-- wait
+  later a 0+20, b 0+20, d away, current 3 away
+-- far
+  later a away, b away, d away, current 3 away
+-- near
+  later a away, b away, d away, current 3 0+20
+-- start
+  later a 0+20, b 0+20, d away, current 3 away
+-- wait
+  later a 0+20, b 0+20, d away, current 3 away
+-- at 20
+  later a away, b away, d away, current 3 away
+-- at 2
+  later a away, b away, d away, current 3 0+20
+-- wait
+  later a away, b away, d away, current 3 0+20
+-- end
+  later a away, b away, d away, current 3 away
+-- start
+  later a 0+20, b 0+20, d away, current 3 away
+-- wait
+  later a 0+20, b 0+20, d away, current 3 away
