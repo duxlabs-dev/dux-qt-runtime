@@ -1,0 +1,2010 @@
+told b object
+object true true true "b"
+two 2 c object
+u c
+u http://h/p
+== i1
+0
+i 1
+1
+i -2
+2
+i 1
+3
+i 0
+4
+i 0
+5
+i 7
+6
+i 0
+7
+i 0
+8
+i 1
+9
+i 0
+10
+i 0
+11
+i 1
+12
+i 0
+13
+i 2
+14
+i 0
+15
+i 0
+16
+i 0
+17
+i 0
+18
+i 0
+19
+i 0
+20
+i 0
+21
+i 0
+22
+i 0
+23
+i 5
+24
+i 0
+25
+i 0
+26
+i 0
+27
+i 0
+28
+i 0
+29
+i 0
+30
+i 0
+31
+i 0
+32
+i 0
+33
+i 0
+34
+i 9
+35
+i 8
+36
+i 0
+== n1
+0
+n 1
+1
+n -2.5
+2
+n 1
+3
+n NaN
+4
+n 0
+5
+n 7
+6
+n 0
+7
+n NaN
+8
+n 1
+9
+n 0
+10
+n 0
+11
+n 1
+12
+n NaN
+13
+n 2
+14
+n NaN
+15
+n NaN
+16
+n NaN
+17
+n NaN
+18
+n NaN
+19
+n NaN
+20
+n Infinity
+21
+n NaN
+22
+n NaN
+23
+n 5
+24
+n NaN
+25
+n NaN
+26
+n NaN
+27
+n NaN
+28
+n NaN
+29
+n NaN
+30
+n NaN
+31
+n NaN
+32
+n NaN
+33
+n NaN
+34
+n 9
+35
+n 8
+36
+n NaN
+== s1
+0
+s "1" string
+1
+s "-2.5" string
+2
+s "1" string
+3
+s "x" string
+4
+s "" string
+5
+s " 7 " string
+6
+s "null" string
+7
+s "undefined" string
+8
+s "true" string
+9
+s "false" string
+10
+s "" string
+11
+s "1" string
+12
+s "x" string
+13
+s "2" string
+14
+s "1,2" string
+15
+s "[object Object]" string
+16
+s "QQuickItem_QML_0(0xN, \"root\")" string
+17
+s "QObject(0xN, \"plain\")" string
+18
+s "QQuickText(0xN, \"text\")" string
+19
+s "NaN" string
+20
+s "Infinity" string
+21
+s "#ff0000" string
+22
+s "red" string
+23
+s "Thu Jan 1 00:00:00 1970 GMT" string
+24
+s "Invalid Date" string
+25
+s "QPointF(1, 2)" string
+26
+s "QSizeF(1, 2)" string
+27
+s "QRectF(1, 2, 3, 4)" string
+28
+s "QVector3D(1, 2, 3)" string
+29
+s "1,2" string
+30
+s "1x2" string
+31
+s "1,2,3x4" string
+32
+s "1,2,3" string
+33
+s "2020-01-02" string
+34
+s "[object Object]" string
+35
+s "8" string
+36
+s "/a/" string
+== b1
+0
+b true
+1
+b true
+2
+b true
+3
+b true
+4
+b false
+5
+b true
+6
+b false
+7
+b false
+8
+b true
+9
+b false
+10
+b true
+11
+b true
+12
+b true
+13
+b true
+14
+b true
+15
+b true
+16
+b true
+17
+b true
+18
+b true
+19
+b false
+20
+b true
+21
+b true
+22
+b true
+23
+b true
+24
+b true
+25
+b true
+26
+b true
+27
+b true
+28
+b true
+29
+b true
+30
+b true
+31
+b true
+32
+b true
+33
+b true
+34
+b true
+35
+b true
+36
+b true
+== c1
+0
+c #000000
+1
+c #000000
+2
+c #000000
+3
+c #000000
+4
+c #000000
+5
+c #000000
+6
+c #000000
+7
+W Could not find any constructor for value type QQuickColorValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QColor"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+c #000000
+8
+c #000000
+9
+c #000000
+10
+c #000000
+11
+c #000000
+12
+c #000000
+13
+c #000000
+14
+c #000000
+15
+c #000000
+16
+c #000000
+17
+c #000000
+18
+c #000000
+19
+c #000000
+20
+c #000000
+21
+c #ff0000
+22
+c #ff0000
+23
+c #000000
+24
+c #000000
+25
+c #000000
+26
+c #000000
+27
+c #000000
+28
+c #000000
+29
+c #000000
+30
+c #000000
+31
+c #000000
+32
+c #000000
+33
+c #000000
+34
+c #000000
+35
+c #000000
+36
+c #000000
+== p1
+0
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1
+W "Could not convert argument 0 from 1 to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+1
+W Could not find any constructor for value type QQmlPointFValueType to call with value -2.5
+W "Could not convert argument 0 from -2.5 to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+2
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1
+W "Could not convert argument 0 from 1 to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+3
+W Could not find any constructor for value type QQmlPointFValueType to call with value x
+W "Could not convert argument 0 from x to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+4
+W Could not find any constructor for value type QQmlPointFValueType to call with value 
+W "Could not convert argument 0 from  to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+5
+W Could not find any constructor for value type QQmlPointFValueType to call with value  7 
+W "Could not convert argument 0 from  7  to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+6
+W Could not find any constructor for value type QQmlPointFValueType to call with value null
+W "Could not convert argument 0 from null to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+7
+W Could not find any constructor for value type QQmlPointFValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+8
+W Could not find any constructor for value type QQmlPointFValueType to call with value true
+W "Could not convert argument 0 from true to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+9
+W Could not find any constructor for value type QQmlPointFValueType to call with value false
+W "Could not convert argument 0 from false to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+10
+p QPointF(0, 0)
+11
+p QPointF(0, 0)
+12
+p QPointF(0, 0)
+13
+p QPointF(0, 0)
+14
+p QPointF(0, 0)
+15
+p QPointF(1, 2)
+16
+p QPointF(0, 0)
+17
+p QPointF(0, 0)
+18
+p QPointF(0, 0)
+19
+W Could not find any constructor for value type QQmlPointFValueType to call with value NaN
+W "Could not convert argument 0 from NaN to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+20
+W Could not find any constructor for value type QQmlPointFValueType to call with value Infinity
+W "Could not convert argument 0 from Infinity to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+21
+p QPointF(0, 0)
+22
+W Could not find any constructor for value type QQmlPointFValueType to call with value red
+W "Could not convert argument 0 from red to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+23
+p QPointF(0, 0)
+24
+p QPointF(0, 0)
+25
+p QPointF(1, 2)
+26
+p QPointF(0, 0)
+27
+p QPointF(1, 2)
+28
+p QPointF(1, 2)
+29
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1,2
+W "Could not convert argument 0 from 1,2 to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+30
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1x2
+W "Could not convert argument 0 from 1x2 to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+31
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1,2,3x4
+W "Could not convert argument 0 from 1,2,3x4 to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+32
+W Could not find any constructor for value type QQmlPointFValueType to call with value 1,2,3
+W "Could not convert argument 0 from 1,2,3 to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+33
+W Could not find any constructor for value type QQmlPointFValueType to call with value 2020-01-02
+W "Could not convert argument 0 from 2020-01-02 to QPointF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+p QPointF(0, 0)
+34
+p QPointF(0, 0)
+35
+p QPointF(0, 0)
+36
+p QPointF(0, 0)
+== z1
+0
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 1
+W "Could not convert argument 0 from 1 to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+1
+W Could not find any constructor for value type QQmlSizeFValueType to call with value -2.5
+W "Could not convert argument 0 from -2.5 to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+2
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 1
+W "Could not convert argument 0 from 1 to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+3
+W Could not find any constructor for value type QQmlSizeFValueType to call with value x
+W "Could not convert argument 0 from x to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+4
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 
+W "Could not convert argument 0 from  to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+5
+W Could not find any constructor for value type QQmlSizeFValueType to call with value  7 
+W "Could not convert argument 0 from  7  to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+6
+W Could not find any constructor for value type QQmlSizeFValueType to call with value null
+W "Could not convert argument 0 from null to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+7
+W Could not find any constructor for value type QQmlSizeFValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+8
+W Could not find any constructor for value type QQmlSizeFValueType to call with value true
+W "Could not convert argument 0 from true to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+9
+W Could not find any constructor for value type QQmlSizeFValueType to call with value false
+W "Could not convert argument 0 from false to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+10
+z QSizeF(-1, -1)
+11
+z QSizeF(-1, -1)
+12
+z QSizeF(-1, -1)
+13
+z QSizeF(-1, -1)
+14
+z QSizeF(-1, -1)
+15
+z QSizeF(-1, -1)
+16
+z QSizeF(0, 0)
+17
+z QSizeF(-1, -1)
+18
+z QSizeF(3, 4)
+19
+W Could not find any constructor for value type QQmlSizeFValueType to call with value NaN
+W "Could not convert argument 0 from NaN to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+20
+W Could not find any constructor for value type QQmlSizeFValueType to call with value Infinity
+W "Could not convert argument 0 from Infinity to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+21
+z QSizeF(-1, -1)
+22
+W Could not find any constructor for value type QQmlSizeFValueType to call with value red
+W "Could not convert argument 0 from red to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+23
+z QSizeF(-1, -1)
+24
+z QSizeF(-1, -1)
+25
+z QSizeF(-1, -1)
+26
+z QSizeF(1, 2)
+27
+z QSizeF(3, 4)
+28
+z QSizeF(-1, -1)
+29
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 1,2
+W "Could not convert argument 0 from 1,2 to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+30
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 1x2
+W "Could not convert argument 0 from 1x2 to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+31
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 1,2,3x4
+W "Could not convert argument 0 from 1,2,3x4 to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+32
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 1,2,3
+W "Could not convert argument 0 from 1,2,3 to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+33
+W Could not find any constructor for value type QQmlSizeFValueType to call with value 2020-01-02
+W "Could not convert argument 0 from 2020-01-02 to QSizeF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+z QSizeF(-1, -1)
+34
+z QSizeF(-1, -1)
+35
+z QSizeF(-1, -1)
+36
+z QSizeF(-1, -1)
+== rc1
+0
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1
+W "Could not convert argument 0 from 1 to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+1
+W Could not find any constructor for value type QQmlRectFValueType to call with value -2.5
+W "Could not convert argument 0 from -2.5 to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+2
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1
+W "Could not convert argument 0 from 1 to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+3
+W Could not find any constructor for value type QQmlRectFValueType to call with value x
+W "Could not convert argument 0 from x to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+4
+W Could not find any constructor for value type QQmlRectFValueType to call with value 
+W "Could not convert argument 0 from  to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+5
+W Could not find any constructor for value type QQmlRectFValueType to call with value  7 
+W "Could not convert argument 0 from  7  to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+6
+W Could not find any constructor for value type QQmlRectFValueType to call with value null
+W "Could not convert argument 0 from null to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+7
+W Could not find any constructor for value type QQmlRectFValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+8
+W Could not find any constructor for value type QQmlRectFValueType to call with value true
+W "Could not convert argument 0 from true to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+9
+W Could not find any constructor for value type QQmlRectFValueType to call with value false
+W "Could not convert argument 0 from false to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+10
+rc QRectF(0, 0, 0, 0)
+11
+rc QRectF(0, 0, 0, 0)
+12
+rc QRectF(0, 0, 0, 0)
+13
+rc QRectF(0, 0, 0, 0)
+14
+rc QRectF(0, 0, 0, 0)
+15
+rc QRectF(1, 2, 0, 0)
+16
+rc QRectF(0, 0, 0, 0)
+17
+rc QRectF(0, 0, 0, 0)
+18
+rc QRectF(0, 0, 3, 4)
+19
+W Could not find any constructor for value type QQmlRectFValueType to call with value NaN
+W "Could not convert argument 0 from NaN to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+20
+W Could not find any constructor for value type QQmlRectFValueType to call with value Infinity
+W "Could not convert argument 0 from Infinity to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+21
+rc QRectF(0, 0, 0, 0)
+22
+W Could not find any constructor for value type QQmlRectFValueType to call with value red
+W "Could not convert argument 0 from red to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+23
+rc QRectF(0, 0, 0, 0)
+24
+rc QRectF(0, 0, 0, 0)
+25
+rc QRectF(1, 2, 0, 0)
+26
+rc QRectF(0, 0, 1, 2)
+27
+rc QRectF(1, 2, 3, 4)
+28
+rc QRectF(1, 2, 0, 0)
+29
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1,2
+W "Could not convert argument 0 from 1,2 to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+30
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1x2
+W "Could not convert argument 0 from 1x2 to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+31
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1,2,3x4
+W "Could not convert argument 0 from 1,2,3x4 to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+32
+W Could not find any constructor for value type QQmlRectFValueType to call with value 1,2,3
+W "Could not convert argument 0 from 1,2,3 to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+33
+W Could not find any constructor for value type QQmlRectFValueType to call with value 2020-01-02
+W "Could not convert argument 0 from 2020-01-02 to QRectF"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+rc QRectF(0, 0, 0, 0)
+34
+rc QRectF(0, 0, 0, 0)
+35
+rc QRectF(0, 0, 0, 0)
+36
+rc QRectF(0, 0, 0, 0)
+== v1
+0
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1
+W "Could not convert argument 0 from 1 to QVector3D"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+v3 QVector3D(0, 0, 0)
+1
+W Could not find any constructor for value type QQuickVector3DValueType to call with value -2.5
+W "Could not convert argument 0 from -2.5 to QVector3D"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+v3 QVector3D(0, 0, 0)
+2
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1
+v3 QVector3D(0, 0, 0)
+3
+W Could not find any constructor for value type QQuickVector3DValueType to call with value x
+v3 QVector3D(0, 0, 0)
+4
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 
+v3 QVector3D(0, 0, 0)
+5
+W Could not find any constructor for value type QQuickVector3DValueType to call with value  7 
+v3 QVector3D(0, 0, 0)
+6
+W Could not find any constructor for value type QQuickVector3DValueType to call with value null
+W "Could not convert argument 0 from null to QVector3D"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+v3 QVector3D(0, 0, 0)
+7
+W Could not find any constructor for value type QQuickVector3DValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QVector3D"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+v3 QVector3D(0, 0, 0)
+8
+W Could not find any constructor for value type QQuickVector3DValueType to call with value true
+W "Could not convert argument 0 from true to QVector3D"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+v3 QVector3D(0, 0, 0)
+9
+W Could not find any constructor for value type QQuickVector3DValueType to call with value false
+W "Could not convert argument 0 from false to QVector3D"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+v3 QVector3D(0, 0, 0)
+10
+v3 QVector3D(0, 0, 0)
+11
+v3 QVector3D(0, 0, 0)
+12
+v3 QVector3D(0, 0, 0)
+13
+v3 QVector3D(0, 0, 0)
+14
+v3 QVector3D(0, 0, 0)
+15
+v3 QVector3D(1, 2, 0)
+16
+v3 QVector3D(0, 0, 0)
+17
+v3 QVector3D(0, 0, 0)
+18
+v3 QVector3D(0, 0, 0)
+19
+W Could not find any constructor for value type QQuickVector3DValueType to call with value NaN
+W "Could not convert argument 0 from NaN to QVector3D"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+v3 QVector3D(0, 0, 0)
+20
+W Could not find any constructor for value type QQuickVector3DValueType to call with value Infinity
+W "Could not convert argument 0 from Infinity to QVector3D"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+v3 QVector3D(0, 0, 0)
+21
+v3 QVector3D(0, 0, 0)
+22
+W Could not find any constructor for value type QQuickVector3DValueType to call with value red
+v3 QVector3D(0, 0, 0)
+23
+v3 QVector3D(0, 0, 0)
+24
+v3 QVector3D(0, 0, 0)
+25
+v3 QVector3D(1, 2, 0)
+26
+v3 QVector3D(0, 0, 0)
+27
+v3 QVector3D(1, 2, 0)
+28
+v3 QVector3D(1, 2, 3)
+29
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1,2
+v3 QVector3D(0, 0, 0)
+30
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1x2
+v3 QVector3D(0, 0, 0)
+31
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1,2,3x4
+v3 QVector3D(0, 0, 0)
+32
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1,2,3
+v3 QVector3D(1, 2, 3)
+33
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 2020-01-02
+v3 QVector3D(0, 0, 0)
+34
+v3 QVector3D(0, 0, 0)
+35
+v3 QVector3D(0, 0, 0)
+36
+v3 QVector3D(0, 0, 0)
+== d1
+0
+W "Could not convert argument 0 from 1 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+1
+W "Could not convert argument 0 from -2.5 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+2
+W "Could not convert argument 0 from 1 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+3
+W "Could not convert argument 0 from x to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+4
+W "Could not convert argument 0 from  to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+5
+W "Could not convert argument 0 from  7  to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+6
+W "Could not convert argument 0 from null to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+7
+W "Could not convert argument 0 from undefined to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+8
+W "Could not convert argument 0 from true to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+9
+W "Could not convert argument 0 from false to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+10
+W "Could not convert argument 0 from  to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+11
+W "Could not convert argument 0 from 1 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+12
+W "Could not convert argument 0 from x to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+13
+W "Could not convert argument 0 from 2 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+14
+W "Could not convert argument 0 from 1,2 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+15
+W "Could not convert argument 0 from [object Object] to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+16
+W "Could not convert argument 0 from QQuickItem_QML_0(0xN, \"root\") to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+17
+W "Could not convert argument 0 from QObject(0xN, \"plain\") to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+18
+W "Could not convert argument 0 from QQuickText(0xN, \"text\") to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+19
+W "Could not convert argument 0 from NaN to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+20
+W "Could not convert argument 0 from Infinity to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+21
+W "Could not convert argument 0 from #ff0000 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+22
+W "Could not convert argument 0 from red to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+23
+d Thu Jan 1 00:00:00 1970 GMT
+24
+d Invalid Date
+25
+W "Could not convert argument 0 from QPointF(1, 2) to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+26
+W "Could not convert argument 0 from QSizeF(1, 2) to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+27
+W "Could not convert argument 0 from QRectF(1, 2, 3, 4) to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+28
+W "Could not convert argument 0 from QVector3D(1, 2, 3) to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+29
+W "Could not convert argument 0 from 1,2 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+30
+W "Could not convert argument 0 from 1x2 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+31
+W "Could not convert argument 0 from 1,2,3x4 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+32
+W "Could not convert argument 0 from 1,2,3 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+33
+d Thu Jan 2 00:00:00 2020 GMT
+34
+W "Could not convert argument 0 from [object Object] to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+35
+W "Could not convert argument 0 from 8 to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+36
+W "Could not convert argument 0 from /a/ to QDateTime"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+d Invalid Date
+== l1
+0
+W "Could not convert argument 0 from 1 to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+1
+W "Could not convert argument 0 from -2.5 to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+2
+W "Could not convert argument 0 from 1 to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+3
+W "Could not convert argument 0 from x to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+4
+W "Could not convert argument 0 from  to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+5
+W "Could not convert argument 0 from  7  to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+6
+W "Could not convert argument 0 from null to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+7
+W "Could not convert argument 0 from undefined to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+8
+W "Could not convert argument 0 from true to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+9
+W "Could not convert argument 0 from false to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+10
+l [] 0
+11
+l [1] 1
+12
+l [0] 1
+13
+l [2] 1
+14
+l [1,2] 2
+15
+W "Could not convert argument 0 from [object Object] to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+16
+W "Could not convert argument 0 from QQuickItem_QML_0(0xN, \"root\") to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+17
+W "Could not convert argument 0 from QObject(0xN, \"plain\") to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+18
+W "Could not convert argument 0 from QQuickText(0xN, \"text\") to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+19
+W "Could not convert argument 0 from NaN to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+20
+W "Could not convert argument 0 from Infinity to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+21
+W "Could not convert argument 0 from #ff0000 to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+22
+W "Could not convert argument 0 from red to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+23
+W "Could not convert argument 0 from Thu Jan 1 00:00:00 1970 GMT to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+24
+W "Could not convert argument 0 from Invalid Date to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+25
+W "Could not convert argument 0 from QPointF(1, 2) to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+26
+W "Could not convert argument 0 from QSizeF(1, 2) to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+27
+W "Could not convert argument 0 from QRectF(1, 2, 3, 4) to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+28
+W "Could not convert argument 0 from QVector3D(1, 2, 3) to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+29
+W "Could not convert argument 0 from 1,2 to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+30
+W "Could not convert argument 0 from 1x2 to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+31
+W "Could not convert argument 0 from 1,2,3x4 to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+32
+W "Could not convert argument 0 from 1,2,3 to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+33
+W "Could not convert argument 0 from 2020-01-02 to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+34
+W "Could not convert argument 0 from [object Object] to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+35
+W "Could not convert argument 0 from 8 to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+36
+W "Could not convert argument 0 from /a/ to QList<int>"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+l [] 0
+== ls
+0
+W "Could not convert argument 0 from 1 to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+1
+W "Could not convert argument 0 from -2.5 to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+2
+ls [1] 1
+3
+ls [x] 1
+4
+ls [] 1
+5
+ls [ 7 ] 1
+6
+W "Could not convert argument 0 from null to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+7
+W "Could not convert argument 0 from undefined to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+8
+W "Could not convert argument 0 from true to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+9
+W "Could not convert argument 0 from false to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+10
+ls [] 0
+11
+ls [1] 1
+12
+ls [x] 1
+13
+ls [2] 1
+14
+ls [1,2] 2
+15
+ls [] 0
+16
+W "Could not convert argument 0 from QQuickItem_QML_0(0xN, \"root\") to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+17
+W "Could not convert argument 0 from QObject(0xN, \"plain\") to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+18
+W "Could not convert argument 0 from QQuickText(0xN, \"text\") to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+19
+W "Could not convert argument 0 from NaN to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+20
+W "Could not convert argument 0 from Infinity to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+21
+W "Could not convert argument 0 from #ff0000 to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+22
+ls [red] 1
+23
+W "Could not convert argument 0 from Thu Jan 1 00:00:00 1970 GMT to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+24
+W "Could not convert argument 0 from Invalid Date to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+25
+W "Could not convert argument 0 from QPointF(1, 2) to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+26
+W "Could not convert argument 0 from QSizeF(1, 2) to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+27
+W "Could not convert argument 0 from QRectF(1, 2, 3, 4) to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+28
+W "Could not convert argument 0 from QVector3D(1, 2, 3) to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+29
+ls [1,2] 1
+30
+ls [1x2] 1
+31
+ls [1,2,3x4] 1
+32
+ls [1,2,3] 1
+33
+ls [2020-01-02] 1
+34
+ls [] 0
+35
+ls [] 0
+36
+W "Could not convert argument 0 from /a/ to QStringList"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+ls [] 0
+== o1
+0
+W "Could not convert argument 0 from 1 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+1
+W "Could not convert argument 0 from -2.5 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+2
+W "Could not convert argument 0 from 1 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+3
+W "Could not convert argument 0 from x to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+4
+W "Could not convert argument 0 from  to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+5
+W "Could not convert argument 0 from  7  to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+6
+o null
+7
+o null
+8
+W "Could not convert argument 0 from true to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+9
+W "Could not convert argument 0 from false to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+10
+W "Could not convert argument 0 from  to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+11
+W "Could not convert argument 0 from 1 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+12
+W "Could not convert argument 0 from x to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+13
+W "Could not convert argument 0 from 2 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+14
+W "Could not convert argument 0 from 1,2 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+15
+W "Could not convert argument 0 from [object Object] to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+16
+o root
+17
+W "Could not convert argument 0 from QObject(0xN, \"plain\") to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+18
+o text
+19
+W "Could not convert argument 0 from NaN to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+20
+W "Could not convert argument 0 from Infinity to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+21
+W "Could not convert argument 0 from #ff0000 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+22
+W "Could not convert argument 0 from red to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+23
+W "Could not convert argument 0 from Thu Jan 1 00:00:00 1970 GMT to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+24
+W "Could not convert argument 0 from Invalid Date to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+25
+W "Could not convert argument 0 from QPointF(1, 2) to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+26
+W "Could not convert argument 0 from QSizeF(1, 2) to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+27
+W "Could not convert argument 0 from QRectF(1, 2, 3, 4) to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+28
+W "Could not convert argument 0 from QVector3D(1, 2, 3) to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+29
+W "Could not convert argument 0 from 1,2 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+30
+W "Could not convert argument 0 from 1x2 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+31
+W "Could not convert argument 0 from 1,2,3x4 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+32
+W "Could not convert argument 0 from 1,2,3 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+33
+W "Could not convert argument 0 from 2020-01-02 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+34
+W "Could not convert argument 0 from [object Object] to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+35
+W "Could not convert argument 0 from 8 to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+36
+W "Could not convert argument 0 from /a/ to QQuickItem*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+o null
+== q1
+0
+W "Could not convert argument 0 from 1 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+1
+W "Could not convert argument 0 from -2.5 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+2
+W "Could not convert argument 0 from 1 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+3
+W "Could not convert argument 0 from x to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+4
+W "Could not convert argument 0 from  to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+5
+W "Could not convert argument 0 from  7  to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+6
+q null
+7
+q null
+8
+W "Could not convert argument 0 from true to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+9
+W "Could not convert argument 0 from false to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+10
+W "Could not convert argument 0 from  to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+11
+W "Could not convert argument 0 from 1 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+12
+W "Could not convert argument 0 from x to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+13
+W "Could not convert argument 0 from 2 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+14
+W "Could not convert argument 0 from 1,2 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+15
+W "Could not convert argument 0 from [object Object] to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+16
+q root
+17
+q plain
+18
+q text
+19
+W "Could not convert argument 0 from NaN to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+20
+W "Could not convert argument 0 from Infinity to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+21
+W "Could not convert argument 0 from #ff0000 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+22
+W "Could not convert argument 0 from red to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+23
+W "Could not convert argument 0 from Thu Jan 1 00:00:00 1970 GMT to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+24
+W "Could not convert argument 0 from Invalid Date to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+25
+W "Could not convert argument 0 from QPointF(1, 2) to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+26
+W "Could not convert argument 0 from QSizeF(1, 2) to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+27
+W "Could not convert argument 0 from QRectF(1, 2, 3, 4) to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+28
+W "Could not convert argument 0 from QVector3D(1, 2, 3) to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+29
+W "Could not convert argument 0 from 1,2 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+30
+W "Could not convert argument 0 from 1x2 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+31
+W "Could not convert argument 0 from 1,2,3x4 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+32
+W "Could not convert argument 0 from 1,2,3 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+33
+W "Could not convert argument 0 from 2020-01-02 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+34
+W "Could not convert argument 0 from [object Object] to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+35
+W "Could not convert argument 0 from 8 to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+36
+W "Could not convert argument 0 from /a/ to QObject*"
+W 	 "go@file:///conformance/language/signal_arguments.qml:48"
+W 	 "expression for onCompleted@file:///conformance/language/signal_arguments.qml:51"
+W Passing incompatible arguments to signals is not supported.
+q null
+pu 
+"1:2"  file:///conformance/language/1:2
+pu a:b
+"a:b" a:b a:b
+pu 
+":a"  file:///conformance/language/:a
+pu 
+"1970-01-01T00:00:00"  file:///conformance/language/1970-01-01T00:00:00
+pu 
+"a b:c"  file:///conformance/language/a b:c
+pu x/a:b
+"x/a:b" x/a:b file:///conformance/language/x/a:b
+pu %7F
+"" %7F file:///conformance/language/%7F
+pu ab c
+"ab c" ab c file:///conformance/language/ab c
+pu 
+"é:a"  file:///conformance/language/é:a
+pu 
+"a_b:c"  file:///conformance/language/a_b:c
+pu ?a:b
+"?a:b" ?a:b file:///conformance/language/signal_arguments.qml?a:b
+pu #a:b
+"#a:b" #a:b file:///conformance/language/signal_arguments.qml#a:b
+pu a%0D
+"a\r" a%0D file:///conformance/language/a%0D
+pu 
+"http://a b/"  
+pu //h/p
+"//h/p" //h/p file://h/p

@@ -1,0 +1,3 @@
+W file:///conformance/language/signal_injected.qml:5:5 Parameter "n" is not declared. Injection of parameters into signal handlers is deprecated. Use JavaScript functions with formal parameters instead.
+3
+4
