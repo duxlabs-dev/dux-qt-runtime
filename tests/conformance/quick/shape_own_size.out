@@ -1,0 +1,93 @@
+ bx -16.25 0.75 0.75
+ by -4.25 0.75 0.75
+ ax -4.25 0.75 0.75
+ ay -4.25 0.75 0.75
+ lx -4.25 0.75 0.75
+ ly -4.25 0.75 0.75
+ mx -4.25 0.75 0.75
+ my -16.25 0.75 0.75
+ my -20.50 -3.50 -3.50
+ mx -8.50 -3.50 -3.50
+ ly -8.50 -3.50 -3.50
+ lx -8.50 -3.50 -3.50
+ ay -8.50 -3.50 -3.50
+ ax -8.50 -3.50 -3.50
+ my -20.50 -7.75 -3.50
+ mx -12.75 -7.75 -3.50
+ ly -8.50 -7.75 -3.50
+ lx -12.75 -7.75 -3.50
+ ay -8.50 -7.75 -3.50
+ by -8.50 -7.75 -3.50
+ my -24.75 -7.75 -7.75
+ mx -12.75 -7.75 -7.75
+ ly -12.75 -7.75 -7.75
+ lx -12.75 -7.75 -7.75
+ ay -12.75 -7.75 -7.75
+W file:///conformance/quick/shape_own_size.qml:11:5: QML PathArc: Binding loop detected for property "x":
+file:///conformance/quick/shape_own_size.qml:11:15
+W file:///conformance/quick/shape_own_size.qml:12:5: QML PathLine: Binding loop detected for property "y":
+file:///conformance/quick/shape_own_size.qml:12:65
+ bx -24.75 -7.75 -7.75
+ bx -24.75 -7.75 -7.75
+ by -12.75 -7.75 -7.75
+ my -29.00 -7.75 -12.00
+ mx -12.75 -7.75 -12.00
+ ly -17.00 -7.75 -12.00
+ lx -12.75 -7.75 -12.00
+ ay -17.00 -7.75 -12.00
+ ax -12.75 -7.75 -12.00
+ my -29.00 -12.00 -12.00
+ mx -17.00 -12.00 -12.00
+ ly -17.00 -12.00 -12.00
+ lx -17.00 -12.00 -12.00
+ ay -17.00 -12.00 -12.00
+W file:///conformance/quick/shape_own_size.qml:11:5: QML PathArc: Binding loop detected for property "x":
+file:///conformance/quick/shape_own_size.qml:11:15
+ bx -29.00 -12.00 -12.00
+W file:///conformance/quick/shape_own_size.qml:12:5: QML PathLine: Binding loop detected for property "y":
+file:///conformance/quick/shape_own_size.qml:12:65
+ bx -29.00 -12.00 -12.00
+ bx -29.00 -12.00 -12.00
+ my -29.00 -12.00 -12.00
+ mx -17.00 -12.00 -12.00
+ ly -17.00 -12.00 -12.00
+ lx -17.00 -12.00 -12.00
+ ay -17.00 -12.00 -12.00
+ ax -17.00 -12.00 -12.00
+ my -29.00 -16.25 -12.00
+ mx -21.25 -16.25 -12.00
+ ly -17.00 -16.25 -12.00
+ lx -21.25 -16.25 -12.00
+ ay -17.00 -16.25 -12.00
+W file:///conformance/quick/shape_own_size.qml:11:5: QML PathArc: Binding loop detected for property "x":
+file:///conformance/quick/shape_own_size.qml:11:15
+ by -17.00 -16.25 -12.00
+ my -33.25 -16.25 -16.25
+ mx -21.25 -16.25 -16.25
+ ly -21.25 -16.25 -16.25
+ lx -21.25 -16.25 -16.25
+ ay -21.25 -16.25 -16.25
+W file:///conformance/quick/shape_own_size.qml:12:5: QML PathLine: Binding loop detected for property "y":
+file:///conformance/quick/shape_own_size.qml:12:65
+ bx -33.25 -16.25 -16.25
+ bx -33.25 -16.25 -16.25
+ by -21.25 -16.25 -16.25
+ my -37.50 -16.25 -20.50
+ mx -21.25 -16.25 -20.50
+ ly -25.50 -16.25 -20.50
+ lx -21.25 -16.25 -20.50
+ ay -25.50 -16.25 -20.50
+ ax -21.25 -16.25 -20.50
+ my -37.50 -20.50 -20.50
+ mx -25.50 -20.50 -20.50
+ ly -25.50 -20.50 -20.50
+ lx -25.50 -20.50 -20.50
+ ay -25.50 -20.50 -20.50
+W file:///conformance/quick/shape_own_size.qml:11:5: QML PathArc: Binding loop detected for property "x":
+file:///conformance/quick/shape_own_size.qml:11:15
+W file:///conformance/quick/shape_own_size.qml:12:5: QML PathLine: Binding loop detected for property "y":
+file:///conformance/quick/shape_own_size.qml:12:65
+ bx -37.50 -20.50 -20.50
+ bx -37.50 -20.50 -20.50
+ bx -37.50 -20.50 -20.50
+end -20.5 -20.5

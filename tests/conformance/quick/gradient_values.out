@@ -1,0 +1,16 @@
+NightFade false
+3 false
+3.5 false
+W file:///conformance/quick/gradient_values.qml:4:5: QML Rectangle: Unknown gradient type. Expected int, string, or Gradient
+true false
+W file:///conformance/quick/gradient_values.qml:4:5: QML Rectangle: Unknown gradient type. Expected int, string, or Gradient
+[1] false
+W file:///conformance/quick/gradient_values.qml:4:5: QML Rectangle: Unknown gradient type. Expected int, string, or Gradient
+[object Object] false
+null false
+undefined false
+WarmFlame false
+W file:///conformance/quick/gradient_values.qml:4:5: QML Rectangle: No such gradient preset '9999'
+9999 false
+W file:///conformance/quick/gradient_values.qml:4:5: QML Rectangle: Can't assign Rectangle to gradient property
+r false

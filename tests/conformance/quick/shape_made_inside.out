@@ -1,0 +1,30 @@
+-- create
+w 0.5 QQuickItem(0xN)
+x 0.5 QQuickItem(0xN)
+sx 0.5 QQuickItem(0xN)
+sx -0.5 QQuickItem(0xN)
+x -0.5 QQuickItem(0xN)
+sx -1.5 QQuickItem(0xN)
+w -1.5 QQuickItem(0xN)
+w -1.5 QQuickItem(0xN)
+-1.5
+-- loader
+w 0.5 QQuickLoader(0xN)
+x 0.5 QQuickLoader(0xN)
+sx 0.5 QQuickLoader(0xN)
+sx -0.5 QQuickLoader(0xN)
+x -0.5 QQuickLoader(0xN)
+sx -1.5 QQuickLoader(0xN)
+w -1.5 QQuickLoader(0xN)
+w -1.5 QQuickLoader(0xN)
+-1.5
+-- incubate
+w 0.5 QQuickItem(0xN)
+x 0.5 QQuickItem(0xN)
+sx 0.5 QQuickItem(0xN)
+sx -0.5 QQuickItem(0xN)
+x -0.5 QQuickItem(0xN)
+sx -1.5 QQuickItem(0xN)
+w -1.5 QQuickItem(0xN)
+w -1.5 QQuickItem(0xN)
+-1.5

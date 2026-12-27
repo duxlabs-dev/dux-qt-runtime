@@ -1,0 +1,16 @@
+ b1.41 w0.71 line 0.71 ch spc b21.41 line 20.71 w20.71 20.71
+strokeWidth: 8 b11.31 w5.66 line 5.66 ch spc b31.31 line 25.66 w25.66 25.66
+strokeWidth: 8; capStyle: ShapePath.RoundCap b8.00 w4.00 line 4.00 ch spc b28.00 line 24.00 w24.00 24.00
+capStyle: ShapePath.RoundCap b1.00 w0.50 line 0.50 ch spc b21.00 line 20.50 w20.50 20.50
+strokeWidth: 8; capStyle: ShapePath.FlatCap b8.00 w4.00 line 4.00 ch spc b28.00 line 24.00 w24.00 24.00
+strokeWidth: 8; capStyle: ShapePath.SquareCap b11.31 w5.66 line 5.66 ch spc b31.31 line 25.66 w25.66 25.66
+strokeWidth: -1 b-1.41 w-0.71 line -0.71 ch spc b18.59 line 19.29 w19.29 19.29
+strokeWidth: -1; capStyle: ShapePath.RoundCap b-1.00 w-0.50 line -0.50 ch spc b19.00 line 19.50 w19.50 19.50
+strokeColor: "transparent" b0.00 line 0.00 ch spc b20.00 line 20.00 w20.00 20.00
+strokeWidth: 8; strokeColor: "red" b11.31 w5.66 line 5.66 ch spc b31.31 line 25.66 w25.66 25.66
+fillColor: "red" b1.41 w0.71 line 0.71 ch spc b21.41 line 20.71 w20.71 20.71
+startX: 5 b1.41 w0.71 line 0.71 ch spc b16.41 line 20.71 w20.71 20.71
+strokeWidth: 8; joinStyle: ShapePath.RoundJoin b11.31 w5.66 line 5.66 ch spc b31.31 line 25.66 w25.66 25.66
+strokeWidth: 8; capStyle: ShapePath.RoundCap; startX: 5 b8.00 w4.00 line 4.00 ch spc b23.00 line 24.00 w24.00 24.00
+strokeWidth: 8+0*parseInt("1") b1.41 w0.71 line 0.71 spc ch spc b31.31 line 25.66 w25.66 25.66
+startX: 5; capStyle: ShapePath.RoundCap; strokeWidth: 8; strokeColor: "red" b8.00 w4.00 line 4.00 ch spc b23.00 line 24.00 w24.00 24.00

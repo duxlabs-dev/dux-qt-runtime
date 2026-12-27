@@ -1,0 +1,38 @@
+bounds 2.00
+width 1.00
+implicit 1.00
+ corner 0.00
+ line -8.00
+ start 9.00
+path
+ line 81.00
+path
+ corner 89.00
+path
+width 90.00
+bounds 82.00
+implicit 90.00
+done
+-- later
+bounds 2.00
+width 1.00
+implicit 1.00
+ corner 0.00
+ line -8.00
+ start 9.00
+path
+ line 81.00
+path
+ corner 89.00
+path
+width 90.00
+bounds 82.00
+implicit 90.00
+done
+-- radius
+ line 85.00
+path
+bounds 82.00
+ start 5.00
+path
+bounds 86.00

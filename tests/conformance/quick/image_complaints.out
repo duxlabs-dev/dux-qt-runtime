@@ -1,0 +1,18 @@
+Image
+W file:///conformance/quick/made:1:17: QML Image: Cannot open: file:///conformance/quick/gone.png
+Image
+W file:///conformance/quick/made:1:17: QML Image: Cannot open: file:///conformance/quick/gone/ a.svg
+Image
+W file:///conformance/quick/made:1:17: QML Image: Error decoding: file:///conformance/quick/image_complaints.qml: Unsupported image format
+Image
+W file:///conformance/quick/made:1:17: QML Image: Invalid image provider: image://nobody/a b
+Image
+W file:///conformance/quick/made:1:17: QML Image: Error decoding: data:image/png;base64,aaaa: Unsupported image format
+Image
+W file:///conformance/quick/made:1:17: QML Image: Connection refused
+AnimatedImage
+W file:///conformance/quick/made:1:17: QML AnimatedImage: Error Reading Animated Image File file:///conformance/quick/gone.gif
+AnimatedImage
+W file:///conformance/quick/made:1:17: QML AnimatedImage: Error Reading Animated Image File file:///conformance/quick/image_complaints.qml
+BorderImage
+W file:///conformance/quick/made:1:17: QML BorderImage: Cannot open: file:///conformance/quick/gone.png
