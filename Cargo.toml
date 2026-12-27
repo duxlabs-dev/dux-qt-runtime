@@ -19,6 +19,7 @@ members = [
     "crates/dux-native",
     "crates/dux-qt-runtime",
     "crates/dux-conformance",
+    "crates/dux-mac-app",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -87,6 +88,7 @@ rune-gpu = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93
 rune-host = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
 rune-image = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
 rune-media-surface = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
 rune-objc = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
 rune-paint = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
 rune-render-core = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }

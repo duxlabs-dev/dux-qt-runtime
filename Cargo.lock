@@ -740,6 +740,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "dux-mac-app"
+version = "0.4.93"
+dependencies = [
+ "block2",
+ "libc",
+ "libloading",
+ "notify",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-service-management",
+ "objc2-uniform-type-identifiers",
+ "rune-dbus",
+ "rune-notify",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "dux-multimedia"
 version = "0.4.93"
 dependencies = [
@@ -2460,6 +2481,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation",
  "objc2-quartz-core",
+ "objc2-uniform-type-identifiers",
 ]
 
 [[package]]
@@ -2575,6 +2597,28 @@ dependencies = [
  "bitflags",
  "objc2",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-service-management"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b213642d6959cc6023ceb1217aa595eaaf09b8094ce95127c103cab611fe65e8"
+dependencies = [
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-security",
+]
+
+[[package]]
+name = "objc2-uniform-type-identifiers"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7902ac02859fc1f7045f8b598c63f1ae0cc7efeaa06a9bc9f3d9a3c955974fa4"
+dependencies = [
+ "objc2",
+ "objc2-foundation",
 ]
 
 [[package]]
@@ -3693,6 +3737,19 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=3a5ca6152c6d7ee93fe21f5996c69a616be067c1#3a5ca6152c6d7ee93fe21f5996c69a616be067c1"
 dependencies = [
  "rune-alloc",
+]
+
+[[package]]
+name = "rune-notify"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=3a5ca6152c6d7ee93fe21f5996c69a616be067c1#3a5ca6152c6d7ee93fe21f5996c69a616be067c1"
+dependencies = [
+ "js-sys",
+ "rune-core",
+ "rune-dbus",
+ "rune-objc",
+ "rune-win32",
+ "wasm-bindgen",
 ]
 
 [[package]]

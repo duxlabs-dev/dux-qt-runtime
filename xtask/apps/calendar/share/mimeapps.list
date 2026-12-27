@@ -1,0 +1,10 @@
+[Default Applications]
+x-scheme-handler/http=open.desktop
+x-scheme-handler/https=open.desktop
+x-scheme-handler/mailto=open.desktop
+x-scheme-handler/tel=open.desktop
+x-scheme-handler/geo=open.desktop
+x-scheme-handler/webcal=open.desktop
+x-scheme-handler/zoommtg=open.desktop
+x-scheme-handler/msteams=open.desktop
+x-scheme-handler/facetime=open.desktop

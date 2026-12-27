@@ -1,0 +1,19 @@
+{
+  "name": "Dux Calendar",
+  "id": "dev.duxlabs.calendar",
+  "program": "dux-calendar",
+  "daemon": { "program": "dcal", "folder": "dankcal", "variables": "DANKCAL" },
+  "bundle": {
+    "category": "public.app-category.productivity",
+    "links": { "name": "Calendar subscription", "schemes": ["webcal", "webcals"] },
+    "documents": { "name": "Calendar", "role": "Viewer", "types": ["com.apple.ical.ics", "com.apple.ical.vcs"] },
+    "why": {}
+  },
+  "open_file": { "method": "ui.openIcs", "with": "contents" },
+  "after_wake": "accounts.refresh",
+  "scale_in": "ui-settings.json",
+  "restart_sign": "show-after-restart",
+  "login_item": true,
+  "notifications": true,
+  "file_manager": false
+}

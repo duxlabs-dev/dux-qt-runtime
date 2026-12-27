@@ -1,0 +1,26 @@
+{
+  "name": "Dux Files",
+  "id": "dev.duxlabs.files",
+  "program": "dux-files",
+  "daemon": { "program": "dfiles", "folder": "dfiles", "variables": "DFILES" },
+  "bundle": {
+    "category": "public.app-category.utilities",
+    "links": null,
+    "documents": { "name": "Folder", "role": "Editor", "types": ["public.folder", "public.volume"] },
+    "why": {
+      "NSDesktopFolderUsageDescription": "To show and change the files on your Desktop.",
+      "NSDocumentsFolderUsageDescription": "To show and change the files in Documents.",
+      "NSDownloadsFolderUsageDescription": "To show and change the files in Downloads.",
+      "NSRemovableVolumesUsageDescription": "To show and change the files on this volume.",
+      "NSNetworkVolumesUsageDescription": "To show and change the files on this server.",
+      "NSFileProviderDomainUsageDescription": "To show and change the files in this cloud folder."
+    }
+  },
+  "open_file": { "method": "ui.open", "with": "path" },
+  "after_wake": null,
+  "scale_in": null,
+  "restart_sign": null,
+  "login_item": false,
+  "notifications": false,
+  "file_manager": true
+}

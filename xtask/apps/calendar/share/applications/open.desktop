@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Open
+Exec=dux-calendar --open-uri %u
