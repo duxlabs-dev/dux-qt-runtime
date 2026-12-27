@@ -1,0 +1,17 @@
+alpha threw Error: Cannot assign QUrl to double
+lightness threw Error: Cannot assign QUrl to double
+url threw Error: Cannot assign QUrl to double
+text QPointF(3, 0)
+true QPointF(1, 0)
+null QPointF(0, 0)
+nothing QPointF(0, 0)
+one QPointF(7, 0)
+list QSizeF(1, 0)
+one number QSizeF(4, 1)
+no number QPointF(nan, 0)
+index QPointF(nan, 0)
+W Both point size and pixel size set. Using pixel size.
+point size 5
+made 8
+darker #005555
+half 0.5000076293945312

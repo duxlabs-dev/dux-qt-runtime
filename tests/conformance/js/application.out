@@ -1,0 +1,17 @@
+object false 10 2 0 true
+true true
+1 true
+true true
+shown one
+name one
+one one
+version 2.1
+shown Shown
+name two
+two Shown
+org example.org
+TypeError: Cannot assign to read-only property "state"
+TypeError: Cannot assign to read-only property "font"
+TypeError: Cannot assign to read-only property "active"
+undefined
+0 true 700 0 0 255 3

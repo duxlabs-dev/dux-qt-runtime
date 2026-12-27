@@ -1,0 +1,7 @@
+change 1
+W XMLHttpRequest: Using GET on a local file is disabled by default.
+Set QML_XHR_ALLOW_FILE_READ to 1 to enable this feature.
+sent 1
+W XMLHttpRequest: Unsupported method used on a local file
+head 1
+later 1

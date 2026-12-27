@@ -1,0 +1,30 @@
+path root/a/b/c/
+across 23
+b none {"host":"a","room":18} 8 36 0:0
+ 0-0-0-0-0-0-0-0 yes no 0 0  0 TypeError
+0,2,,,4,50 1592
+b none {"host":"a","room":18} 11 36 12.345:1
+0, 1-2-3-4-5-6-7-8 yes no 1 0 0  1 TypeError
+0,2,,,4,51 1592
+b none {"host":"a","room":18} 11 36 98.76:1
+0, 2-4-6-8-10-12-14-16 yes no 2 0 0 1  2 TypeError
+0,2,,,4,52 1592
+b none {"host":"a","room":18} 57 36 333.315:1
+0,2, 3-6-9-12-15-18-21-24 yes no 3 1 1 2 4  3 TypeError
+0,2,,,4,53 1592
+b none {"host":"a","room":18} 57 36 790.08:1
+0,2,three, 4-8-12-16-20-24-28-32 yes no 4 4 4 5 7 10  4 TypeError
+0,2,,,4,54 1592
+b none {"host":"a","room":18} 192 36 1.543125:2
+0,2,three,4, 5-10-15-20-25-30-35-40 yes no 5 10 10 11 13 16 20  5 TypeError
+0,2,,,4,55 1592
+b none {"host":"a","room":18} 192 36 2.66652:2
+0,2,three,4,5, 6-12-18-24-30-36-42-48 yes no 6 21 21 22 24 27 31 36  6 TypeError
+0,2,,,4,56 1592
+true true function undefined function number
+path root/a/b/
+across 12
+path root/c/
+across 11
+across 1
+path top/c/

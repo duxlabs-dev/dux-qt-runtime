@@ -1,0 +1,21 @@
+refusing sloppy false
+refusing strict TypeError
+refusing named TypeError
+refusing reflect false
+frozen sloppy false
+frozen strict TypeError
+frozen named TypeError
+frozen reflect false
+throwing sloppy Error
+throwing strict Error
+throwing named Error
+throwing reflect Error
+allowing sloppy true
+allowing strict true
+allowing named true
+allowing reflect true
+frozen object reflect false
+pop TypeError
+object sloppy boolean
+object strict boolean
+3

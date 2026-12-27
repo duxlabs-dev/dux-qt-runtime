@@ -1,0 +1,7 @@
+W file:///conformance/js/finally_lines.qml:12: a
+W file:///conformance/js/finally_lines.qml:19: b
+1
+W file:///conformance/js/finally_lines.qml:26: c
+W file:///conformance/js/finally_lines.qml:33: x,y
+W file:///conformance/js/finally_lines.qml:40: f
+W file:///conformance/js/finally_lines.qml:49: undefined

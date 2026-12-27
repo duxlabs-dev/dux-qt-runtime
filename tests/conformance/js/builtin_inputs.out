@@ -1,0 +1,188 @@
+encode "a%20b"
+decode "a b"
+escape "a%20b"
+unescape "a b"
+parseInt null
+parseFloat null
+concat "xa b"
+indexOf 1
+includes true
+starts true
+split ["x","y"]
+replace "xzy"
+replace2 "xa by"
+match ["a b"]
+search 0
+join "1a b2"
+key {"a b":1}
+in true
+regexp "a b"
+test true
+exec ["a"]
+Number null
+Symbol "Symbol(a b)"
+pad "a ba ba ba ba ba ba ba ba ba x"
+trim "a b"
+slice "a b"
+charAt "a"
+upper "A B"
+Date null
+max null
+isNaN true
+arr "a b"
+sort ["a","a b","b"]
+lt true
+template "a b"
+md5 "0cc9cd4dd26c5137b675a0d819cb9ab0"
+arg "a b"
+parse "! SyntaxError: JSON.parse: Parse error"
+get 5
+Object "[object Object]"
+proto true
+eq true
+case 2
+repeat ""
+codePoint "\u0000"
+codeAt 97
+lastIndexOf 1
+encode "QPointF(1%2C%202)"
+decode "QPointF(1, 2)"
+escape "QPointF%281%2C%202%29"
+unescape "QPointF(1, 2)"
+parseInt null
+parseFloat null
+concat "xQPointF(1, 2)"
+indexOf 1
+includes true
+starts true
+split ["x","y"]
+replace "xzy"
+replace2 "xQPointF(1, 2)y"
+match null
+search -1
+join "1QPointF(1, 2)2"
+key {"QPointF(1, 2)":1}
+in false
+regexp "QPointF(1, 2)"
+test false
+exec null
+Number null
+Symbol "Symbol(QPointF(1, 2))"
+pad "QPointF(1, 2)QPointF(1, 2)QPox"
+trim "QPointF(1, 2)"
+slice "QPo"
+charAt "Q"
+upper "QPOINTF(1, 2)"
+Date null
+max null
+isNaN true
+arr "QPointF(1, 2)"
+sort [{"x":1,"y":2},"a","b"]
+lt true
+template "QPointF(1, 2)"
+md5 "50e7e715df29d6a9ca60eadc20a1f347"
+arg "QPointF(1, 2)"
+parse "! SyntaxError: JSON.parse: Parse error"
+get undefined
+Object "[object QMLValueTypeWrapper]"
+proto false
+eq false
+case 2
+repeat ""
+codePoint "\u0000"
+codeAt 97
+lastIndexOf 1
+encode "Thu%20Jan%201%2000%3A00%3A00%201970%20GMT"
+decode "Thu Jan 1 00:00:00 1970 GMT"
+escape "Thu%20Jan%201%2000%3A00%3A00%201970%20GMT"
+unescape "Thu Jan 1 00:00:00 1970 GMT"
+parseInt null
+parseFloat null
+concat "xThu Jan 1 00:00:00 1970 GMT"
+indexOf 1
+includes true
+starts true
+split ["x","y"]
+replace "xzy"
+replace2 "xThu Jan 1 00:00:00 1970 GMTy"
+match ["Thu Jan 1 00:00:00 1970 GMT"]
+search 0
+join "1Thu Jan 1 00:00:00 1970 GMT2"
+key {"Thu Jan 1 00:00:00 1970 GMT":1}
+in false
+regexp "Thu Jan 1 00:00:00 1970 GMT"
+test true
+exec ["a"]
+Number 0
+Symbol "Symbol(Thu Jan 1 00:00:00 1970 GMT)"
+pad "Thu Jan 1 00:00:00 1970 GMTThx"
+trim "Thu Jan 1 00:00:00 1970 GMT"
+slice "Thu"
+charAt "T"
+upper "THU JAN 1 00:00:00 1970 GMT"
+Date 0
+max 1
+isNaN false
+arr "Thu Jan 1 00:00:00 1970 GMT"
+sort ["1970-01-01T00:00:00.000Z","a","b"]
+lt false
+template "Thu Jan 1 00:00:00 1970 GMT"
+md5 "8d81e6feff6c0d53b9987108f02e366a"
+arg "Thu Jan 1 00:00:00 1970 GMT"
+parse "! SyntaxError: JSON.parse: Parse error"
+get undefined
+Object "[object Date]"
+proto false
+eq false
+case 2
+repeat ""
+codePoint "\u0000"
+codeAt 97
+lastIndexOf 1
+encode "%23ff0000"
+decode "#ff0000"
+escape "%23ff0000"
+unescape "#ff0000"
+parseInt null
+parseFloat null
+concat "x#ff0000"
+indexOf 1
+includes true
+starts true
+split ["x","y"]
+replace "xzy"
+replace2 "x#ff0000y"
+match ["#ff0000"]
+search 0
+join "1#ff00002"
+key {"#ff0000":1}
+in false
+regexp "#ff0000"
+test false
+exec null
+Number null
+Symbol "Symbol(#ff0000)"
+pad "#ff0000#ff0000#ff0000#ff0000#x"
+trim "#ff0000"
+slice "#ff"
+charAt "#"
+upper "#FF0000"
+Date null
+max null
+isNaN true
+arr "#ff0000"
+sort [{"r":1,"g":0,"b":0,"a":1,"hsvHue":0,"hsvSaturation":1,"hsvValue":1,"hslHue":0,"hslSaturation":1,"hslLightness":0.5000076293945312,"valid":true,"rgba":-65536},"a","b"]
+lt true
+template "#ff0000"
+md5 "cc704d2a8a6c11547e511bd6c74682bd"
+arg "#ff0000"
+parse "! SyntaxError: JSON.parse: Parse error"
+get undefined
+Object "[object QMLValueTypeWrapper]"
+proto false
+eq false
+case 2
+repeat ""
+codePoint "\u0000"
+codeAt 97
+lastIndexOf 1

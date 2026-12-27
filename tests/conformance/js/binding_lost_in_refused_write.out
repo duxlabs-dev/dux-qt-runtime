@@ -1,0 +1,6 @@
+p Error: Cannot assign QUrl to double
+q Error: Cannot assign QString to QPointF
+c Error: Cannot assign QUrl to double
+n Error: Cannot assign QString to int
+r
+QPointF(1, 0) QPointF(1, 0) #ff0000 1 QRectF(nan, 0, 0, 0)

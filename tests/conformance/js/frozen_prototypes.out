@@ -1,0 +1,9 @@
+frozen [0,TypeError 0] [1,1]
+further up [0,TypeError 0]
+sealed [1,1]
+read-only [0,TypeError 0]
+setter [0,0]
+element [0,TypeError 0] [1,1]
+open element [1,1]
+class [0,TypeError 0]
+TypeError 1 2

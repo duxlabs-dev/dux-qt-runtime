@@ -1,0 +1,32 @@
+Error: Cannot assign [undefined] to QQuickImage::FillMode
+Error: Cannot assign QObject* to QQuickItem*
+Error: Cannot assign QString to QQuickImage::FillMode
+Error: Cannot assign std::nullptr_t to QQuickImage::FillMode
+Error: Cannot assign QJSValue to QQuickImage::FillMode
+Error: Cannot assign QString to QQmlEasing::Type
+TypeError: Cannot assign to read-only property "border"
+fine #000000
+fine 0
+Error: Cannot assign QObject* to QUrl
+fine true
+fine 0
+W Cannot append QQuickNumberAnimation(0xN) to a QML list of QQuickItem*
+fine 0
+W Cannot append QQuickRectangle(0xN) to a QML list of QQuickTransform*
+fine 0
+W Could not find any constructor for value type QQmlSizeValueType to call with value QVariant(int, 3)
+Error: Cannot assign int to QSize
+fine NaN
+W file:///conformance/js/enum_names.qml:6:43: Unable to assign [undefined] to QQuickFlickable::FlickableDirection
+W file:///conformance/js/enum_names.qml:6:17: Unable to assign [undefined] to QFlags<QQuickFlickable::BoundsBehaviorFlag>
+W file:///conformance/js/enum_names.qml:7:39: Unable to assign [undefined] to QQuickListView::SnapMode
+W file:///conformance/js/enum_names.qml:7:16: Unable to assign [undefined] to QQuickListView::Orientation
+W file:///conformance/js/enum_names.qml:8:38: Unable to assign [undefined] to QQuickTextEdit::WrapMode
+W file:///conformance/js/enum_names.qml:8:16: Unable to assign [undefined] to QQuickTextEdit::TextFormat
+W file:///conformance/js/enum_names.qml:9:51: Unable to assign [undefined] to QColor
+W file:///conformance/js/enum_names.qml:9:29: Unable to assign [undefined] to QQuickText::TextFormat
+W file:///conformance/js/enum_names.qml:9:12: Unable to assign [undefined] to QQuickText::TextElideMode
+W file:///conformance/js/enum_names.qml:10:45: Unable to assign [undefined] to QQuickGradient::Orientation
+W file:///conformance/js/enum_names.qml:11:40: Unable to assign [undefined] to QFlags<Qt::MouseButton>
+W file:///conformance/js/enum_names.qml:12:70: Unable to assign [undefined] to int
+W file:///conformance/js/enum_names.qml:12:53: Unable to assign [undefined] to int

@@ -1,0 +1,24 @@
+"t" 2 function t() { [native code] } function t() { [native code] } string
+"t" 2 function t() { [native code] } function t() { [native code] } string
+"" 1 function() { [native code] } function() { [native code] } string
+"" 1 function() { [native code] } function() { [native code] } string
+"inner" 0 function inner() { [native code] } function inner() { [native code] } string
+"arrow" 0 function arrow() { [native code] } function arrow() { [native code] } string
+"m" 0 function m() { [native code] } function m() { [native code] } string
+"p" 0 function p() { [native code] } function p() { [native code] } string
+"K" 0 function K() { [native code] } function K() { [native code] } string
+"s" 0 function s() { [native code] } function s() { [native code] } string
+"" 0 function() { [native code] } function() { [native code] } string
+"" 0 function() { [native code] } function() { [native code] } string
+"" 0 function() { [native code] } function() { [native code] } string
+"" 0 function() { [native code] } function() { [native code] } string
+"" 0 function() { [native code] } function() { [native code] } string
+"log" 0 function log() { [native code] } function log() { [native code] } string
+"" 0 function() { [native code] } function() { [native code] } string
+"" 0 function() { [native code] } function() { [native code] } string
+"arg" 0 function arg() { [native code] } function arg() { [native code] } string
+"get g" 0 function get g() { [native code] } function get g() { [native code] } string
+"max" 2 function max() { [native code] } function max() { [native code] } string
+"" 0 function() { [native code] } function() { [native code] } string
+"Date" 7 function Date() { [native code] } function Date() { [native code] } string
+"Number" 1 function Number() { [native code] } function Number() { [native code] } string

@@ -1,0 +1,45 @@
+2 true ui null null true
+1
+4
+-1
+0,5,-2,2,2,5,0,5,-2,2,2,5,0,5,-2,2,2,5
+undefined,undefined,l,1.5,,undefined,undefined,l,1.5,
+undefined,undefined,l,1.5,,undefined,undefined,l,1.5,
+TypeError: Cannot read property 'Left' of undefined
+TypeError: Cannot read property 'Left' of undefined
+1001010101 abceg---
+0101010101 bceg----
+0110010101 ceg-----
+0110010101 ceg-----
+0101010101 bcg-----
+0101010101 bceg----
+0101100101 bdeg----
+0101011001 bcdef---
+0101010111 bceg
+0101010100 bceg----
+0101010101 bceg----
+0101010101 bceg----
+0101010101 bceg----
+0101010101 bceg----
+0101010101 bceg----
+0101010101 bceg----
+0101010101 bceg----
+0110010101 ceg-----
+1001010101 abceg---
+<<= false 2
+>>=n false true
+<=>=n true true
+n false 1
+<<=n true true
+>>=n true true
+<=>= false 0
+n false 0
+<=>= false 1
+false undefined none
+false true true
+false 0 zero
+false  empty
+false x other
+false [] other
+true true true mono  2
+false

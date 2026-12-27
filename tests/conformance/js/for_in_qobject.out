@@ -1,0 +1,6 @@
+objectName string
+a number
+objectNameChanged function
+aChanged function
+ready function
+call function
