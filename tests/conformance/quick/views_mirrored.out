@@ -1,0 +1,61 @@
+made grid 0
+made grid 1
+made across 0
+made across 1
+made down 0
+made down 1
+== start 2 10 0
+gone down
+gone down
+made down 0
+made down 1
+down turned
+gone across
+gone across
+made across 0
+made across 1
+across turned
+gone grid
+gone grid
+made grid 0
+made grid 1
+grid turned
+== mirrored 2 -20 0
+gone down
+gone down
+made down 0
+made down 1
+down turned
+gone across
+gone across
+made across 0
+made across 1
+across turned
+gone grid
+gone grid
+made grid 0
+made grid 1
+grid turned
+== back 2 10 0
+gone down
+gone down
+made down 0
+made down 1
+down turned
+gone grid
+gone grid
+made grid 0
+made grid 1
+grid turned
+gone across
+gone across
+made across 0
+made across 1
+across turned
+== right to left 2 -20 0
+gone across
+gone across
+gone grid
+gone grid
+gone down
+gone down

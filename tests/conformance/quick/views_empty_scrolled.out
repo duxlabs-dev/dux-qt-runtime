@@ -1,0 +1,48 @@
+-- start
+   plain 0 25
+   head -15 25
+   null 0 25
+   spaced 0 0
+   gplain 0 25
+   ghead -15 25
+   gcell 0 0
+-- spacing
+   plain 0 0
+   head -15 -15
+   null 0 0
+   spaced 0 0
+   gplain 25 25
+   ghead 25 25
+   gcell 0 0
+-- cells
+   plain 0 0
+   head -15 -15
+   null 0 0
+   spaced 0 0
+   gplain 0 0
+   ghead -15 -15
+   gcell 0 0
+-- rows
+   plain 0 25
+   head -15 25
+   null 0 0
+   spaced 0 25
+   gplain 0 25
+   ghead -15 25
+   gcell 0 25
+-- cleared
+   plain 0 25
+   head -15 25
+   null 0 0
+   spaced 0 25
+   gplain 0 25
+   ghead -15 25
+   gcell 0 25
+-- scrolled
+   plain 25 25
+   head 25 25
+   null 0 0
+   spaced 25 25
+   gplain 25 25
+   ghead 25 25
+   gcell 25 25

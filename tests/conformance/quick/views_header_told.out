@@ -1,0 +1,33 @@
+made uh 1 QQuickListView(0xN)
+uH
+made uf 2 QQuickListView(0xN)
+uF
+H 1
+F 2
+made gh 1 null
+H 1
+made gf 2 null
+F 2
+made gd 3 null
+made h 1 QQuickListView(0xN)
+made f 2 QQuickListView(0xN)
+F 2
+H 2
+made d 3 QQuickListView(0xN)
+done h1 f1
+done gh1 gf1 gd1 0
+done h1 f1 d1 0
+made h 1 QQuickListView(0xN)
+made f 2 QQuickListView(0xN)
+F 2
+H 2
+made d 3 QQuickListView(0xN)
+h1 f1 d1 0
+gh1 gf1 gd1 0
+h1 f1
+made gh 1 null
+H 1
+made gf 2 null
+F 2
+made gd 3 null
+gh1 gf1 gd1 0

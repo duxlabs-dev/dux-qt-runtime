@@ -1,0 +1,180 @@
+l6 y -46
+l5 y -50
+l4 y -10
+l3 x -4
+l3 y -4
+f4 x -4
+f4 y -4
+f3 x -4
+f3 y -4
+first f1 0 0 true false
+first f2 0 0 true true
+first f3 -4 -4 true false
+first f4 -4 -4 true false
+first l1 0 0 true false
+first l2 0 0 true true
+first l3 -4 -4 true false
+first l4 0 -10 true false
+first l5 0 -50 false true
+first l6 0 -46 false true
+first g1 0 0 true false
+f2 y -7
+l2 y -7
+0a f1 0 0 false false
+0a f2 0 -7 true true
+0a f3 -4 -4 false false
+0a f4 -4 -4 false false
+0a l1 0 0 false false
+0a l2 0 -7 true true
+0a l3 -4 -4 false false
+0a l4 0 -10 false false
+0a l5 0 -50 false true
+0a l6 0 -46 false true
+0a g1 0 0 false false
+1a f1 0 0 false false
+1a f2 0 -7 true true
+1a f3 -4 -4 false false
+1a f4 -4 -4 false false
+1a l1 0 0 false false
+1a l2 0 -7 true false
+1a l3 -4 -4 false false
+1a l4 0 -10 false false
+1a l5 0 -50 false false
+1a l6 0 -46 false false
+1a g1 0 0 false false
+2a f1 0 0 false false
+2a f2 0 -7 true true
+2a f3 -4 -4 false false
+2a f4 -4 -4 false false
+2a l1 0 0 false false
+2a l2 0 -7 true false
+2a l3 -4 -4 false false
+2a l4 0 -10 false false
+2a l5 0 -50 false false
+2a l6 0 -46 false false
+2a g1 0 0 false false
+f1 y 20
+f2 y 20
+f3 y 20
+f4 y 20
+l1 y 20
+l2 y 20
+l3 y 20
+l4 y 20
+l5 y 20
+l6 y 20
+g1 y 20
+3a f1 0 20 false false
+3a f2 0 20 false true
+3a f3 -4 20 false false
+3a f4 -4 20 false true
+3a l1 0 20 false false
+3a l2 0 20 false true
+3a l3 -4 20 false false
+3a l4 0 20 false false
+3a l5 0 20 false true
+3a l6 0 20 false true
+3a g1 0 20 false false
+f2 y -9
+f4 y 6
+l2 y -4
+l5 y -44
+l6 y -44
+4a f1 0 20 false false
+4a f2 0 -9 true true
+4a f3 -4 20 false false
+4a f4 -4 6 false true
+4a l1 0 20 false false
+4a l2 0 -4 false true
+4a l3 -4 20 false false
+4a l4 0 20 false false
+4a l5 0 -44 false true
+4a l6 0 -44 false true
+4a g1 0 20 false false
+5a f1 0 20 false false
+5a f2 0 -9 true true
+5a f3 -4 20 false false
+5a f4 -4 6 false true
+5a l1 0 20 false false
+5a l2 0 -4 false true
+5a l3 -4 20 false false
+5a l4 0 20 false false
+5a l5 0 -44 false true
+5a l6 0 -44 false true
+5a g1 0 20 false false
+f1 y -9
+f3 y -9
+f4 y -9
+l1 y -9
+l2 y -9
+l3 y -9
+l4 y -9
+l5 y -9
+l6 y -9
+g1 y -9
+6a f1 0 -9 true false
+6a f2 0 -9 true true
+6a f3 -4 -9 true false
+6a f4 -4 -9 true false
+6a l1 0 -9 true false
+6a l2 0 -9 true false
+6a l3 -4 -9 true false
+6a l4 0 -9 false false
+6a l5 0 -9 false true
+6a l6 0 -9 false true
+6a g1 0 -9 true false
+f1 y -3
+f2 y -3
+f3 y -3
+f4 y -3
+l1 y -3
+l2 y -3
+l3 y -3
+l5 y -44
+l6 y -44
+g1 y -3
+7a f1 0 -3 true false
+7a f2 0 -3 true true
+7a f3 -4 -3 true false
+7a f4 -4 -3 true false
+7a l1 0 -3 true false
+7a l2 0 -3 true true
+7a l3 -4 -3 true false
+7a l4 0 -9 false false
+7a l5 0 -44 false true
+7a l6 0 -44 false true
+7a g1 0 -3 true false
+f1 y 0
+f2 y 0
+f3 y 0
+f4 y 0
+l1 y 0
+l2 y 0
+l3 y 0
+g1 y 0
+8a f1 0 0 true false
+8a f2 0 0 true true
+8a f3 -4 0 true false
+8a f4 -4 0 true false
+8a l1 0 0 true false
+8a l2 0 0 true true
+8a l3 -4 0 true false
+8a l4 0 -9 false false
+8a l5 0 -44 false true
+8a l6 0 -44 false true
+8a g1 0 0 true false
+f3 x 0
+f4 x 0
+l5 y -50
+l6 y -50
+9a f1 0 0 true false
+9a f2 0 0 true true
+9a f3 0 0 true false
+9a f4 0 0 true true
+9a l1 0 0 true false
+9a l2 0 0 true true
+9a l3 -4 0 true false
+9a l4 0 -9 false false
+9a l5 0 -50 false true
+9a l6 0 -50 false true
+9a g1 0 0 true false

@@ -1,0 +1,85 @@
+-- scroll
+a made 0
+a made 1
+a made 2
+a made 3
+-- back
+a pooled 3
+-- no pool
+a unmade 3
+-- delegate
+a unmade 1
+a unmade 2
+a unmade 0
+b made 0
+b made 1
+b made 2
+-- scroll
+b made 3
+b made 4
+b made 5
+b pooled 1
+-- no pool
+b unmade 1
+-- model
+b unmade 2
+b unmade 3
+b unmade 4
+b unmade 5
+b unmade 0
+b made 50
+b made 51
+-- back
+b unmade 51
+b unmade 50
+b made 0
+b made 1
+b made 2
+-- orientation
+b unmade 1
+b unmade 2
+b unmade 0
+b made 0
+b made 1
+b made 2
+-- orientation
+b unmade 1
+b unmade 2
+b unmade 0
+b made 0
+b made 1
+b made 2
+-- direction
+b unmade 1
+b unmade 2
+b unmade 0
+b made 0
+b made 1
+b made 2
+-- scroll
+b made 3
+b made 4
+b made 5
+b pooled 1
+-- at
+b reused 1 1
+b pooled 3
+b pooled 4
+b pooled 5
+-- off
+b unmade 3
+b unmade 4
+b unmade 5
+-- scroll
+b made 3
+b made 4
+b made 5
+b unmade 1
+-- on
+-- clear
+b pooled 5
+b pooled 4
+b pooled 3
+b pooled 2
+b pooled 0
+-- null

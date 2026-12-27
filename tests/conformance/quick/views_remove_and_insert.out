@@ -1,0 +1,48 @@
+start 
+  l: made 0, made 1, made 2, made 3, made 4, made 5, add 0, add 1, add 2, add 3, add 4, add 5 
+  g: made 0, made 1, made 2, made 3, made 4, made 5, made 6, made 7, add 0, add 1, add 2, add 3, add 4, add 5, add 6, add 7
+remove 
+  l: remove 1, unmade 1, made 5 
+  g: remove 1, unmade 1, made 7
+remove 2 
+  l: remove 1, remove 2, unmade 2, unmade 1, made 4, made 5 
+  g: remove 1, remove 2, unmade 2, unmade 1, made 6, made 7
+insert 
+  l: made 1, add 1, unmade 5 
+  g: made 1, add 1, unmade 7
+remove, insert after 
+  l: remove 1, made 2, add 2, unmade 1 
+  g: remove 1, made 2, add 2, unmade 1
+remove, insert before 
+  l: remove 2, made 0, add 0, unmade 2 
+  g: remove 2, made 0, add 0, unmade 2
+remove, insert there 
+  l: remove 2, made 2, add 2, unmade 2 
+  g: remove 2, made 2, add 2, unmade 2
+insert, remove 
+  l: remove 2, made 1, add 1, unmade 2 
+  g: remove 2, made 1, add 1, unmade 2
+move down 
+  l:  
+  g: 
+move up 
+  l:  
+  g: 
+move in 
+  l: made 0, unmade 5 
+  g: made 0, unmade 7
+move out 
+  l: made 5 
+  g: made 7
+move out, remove 
+  l: remove 2, unmade 2, made 4, made 5 
+  g: remove 2, unmade 2, made 6, made 7
+remove, move in 
+  l: remove 1, made 0, unmade 1 
+  g: remove 1, made 0, unmade 1
+two removes 
+  l: remove 1, remove 3, unmade 3, unmade 1, made 4, made 5 
+  g: remove 1, remove 3, unmade 3, unmade 1, made 6, made 7
+remove last, append 
+  l:  
+  g: 

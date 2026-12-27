@@ -1,0 +1,12 @@
+beyond the end 60 60 60 60 60 60 300
+back 60 20 20 20 20 20 140
+a while later 60 60 60 60 60 60 300
+back 60 20 20 20 20 20 140
+before the start -30 0 0 0 0 0 0
+twice 70 20 20 20 20 20 140
+inside 9 9 0 9 9 9 9
+a while later 9 9 0 9 9 9 9
+the other way 40
+flicked true true
+still false false
+stopped true false

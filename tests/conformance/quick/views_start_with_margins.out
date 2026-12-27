@@ -1,0 +1,120 @@
+ y 20
+ y 20
+ y 0
+ count 0
+ count 0
+ count 0
+ count 0
+ y -50
+ count 0
+ y -50
+ count 0
+ count 0
+ count 0
+ count 0
+ count 0
+ count 0
+ count 0
+ count 0
+ count 0
+ y 20
+ y 0
+ count 0
+ count 0
+ y -50
+ count 0
+ count 0
+ count 0
+ count 0
+x y -13
+g9 y -13
+g9 count 1
+g9 count 1
+g7 y -3
+g7 count 26
+g7 y 125
+g7 count 26
+g5 y -45
+g5 count 16
+g5 count 16
+g4 x -7
+g4 y -5
+g4 count 16
+g4 count 16
+g1 y -5
+g1 count 6
+g1 count 6
+lf x -41
+lf count 6
+lf count 6
+le y -3
+le count 6
+le count 6
+ld y -3
+ld count 6
+ld count 6
+lc y -3
+lc count 6
+lc count 6
+la y -3
+la count 6
+la y -10
+la count 6
+l9 y -13
+l9 count 1
+l9 count 1
+l8 y -3
+l8 count 6
+l8 y 70
+l8 count 6
+l7 y -3
+l7 count 6
+l7 y 30
+l7 count 6
+l6 y -35
+l6 count 6
+l6 count 6
+l5 y -45
+l5 count 6
+l5 count 6
+l4 x -7
+l4 count 6
+l4 count 6
+l3 x -7
+l3 y -5
+l3 count 6
+l3 count 6
+l2 y -5
+l2 count 6
+l2 count 6
+l1 y -5
+l1 count 6
+l1 count 6
+f2 x -7
+x done 0 -13 -10
+g9 done 0 -13 -10
+g7 done 0 125 0
+g5 done 0 -45 -200
+g4 done -7 -5 0
+g1 done 0 -5 0
+lf done -41 0 0
+le done 0 -3 0
+ld done 0 -3 0
+lc done 0 -3 0
+la done 0 -10 -10
+l9 done 0 -13 -10
+l8 done 0 70 0
+l7 done 0 30 0
+l6 done 0 -35 -120
+l5 done 0 -45 -120
+l4 done -7 0 0
+l3 done -7 -5 0
+l2 done 0 -5 0
+l1 done 0 -5 0
+f3 done 0 0 0
+f2 done -7 0 0
+f1 done 0 20 0
+change
+x y -3
+x count 3
+x count 3
