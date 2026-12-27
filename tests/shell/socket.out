@@ -1,0 +1,104 @@
+DEBUG qml: big path DIR/a.sock
+DEBUG qml: b path DIR/none.sock
+WARN quickshell.io.socket: Socket error for S(AT) QLocalSocket::ServerNotFoundError
+DEBUG qml: b error 2 false
+DEBUG qml: a path DIR/a.sock
+DEBUG qml: server path DIR/a.sock
+DEBUG qml: server active true
+WARN quickshell.io.socket: Could not start socket server at "/no/such/dir/x.sock"
+DEBUG qml: bad active false
+DEBUG qml: bad active false
+DEBUG qml: -- 0
+DEBUG qml: true false false
+DEBUG qml: a state true
+DEBUG qml: after true
+DEBUG qml: peer state true
+DEBUG qml: peer read "early"
+DEBUG qml: a read "re:early"
+DEBUG qml: -- 1
+DEBUG qml: peer read "one"
+DEBUG qml: peer read "\ntwo"
+DEBUG qml: peer read "three"
+DEBUG qml: a read "re:one"
+DEBUG qml: a read "re:"
+DEBUG qml: a read "two"
+DEBUG qml: a read "re:three"
+DEBUG qml: -- 2
+DEBUG qml: a state false
+DEBUG qml: after off false
+WARN quickshell.io.socket: Socket error for Socket(AT) QLocalSocket::PeerClosedError
+DEBUG qml: peer error 1 true
+DEBUG qml: peer state false
+DEBUG qml: -- 3
+DEBUG qml: a state true
+DEBUG qml: peer state true
+DEBUG qml: -- 4
+DEBUG qml: DIR/a.sock
+DEBUG qml: peer read "bye"
+DEBUG qml: peer after true
+DEBUG qml: peer state false
+WARN quickshell.io.socket: Socket error for S(AT) QLocalSocket::PeerClosedError
+DEBUG qml: a error 1 true
+DEBUG qml: a state false
+DEBUG qml: -- 5
+DEBUG qml: false
+DEBUG qml: b path DIR/a.sock
+DEBUG qml: b state true
+DEBUG qml: b true
+DEBUG qml: peer state true
+DEBUG qml: -- 6
+DEBUG qml: -- 7
+DEBUG qml: b state false
+WARN quickshell.io.socket: Socket error for Socket(AT) QLocalSocket::PeerClosedError
+DEBUG qml: peer error 1 true
+DEBUG qml: peer state false
+DEBUG qml: -- 8
+DEBUG qml: c path DIR/a.sock
+DEBUG qml: c state true
+DEBUG qml: peer state true
+DEBUG qml: -- 9
+DEBUG qml: c state false
+DEBUG qml: c false
+WARN quickshell.io.socket: Socket error for Socket(AT) QLocalSocket::PeerClosedError
+DEBUG qml: peer error 1 true
+DEBUG qml: peer state false
+DEBUG qml: -- 10
+DEBUG qml: big state true
+DEBUG qml: peer state true
+DEBUG qml: peer read "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+DEBUG qml: big read 3000003
+DEBUG qml: -- 11
+DEBUG qml: -- 12
+DEBUG qml: big state false
+WARN quickshell.io.socket: Socket error for Socket(AT) QLocalSocket::PeerClosedError
+DEBUG qml: peer error 1 true
+DEBUG qml: peer state false
+DEBUG qml: -- 13
+DEBUG qml: server path DIR/b.sock
+DEBUG qml: true
+DEBUG qml: -- 14
+DEBUG qml: server active false
+DEBUG qml: server false
+DEBUG qml: -- 15
+DEBUG qml: server active true
+DEBUG qml: server true
+DEBUG qml: -- 16
+DEBUG qml: a path DIR/b.sock
+DEBUG qml: a state true
+DEBUG qml: peer state true
+DEBUG qml: -- 17
+DEBUG qml: server active false
+WARN quickshell.io.socket: Socket error for S(AT) QLocalSocket::PeerClosedError
+DEBUG qml: a error 1 true
+DEBUG qml: a state false
+DEBUG qml: -- 18
+DEBUG qml: b path DIR/odd.sock
+DEBUG qml: b state true
+WARN: SocketServer.handler does not create a Socket. Dropping connection.
+WARN quickshell.io.socket: Socket error for S(AT) QLocalSocket::PeerClosedError
+DEBUG qml: b error 1 true
+DEBUG qml: b state false
+DEBUG qml: -- 19
+DEBUG qml: -- 20
+DEBUG qml: idle true
+DEBUG qml: -- 21

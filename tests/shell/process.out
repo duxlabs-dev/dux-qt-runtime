@@ -1,0 +1,203 @@
+DEBUG qml: held command
+DEBUG qml: rebind command
+DEBUG qml: twomark command
+DEBUG qml: bound command
+DEBUG qml: ex command
+DEBUG qml: file command
+DEBUG qml: sig command
+DEBUG qml: cat command
+DEBUG qml: again command
+DEBUG qml: twice command
+DEBUG qml: killed command
+DEBUG qml: missing command
+DEBUG qml: plain command
+DEBUG qml: -- 0
+DEBUG qml: after true false
+DEBUG qml: plain pid true true
+DEBUG qml: plain running true true
+DEBUG qml: plain started true true
+DEBUG qml: plain.out read "a"
+DEBUG qml: plain.out read "\nb"
+DEBUG qml: plain.out read "\n"
+DEBUG qml: plain.out read "c"
+DEBUG qml: plain.out read "last"
+DEBUG qml: plain.err text "err\n"
+DEBUG qml: plain.err finished "err\n"
+DEBUG qml: plain exited 3 0 false true
+DEBUG qml: plain running false null
+DEBUG qml: plain pid null false
+DEBUG qml: -- 1
+DEBUG qml: after true
+WARN: Process failed to start, likely because the binary could not be found. Command: QList("/no/such/thing", "a b", "\"q\"")
+DEBUG qml: missing running false null
+DEBUG qml: -- 2
+DEBUG qml: after false
+DEBUG qml: none command
+DEBUG qml: after command true
+DEBUG qml: none pid true true
+DEBUG qml: none running true true
+DEBUG qml: none started true true
+DEBUG qml: none exited 0 0 false true
+DEBUG qml: none running false null
+DEBUG qml: none pid null false
+DEBUG qml: -- 3
+DEBUG qml: killed pid true true
+DEBUG qml: killed running true true
+DEBUG qml: killed started true true
+DEBUG qml: -- 4
+DEBUG qml: after stop true true
+DEBUG qml: killed exited 15 1 false true
+DEBUG qml: killed running false null
+DEBUG qml: killed pid null false
+DEBUG qml: -- 5
+DEBUG qml: twice pid true true
+DEBUG qml: twice running true true
+DEBUG qml: twice started true true
+DEBUG qml: -- 6
+DEBUG qml: after both true
+DEBUG qml: twice.out text ""
+DEBUG qml: twice.out finished ""
+DEBUG qml: twice exited 15 1 false true
+DEBUG qml: twice running false null
+DEBUG qml: twice pid null false
+DEBUG qml: twice pid true true
+DEBUG qml: twice running true true
+DEBUG qml: twice started true true
+DEBUG qml: -- 7
+DEBUG qml: twice.out text ""
+DEBUG qml: twice.out finished ""
+DEBUG qml: twice exited 15 1 false true
+DEBUG qml: twice running false null
+DEBUG qml: twice pid null false
+DEBUG qml: -- 8
+DEBUG qml: again pid true true
+DEBUG qml: again running true true
+DEBUG qml: again started true true
+DEBUG qml: again.out text "one\n"
+DEBUG qml: again.out finished "one\n"
+DEBUG qml: again exited 0 0 false true
+DEBUG qml: again command
+DEBUG qml: again running true true
+DEBUG qml: again pid true true
+DEBUG qml: again pid true true
+DEBUG qml: again running true true
+DEBUG qml: again started true true
+DEBUG qml: again.out text "two\n"
+DEBUG qml: again.out finished "two\n"
+DEBUG qml: again exited 0 0 false true
+DEBUG qml: again running false null
+DEBUG qml: again pid null false
+DEBUG qml: -- 9
+DEBUG qml: cat pid true true
+DEBUG qml: cat running true true
+DEBUG qml: cat started true true
+DEBUG qml: cat.out read "hello\n"
+DEBUG qml: cat exited 0 0 false true
+DEBUG qml: cat running false null
+DEBUG qml: cat pid null false
+DEBUG qml: -- 10
+DEBUG qml: soon command
+DEBUG qml: exec true echo,hi
+DEBUG qml: soon pid true true
+DEBUG qml: soon running true true
+DEBUG qml: soon started true true
+DEBUG qml: soon.out text "hi\n"
+DEBUG qml: soon.out finished "hi\n"
+DEBUG qml: soon exited 0 0 false true
+DEBUG qml: soon running false null
+DEBUG qml: soon pid null false
+DEBUG qml: -- 11
+DEBUG qml: soon command
+DEBUG qml: soon dir /usr
+DEBUG qml: soon pid true true
+DEBUG qml: soon running true true
+DEBUG qml: soon started true true
+DEBUG qml: soon.out text "v\n/usr\n"
+DEBUG qml: soon.out finished "v\n/usr\n"
+DEBUG qml: soon exited 0 0 false true
+DEBUG qml: soon running false null
+DEBUG qml: soon pid null false
+DEBUG qml: -- 12
+DEBUG qml: sig pid true true
+DEBUG qml: sig running true true
+DEBUG qml: sig started true true
+DEBUG qml: sig.out read "up"
+DEBUG qml: sig.out read "got"
+DEBUG qml: sig exited 0 0 false true
+DEBUG qml: sig running false null
+DEBUG qml: sig pid null false
+DEBUG qml: -- 13
+DEBUG qml: file pid true true
+DEBUG qml: file running true true
+DEBUG qml: file started true true
+DEBUG qml: file.out text "f\n"
+DEBUG qml: file.out finished "f\n"
+DEBUG qml: file exited 0 0 false true
+DEBUG qml: file running false null
+DEBUG qml: file pid null false
+DEBUG qml: -- 14
+DEBUG qml: bound pid true true
+DEBUG qml: bound running true true
+DEBUG qml: bound started true true
+DEBUG qml: bound exited 0 0 false true
+DEBUG qml: bound running false null
+DEBUG qml: bound pid null false
+DEBUG qml: -- 15
+DEBUG qml: bound false
+DEBUG qml: twomark pid true true
+DEBUG qml: twomark running true true
+DEBUG qml: twomark started true true
+DEBUG qml: twomark.out read "a"
+DEBUG qml: twomark.out read "::b"
+DEBUG qml: twomark.out read "c"
+DEBUG qml: twomark exited 0 0 false true
+DEBUG qml: twomark running false null
+DEBUG qml: twomark pid null false
+DEBUG qml: -- 16
+DEBUG qml: ex pid true true
+DEBUG qml: ex running true true
+DEBUG qml: ex started true true
+DEBUG qml: -- 17
+DEBUG qml: ex command
+DEBUG qml: exec2 true
+DEBUG qml: ex.out text ""
+DEBUG qml: ex.out finished ""
+DEBUG qml: ex exited 15 1 false true
+DEBUG qml: ex running false null
+DEBUG qml: ex pid null false
+DEBUG qml: ex pid true true
+DEBUG qml: ex running true true
+DEBUG qml: ex started true true
+DEBUG qml: ex.out text "next\n"
+DEBUG qml: ex.out finished "next\n"
+DEBUG qml: ex exited 0 0 false true
+DEBUG qml: ex running false null
+DEBUG qml: ex pid null false
+DEBUG qml: -- 18
+DEBUG qml: none command
+WARN scene: QML P at @process.qml[29:5]: Cannot start process as command is empty.
+DEBUG qml: -- 19
+DEBUG qml: dead false null /usr true
+DEBUG qml: held pid true true
+DEBUG qml: held running true true
+DEBUG qml: held started true true
+DEBUG qml: held.out text "x\n"
+DEBUG qml: held.out finished "x\n"
+DEBUG qml: held exited 0 0 false true
+DEBUG qml: held running false null
+DEBUG qml: held pid null false
+DEBUG qml: -- 20
+DEBUG qml: -- 21
+DEBUG qml: rebind pid true true
+DEBUG qml: rebind running true true
+DEBUG qml: rebind started true true
+DEBUG qml: -- 22
+DEBUG qml: -- 23
+DEBUG qml: rebind exited 15 1 false true
+DEBUG qml: rebind running false null
+DEBUG qml: rebind pid null false
+DEBUG qml: -- 24
+DEBUG qml: -- 25
+DEBUG qml: rebind false
+WARN scene: QML P at @process.qml[29:5]: Cannot start process as command is empty.
+DEBUG qml: -- 26

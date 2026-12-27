@@ -1,0 +1,6 @@
+DEBUG qml: focus a true
+DEBUG qml: 1 a true false true true b false false false false
+DEBUG qml: 2 a true false true true b false false false false
+DEBUG qml: focus b true
+DEBUG qml: 3 a true false true true b true false true true
+DEBUG qml: 4 a true false true true b true false true true

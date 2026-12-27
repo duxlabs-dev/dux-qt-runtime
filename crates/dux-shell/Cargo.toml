@@ -1,0 +1,30 @@
+[package]
+name = "dux-shell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dux-engine.workspace = true
+dux-quick.workspace = true
+dux-scene.workspace = true
+dux-services = { path = "../dux-services" }
+memchr = "2"
+serde_json = "1"
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png","jpeg","webp","gif","ico"] }
+
+[dev-dependencies]
+dux-controls.workspace = true
+dux-qml.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["event", "fs", "net", "process"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rune-dbus.workspace = true

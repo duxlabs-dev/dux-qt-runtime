@@ -1,0 +1,8 @@
+WARN scene: @layer.qml[15:9]: Unable to assign [undefined] to int
+WARN scene: @layer.qml[14:9]: Unable to assign [undefined] to ExclusionMode::Enum
+DEBUG qml: 0 3 0 3 3 2 100
+DEBUG qml: qs::io::ipc::IpcHandler(AT) Process(AT) QuickshellGlobal(AT) qs::wayland::layershell::WaylandPanelInterface(AT) QuickshellScreenInfo(AT, screen=QScreen(AT, name="HEADLESS-1")) true ProxyWindowContentItem(AT)
+DEBUG qml: TypeError: Property 'nope' of object Process(AT) is not a function
+DEBUG qml: TypeError: Property 'nope' of object QuickshellGlobal(AT) is not a function
+DEBUG qml: Error: Cannot assign QObject* to DataStreamParser*
+DEBUG qml: Error: Cannot assign [undefined] to int

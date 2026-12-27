@@ -13,6 +13,7 @@ members = [
     "crates/dux-multimedia",
     "crates/dux-pdf",
     "crates/dux-rune",
+    "crates/dux-shell",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -61,6 +62,7 @@ xxhash-rust = { version = "0.8", default-features = false, features = ["xxh3"] }
 smallvec = { version = "1", features = ["union", "const_generics"] }
 dux-scene = { path = "crates/dux-scene" }
 dux-quick = { path = "crates/dux-quick" }
+dux-controls = { path = "crates/dux-controls" }
 dux-qml = { path = "crates/dux-qml" }
 dux-qsb = { path = "crates/dux-qsb" }
 dux-engine = { path = "crates/dux-engine" }
