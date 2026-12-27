@@ -1,0 +1,6 @@
+0 1 2
+12345.6
+Error: Locale: Number.fromLocaleString(): Invalid format
+Error: Locale: Number.fromLocaleString(): Invalid format
+12345.6
+NaN

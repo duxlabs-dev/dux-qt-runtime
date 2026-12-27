@@ -1,0 +1,43 @@
+atob [] object true  0
+btoa [] object true  0
+atob ["Y","Q","=","="] object true a 1
+btoa ["Y","Q","=","="] object true WVE9PQ== 8
+atob [89,81,61,61] object true a 1
+btoa [89,81,61,61] object true WVE9PQ== 8
+atob ["Y","Q"] object true a 1
+btoa ["Y","Q"] object true WVE= 4
+atob ["YQ=="] Error: Invalid character
+btoa ["YQ=="] Error: Invalid character
+atob ["Y",81] object true a 1
+btoa ["Y",81] object true WVE= 4
+atob ["Ā"] Error: Invalid character
+btoa ["Ā"] Error: Invalid character
+atob [" "] Error: Invalid character
+btoa [" "] object true IA== 4
+atob ["!"] Error: Invalid character
+btoa ["!"] object true IQ== 4
+atob [256] Error: Invalid character
+btoa [256] Error: Invalid character
+atob [255] Error: Invalid character
+btoa [255] object true /w== 4
+atob [2.5] Error: Invalid character
+btoa [2.5] object true Ag== 4
+atob [""] Error: Invalid character
+btoa [""] Error: Invalid character
+atob [null] Error: Invalid character
+btoa [null] Error: Invalid character
+atob [true] Error: Invalid character
+btoa [true] Error: Invalid character
+atob [0] Error: Invalid character
+btoa [0] object true AA== 4
+atob ["1"] object true  0
+btoa ["1"] object true MQ== 4
+atob [1] Error: Invalid character
+btoa [1] object true AQ== 4
+btoa none object true  0
+atob none object true  0
+btoa buffer object true YQD/ 4
+atob buffer object true a 1
+btoa view object true  0
+btoa object object true  0
+btoa sparse Error: Invalid character

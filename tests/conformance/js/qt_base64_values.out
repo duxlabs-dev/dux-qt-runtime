@@ -1,0 +1,90 @@
+W "Could not convert argument 0 from QRectF(0.5, 1, 1, 0.5) to QVariantList"
+W 	 "@file:///conformance/js/qt_base64_values.qml:6"
+W 	 "t@file:///conformance/js/qt_base64_values.qml:3"
+W 	 "expression for onCompleted@file:///conformance/js/qt_base64_values.qml:6"
+rect threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from QPointF(1, 2) to QVariantList"
+W 	 "@file:///conformance/js/qt_base64_values.qml:7"
+W 	 "t@file:///conformance/js/qt_base64_values.qml:3"
+W 	 "expression for onCompleted@file:///conformance/js/qt_base64_values.qml:7"
+point threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from QSizeF(1, 2) to QVariantList"
+W 	 "@file:///conformance/js/qt_base64_values.qml:8"
+W 	 "t@file:///conformance/js/qt_base64_values.qml:3"
+W 	 "expression for onCompleted@file:///conformance/js/qt_base64_values.qml:8"
+size threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from QVector2D(1, 2) to QVariantList"
+W 	 "@file:///conformance/js/qt_base64_values.qml:9"
+W 	 "t@file:///conformance/js/qt_base64_values.qml:3"
+W 	 "expression for onCompleted@file:///conformance/js/qt_base64_values.qml:9"
+vector2d threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from QVector3D(1, 2, 3) to QVariantList"
+W 	 "@file:///conformance/js/qt_base64_values.qml:10"
+W 	 "t@file:///conformance/js/qt_base64_values.qml:3"
+W 	 "expression for onCompleted@file:///conformance/js/qt_base64_values.qml:10"
+vector3d threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from QVector4D(1, 2, 3, 4) to QVariantList"
+W 	 "@file:///conformance/js/qt_base64_values.qml:11"
+W 	 "t@file:///conformance/js/qt_base64_values.qml:3"
+W 	 "expression for onCompleted@file:///conformance/js/qt_base64_values.qml:11"
+vector4d threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from QQuaternion(1, 2, 3, 4) to QVariantList"
+W 	 "@file:///conformance/js/qt_base64_values.qml:12"
+W 	 "t@file:///conformance/js/qt_base64_values.qml:3"
+W 	 "expression for onCompleted@file:///conformance/js/qt_base64_values.qml:12"
+quaternion threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) to QVariantList"
+W 	 "@file:///conformance/js/qt_base64_values.qml:13"
+W 	 "t@file:///conformance/js/qt_base64_values.qml:3"
+W 	 "expression for onCompleted@file:///conformance/js/qt_base64_values.qml:13"
+matrix threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Qt.btoa(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+font string UUZvbnQoR29vZ2xlIFNhbnMgRmxleCwtMSwzLDUsNDAwLDAsMCwwLDAsMCwwLDAsMCwwLDAsMSwsMCwwKQ==
+color object 
+W Qt.btoa(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+url string YTpi
+W "Could not convert argument 0 from QRectF(0.5, 1, 1, 0.5) to QVariantList"
+W 	 "@file:///conformance/js/qt_base64_values.qml:17"
+W 	 "t@file:///conformance/js/qt_base64_values.qml:3"
+W 	 "expression for onCompleted@file:///conformance/js/qt_base64_values.qml:17"
+atob rect threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+atob color object 
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "" string ""
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "Q" string ""
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "QU" string "A"
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "QUJ" string "AB"
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "QUJD" string "ABC"
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "QUJDR" string "ABC"
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "QUJDRA" string "ABCD"
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "QUJDRA==" string "ABCD"
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "QUJDRB" string "ABCD"
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "QU=JD" string "ABC"
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "Q U\nJ-D_" string "ABC"
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "====" string ""
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob "QUJD=Q" string "ABC"
+atob list Q string []
+atob list QU string [65]
+atob list QUJDR string [65,66,67]
+atob list QU=JD threw Error: Invalid character
+atob list QUJDRB string [65,66,67,68]
+atob list QUJDRA== string [65,66,67,68]
+atob list QUJDRA= threw Error: Invalid character
+atob list QUI= string [65,66]
+atob list Q=== threw Error: Invalid character
+atob list ==== threw Error: Invalid character
+atob list = threw Error: Invalid character
+atob list QU=I threw Error: Invalid character
+atob list QUJ=RA== threw Error: Invalid character

@@ -1,0 +1,8 @@
+here: 1
+loop: 1
+loop: 2
+W broken 3
+expression for onCompleted (file:///conformance/js/qt_console.qml:8)
+expression for onCompleted (file:///conformance/js/qt_console.qml:9)
+W whoops
+expression for onCompleted (file:///conformance/js/qt_console.qml:10)

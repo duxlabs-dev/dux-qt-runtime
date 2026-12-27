@@ -1,0 +1,9 @@
+Error: Too many arguments
+Error: Too many arguments
+TypeError: Invalid first argument, expected enum
+TypeError: Invalid first argument, expected enum
+1
+ShortFormat [ShortFormat]
+ReferenceError: Invalid second argument, entry is not defined
+ReferenceError: Invalid second argument, entry is not defined
+ReferenceError: Invalid second argument, entry is not defined

@@ -1,0 +1,694 @@
+point3 threw Error: Too many arguments
+rgba5 threw Error: Too many arguments
+rgba2 threw Error: Unable to determine callable overload.  Candidates are:
+    rgba(double,double,double)
+    rgba(double,double,double,double)
+rgba0 threw Error: Unable to determine callable overload.  Candidates are:
+    rgba(double,double,double)
+    rgba(double,double,double,double)
+url2 threw Error: Too many arguments
+md5 2 threw Error: Too many arguments
+md5 u 5e543256c480ac577d30f76f9120eb74
+md5 n 37a6259cc0c1dae299a7866489dff0bd
+md5 o 1441a7909c087dbbe7ce59881b9df8b9
+md5 a 05cf281c050be3da4eecf3bc6e8aac1b
+md5 d 8d81e6feff6c0d53b9987108f02e366a
+md5 e d41d8cd98f00b204e9800998ecf8427e
+isq2 threw Error: Too many arguments
+isq false
+isq false
+quit function
+hsla threw Error: Unable to determine callable overload.  Candidates are:
+    hsla(double,double,double)
+    hsla(double,double,double,double)
+hsva threw Error: Unable to determine callable overload.  Candidates are:
+    hsva(double,double,double)
+    hsva(double,double,double,double)
+color threw Error: Insufficient arguments
+color threw Error: "QQuickItem_QML_0(0xN)" is not a valid color name
+color threw Error: "1" is not a valid color name
+color threw Error: "undefined" is not a valid color name
+color threw Error: "[object Object]" is not a valid color name
+color threw Error: "true" is not a valid color name
+color threw Error: Too many arguments
+colorEqual threw Error: Insufficient arguments
+colorEqual threw Error: Insufficient arguments
+colorEqual threw Error: Too many arguments
+colorEqual threw Error: Qt.colorEqual(): Invalid arguments
+colorEqual threw Error: Qt.colorEqual(): Invalid arguments
+colorEqual threw Error: Qt.colorEqual(): Invalid arguments
+colorEqual threw Error: Qt.colorEqual(): Invalid arguments
+colorEqual true
+lighter threw Error: Unable to determine callable overload.  Candidates are:
+    lighter(QJSValue)
+    lighter(QJSValue,double)
+lighter threw Error: Too many arguments
+lighter #ff7f7f
+lighter #ff0000
+W NaN given as argument to color.lighter()
+lighter #000000
+lighter #ff0000
+lighter #ff0000
+darker #ff0000
+darker #ff0000
+W NaN given as argument to color.darker()
+darker #000000
+darker #000000
+lighter #ffffff
+darker null
+alpha null
+alpha threw Error: Insufficient arguments
+W QColor::setAlphaF: invalid value -1
+alpha #00ff0000
+W QColor::setAlphaF: invalid value nan
+alpha #00ff0000
+W QColor::setAlphaF: invalid value 2
+alpha #ff0000
+tint null
+tint threw Error: Too many arguments
+hsla #ffffff
+hsla #00000000
+rgba #0000ff00
+rgba #0080ff
+matrix QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+matrix threw Error: Qt.matrix4x4(): Invalid argument: not a valid matrix4x4 values array
+matrix threw Error: Qt.matrix4x4(): Invalid argument: not a valid matrix4x4 values array
+matrix threw Error: Qt.matrix4x4(): Invalid argument: not a valid matrix4x4 values array
+matrix QMatrix4x4(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
+matrix QMatrix4x4(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, nan)
+matrix threw Error: Qt.matrix4x4(): Invalid argument: not a valid matrix4x4 values array
+matrix QMatrix4x4(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
+matrix threw Error: Too many arguments
+matrix threw Error: Qt.matrix4x4(): Invalid argument: not a valid matrix4x4 values array
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+atob a
+atob threw Error: Invalid character
+atob 
+atob 
+atob threw Error: Unable to determine callable overload.  Candidates are:
+    atob(QVariantList)
+    atob(QByteArray)
+    atob(QString)
+atob threw Error: Too many arguments
+W Qt.btoa(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+btoa YQ==
+btoa 
+btoa 
+W "Could not convert argument 0 from undefined to QVariantList"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:86"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:86"
+btoa threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+btoa AQI=
+W Qt.btoa(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+btoa ZmlsZTovLy94
+W Qt.btoa(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+btoa VGh1IEphbiAxIDAwOjAwOjAwIDE5NzAgR01U
+W "Could not convert argument 0 from QQuickItem_QML_0(0xN) to QVariantList"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:90"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:90"
+btoa threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+btoa 
+formatDatenum threw Error: Invalid argument passed to formatDate(): 1
+formatDatenum threw Error: Invalid argument passed to formatDate(): 1
+formatDatenum threw Error: Invalid argument passed to formatDate(): 1
+formatDatenum threw Error: Invalid argument passed to formatDate(): 1
+formatDatenum threw Error: Invalid argument passed to formatDate(): 1
+formatDatenum threw Error: Invalid argument passed to formatDate(): 1
+formatDatestr threw Error: Invalid argument passed to formatDate(): x
+formatDatestr threw Error: Invalid argument passed to formatDate(): x
+formatDatestr threw Error: Invalid argument passed to formatDate(): x
+formatDatestr threw Error: Invalid argument passed to formatDate(): x
+formatDatestr threw Error: Invalid argument passed to formatDate(): x
+formatDatestr threw Error: Invalid argument passed to formatDate(): x
+formatDateiso 1/2/20
+formatDateiso 2020 h
+formatDateiso 2020-01-02
+formatDateiso 
+formatDateiso 02.01.20
+formatDateiso 02.01.20
+formatDatetime threw Error: Invalid argument passed to formatDate(): 12:30
+formatDatetime threw Error: Invalid argument passed to formatDate(): 12:30
+formatDatetime threw Error: Invalid argument passed to formatDate(): 12:30
+formatDatetime threw Error: Invalid argument passed to formatDate(): 12:30
+formatDatetime threw Error: Invalid argument passed to formatDate(): 12:30
+formatDatetime threw Error: Invalid argument passed to formatDate(): 12:30
+formatDatedt 1/2/20
+formatDatedt 2020 h
+formatDatedt 2020-01-02
+formatDatedt 
+formatDatedt 02.01.20
+formatDatedt 02.01.20
+formatDatedate 1/1/70
+formatDatedate 1970 h
+formatDatedate 1970-01-01
+formatDatedate 
+formatDatedate 01.01.70
+formatDatedate 01.01.70
+formatDatejs 1/1/70
+formatDatejs 1970 h
+formatDatejs 1970-01-01
+formatDatejs 
+formatDatejs 01.01.70
+formatDatejs 01.01.70
+formatDatenan 
+formatDatenan 
+formatDatenan 
+formatDatenan 
+formatDatenan 
+formatDatenan 
+formatDatenul threw Error: Invalid argument passed to formatDate(): null
+formatDatenul threw Error: Invalid argument passed to formatDate(): null
+formatDatenul threw Error: Invalid argument passed to formatDate(): null
+formatDatenul threw Error: Invalid argument passed to formatDate(): null
+formatDatenul threw Error: Invalid argument passed to formatDate(): null
+formatDatenul threw Error: Invalid argument passed to formatDate(): null
+formatDateund threw Error: Invalid argument passed to formatDate(): undefined
+formatDateund threw Error: Invalid argument passed to formatDate(): undefined
+formatDateund threw Error: Invalid argument passed to formatDate(): undefined
+formatDateund threw Error: Invalid argument passed to formatDate(): undefined
+formatDateund threw Error: Invalid argument passed to formatDate(): undefined
+formatDateund threw Error: Invalid argument passed to formatDate(): undefined
+formatDateobj threw Error: Invalid argument passed to formatDate(): [object Object]
+formatDateobj threw Error: Invalid argument passed to formatDate(): [object Object]
+formatDateobj threw Error: Invalid argument passed to formatDate(): [object Object]
+formatDateobj threw Error: Invalid argument passed to formatDate(): [object Object]
+formatDateobj threw Error: Invalid argument passed to formatDate(): [object Object]
+formatDateobj threw Error: Invalid argument passed to formatDate(): [object Object]
+formatDatearr threw Error: Invalid argument passed to formatDate(): 1
+formatDatearr threw Error: Invalid argument passed to formatDate(): 1
+formatDatearr threw Error: Invalid argument passed to formatDate(): 1
+formatDatearr threw Error: Invalid argument passed to formatDate(): 1
+formatDatearr threw Error: Invalid argument passed to formatDate(): 1
+formatDatearr threw Error: Invalid argument passed to formatDate(): 1
+formatDateitem threw Error: Invalid argument passed to formatDate(): QQuickItem_QML_0(0xN)
+formatDateitem threw Error: Invalid argument passed to formatDate(): QQuickItem_QML_0(0xN)
+formatDateitem threw Error: Invalid argument passed to formatDate(): QQuickItem_QML_0(0xN)
+formatDateitem threw Error: Invalid argument passed to formatDate(): QQuickItem_QML_0(0xN)
+formatDateitem threw Error: Invalid argument passed to formatDate(): QQuickItem_QML_0(0xN)
+formatDateitem threw Error: Invalid argument passed to formatDate(): QQuickItem_QML_0(0xN)
+formatDatebool threw Error: Invalid argument passed to formatDate(): true
+formatDatebool threw Error: Invalid argument passed to formatDate(): true
+formatDatebool threw Error: Invalid argument passed to formatDate(): true
+formatDatebool threw Error: Invalid argument passed to formatDate(): true
+formatDatebool threw Error: Invalid argument passed to formatDate(): true
+formatDatebool threw Error: Invalid argument passed to formatDate(): true
+formatDateurl threw Error: Invalid argument passed to formatDate(): file:///x
+formatDateurl threw Error: Invalid argument passed to formatDate(): file:///x
+formatDateurl threw Error: Invalid argument passed to formatDate(): file:///x
+formatDateurl threw Error: Invalid argument passed to formatDate(): file:///x
+formatDateurl threw Error: Invalid argument passed to formatDate(): file:///x
+formatDateurl threw Error: Invalid argument passed to formatDate(): file:///x
+formatDate num 1970-01-01
+formatDate num 01.01.70
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDate num threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 1 from null to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatDate nul threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDate nul Donnerstag, 1. Januar 1970
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDate nul threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDate und 1/1/70
+formatDate und 01.01.70
+formatDate und 70
+W "Could not convert argument 1 from [object Object] to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatDate obj threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDate obj Donnerstag, 1. Januar 1970
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDate obj threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 1 from 1 to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatDate arr threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDate arr 01.01.70
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDate arr threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 1 from QQuickItem_QML_0(0xN) to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatDate item threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDate item Donnerstag, 1. Januar 1970
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDate item threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDate bool 1970-01-01
+formatDate bool 01.01.70
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDate bool threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDate empty 
+formatDate empty Donnerstag, 1. Januar 1970
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDate empty threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDate js Thu Jan 1 00:00:00 1970 G1T
+formatDate js Donnerstag, 1. Januar 1970
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDate js threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatTimenum threw Error: Invalid argument passed to formatTime(): 1
+formatTimenum threw Error: Invalid argument passed to formatTime(): 1
+formatTimenum threw Error: Invalid argument passed to formatTime(): 1
+formatTimenum threw Error: Invalid argument passed to formatTime(): 1
+formatTimenum threw Error: Invalid argument passed to formatTime(): 1
+formatTimenum threw Error: Invalid argument passed to formatTime(): 1
+formatTimestr threw Error: Invalid argument passed to formatTime(): x
+formatTimestr threw Error: Invalid argument passed to formatTime(): x
+formatTimestr threw Error: Invalid argument passed to formatTime(): x
+formatTimestr threw Error: Invalid argument passed to formatTime(): x
+formatTimestr threw Error: Invalid argument passed to formatTime(): x
+formatTimestr threw Error: Invalid argument passed to formatTime(): x
+W "2020-01-02" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimeiso 12:00 AM
+W "2020-01-02" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimeiso yyyy 0
+W "2020-01-02" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimeiso 00:00:00
+W "2020-01-02" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimeiso 
+W "2020-01-02" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimeiso 00:00
+W "2020-01-02" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimeiso 00:00
+formatTimetime 12:30 PM
+formatTimetime yyyy 12
+formatTimetime 12:30:00
+formatTimetime 
+formatTimetime 12:30
+formatTimetime 12:30
+W "2020-01-02T12:30:00" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimedt 12:30 PM
+W "2020-01-02T12:30:00" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimedt yyyy 12
+W "2020-01-02T12:30:00" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimedt 12:30:00
+W "2020-01-02T12:30:00" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimedt 
+W "2020-01-02T12:30:00" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimedt 12:30
+W "2020-01-02T12:30:00" is a date/time string being passed to formatTime(). You should only pass time strings to formatTime().
+formatTimedt 12:30
+formatTimedate 12:00 AM
+formatTimedate yyyy 0
+formatTimedate 00:00:00
+formatTimedate 
+formatTimedate 00:00
+formatTimedate 00:00
+formatTimejs 12:00 AM
+formatTimejs yyyy 0
+formatTimejs 00:00:00
+formatTimejs 
+formatTimejs 00:00
+formatTimejs 00:00
+formatTimenan 
+formatTimenan 
+formatTimenan 
+formatTimenan 
+formatTimenan 
+formatTimenan 
+formatTimenul threw Error: Invalid argument passed to formatTime(): null
+formatTimenul threw Error: Invalid argument passed to formatTime(): null
+formatTimenul threw Error: Invalid argument passed to formatTime(): null
+formatTimenul threw Error: Invalid argument passed to formatTime(): null
+formatTimenul threw Error: Invalid argument passed to formatTime(): null
+formatTimenul threw Error: Invalid argument passed to formatTime(): null
+formatTimeund threw Error: Invalid argument passed to formatTime(): undefined
+formatTimeund threw Error: Invalid argument passed to formatTime(): undefined
+formatTimeund threw Error: Invalid argument passed to formatTime(): undefined
+formatTimeund threw Error: Invalid argument passed to formatTime(): undefined
+formatTimeund threw Error: Invalid argument passed to formatTime(): undefined
+formatTimeund threw Error: Invalid argument passed to formatTime(): undefined
+formatTimeobj threw Error: Invalid argument passed to formatTime(): [object Object]
+formatTimeobj threw Error: Invalid argument passed to formatTime(): [object Object]
+formatTimeobj threw Error: Invalid argument passed to formatTime(): [object Object]
+formatTimeobj threw Error: Invalid argument passed to formatTime(): [object Object]
+formatTimeobj threw Error: Invalid argument passed to formatTime(): [object Object]
+formatTimeobj threw Error: Invalid argument passed to formatTime(): [object Object]
+formatTimearr threw Error: Invalid argument passed to formatTime(): 1
+formatTimearr threw Error: Invalid argument passed to formatTime(): 1
+formatTimearr threw Error: Invalid argument passed to formatTime(): 1
+formatTimearr threw Error: Invalid argument passed to formatTime(): 1
+formatTimearr threw Error: Invalid argument passed to formatTime(): 1
+formatTimearr threw Error: Invalid argument passed to formatTime(): 1
+formatTimeitem threw Error: Invalid argument passed to formatTime(): QQuickItem_QML_0(0xN)
+formatTimeitem threw Error: Invalid argument passed to formatTime(): QQuickItem_QML_0(0xN)
+formatTimeitem threw Error: Invalid argument passed to formatTime(): QQuickItem_QML_0(0xN)
+formatTimeitem threw Error: Invalid argument passed to formatTime(): QQuickItem_QML_0(0xN)
+formatTimeitem threw Error: Invalid argument passed to formatTime(): QQuickItem_QML_0(0xN)
+formatTimeitem threw Error: Invalid argument passed to formatTime(): QQuickItem_QML_0(0xN)
+formatTimebool threw Error: Invalid argument passed to formatTime(): true
+formatTimebool threw Error: Invalid argument passed to formatTime(): true
+formatTimebool threw Error: Invalid argument passed to formatTime(): true
+formatTimebool threw Error: Invalid argument passed to formatTime(): true
+formatTimebool threw Error: Invalid argument passed to formatTime(): true
+formatTimebool threw Error: Invalid argument passed to formatTime(): true
+formatTimeurl threw Error: Invalid argument passed to formatTime(): file:///x
+formatTimeurl threw Error: Invalid argument passed to formatTime(): file:///x
+formatTimeurl threw Error: Invalid argument passed to formatTime(): file:///x
+formatTimeurl threw Error: Invalid argument passed to formatTime(): file:///x
+formatTimeurl threw Error: Invalid argument passed to formatTime(): file:///x
+formatTimeurl threw Error: Invalid argument passed to formatTime(): file:///x
+formatTime num 00:00:00
+formatTime num 00:00
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatTime num threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 1 from null to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatTime nul threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatTime nul 00:00:00 Mittlere Greenwich-Zeit
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatTime nul threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatTime und 12:00 AM
+formatTime und 00:00
+formatTime und yy
+W "Could not convert argument 1 from [object Object] to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatTime obj threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatTime obj 00:00:00 Mittlere Greenwich-Zeit
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatTime obj threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 1 from 1 to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatTime arr threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatTime arr 00:00
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatTime arr threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 1 from QQuickItem_QML_0(0xN) to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatTime item threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatTime item 00:00:00 Mittlere Greenwich-Zeit
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatTime item threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatTime bool 00:00:00
+formatTime bool 00:00
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatTime bool threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatTime empty 
+formatTime empty 00:00:00 Mittlere Greenwich-Zeit
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatTime empty threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatTime js T12u Jamn 1 00:00:00 1970 GMT
+formatTime js 00:00:00 Mittlere Greenwich-Zeit
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatTime js threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDateTimenum threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimenum threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimenum threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimenum threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimenum threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimenum threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimestr threw Error: Invalid argument passed to formatDateTime(): x
+formatDateTimestr threw Error: Invalid argument passed to formatDateTime(): x
+formatDateTimestr threw Error: Invalid argument passed to formatDateTime(): x
+formatDateTimestr threw Error: Invalid argument passed to formatDateTime(): x
+formatDateTimestr threw Error: Invalid argument passed to formatDateTime(): x
+formatDateTimestr threw Error: Invalid argument passed to formatDateTime(): x
+formatDateTimeiso 1/2/20 12:00 AM
+formatDateTimeiso 2020 0
+formatDateTimeiso 2020-01-02T00:00:00
+formatDateTimeiso 
+formatDateTimeiso 02.01.20 00:00
+formatDateTimeiso 02.01.20 00:00
+formatDateTimetime threw Error: Invalid argument passed to formatDateTime(): 12:30
+formatDateTimetime threw Error: Invalid argument passed to formatDateTime(): 12:30
+formatDateTimetime threw Error: Invalid argument passed to formatDateTime(): 12:30
+formatDateTimetime threw Error: Invalid argument passed to formatDateTime(): 12:30
+formatDateTimetime threw Error: Invalid argument passed to formatDateTime(): 12:30
+formatDateTimetime threw Error: Invalid argument passed to formatDateTime(): 12:30
+formatDateTimedt 1/2/20 12:30 PM
+formatDateTimedt 2020 12
+formatDateTimedt 2020-01-02T12:30:00
+formatDateTimedt 
+formatDateTimedt 02.01.20 12:30
+formatDateTimedt 02.01.20 12:30
+formatDateTimedate 1/1/70 12:00 AM
+formatDateTimedate 1970 0
+formatDateTimedate 1970-01-01T00:00:00
+formatDateTimedate 
+formatDateTimedate 01.01.70 00:00
+formatDateTimedate 01.01.70 00:00
+formatDateTimejs 1/1/70 12:00 AM
+formatDateTimejs 1970 0
+formatDateTimejs 1970-01-01T00:00:00
+formatDateTimejs 
+formatDateTimejs 01.01.70 00:00
+formatDateTimejs 01.01.70 00:00
+formatDateTimenan 
+formatDateTimenan 
+formatDateTimenan 
+formatDateTimenan 
+formatDateTimenan 
+formatDateTimenan 
+formatDateTimenul threw Error: Invalid argument passed to formatDateTime(): null
+formatDateTimenul threw Error: Invalid argument passed to formatDateTime(): null
+formatDateTimenul threw Error: Invalid argument passed to formatDateTime(): null
+formatDateTimenul threw Error: Invalid argument passed to formatDateTime(): null
+formatDateTimenul threw Error: Invalid argument passed to formatDateTime(): null
+formatDateTimenul threw Error: Invalid argument passed to formatDateTime(): null
+formatDateTimeund threw Error: Invalid argument passed to formatDateTime(): undefined
+formatDateTimeund threw Error: Invalid argument passed to formatDateTime(): undefined
+formatDateTimeund threw Error: Invalid argument passed to formatDateTime(): undefined
+formatDateTimeund threw Error: Invalid argument passed to formatDateTime(): undefined
+formatDateTimeund threw Error: Invalid argument passed to formatDateTime(): undefined
+formatDateTimeund threw Error: Invalid argument passed to formatDateTime(): undefined
+formatDateTimeobj threw Error: Invalid argument passed to formatDateTime(): [object Object]
+formatDateTimeobj threw Error: Invalid argument passed to formatDateTime(): [object Object]
+formatDateTimeobj threw Error: Invalid argument passed to formatDateTime(): [object Object]
+formatDateTimeobj threw Error: Invalid argument passed to formatDateTime(): [object Object]
+formatDateTimeobj threw Error: Invalid argument passed to formatDateTime(): [object Object]
+formatDateTimeobj threw Error: Invalid argument passed to formatDateTime(): [object Object]
+formatDateTimearr threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimearr threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimearr threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimearr threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimearr threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimearr threw Error: Invalid argument passed to formatDateTime(): 1
+formatDateTimeitem threw Error: Invalid argument passed to formatDateTime(): QQuickItem_QML_0(0xN)
+formatDateTimeitem threw Error: Invalid argument passed to formatDateTime(): QQuickItem_QML_0(0xN)
+formatDateTimeitem threw Error: Invalid argument passed to formatDateTime(): QQuickItem_QML_0(0xN)
+formatDateTimeitem threw Error: Invalid argument passed to formatDateTime(): QQuickItem_QML_0(0xN)
+formatDateTimeitem threw Error: Invalid argument passed to formatDateTime(): QQuickItem_QML_0(0xN)
+formatDateTimeitem threw Error: Invalid argument passed to formatDateTime(): QQuickItem_QML_0(0xN)
+formatDateTimebool threw Error: Invalid argument passed to formatDateTime(): true
+formatDateTimebool threw Error: Invalid argument passed to formatDateTime(): true
+formatDateTimebool threw Error: Invalid argument passed to formatDateTime(): true
+formatDateTimebool threw Error: Invalid argument passed to formatDateTime(): true
+formatDateTimebool threw Error: Invalid argument passed to formatDateTime(): true
+formatDateTimebool threw Error: Invalid argument passed to formatDateTime(): true
+formatDateTimeurl threw Error: Invalid argument passed to formatDateTime(): file:///x
+formatDateTimeurl threw Error: Invalid argument passed to formatDateTime(): file:///x
+formatDateTimeurl threw Error: Invalid argument passed to formatDateTime(): file:///x
+formatDateTimeurl threw Error: Invalid argument passed to formatDateTime(): file:///x
+formatDateTimeurl threw Error: Invalid argument passed to formatDateTime(): file:///x
+formatDateTimeurl threw Error: Invalid argument passed to formatDateTime(): file:///x
+formatDateTime num 1970-01-01T00:00:00
+formatDateTime num 01.01.70 00:00
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDateTime num threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 1 from null to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatDateTime nul threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDateTime nul Donnerstag, 1. Januar 1970 00:00:00 Mittlere Greenwich-Zeit
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDateTime nul threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDateTime und 1/1/70 12:00 AM
+formatDateTime und 01.01.70 00:00
+formatDateTime und 70
+W "Could not convert argument 1 from [object Object] to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatDateTime obj threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDateTime obj Donnerstag, 1. Januar 1970 00:00:00 Mittlere Greenwich-Zeit
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDateTime obj threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 1 from 1 to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatDateTime arr threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDateTime arr 01.01.70 00:00
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDateTime arr threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 1 from QQuickItem_QML_0(0xN) to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:102"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:102"
+formatDateTime item threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDateTime item Donnerstag, 1. Januar 1970 00:00:00 Mittlere Greenwich-Zeit
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDateTime item threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDateTime bool 1970-01-01T00:00:00
+formatDateTime bool 01.01.70 00:00
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDateTime bool threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDateTime empty 
+formatDateTime empty Donnerstag, 1. Januar 1970 00:00:00 Mittlere Greenwich-Zeit
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDateTime empty threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDateTime js T12u Jamn 1 00:00:00 1970 G1T
+formatDateTime js Donnerstag, 1. Januar 1970 00:00:00 Mittlere Greenwich-Zeit
+W "Could not convert argument 1 from yy to QLocale"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:104"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:104"
+formatDateTime js threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+locale en_US
+locale C
+locale C
+locale threw Error: Too many arguments
+locale C
+locale en_US
+quaternion threw Error: Too many arguments
+vector2d threw Error: Insufficient arguments
+vector4d threw Error: Insufficient arguments
+resolved threw Error: Unable to determine callable overload.  Candidates are:
+    resolvedUrl(QUrl,QObject*)
+    resolvedUrl(QUrl)
+resolved 
+W "Could not convert argument 1 from 1 to QObject*"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:118"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:118"
+resolved threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+resolved file:///conformance/js/a
+W "Could not convert argument 1 from [object Object] to QObject*"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:120"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:120"
+resolved threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+fontFamilies threw Error: Too many arguments
+callLater threw Error: Qt.callLater: first argument not a function or signal
+callLater threw Error: Qt.callLater: first argument not a function or signal
+binding threw Error: binding(): argument (binding expression) must be a function
+binding threw Error: Too many arguments
+cqo threw Error: Unable to determine callable overload.  Candidates are:
+    createQmlObject(QString,QObject*)
+    createQmlObject(QString,QObject*,QUrl)
+W "Could not convert argument 1 from 1 to QObject*"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:127"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:127"
+cqo threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+cqo threw Error: Qt.createQmlObject(): Missing parent object
+cqo null
+W "Could not convert argument 2 from 1 to QUrl"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:130"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:130"
+cqo threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+cqo threw Error: Too many arguments
+cc null
+W "Could not convert argument 0 from 1 to QUrl"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:133"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:133"
+cc threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from null to QUrl"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:134"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:134"
+cc threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+cc threw Error: Invalid compilation mode 7
+cc 3
+cc 1
+enum threw Error: Insufficient arguments
+enum threw Error: Insufficient arguments
+W "Could not convert argument 0 from 1 to QUrl"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:140"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:140"
+open threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from QQuickItem_QML_0(0xN) to QUrl"
+W 	 "@file:///conformance/js/qt_functions_overloads.qml:141"
+W 	 "t@file:///conformance/js/qt_functions_overloads.qml:8"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_overloads.qml:141"
+open threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+open threw Error: Too many arguments
+include threw Error: Unable to determine callable overload.  Candidates are:
+    include(QString)
+    include(QString,QJSValue)

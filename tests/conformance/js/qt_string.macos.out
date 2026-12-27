@@ -1,0 +1,7 @@
+2-one one %10 1.23457 1
+W Qt.btoa(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+W Qt.atob(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+W Qt.btoa(string): This method is deprecated. Its output differs from the common Web API. Use the overloads that take array-likes.
+900150983cd24fb0d6963f7d28e17f72 aGVsbG8= hello w6k=
+-1 -1 0
+foo bar osx

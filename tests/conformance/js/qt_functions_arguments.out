@@ -1,0 +1,156 @@
+W QFont::setPixelSize: Pixel size <= 0 (0)
+family Sans Serif
+font QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+g QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+empty font threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+list 1
+W QString::arg: Argument missing: "abc", 3
+arg abc
+W QString::arg: Argument missing: "ax", "[object Object]"
+W QString::arg: Argument missing: "ax", "null"
+W QString::arg: Argument missing: "ax", "undefined"
+W QString::arg: Argument missing: "ax", 1
+W QString::arg: Argument missing: "ax", "1"
+arg2 ax
+W QColor::setAlphaF: invalid value 28
+setAlpha #000000
+W QColor::setAlphaF: invalid value -1
+W QColor::setHslF: HSL parameters out of range
+setAlpha #000000
+W QColor::setAlphaF: invalid value 5
+alpha #ff0000
+W "Could not convert argument 0 from 1 to QUrl"
+W 	 "@file:///conformance/js/qt_functions_arguments.qml:21"
+W 	 "t@file:///conformance/js/qt_functions_arguments.qml:9"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_arguments.qml:21"
+url threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from null to QUrl"
+W 	 "@file:///conformance/js/qt_functions_arguments.qml:22"
+W 	 "t@file:///conformance/js/qt_functions_arguments.qml:9"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_arguments.qml:22"
+url threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from undefined to QUrl"
+W 	 "@file:///conformance/js/qt_functions_arguments.qml:23"
+W 	 "t@file:///conformance/js/qt_functions_arguments.qml:9"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_arguments.qml:23"
+url threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from [object Object] to QUrl"
+W 	 "@file:///conformance/js/qt_functions_arguments.qml:24"
+W 	 "t@file:///conformance/js/qt_functions_arguments.qml:9"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_arguments.qml:24"
+url threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+url threw Error: Insufficient arguments
+W "Could not convert argument 0 from QQuickItem_QML_0(0xN) to QUrl"
+W 	 "@file:///conformance/js/qt_functions_arguments.qml:26"
+W 	 "t@file:///conformance/js/qt_functions_arguments.qml:9"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_arguments.qml:26"
+url threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from 1 to QUrl"
+W 	 "@file:///conformance/js/qt_functions_arguments.qml:27"
+W 	 "t@file:///conformance/js/qt_functions_arguments.qml:9"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_arguments.qml:27"
+resolved threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W "Could not convert argument 0 from #000000 to QUrl"
+W 	 "@file:///conformance/js/qt_functions_arguments.qml:28"
+W 	 "t@file:///conformance/js/qt_functions_arguments.qml:9"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_arguments.qml:28"
+resolved threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+tint null
+tint null
+tint threw Error: Insufficient arguments
+lighter null
+lighter null
+W NaN given as argument to color.lighter()
+lighter #000000
+lighter null
+colorEqual threw Error: Qt.colorEqual(): Invalid color name
+colorEqual threw Error: Qt.colorEqual(): Invalid color name
+colorEqual threw Error: Qt.colorEqual(): Invalid color name
+colorEqual threw Error: Qt.colorEqual(): Invalid arguments
+color threw Error: "" is not a valid color name
+color threw Error: "1" is not a valid color name
+color threw Error: "null" is not a valid color name
+rgba #000000
+rgba #000000
+rgba #ff0000
+rgba #000000
+hsla #000000
+hsva #000000
+point QPointF(nan, 1)
+point QPointF(0, 1)
+point threw Error: Insufficient arguments
+rect QRectF(1, 2, 3, nan)
+size QSizeF(1, nan)
+vector QVector3D(1, nan, 1)
+vector threw Error: Insufficient arguments
+md5 c4ca4238a0b923820dcc509a6f75849b
+md5 threw Error: Insufficient arguments
+btoa 
+W "Could not convert argument 0 from null to QVariantList"
+W 	 "@file:///conformance/js/qt_functions_arguments.qml:59"
+W 	 "t@file:///conformance/js/qt_functions_arguments.qml:9"
+W 	 "expression for onCompleted@file:///conformance/js/qt_functions_arguments.qml:59"
+atob threw TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+formatDate threw Error: Invalid argument passed to formatDate(): x
+formatDate threw Error: Invalid argument passed to formatDate(): 1
+formatDate 
+formatDate threw Error: Invalid argument passed to formatDate(): null
+formatDate threw Error: Unable to determine callable overload.  Candidates are:
+    formatDate(QString)
+    formatDate(QString,QLocale)
+    formatDate(QString,QLocale,QLocale::FormatType)
+    formatDate(QDateTime)
+    formatDate(QDateTime,QLocale)
+    formatDate(QDateTime,QLocale,QLocale::FormatType)
+    formatDate(QDate)
+    formatDate(QDate,QLocale)
+    formatDate(QDate,QLocale,QLocale::FormatType)
+    formatDate(QString,Qt::DateFormat)
+    formatDate(QDateTime,Qt::DateFormat)
+    formatDate(QDate,Qt::DateFormat)
+    formatDate(QString,QString)
+    formatDate(QDateTime,QString)
+    formatDate(QDate,QString)
+formatTime threw Error: Invalid argument passed to formatTime(): 1
+formatTime 12
+formatDateTime threw Error: Invalid argument passed to formatDateTime(): x
+formatDateTime 
+iso threw RangeError: Invalid Date out of range
+json null
+json {"d":null}
+func function() { [native code] }function t() { [native code] }function abs() { [native code] }function q() { [native code] }function A() { [native code] }
+darker threw Error: Unable to determine callable overload.  Candidates are:
+    darker(QJSValue)
+    darker(QJSValue,double)
+isQtObject threw Error: Insufficient arguments
+locale C
+font threw Error: Qt.font(): Invalid arguments
+font threw Error: Insufficient arguments
+font threw Error: Qt.font(): Invalid argument: no valid font subproperties specified
+W QFont::setPixelSize: Pixel size <= 0 (-4)
+font QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+W QFont::setPointSize: Point size <= 0 (-4), must be greater than 0
+font QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+font QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+W QFont::setPointSizeF: Point size <= 0 (0.000000), must be greater than 0
+font QFont(Sans Serif,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0)
+matrix threw Error: Too many arguments
+quaternion threw Error: Insufficient arguments
+callLater threw Error: Qt.callLater: no arguments given
+callLater threw Error: Qt.callLater: first argument not a function or signal
+binding threw Error: Insufficient arguments
+binding threw Error: binding(): argument (binding expression) must be a function
+createQmlObject threw Error: Unable to determine callable overload.  Candidates are:
+    createQmlObject(QString,QObject*)
+    createQmlObject(QString,QObject*,QUrl)
+createComponent threw Error: Unable to determine callable overload.  Candidates are:
+    createComponent(QString,QString)
+    createComponent(QString,QString,QQmlComponent::CompilationMode)
+    createComponent(QString,QString,QQmlComponent::CompilationMode,QObject*)
+    createComponent(QString,QString,QObject*)
+    createComponent(QUrl)
+    createComponent(QUrl,QQmlComponent::CompilationMode)
+    createComponent(QUrl,QQmlComponent::CompilationMode,QObject*)
+    createComponent(QUrl,QObject*)
+exit threw Error: Too many arguments
+openUrl threw Error: Insufficient arguments
