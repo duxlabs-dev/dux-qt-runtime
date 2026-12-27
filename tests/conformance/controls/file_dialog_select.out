@@ -1,0 +1,40 @@
+-- 0 selectedFile file:///nowhere/new.txt
+W file:///conformance/controls/file_dialog_select.qml:6:5: QML FileDialog: Cannot set /nowhere/new.txt as a selected file because it doesn't exist
+  [] []
+-- 0 selectedFile file:///etc/passwd
+selected file:///etc/passwd
+current file:///etc/passwd
+many [file:///etc/passwd]
+currents [file:///etc/passwd]
+file:///etc/passwd file:///etc/passwd [file:///etc/passwd] [file:///etc/passwd]
+-- 0 currentFile file:///nowhere/new.txt
+W file:///conformance/controls/file_dialog_select.qml:6:5: QML FileDialog: Cannot set /nowhere/new.txt as a selected file because it doesn't exist
+file:///etc/passwd file:///etc/passwd [file:///etc/passwd] [file:///etc/passwd]
+-- 0 currentFile file:///etc/passwd
+file:///etc/passwd file:///etc/passwd [file:///etc/passwd] [file:///etc/passwd]
+-- 2 selectedFile file:///nowhere/new.txt
+selected file:///nowhere/new.txt
+current file:///nowhere/new.txt
+many [file:///nowhere/new.txt]
+currents [file:///nowhere/new.txt]
+file:///nowhere/new.txt file:///nowhere/new.txt [file:///nowhere/new.txt] [file:///nowhere/new.txt]
+-- 2 selectedFile file:///etc/passwd
+selected file:///etc/passwd
+current file:///etc/passwd
+many [file:///etc/passwd]
+currents [file:///etc/passwd]
+file:///etc/passwd file:///etc/passwd [file:///etc/passwd] [file:///etc/passwd]
+-- 2 currentFile file:///nowhere/new.txt
+selected file:///nowhere/new.txt
+current file:///nowhere/new.txt
+many [file:///nowhere/new.txt]
+currents [file:///nowhere/new.txt]
+file:///nowhere/new.txt file:///nowhere/new.txt [file:///nowhere/new.txt] [file:///nowhere/new.txt]
+-- 2 currentFile file:///etc/passwd
+selected file:///etc/passwd
+current file:///etc/passwd
+many [file:///etc/passwd]
+currents [file:///etc/passwd]
+file:///etc/passwd file:///etc/passwd [file:///etc/passwd] [file:///etc/passwd]
+W file:///conformance/controls/file_dialog_select.qml:6:5: QML FileDialog: Cannot set more than one selected file when fileMode is SaveFile
+[file:///etc/passwd]

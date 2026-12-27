@@ -1,0 +1,11 @@
+empty false true false
+card in true true false
+popup open true true true
+card out true true true
+popup closed false true false
+card false
+hidden card in true false false
+card true
+shown true true false
+card false
+gone false false false

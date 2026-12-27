@@ -1,0 +1,26 @@
+root
+  1 root
+  2 child
+  3 deep
+  4 second
+  5 dialog
+  6 tool
+  9 popup
+child
+  1 root
+  2 child
+  3 deep
+  4 second
+  5 dialog
+  6 tool
+  9 popup
+deep
+  1 root
+  2 child
+  3 deep
+  4 second
+  5 dialog
+  6 tool
+  9 popup
+alone
+  8 alone

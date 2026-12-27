@@ -1,0 +1,9 @@
+W file:///conformance/controls/file_dialog_new_name.qml:7:5: QML FileDialog: Cannot set /nowhere/new.txt as a selected file because it doesn't exist
+W file:///conformance/controls/file_dialog_new_name.qml:9:5: QML FileDialog: Cannot set /nowhere/new.txt as a selected file because it doesn't exist
+W file:///conformance/controls/file_dialog_new_name.qml:12:5: QML FileDialog: Cannot set /nowhere/new.txt as a selected file because it doesn't exist
+2  
+2 file:///nowhere/new.txt file:///nowhere/new.txt
+2  
+2 file:///nowhere/new.txt file:///nowhere/new.txt
+2 file:///nowhere/new.txt file:///nowhere/new.txt
+2  

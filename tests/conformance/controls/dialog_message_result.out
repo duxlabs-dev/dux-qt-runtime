@@ -1,0 +1,8 @@
+false 0 undefined
+true 0
+reject 1 false
+false 1
+reject 0 false
+false 0
+reject 0 false
+false 0

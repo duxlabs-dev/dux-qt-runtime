@@ -1,0 +1,7 @@
+press in an area: inner pressed; inner canceled; drag true; drag false; drag false open true
+press in a handler: inner tap true; inner tap false; drag true; drag false; drag false open true
+press in nothing: drag false open true
+in nothing of a plain one: drag true; drag false; drag false open true
+press outside: closed; drag false open false
+opened by an area: area pressed; area released; area clicked; drag false open true
+opened by a handler: tap true; tapped; tap false; drag false open true
