@@ -1,0 +1,45 @@
+"" false  0 8 8
+"" false  1 8 8
+"" false  2 8 8
+"" false  3 8 8
+"" false ../text/images/red.png 0 8 8
+"" false ../text/images/red.png 1 8 8
+"" false ../text/images/red.png 2 8 8
+"" false ../text/images/red.png 3 8 8
+"" true  0 8 8
+"" true  1 8 8
+"" true  2 8 8
+"" true  3 8 8
+"" true ../text/images/red.png 0 8 8
+"" true ../text/images/red.png 1 8 8
+"" true ../text/images/red.png 2 8 8
+"" true ../text/images/red.png 3 8 8
+"ab" false  0 8 8
+"ab" false  1 8 8
+"ab" false  2 8 8
+"ab" false  3 8 8
+"ab" false ../text/images/red.png 0 8 8
+"ab" false ../text/images/red.png 1 8 8
+"ab" false ../text/images/red.png 2 8 8
+"ab" false ../text/images/red.png 3 8 8
+"ab" true  0 8 8
+"ab" true  1 8 8
+"ab" true  2 8 8
+"ab" true  3 8 8
+"ab" true ../text/images/red.png 0 8 8
+"ab" true ../text/images/red.png 1 8 8
+"ab" true ../text/images/red.png 2 8 8
+"ab" true ../text/images/red.png 3 8 8
+12 12 12 6
+35 12 12 6
+26 3 3 6
+2 0 1 0 0
+2 0 1 0 0
+4 1 0 0 0
+4 1 0 0 0
+1 0 0 0 1
+1 0 0 0 1
+8 0 0 1 0
+8 0 0 1 0
+0 0 0 0
+0 0 0 0
