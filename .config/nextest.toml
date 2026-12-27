@@ -1,0 +1,43 @@
+nextest-version = "0.9.100"
+
+# A user has 128 inotify instances on most systems, and a desktop takes many of them.
+[test-groups]
+watching = { max-threads = 1 }
+
+[profile.default]
+fail-fast = false
+slow-timeout = { period = "30s", terminate-after = 4 }
+
+[[profile.default.overrides]]
+filter = "(kind(lib) or binary(desktop)) and (package(dux-services) or package(dux-shell))"
+test-group = "watching"
+
+# It starts many processes, and some of them measure time.
+[[profile.default.overrides]]
+filter = "binary(=wayland) and package(dux-rune)"
+threads-required = "num-test-threads"
+
+# Where a desktop has taken nearly all of them, one is free again a little later.
+[[profile.merged.overrides]]
+filter = "(kind(lib) or binary(desktop)) and (package(dux-services) or package(dux-shell))"
+test-group = "watching"
+retries = { backoff = "fixed", count = 12, delay = "4s" }
+
+# What `cargo miri nextest` uses.
+[profile.default-miri]
+fail-fast = false
+slow-timeout = { period = "120s", terminate-after = 30 }
+
+[profile.sanitize]
+fail-fast = false
+slow-timeout = { period = "120s", terminate-after = 3 }
+# They go near the end of the stack, and the sanitizers' frames are larger. ThreadSanitizer sometimes hangs over the
+# overflow in the last one, waiting for a lock of its own.
+# The two of dux-services look for names in a stack trace that come out shorter in these builds.
+default-filter = """
+not (test(=built_ins_that_recurse_on_deep_values_throw_a_range_error_instead_of_overflowing)
+  or test(=every_conversion_at_depth_200_fits_half_of_it)
+  or test(=deliberately_deep_programs_end_cleanly)
+  or test(=an_abort_is_reported)
+  or test(=a_panic_is_a_crash_unless_caught))
+"""

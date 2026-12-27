@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Keep the real backend and QML together even if the host embeds its Qt library.
+set -euo pipefail
+umask 077
+die() { echo "dux-rune-try: $*" >&2; exit 1; }
+[[ $# == 1 || $# == 2 ]] || die 'usage: dux-rune-try dms|dfiles|dcal [folder with shell.qml]'
+case ${1##*/} in
+    dms) id=dms; app=shell; command=debug-srv; prefix=DMS ;;
+    dfiles) id=dfiles; app=files; command=daemon; prefix=DFILES ;;
+    dcal) id=dankcal; app=calendar; command=daemon; prefix=DANKCAL ;;
+    *) die 'expected dms, dfiles or dcal (or its full path)' ;;
+esac
+host=$(command -v -- "$1") || die "cannot find $1"
+host=$(realpath "$host")
+for tool in dbus-daemon setsid; do
+    command -v "$tool" >/dev/null || die "cannot find $tool. Install the package dbus-daemon, dbus or util-linux that has it"
+done
+here=$(dirname "$(realpath "$0")")
+runtime=$here/dux-qt-runtime
+if [[ ! -x $runtime ]]; then
+    root=$(dirname "$here")
+    [[ -f $root/Cargo.toml ]] || die 'missing dux-qt-runtime'
+    runtime=$(cd "$root"
+        nice -n 10 cargo build --locked --offline --release -p dux-qt-runtime -j "${CARGO_BUILD_JOBS:-4}" >&2 || exit 1
+        realpath "${CARGO_TARGET_DIR:-target}/release/dux-qt-runtime")
+fi
+oldrun=${XDG_RUNTIME_DIR:?Wayland session required}
+display=${WAYLAND_DISPLAY:-wayland-0}
+[[ $display == /* ]] || display=$oldrun/$display
+[[ -S $display ]] || die 'no Wayland socket'
+var=${prefix}_SHELL_DIR
+config=${2:-${!var:-}}
+if [[ -z $config && -f $oldrun/$id.path ]]; then config=$(cat "$oldrun/$id.path"); fi
+[[ -n $config && -f $config/shell.qml ]] || die 'supply the matching quickshell folder or run while its .path file exists'
+settings=${XDG_CONFIG_HOME:-$HOME/.config}/$id
+work=$(mktemp -d /tmp/dux-try.XXXXXXXX)
+children=()
+cleanup() {
+    trap - EXIT INT TERM HUP
+    local pid
+    for pid in "${children[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true; done
+    for i in {1..30}; do
+        local alive=0
+        for pid in "${children[@]}"; do if kill -0 -- "-$pid" 2>/dev/null; then alive=1; fi; done
+        if (( !alive )); then break; fi
+        sleep .1
+    done
+    for pid in "${children[@]}"; do kill -KILL -- "-$pid" 2>/dev/null || true; done
+    wait || true
+    chmod -R u+rwX "$work" 2>/dev/null || true
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+copy() { cp -RL -- "$1" "$2" || echo "dux-rune-try: the trial runs without what could not be copied" >&2; }
+mkdir -p "$work"/{bin,home/.config,cache,data,state,run,tmp,ui}
+ln -s -- "$runtime" "$work/bin/qs"
+# Dereference Nix links and shared QML modules. Never leave a link back into the real config.
+# Qt tooling can leave a dangling link to its virtual filesystem.
+(
+    shopt -s dotglob
+    for entry in "$config"/*; do
+        [[ ${entry##*/} == .qmlls.ini ]] || copy "$entry" "$work/ui/"
+    done
+)
+if [[ -d $settings ]]; then copy "$settings/." "$work/home/.config/$id"; fi
+chmod -R u+rwX "$work/home" "$work/ui"
+# Some Go clients always join the display name to XDG_RUNTIME_DIR.
+ln -s -- "$display" "$work/run/wayland-0"
+cd "$work/home"
+bus=$work/run/bus
+base=(env -i "PATH=$work/bin:$PATH" "USER=${USER:-$(id -un)}" "LANG=${LANG:-C.UTF-8}"
+      "HOME=$work/home" "TMPDIR=$work/tmp" "XDG_CONFIG_HOME=$work/home/.config"
+      "XDG_DATA_HOME=$work/data" "XDG_STATE_HOME=$work/state" "XDG_CACHE_HOME=$work/cache"
+      "XDG_RUNTIME_DIR=$work/run" "XDG_SESSION_TYPE=wayland" "WAYLAND_DISPLAY=wayland-0"
+      "DBUS_SESSION_BUS_ADDRESS=unix:path=$bus" "DBUS_SYSTEM_BUS_ADDRESS=unix:path=$work/run/no-system-bus"
+      "XDG_DATA_DIRS=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" "${prefix}_SHELL_DIR=$work/ui")
+for var in VK_DRIVER_FILES LP_NUM_THREADS LD_LIBRARY_PATH FONTCONFIG_FILE FONTCONFIG_PATH QT_SCALE_FACTOR http_proxy https_proxy; do
+    if [[ -v $var ]]; then base+=("$var=${!var}"); fi
+done
+start() {
+    setsid "${base[@]}" "$@" &
+    children+=("$!")
+}
+await_socket() {
+    for i in {1..300}; do
+        for socket in "$work/run/$1"*"$2"; do if [[ -S $socket ]]; then return; fi; done
+        kill -0 "${children[-1]}" 2>/dev/null || break
+        sleep .05
+    done
+    die "$1 did not open its socket"
+}
+# No service activation from the desktop's .service files.
+cat >"$work/bus.conf" <<EOF_BUS
+<busconfig>
+  <type>session</type><listen>unix:path=$bus</listen><auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow user="*"/><allow own="*"/><allow send_destination="*"/><allow receive_sender="*"/>
+  </policy>
+</busconfig>
+EOF_BUS
+start dbus-daemon --config-file="$work/bus.conf" --nofork
+await_socket bus ''
+start "$host" "$command"
+await_socket "$id-" .sock
+if [[ $id == dms ]]; then base+=("DMS_EXECUTABLE=$host"); fi
+start "${prefix}_SOCKET=$socket" "QS_APP_ID=dev.duxlabs.$app" "$runtime" -p "$work/ui"
+wait -n

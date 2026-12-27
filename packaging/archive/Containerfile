@@ -1,0 +1,5 @@
+# glibc 2.36, the oldest that reads packed relocations. Vulkan in software lets the training draw.
+FROM docker.io/library/debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev libvulkan1 mesa-vulkan-drivers fontconfig fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*

@@ -1,10 +1,9 @@
-prefix=@CMAKE_INSTALL_PREFIX@
-libdir=@CMAKE_INSTALL_FULL_LIBDIR@
-includedir=@CMAKE_INSTALL_FULL_INCLUDEDIR@
-qmldir=@QS_PC_QML_TYPES_DIR@
+prefix=${pcfiledir}/../..
+libdir=${prefix}/@LIBDIR@
+includedir=${prefix}/include
 
 Name: dux-qt-runtime
-Description: Quickshell QML runtime as a shared library with a C entry point
-Version: @PROJECT_VERSION@
+Description: Qt-less runtime for Quickshell configs
+Version: @VERSION@
 Libs: -L${libdir} -ldux-qt-runtime
 Cflags: -I${includedir}

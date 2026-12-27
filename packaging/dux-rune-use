@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Which library the shell's own dms loads. Changes one file of the user and no package.
+set -euo pipefail
+die() { echo "dux-rune-use: $*" >&2; exit 1; }
+[[ $# == 1 ]] || die 'usage: dux-rune-use on|off|status'
+name=libdux-qt-runtime.so.0
+self=$(realpath "$0")
+folder=$(dirname "$(dirname "$self")")/lib/dux-qt-runtime
+user() { systemctl --user "$@" 2>/dev/null; }
+shown() { user show -P "$1" dms.service || true; }
+
+# systemd keeps the folders it started with, whatever XDG_CONFIG_HOME is in this terminal.
+units=$(user show -P UnitPath | tr ' ' '\n' | grep '/systemd/user$' | grep -vE '^/(etc|run|usr/lib|usr/share|usr/local)/' | head -1 || true)
+units=${units:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}
+override=$units/dms.service.d/zz-dux-rune.conf
+
+loaded() { env DMS_LOG_LEVEL=info "LD_LIBRARY_PATH=$folder" "$host" qs --version 2>&1 || true; }
+running() {
+    local pid
+    for pid in $(pgrep -u "$(id -u)" -f 'dms qs ' || true); do
+        grep -o "/.*/$name" "/proc/$pid/maps" 2>/dev/null | sort -u || true
+    done
+}
+in_service() { user is-active --quiet dms.service || user is-enabled --quiet dms.service; }
+stays() {
+    user try-restart dms.service || return 1
+    sleep "${DUX_RUNE_WAIT:-4}"
+    [[ $(shown ActiveState) != @(failed|activating) && $(shown NRestarts) =~ ^0?$ ]]
+}
+remove() {
+    rm -f -- "$override"
+    rmdir -- "$(dirname "$override")" 2>/dev/null || true
+    user daemon-reload || true
+}
+back() {
+    remove
+    user reset-failed dms.service || true
+    user "$1" dms.service || die "dms did not start again. Start it with: systemctl --user restart dms"
+}
+
+case $1 in
+    on)
+        [[ -f $folder/$name ]] || die "missing $folder/$name"
+        [[ $folder != *[[:space:]\"\\%:]* ]] || die "move this folder to a path without spaces, quotes, colons, % or \\: $folder"
+        # The service can start another dms than the one first on PATH.
+        host=$(shown ExecStart | sed -n 's/.*path=\([^ ;]*\).*/\1/p')
+        [[ -x $host ]] || host=$(command -v dms) || die 'cannot find dms'
+        "$(dirname "$self")/dux-qt-runtime" --check || die 'Nothing was changed.'
+        said=$(loaded)
+        if [[ $said != *"$folder/$name"* ]]; then
+            echo "$said" >&2
+            die "$host does not load this library, see above. Nothing was changed. On NixOS see README.txt."
+        fi
+        if ! in_service; then
+            echo "Nothing was changed, as dms.service does not start your shell here. Where it is started, for example in
+the configuration of your compositor, run this instead:
+  env LD_LIBRARY_PATH=$folder $host run
+Go back by taking 'env LD_LIBRARY_PATH=$folder' out again."
+            exit
+        fi
+        if [[ -f $override && $(<"$override") == *"=$folder" && $(running) == *"$folder/$name"* ]]; then
+            echo "It is on already. Go back with: $self off"
+            exit
+        fi
+        mkdir -p "$(dirname "$override")" && printf '# Of dux-rune-use. To go back without it, delete this file, then: systemctl --user daemon-reload; systemctl --user restart dms\n[Service]\nEnvironment=LD_LIBRARY_PATH=%s\n' "$folder" >"$override" || die "cannot write $override"
+        user daemon-reload || true
+        if [[ $(shown Environment) != *"LD_LIBRARY_PATH=$folder"* ]]; then
+            files=$(shown DropInPaths)
+            remove
+            die "dms.service does not take the setting. Does another file set LD_LIBRARY_PATH? $files. Nothing was changed."
+        fi
+        case $(shown ActiveState) in
+            active | activating | reloading) echo 'Restarting the shell.' ;;
+            *) echo 'dms.service is not running now. It will start with Rune.' ;;
+        esac
+        if ! stays; then
+            back restart
+            die 'The shell did not stay up with Rune, so it runs on its own library again. The log: journalctl --user -u dms -b'
+        fi
+        echo "On. Go back with: $self off
+Without this folder: delete $override and log in again."
+        ;;
+    off)
+        if [[ ! -f $override ]]; then
+            echo 'It was not on. Nothing was changed.'
+            exit
+        fi
+        back try-restart
+        echo 'Off. dms loads its own library again.'
+        ;;
+    status)
+        if [[ ! -f $override ]]; then
+            echo off
+        else
+            used=$(sed -n 's/^Environment=LD_LIBRARY_PATH=//p' "$override")
+            echo "on: $override"
+            [[ -f $used/$name ]] || echo "$used is gone, so dms starts with its own library."
+        fi
+        running | sort -u | sed 's/^/running with /'
+        ;;
+    *) die 'usage: dux-rune-use on|off|status' ;;
+esac
