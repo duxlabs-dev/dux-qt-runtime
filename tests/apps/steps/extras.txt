@@ -1,0 +1,12 @@
+incoming	do:notify-send -a Aster -A accept=Accept -A ignore=Ignore 'Project invitation' 'Join the sample workspace?'
+actions	move:1660,150	then:do:IPC inspection check false	then:do:IPC notifications dismissAllPopups
+inline	wait:1300	do:notify-send -a Lake -A inline-reply=Reply -h string:x-kde-reply-placeholder-text:Message 'Aster' 'See you at six?'
+inline-hover	move:1680,128	then:do:IPC inspection check true	then:do:IPC notifications dismissAllPopups
+picture	wait:1200	photo:notify	then:do:IPC inspection check false	then:do:IPC notifications dismissAllPopups
+sampler	do:IPC color-picker open	move:826,482	then:k:esc	then:do:IPC color-picker close
+palette	do:IPC color-picker open	wait:700	824,462	then:k:esc	then:do:IPC color-picker close
+shot-start	do:IPC screenshot begin	wait:800	then:k:esc	then:do:IPC screenshot end
+annotation	do:IPC annotate toggle
+ink	drag:540,430,1100,740	then:k:esc
+markup	photo:draw	wait:900
+markup-draw	drag:540,430,1100,740	then:k:esc

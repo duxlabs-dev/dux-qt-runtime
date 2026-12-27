@@ -1,0 +1,10 @@
+search	k:ctrl+p	wait:600	type:event	then:k:esc
+add-account	110,636	then:k:esc
+rename	90,386,r	wait:400	161,444	then:k:esc
+delete-confirm	90,386,r	wait:400	161,480	then:k:esc
+account-menu	100,588,r	then:k:esc
+sidebar-task	100,506	then:k:esc
+event-context	545,300,r	then:k:esc
+go-to	k:g	then:k:esc
+help	k:shift+/	then:k:esc
+escape	wait:500

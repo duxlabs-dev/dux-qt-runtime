@@ -1,0 +1,5 @@
+c-tab-event	k:m	wait:600	k:tab	k:tab	wait:300	k:ret	wait:900	then:k:esc
+c-day-click	k:m	wait:600	1000,600	wait:900	then:k:esc
+c-week-drag	k:w	wait:800	drag:900,500,900,640	wait:900	then:k:esc
+c-week-scroll	k:w	wait:800	move:1000,700	wheel:3	wait:900
+c-event-ctx	k:m	wait:600	k:tab	k:menu	wait:700	then:k:esc

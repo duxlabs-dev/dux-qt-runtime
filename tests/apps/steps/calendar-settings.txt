@@ -1,0 +1,12 @@
+general	k:ctrl+,	wait:850	600,342	wait:450	then:k:esc
+general-end	k:ctrl+,	wait:850	600,342	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc
+appearance	k:ctrl+,	wait:850	600,400	wait:450	then:k:esc
+appearance-end	k:ctrl+,	wait:850	600,400	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc
+notifications	k:ctrl+,	wait:850	600,456	wait:450	then:k:esc
+notifications-end	k:ctrl+,	wait:850	600,456	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc
+calendars	k:ctrl+,	wait:850	600,526	wait:450	then:k:esc
+calendars-end	k:ctrl+,	wait:850	600,526	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc
+accounts	k:ctrl+,	wait:850	600,582	wait:450	then:k:esc
+accounts-end	k:ctrl+,	wait:850	600,582	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc
+about	k:ctrl+,	wait:850	600,650	wait:450	then:k:esc
+about-end	k:ctrl+,	wait:850	600,650	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc

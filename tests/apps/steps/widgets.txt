@@ -1,0 +1,7 @@
+bar	do:IPC widget list
+note	do:IPC widget toggle notepadButton	then:key:1
+power	do:IPC widget toggle powerMenuButton	then:key:1
+picker	do:IPC widget toggle colorPicker	then:key:1
+update	do:IPC widget toggle systemUpdate	then:key:1
+vpn	do:IPC widget toggle vpn	then:key:1
+edit	do:IPC settings openWith dankbar_widgets	then:do:IPC settings close

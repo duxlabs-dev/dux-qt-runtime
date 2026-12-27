@@ -1,0 +1,21 @@
+control-center	do:IPC control-center open	then:do:IPC control-center hide
+notifications	do:IPC notifications open	then:do:IPC notifications close
+clipboard	do:IPC clipboard open	then:do:IPC clipboard close
+dash	do:IPC dash open overview	then:do:IPC dash close
+battery	do:IPC widget toggle battery	then:do:IPC widget toggle battery
+launcher	do:IPC launcher open	then:do:IPC launcher close
+color-picker	do:IPC color-picker open	then:do:IPC color-picker close
+powermenu	do:IPC powermenu open	then:do:IPC powermenu close
+processlist	do:IPC processlist open	then:do:IPC processlist close
+notepad	do:IPC notepad open	then:do:IPC notepad close
+vpn	do:IPC widget toggle vpn	then:do:IPC widget toggle vpn
+input_method_name	do:IPC widget toggle input_method_name	then:do:IPC widget toggle input_method_name
+systemupdater	do:IPC systemupdater open	then:do:IPC systemupdater close
+keybinds	do:IPC keybinds open auto	then:do:IPC keybinds close
+mux	do:IPC mux open	then:do:IPC mux close
+powerprofile	do:IPC powerprofile open	then:do:IPC powerprofile close
+spotlight	do:IPC spotlight open	then:do:IPC spotlight close
+spotlight-bar	do:IPC spotlight-bar open	then:do:IPC spotlight-bar close
+tmux	do:IPC tmux open	then:do:IPC tmux close
+settings	do:IPC settings open	wait:1600	then:do:IPC settings close
+workspace-rename	do:IPC workspace-rename open	then:do:IPC workspace-rename close

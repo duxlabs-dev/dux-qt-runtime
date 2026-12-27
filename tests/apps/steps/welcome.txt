@@ -1,0 +1,5 @@
+welcome
+welcome-doctor	1198,942	wait:2500
+welcome-next	1198,942
+welcome-final	1198,942
+welcome-complete	1198,942

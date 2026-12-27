@@ -1,0 +1,17 @@
+c-month	k:m	wait:900
+c-week	k:w	wait:900
+c-day	k:d	wait:900
+c-agenda	k:a	wait:900
+c-1	k:ctrl+1	wait:900
+c-2	k:ctrl+2	wait:900
+c-3	k:ctrl+3	wait:900
+c-4	k:ctrl+4	wait:900
+c-5	k:ctrl+5	wait:900
+c-new	k:c	wait:1000	then:k:esc
+c-new2	k:ctrl+n	wait:1000	then:k:esc
+c-goto	k:g	wait:900	then:k:esc
+c-search	k:/	wait:600	type:event 1	wait:900	then:k:esc
+c-help	k:shift+/	wait:900	then:k:esc
+c-settings	k:ctrl+,	wait:1000	then:k:esc
+c-search-alt	k:ctrl+p	wait:900	then:k:esc
+c-next	k:m	wait:600	k:]	wait:900	then:k:[

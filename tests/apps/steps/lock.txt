@@ -1,0 +1,1 @@
+lock-demo	do:IPC lock demo	wait:1500	then:key:1

@@ -1,0 +1,10 @@
+bar	wait:400
+launcher	widget:launcher	then:k:esc
+clock	widget:clock	then:k:esc
+weather	widget:weather	then:k:esc
+clipboard	widget:clipboard	then:k:esc
+cpu	widget:cpu	then:k:esc
+memory	widget:memory	then:k:esc
+notifications	widget:notifications	then:k:esc
+battery	widget:battery	then:k:esc
+control	widget:control	then:k:esc

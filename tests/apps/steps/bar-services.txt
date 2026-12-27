@@ -1,0 +1,3 @@
+vpn	do:IPC widget toggle vpn	then:do:IPC widget toggle vpn
+input_method_name	do:IPC widget toggle input_method_name	then:do:IPC widget toggle input_method_name
+systemupdater	do:IPC systemupdater open	then:do:IPC systemupdater close

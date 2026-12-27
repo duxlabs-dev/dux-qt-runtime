@@ -1,0 +1,14 @@
+osd-vol-up	do:IPC audio setvolume 40	wait:300	do:IPC audio increment 5
+osd-vol-down	wait:2500	do:IPC audio decrement 15
+osd-mute	wait:2500	do:IPC audio mute
+osd-unmute	wait:2500	do:IPC audio mute
+osd-micmute	wait:2500	do:IPC mic mute
+osd-micvol	wait:2500	do:IPC mic setvolume 60
+osd-output	wait:2500	do:IPC audio cycleoutput
+osd-dnd2	wait:2500	do:IPC notifications toggleDoNotDisturb	then:do:IPC notifications disableDoNotDisturb
+osd-inhibit2	wait:2500	do:IPC inhibit toggle	then:do:IPC inhibit disable
+osd-caps	wait:2500	key:58
+osd-capsoff	wait:2500	key:58
+cc-vol	wait:2500	do:IPC control-center openWith audioOutput	then:do:IPC control-center hide
+cc-mic	do:IPC control-center openWith audioInput	then:do:IPC control-center hide
+set-sounds	do:IPC settings openWith audio	wait:500	then:do:IPC settings close

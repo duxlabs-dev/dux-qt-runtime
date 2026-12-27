@@ -1,0 +1,4 @@
+open	chooser:open	then:k:esc
+multiple	chooser:multiple	then:k:esc
+directory	chooser:directory	then:k:esc
+save	chooser:save	then:k:esc

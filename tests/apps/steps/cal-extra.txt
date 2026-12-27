@@ -1,0 +1,10 @@
+task	k:ctrl+5	wait:600	1822,136	then:k:esc
+account	k:m	wait:500	110,618	then:k:esc
+date	k:c	wait:800	866,426	then:k:esc	then:k:esc
+time	k:c	wait:800	855,485	then:k:esc	then:k:esc
+all-day	k:c	wait:800	1169,351	then:k:esc
+repeat	k:c	wait:800	1135,673	then:k:esc	then:k:esc
+event-edit	k:m	wait:500	k:tab	k:tab	k:ret	wait:800	1055,264	then:k:esc
+calendar-menu	90,386,r	then:k:esc
+event-menu	787,554,r	then:k:esc
+search-results	k:ctrl+p	wait:400	type:event	then:k:esc

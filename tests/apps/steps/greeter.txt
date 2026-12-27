@@ -1,0 +1,9 @@
+login
+login-picker	1092,600
+login-user	941,530
+login-entry	type:sample
+login-password	k:ret
+login-typed	type:sample
+login-error	k:ret
+login-reset	k:esc
+login-session	1873,1150

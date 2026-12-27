@@ -1,0 +1,5 @@
+help	k:ctrl+5	wait:500	k:shift+/	then:k:esc
+settings	k:ctrl+,	then:k:esc
+search	k:ctrl+p	then:k:esc
+next	k:m	wait:600	k:]	then:k:[
+event	k:m	wait:600	k:tab	k:tab	wait:300	k:ret

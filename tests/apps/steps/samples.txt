@@ -1,0 +1,20 @@
+osd-audio	do:IPC samples pulse 0
+osd-mic	do:IPC samples pulse 1
+osd-media-volume	do:IPC samples pulse 2
+osd-brightness	do:IPC samples pulse 3
+osd-output	do:IPC samples pulse 4
+osd-airplane	do:IPC samples pulse 5
+osd-break	do:IPC samples pulse 6
+osd-caps	do:IPC samples pulse 7
+osd-num	do:IPC samples pulse 8
+osd-dnd	do:IPC samples pulse 9
+osd-idle	do:IPC samples pulse 10
+osd-layout	do:IPC samples pulse 11
+osd-method	do:IPC samples pulse 12
+osd-power	do:IPC samples pulse 13
+osd-touchpad	do:IPC samples pulse 14
+osd-workspace	do:IPC samples pulse 15
+osd-playback	do:IPC samples pulse 16
+history	wait:2200	do:IPC clipboard open
+history-next	k:down
+history-filter	type:two	then:do:IPC clipboard close

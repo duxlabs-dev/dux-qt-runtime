@@ -1,0 +1,7 @@
+rename-typed	do:dfiles select $HOME/Documents/data.json	wait:900	k:f2	type:renamed one	k:ret	wait:900
+list-drag-held	do:dfiles open $HOME/Documents	wait:1100	k:ctrl+1	wait:500	hold:350,329,350,215	wait:400	then:drop	then:wait:900
+list-drag-drop	do:dfiles open $HOME/Documents	wait:1100	k:ctrl+1	wait:500	drag:350,405,350,215	wait:1500
+drag-side	do:dfiles open $HOME/Documents	wait:1100	k:ctrl+1	wait:500	hold:350,329,70,238	wait:400	then:drop	then:wait:900
+grid-drag	do:dfiles open $HOME/Pictures	wait:1100	k:ctrl+2	wait:800	hold:500,190,320,190	wait:400	then:drop
+drag-drop	do:dfiles open $HOME/Documents	wait:1100	k:ctrl+1	wait:700	drag:350,405,350,215	wait:1500
+grid-drop	do:dfiles open $HOME/Pictures	wait:1100	k:ctrl+2	wait:900	drag:500,190,320,190	wait:1500

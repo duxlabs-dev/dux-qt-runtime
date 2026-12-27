@@ -1,0 +1,4 @@
+primary	k:w	wait:800
+extended	sway:create_output	wait:500	sway:output HEADLESS-2 mode 2160x1440 scale 1.5 position 1920 0	wait:1200
+moved	sway:move container to output HEADLESS-2	wait:1500
+return	sway:focus output HEADLESS-2	sway:move container to output HEADLESS-1	wait:1000

@@ -1,0 +1,5 @@
+extended	sway:create_output	wait:500	sway:output HEADLESS-2 mode 2160x1440 scale 1.5 position 1920 0	wait:1600
+open	sway:focus output HEADLESS-2	wait:500	do:IPC dash open overview	wait:650
+unplug	sway:output HEADLESS-2 unplug	wait:1500
+restore	sway:create_output	wait:500	sway:output HEADLESS-3 mode 2160x1440 scale 1.5 position 1920 0	wait:1600
+reopen	do:IPC dash close	wait:850	sway:focus output HEADLESS-3	wait:500	do:IPC dash open overview	wait:800	then:do:IPC dash close

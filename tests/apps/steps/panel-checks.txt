@@ -1,0 +1,4 @@
+settings-open	do:IPC settings openWith theme	wait:1800	then:do:IPC settings close
+notifications-open	do:IPC notifications open	then:do:IPC notifications close
+wallpaper-open	do:IPC dash open wallpaper	then:do:IPC dash close
+color-picker-open	do:IPC color-picker open	then:do:IPC color-picker close

@@ -1,0 +1,10 @@
+new-folder	do:dfiles open $HOME/Documents	wait:600	k:ctrl+shift+n	then:k:esc
+directory-menu	do:dfiles open $HOME/Documents	wait:600	k:ctrl+1	wait:350	340,180,r	then:k:esc
+zip-menu	do:dfiles select $HOME/Downloads/archive.zip	wait:500	k:menu	then:k:esc
+server	k:ctrl+k	then:k:esc
+rename	do:dfiles select $HOME/Documents/plain.txt	wait:600	k:f2	then:k:esc
+path	k:ctrl+l	then:k:esc
+grid	do:dfiles open $HOME/Pictures	wait:600	k:ctrl+2
+zoom-one	k:ctrl+=
+zoom-two	k:ctrl+=
+zoom-three	k:ctrl+=

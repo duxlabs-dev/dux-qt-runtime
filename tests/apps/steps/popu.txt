@@ -1,0 +1,100 @@
+p-powermenu	do:IPC powermenu open	then:do:IPC powermenu close
+p-notepad	do:IPC notepad open	then:do:IPC notepad close
+p-clipboard	do:IPC clipboard open	then:do:IPC clipboard close
+p-spotlight-bar	do:IPC spotlight-bar open	then:do:IPC spotlight-bar close
+p-welcome	do:IPC welcome open	then:key:1
+p-systemupdater	do:IPC systemupdater open	then:do:IPC systemupdater close
+p-powerprofile	do:IPC powerprofile open	then:do:IPC powerprofile close
+p-workspace-rename	do:IPC workspace-rename open	then:do:IPC workspace-rename close
+p-window-rules	do:IPC window-rules open	then:do:IPC window-rules close
+p-notifications	do:IPC notifications open	then:do:IPC notifications close
+p-color-picker	do:IPC color-picker open	then:do:IPC color-picker close
+p-control-center	do:IPC control-center open	then:do:IPC control-center hide
+dash-overview	do:IPC dash open overview	then:do:IPC dash close
+dash-media	do:IPC dash open media	then:do:IPC dash close
+dash-wallpaper	do:IPC dash open wallpaper	then:do:IPC dash close
+dash-weather	do:IPC dash open weather	then:do:IPC dash close
+dash-settings	do:IPC dash open settings	then:do:IPC dash close
+cc-network	do:IPC control-center openWith network	then:do:IPC control-center hide
+cc-bluetooth	do:IPC control-center openWith bluetooth	then:do:IPC control-center hide
+cc-audio	do:IPC control-center openWith audio	then:do:IPC control-center hide
+cc-audioOutput	do:IPC control-center openWith audioOutput	then:do:IPC control-center hide
+cc-audioInput	do:IPC control-center openWith audioInput	then:do:IPC control-center hide
+cc-battery	do:IPC control-center openWith battery	then:do:IPC control-center hide
+cc-brightness	do:IPC control-center openWith brightness	then:do:IPC control-center hide
+cc-diskUsage	do:IPC control-center openWith diskUsage	then:do:IPC control-center hide
+cc-vpn	do:IPC control-center openWith vpn	then:do:IPC control-center hide
+notepad-expanded	do:IPC notepad open	do:IPC notepad expand	then:do:IPC notepad collapse	then:do:IPC notepad close
+spot-apps	do:IPC spotlight openWith apps	then:do:IPC spotlight close
+spot-files	do:IPC spotlight openWith files	then:do:IPC spotlight close
+spot-plugins	do:IPC spotlight openWith plugins	then:do:IPC spotlight close
+spot-calc	do:IPC spotlight openQuery 12*7	then:do:IPC spotlight close
+spot-actions	do:IPC spotlight openQuery alacritty	wait:600	key:15	then:do:IPC spotlight close
+toast-info	do:IPC toast info hello-there	then:do:IPC toast hide
+toast-warn	do:IPC toast warn hello-there	then:do:IPC toast hide
+toast-error	do:IPC toast error hello-there	then:do:IPC toast hide
+toast-details	do:IPC toast errorWith title details-of-it command cat	then:do:IPC toast hide
+notify	do:notify-send -a Mail -i mail-unread 'New mail' 'Hello <b>bold</b> and <i>italic</i> text that goes on for a while to wrap around'	then:do:IPC notifications dismissAllPopups
+notify-actions	do:notify-send -A yes=Accept -A no=Decline -u critical -a Caller 'Incoming call' 'From somebody' & sleep 0.3	then:do:IPC notifications dismissAllPopups
+notify-three	do:for i in 1 2 3; do notify-send -a App$i "Title $i" "Body $i"; done	then:do:IPC notifications dismissAllPopups
+notify-image	do:notify-send -a Pic -i $CONFIG/assets/danklogo.svg 'With picture' body	then:do:IPC notifications dismissAllPopups
+nc-history	do:notify-send -a One a b; notify-send -a Two c d	do:IPC notifications dismissAllPopups	do:IPC notifications open	then:do:IPC notifications close
+osd-brightness	do:IPC brightness increment 5 ''
+osd-volume	do:IPC audio increment 5
+osd-mic	do:IPC mic mute
+osd-dnd	do:IPC notifications toggleDoNotDisturb	then:do:IPC notifications disableDoNotDisturb
+osd-inhibit	do:IPC inhibit toggle	then:do:IPC inhibit disable
+osd-night	do:IPC night toggle	then:do:IPC night disable
+bar-hide	do:IPC bar hide index 0	then:do:IPC bar reveal index 0
+bar-bottom	do:IPC bar setPosition index 0 bottom	then:do:IPC bar setPosition index 0 top
+bar-left	do:IPC bar setPosition index 0 left	then:do:IPC bar setPosition index 0 top
+bar-right	do:IPC bar setPosition index 0 right	then:do:IPC bar setPosition index 0 top
+desk-menu	300,900,r	then:key:1
+bar-menu	1000,22,r	then:key:1
+dock-menu	960,1160,r	then:key:1
+tip-dock	move:960,1160	wait:600	then:move:300,600
+tip-bar	move:1700,22	wait:600	then:move:300,600
+light	do:IPC theme toggle	then:do:IPC theme toggle
+browse	do:IPC file browse wallpaper	then:key:1
+mux	do:IPC mux open	then:key:1
+keybinds	do:IPC keybinds open niri	then:do:IPC keybinds close
+island	do:IPC island open	then:do:IPC island close
+dw-edit	do:IPC desktopWidget edit	then:key:1
+dock-menu1	830,1165,r	then:key:1
+dock-menu2	900,1165,r	then:key:1
+dock-tip	move:832,1168	wait:900	then:move:300,600
+bar-launcher	22,22	then:key:1
+bar-clock	930,22	then:key:1
+bar-weather	1045,22	then:key:1
+bar-clip	1660,22	then:key:1
+bar-cpu	1700,22	then:key:1
+bar-mem	1770,22	then:key:1
+bar-bell	1827,22	then:key:1
+bar-bat	1861,22	then:key:1
+bar-vol	1895,22	then:key:1
+bar-vol-r	1895,22,r	then:key:1
+bar-launch-r	22,22,r	then:key:1
+bar-clock-r	930,22,r	then:key:1
+bar-ws-r	60,22,r	then:key:1
+bar-empty-r	500,22,r	then:key:1
+bar-edit	do:IPC bar edit index 0	then:key:1
+dock-edit	do:IPC dock edit	then:key:1
+powerm-key	do:IPC powermenu open	key:108	key:108	then:do:IPC powermenu close
+cc-edit	do:IPC control-center open	1692,538	then:do:IPC control-center hide
+cc-power	do:IPC control-center open	1868,94	then:key:1	then:do:IPC control-center hide
+cc-darkoff	do:IPC control-center open	1779,510	then:1779,510	then:do:IPC control-center hide
+launcher-ctx	do:IPC launcher openQuery set	wait:500	960,500,r	then:key:1	then:key:1
+shot	do:IPC screenshot begin	wait:800	then:key:1	then:do:IPC screenshot end
+annotate	do:IPC annotate toggle	wait:500	then:do:IPC annotate toggle
+settings-dd	do:IPC settings openWith theme	wait:500	then:do:IPC settings close
+widget-list	do:IPC widget list
+pk1	do:IPC powermenu open	wait:1200	key:108	then:do:IPC powermenu close
+pk2	do:IPC powermenu open	wait:1200	key:108	key:108	then:do:IPC powermenu close
+pk3	do:IPC powermenu open	wait:1200	key:103	then:do:IPC powermenu close
+pp-tab	do:IPC powermenu open	wait:1200	key:15	then:do:IPC powermenu close
+cc-tab	do:IPC control-center open	wait:900	key:15	key:15	key:15	then:do:IPC control-center hide
+set-tab	do:IPC settings open	wait:1200	key:15	key:15	key:15	key:108	then:do:IPC settings close
+spot-keys	do:IPC launcher openQuery set	wait:1200	key:108	key:108	then:do:IPC launcher close
+clip-keys	do:printf one | wl-copy; sleep 0.3; printf two | wl-copy; sleep 0.3	do:IPC clipboard open	wait:900	key:108	then:do:IPC clipboard close
+dash-keys	do:IPC dash open overview	wait:900	key:106	then:do:IPC dash close
+note-type	do:IPC notepad open	wait:900	key:30	key:48	key:46	key:28	key:32	then:do:IPC notepad close

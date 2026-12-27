@@ -1,0 +1,12 @@
+general	k:ctrl+,	wait:850	550,229	wait:450	then:k:esc
+general-end	k:ctrl+,	wait:850	550,229	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc
+appearance	k:ctrl+,	wait:850	550,288	wait:450	then:k:esc
+appearance-end	k:ctrl+,	wait:850	550,288	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc
+behavior	k:ctrl+,	wait:850	550,347	wait:450	then:k:esc
+behavior-end	k:ctrl+,	wait:850	550,347	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc
+devices	k:ctrl+,	wait:850	550,413	wait:450	then:k:esc
+devices-end	k:ctrl+,	wait:850	550,413	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc
+context	k:ctrl+,	wait:850	550,472	wait:450	then:k:esc
+context-end	k:ctrl+,	wait:850	550,472	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc
+about	k:ctrl+,	wait:850	550,540	wait:450	then:k:esc
+about-end	k:ctrl+,	wait:850	550,540	wait:450	move:1170,763	wheel:45	wait:400	then:k:esc

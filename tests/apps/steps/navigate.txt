@@ -1,0 +1,3 @@
+dot	do:IPC settings openWith dankbar_dot
+widgets	do:IPC settings openWith dankbar_widgets
+repeat	do:IPC settings openWith dankbar_widgets

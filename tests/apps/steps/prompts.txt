@@ -1,0 +1,8 @@
+lock-ready	do:IPC fixture present ready
+lock-entry	type:sample
+lock-wrong	do:IPC fixture present wrong
+lock-fingerprint	do:IPC fixture present finger
+lock-message	do:IPC fixture present message
+polkit	do:IPC fixture present polkit
+polkit-entry	type:sample
+polkit-error	do:IPC fixture present denied

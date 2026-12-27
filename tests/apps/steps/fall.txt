@@ -1,0 +1,71 @@
+docs-list	do:dfiles open $HOME/Documents	wait:500	k:ctrl+1
+docs-cols	do:dfiles open $HOME/Documents/Work/Reports	wait:500	k:ctrl+3	wait:500
+docs-grid	do:dfiles open $HOME/Documents	wait:500	k:ctrl+2	wait:900
+pics-grid	do:dfiles open $HOME/Pictures	wait:500	k:ctrl+2	wait:1200
+pics-grid-big	do:dfiles open $HOME/Pictures	wait:500	k:ctrl+2	k:ctrl+=	k:ctrl+=	k:ctrl+=	wait:900
+pics-list	do:dfiles open $HOME/Pictures	wait:500	k:ctrl+1	wait:900
+sel-svg	do:dfiles select $HOME/Pictures/drawing.svg	wait:1200
+sel-pdf	do:dfiles select $HOME/Documents/paper.pdf	wait:1500
+sel-md	do:dfiles select $HOME/Documents/notes.md	wait:900
+sel-json	do:dfiles select $HOME/Documents/data.json	wait:900
+sel-rs	do:dfiles select $HOME/Projects/demo/src/main.rs	wait:900
+sel-mp4	do:dfiles select $HOME/Videos/clip.mp4	wait:1500
+sel-ogg	do:dfiles select $HOME/Music/tone.ogg	wait:900
+sel-zip	do:dfiles select $HOME/Downloads/archive.zip	wait:900
+sel-desk	do:dfiles select $HOME/Desktop/link.desktop	wait:900
+sel-uni	do:dfiles select "$HOME/Documents/ünïcödé 日本語 😀.txt"	wait:900
+quick-jpg	do:dfiles select '$HOME/Pictures/photo 1.jpg'	wait:900	k:space	wait:900	then:k:esc
+quick-txt	do:dfiles select $HOME/Documents/plain.txt	wait:900	k:space	wait:900	then:k:esc
+quick-pdf	do:dfiles select $HOME/Documents/paper.pdf	wait:900	k:space	wait:1200	then:k:esc
+rename	do:dfiles select $HOME/Documents/plain.txt	wait:900	k:f2	wait:300	then:k:esc
+ctx-file	do:dfiles select $HOME/Documents/plain.txt	wait:900	k:menu	wait:300	then:k:esc
+ctx-dir	do:dfiles select $HOME/Documents	wait:900	k:menu	wait:300	then:k:esc
+ctx-empty	do:dfiles open $HOME/Documents	wait:600	900,900,r	wait:300	then:k:esc
+settings	k:ctrl+,	wait:900	then:k:esc
+keys	k:f1	wait:600	then:k:esc
+empty	do:dfiles open $HOME/Documents/Empty	wait:700
+hidden	do:dfiles open $HOME/Documents	wait:600	k:ctrl+h	wait:600	then:k:ctrl+h
+split	do:dfiles open $HOME/Documents	wait:600	k:f3	wait:800	then:k:f3
+pathedit	do:dfiles open $HOME/Documents	wait:600	k:ctrl+l	wait:500	then:k:esc
+search	do:dfiles open $HOME	wait:600	k:ctrl+f	type:plan	wait:900	then:k:esc
+selall	do:dfiles open $HOME/Downloads	wait:600	k:ctrl+a	wait:400
+newtab	k:ctrl+t	wait:700	then:k:ctrl+w
+newfolder	do:dfiles open $HOME/Documents	wait:1200	k:ctrl+shift+n	wait:2500	then:k:esc
+trash	do:dfiles open $HOME/Downloads	wait:1500	k:down	wait:300	k:down	wait:300	k:del	wait:2500
+copy	do:dfiles select $HOME/Documents/notes.md	wait:1200	k:ctrl+c	wait:300	do:dfiles open $HOME/Documents/Empty	wait:1200	k:ctrl+v	wait:2500
+props	do:dfiles select $HOME/Documents/plain.txt	wait:1200	k:ctrl+i	wait:2000	then:k:esc
+sel-jpg	do:dfiles select '$HOME/Pictures/photo 1.jpg'	wait:2000
+list-band	do:dfiles open $HOME/Documents	wait:1100	k:ctrl+1	wait:500	hold:600,800,320,300	then:drop
+grid-band	do:dfiles open $HOME/Pictures	wait:1100	k:ctrl+2	wait:800	hold:1200,900,420,130	then:drop
+cols-hop	do:dfiles open $HOME/Projects/demo	wait:1100	k:ctrl+3	wait:500	k:down	wait:200	k:right	wait:500	k:down	wait:700
+cols-click	do:dfiles open $HOME	wait:1100	k:ctrl+3	wait:500	350,215	wait:900
+multi-ctrl	do:dfiles open $HOME/Documents	wait:1100	k:ctrl+1	wait:500	350,291	mclick:ctrl,350,367	mclick:ctrl,350,443	wait:300
+multi-shift	do:dfiles open $HOME/Documents	wait:1100	k:ctrl+1	wait:500	350,291	mclick:shift,350,443	wait:300
+sort-size	do:dfiles open $HOME/Downloads	wait:1100	k:ctrl+1	wait:500	992,143	wait:600
+sort-menu	do:dfiles open $HOME/Downloads	wait:1100	1092,1160	wait:500	then:k:esc
+split-menu	do:dfiles open $HOME/Downloads	wait:1100	1016,1160	wait:500	then:k:esc
+app-menu	do:dfiles open $HOME/Downloads	wait:1100	1896,75	wait:500	then:k:esc
+tab-over	k:ctrl+t	wait:600	k:ctrl+t	wait:600	1848,75	wait:900	then:k:esc
+tab-ctx	k:ctrl+t	wait:600	130,24,r	wait:500	then:k:esc
+side-ctx	70,196,r	wait:500	then:k:esc
+del-confirm	do:dfiles select $HOME/Documents/table.csv	wait:1100	k:shift+del	wait:700	then:k:esc
+exec	do:dfiles select $HOME/Projects/demo/run.sh	wait:1100	k:ret	wait:900	then:k:esc
+openwith	do:dfiles select $HOME/Documents/notes.md	wait:1100	k:ctrl+shift+ret	wait:900	then:k:esc
+newmenu	do:dfiles open $HOME/Documents	wait:1100	k:ctrl+alt+n	wait:700	then:k:esc
+props-perm	do:dfiles select $HOME/Documents/plain.txt	wait:1100	k:ctrl+i	wait:700	960,605	wait:700	then:k:esc
+props-open	do:dfiles select $HOME/Documents/plain.txt	wait:1100	k:ctrl+i	wait:700	1140,605	wait:700	then:k:esc
+conflict	do:dfiles select $HOME/Documents/notes.md	wait:1100	k:ctrl+c	do:mkdir -p $HOME/T; echo other > $HOME/T/notes.md; dfiles open $HOME/T	wait:1100	k:ctrl+v	wait:1200	then:k:esc
+ctx-menu-key	do:dfiles select $HOME/Downloads/archive.zip	wait:1100	k:shift+f10	wait:500	then:k:esc
+zip-open	do:dfiles select $HOME/Downloads/archive.zip	wait:1100	k:ret	wait:1200	then:k:esc
+dup	do:dfiles select $HOME/Documents/notes.md	wait:1100	k:ctrl+shift+d	wait:1500
+undo	do:dfiles select $HOME/Documents/data.json	wait:1100	k:del	wait:1300	k:ctrl+z	wait:1500
+f4	do:dfiles select $HOME/Pictures/drawing.svg	wait:1100	k:f4	wait:700	then:k:f4
+quick	do:dfiles select '$HOME/Pictures/photo 1.jpg'	wait:1100	k:shift+space	wait:900	then:k:esc
+space	do:dfiles select '$HOME/Pictures/photo 2.png'	wait:1100	k:space	wait:900	then:k:esc
+contents	do:dfiles open $HOME	wait:1100	k:ctrl+shift+f	wait:300	type:unicode	wait:1200	then:k:esc
+searchadv	do:dfiles open $HOME	wait:1100	k:alt+f	wait:700	then:k:esc
+bookmark	do:dfiles open $HOME/Pictures	wait:1100	k:ctrl+d	wait:900
+sidebar	k:f9	wait:700	then:k:f9
+scroll	do:dfiles open $HOME/Downloads	wait:1100	k:ctrl+2	wait:500	move:600,500	wheel:3	wait:900
+desktop	do:dfiles open $HOME/Desktop	wait:1100	k:ctrl+1	wait:500
+recent	70,155	wait:900
