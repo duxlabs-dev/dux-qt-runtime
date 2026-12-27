@@ -1,0 +1,26 @@
+[package]
+name = "rune-a11y-desktop"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+name = "rune_a11y"
+
+[dependencies]
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+rune-text-types = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rune-objc = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", features = ["app-kit", "foundation"] }
+
+# Shared tree code checks the upstream feature names.
+[features]
+default = ["linux", "macos"]
+linux = []
+macos = []
+windows = []
