@@ -1,0 +1,162 @@
+inself list
+   inself 0 true
+     made true
+   -
+   later
+   inself 1 false
+     made true
+   inself 2 false
+     made true
+   inself 3 false
+     made true
+   inself 4 false
+inself loader
+   inself 0 true
+     made true
+   -
+   later
+   inself 1 false
+     made true
+   inself 2 false
+     made true
+   inself 3 false
+     made true
+   inself 4 false
+inself destroy
+   -
+   later
+   inself 0 true
+     made true
+   inself 1 false
+     made true
+   inself 2 false
+     made true
+   inself 3 false
+     made true
+   inself 4 false
+beside list
+   beside 0
+     in QQuickItem(0xN)
+   -
+   later
+beside loader
+   beside 0
+     in QQuickLoader(0xN)
+   -
+   later
+beside destroy
+   -
+   later
+   beside 0
+     in QQuickRootItem(0xN)
+inner list
+   inner
+     made true
+   own
+     made true
+   own
+     made true
+   own
+     made true
+   own
+     made true
+   own
+   -
+   later
+inner loader
+   inner
+     made true
+   own
+     made true
+   own
+     made true
+   -
+   later
+   own
+W QQmlComponent: Cannot create a component in an invalid context
+     made false
+inner destroy
+   -
+   later
+   inner
+     made true
+   own
+     made true
+   own
+     made true
+   own
+     made true
+   own
+     made true
+   own
+held list
+   held
+   -
+   later
+   beside 0
+     in null
+held loader
+   held
+   -
+   later
+   beside 0
+     in null
+held destroy
+   -
+   later
+   held
+   beside 0
+     in null
+helds list
+   helds
+   -
+   later
+   inself 0 false
+     made true
+   inself 1 false
+     made true
+   inself 2 false
+     made true
+   inself 3 false
+     made true
+   inself 4 false
+helds loader
+   helds
+   -
+   later
+   inself 0 false
+     made true
+   inself 1 false
+     made true
+   inself 2 false
+     made true
+   inself 3 false
+     made true
+   inself 4 false
+helds destroy
+   -
+   later
+   helds
+   inself 0 false
+     made true
+   inself 1 false
+     made true
+   inself 2 false
+     made true
+   inself 3 false
+     made true
+   inself 4 false
+objs destroy
+   -
+   later
+   obj 0
+   obj 1
+   obj 2
+   obj 3
+   obj 4
+   beside 1
+     in QQuickRootItem(0xN)
+   beside 1
+     in QQuickLoader(0xN)
+   beside 1
+     in QQuickItem(0xN)

@@ -1,0 +1,88 @@
+list made
+   row alive Invalid attempt to destroy() an indestructible object
+   inner alive ok
+   -
+list ends
+   row Invalid attempt to destroy() an indestructible object
+   inner Cannot call method 'destroy' of null
+   guest ok
+   made ok
+   Invalid attempt to destroy() an indestructible object
+   -
+   outside guest
+   outside made
+   self made ok
+   self made again ok
+   delayed
+repeater made
+   row alive Invalid attempt to destroy() an indestructible object
+   inner alive ok
+   -
+repeater ends
+   row Invalid attempt to destroy() an indestructible object
+   inner Cannot call method 'destroy' of null
+   guest ok
+   made ok
+   Invalid attempt to destroy() an indestructible object
+   -
+   outside guest
+   outside made
+   self made ok
+   self made again ok
+   delayed
+loader made
+   row alive Invalid attempt to destroy() an indestructible object
+   inner alive ok
+   -
+loader ends
+   row Invalid attempt to destroy() an indestructible object
+   inner Cannot call method 'destroy' of null
+   guest ok
+   made ok
+   Invalid attempt to destroy() an indestructible object
+   -
+   outside guest
+   outside made
+   self made ok
+   self made again ok
+   delayed
+instantiator made
+   row alive Invalid attempt to destroy() an indestructible object
+   inner alive ok
+   -
+instantiator ends
+   row Invalid attempt to destroy() an indestructible object
+   inner Cannot call method 'destroy' of null
+   guest ok
+   made ok
+   Invalid attempt to destroy() an indestructible object
+   -
+   outside guest
+   outside made
+   self made ok
+   self made again ok
+   delayed
+destroy made
+   row alive Invalid attempt to destroy() an indestructible object
+   inner alive ok
+   -
+destroy ends
+   made ok
+   -
+   row ok
+   inner Cannot call method 'destroy' of null
+   guest ok
+   made ok
+   delayed
+   outside made
+   self made ok
+   self made again ok
+   delayed
+   outside guest
+destroy plain made
+   -
+destroy plain ends
+   made ok
+   made again ok
+   -
+   plain ok

@@ -1,0 +1,29 @@
+   it in completed Invalid attempt to destroy() an indestructible object
+   it in completed Invalid attempt to destroy() an indestructible object
+   it in completed Invalid attempt to destroy() an indestructible object
+   it in completed Invalid attempt to destroy() an indestructible object
+   it in completed Invalid attempt to destroy() an indestructible object
+   it in completed Invalid attempt to destroy() an indestructible object
+   root Invalid attempt to destroy() an indestructible object
+   header Invalid attempt to destroy() an indestructible object
+   footer Invalid attempt to destroy() an indestructible object
+   highlight Invalid attempt to destroy() an indestructible object
+   current Invalid attempt to destroy() an indestructible object
+   content Invalid attempt to destroy() an indestructible object
+   loaded Invalid attempt to destroy() an indestructible object
+   source Invalid attempt to destroy() an indestructible object
+   win content Invalid attempt to destroy() an indestructible object
+   inc in completed Invalid attempt to destroy() an indestructible object
+   incubated ok
+   inc2 in completed Invalid attempt to destroy() an indestructible object
+   incubated2 ok
+text ok
+   text ok
+   single Invalid attempt to destroy() an indestructible object
+   component ok
+   created ok
+   item ok
+with a delay Error: Invalid attempt to destroy() an indestructible object true Error
+   inc in end ok
+   inc2 in end ok
+true true true

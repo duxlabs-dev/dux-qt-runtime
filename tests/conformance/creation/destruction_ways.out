@@ -1,0 +1,95 @@
+rooted list
+   row
+   plain
+   own item
+   part
+   part
+   loaded
+   last.in
+   last
+   in
+rooted repeater
+   row
+   plain
+   own item
+   part
+   part
+   loaded
+   last.in
+   last
+   in
+rooted loader
+   plain
+   own item
+   part
+   part
+   loaded
+   last.in
+   last
+   in
+   row
+rooted instantiator
+   row
+   plain
+   own item
+   part
+   part
+   loaded
+   last.in
+   last
+   in
+rooted destroy
+   plain
+   own item
+   part
+   part
+   loaded
+   last.in
+   last
+   in
+   row
+bare list
+   own item
+   root
+   part
+   part
+   loaded
+   last.in
+   last
+   in
+bare repeater
+   own item
+   root
+   part
+   part
+   loaded
+   last.in
+   last
+   in
+bare loader
+   own item
+   root
+   part
+   part
+   loaded
+   last.in
+   last
+   in
+bare instantiator
+   own item
+   root
+   part
+   part
+   loaded
+   last.in
+   last
+   in
+bare destroy
+   own item
+   root
+   part
+   part
+   loaded
+   last.in
+   last
+   in

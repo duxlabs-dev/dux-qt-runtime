@@ -1,0 +1,28 @@
+w
+gone inside loaded
+gone loaded
+gone inside row 1
+gone row 1
+gone inside row 0
+gone row 0
+w done
+gone inside child
+gone child
+-- loading
+w
+gone inside loaded
+gone loaded
+gone inside row 1
+gone row 1
+gone inside row 0
+gone row 0
+w done
+gone inside child
+gone child
+-- destroying
+d
+d done
+gone inside in inner
+gone in inner
+gone inside made
+gone made

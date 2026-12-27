@@ -1,0 +1,245 @@
+1 list
+   L1 root
+   L1 child
+   L1 prop
+   D child
+   D prop
+   -
+1 loader
+   D child
+   D prop
+   L1 root
+   L1 child
+   L1 prop
+   -
+1 destroy
+   -
+   D child
+   D prop
+   L1 root
+   L1 child
+   L1 prop
+1 guest
+   -
+   holder
+   L1 root
+   L1 child
+   L1 prop
+   D child
+   D prop
+2 list
+   L1 root
+   L2 root
+   L1 child
+   L1 prop
+   D child
+   D prop
+   L2 child
+   L2 prop
+   -
+2 loader
+   D child
+   D prop
+   L2 child
+   L2 prop
+   L1 root
+   L2 root
+   L1 child
+   L1 prop
+   -
+2 destroy
+   -
+   L2 child
+   L2 prop
+   L1 root
+   L2 root
+   L1 child
+   L1 prop
+   D child
+   D prop
+2 guest
+   -
+   holder
+   L1 root
+   L2 root
+   L1 child
+   L1 prop
+   D child
+   D prop
+   L2 child
+   L2 prop
+3 list
+   L1 root
+   L2 root
+   L3 root
+   L1 child
+   L1 prop
+   D child
+   D prop
+   L3 child
+   L3 prop
+   L2 child
+   L2 prop
+   -
+3 loader
+   D child
+   D prop
+   L3 child
+   L3 prop
+   L2 child
+   L2 prop
+   L1 root
+   L2 root
+   L3 root
+   L1 child
+   L1 prop
+   -
+3 destroy
+   -
+   L2 child
+   L2 prop
+   L1 root
+   L2 root
+   L3 root
+   L1 child
+   L1 prop
+   L3 child
+   L3 prop
+   D child
+   D prop
+3 guest
+   -
+   holder
+   L1 root
+   L2 root
+   L3 root
+   L1 child
+   L1 prop
+   D child
+   D prop
+   L3 child
+   L3 prop
+   L2 child
+   L2 prop
+4 list
+   L1 root
+   L2 root
+   L3 root
+   L4 root
+   L1 child
+   L1 prop
+   D child
+   D prop
+   L4 child
+   L4 prop
+   L3 child
+   L3 prop
+   L2 child
+   L2 prop
+   -
+4 loader
+   D child
+   D prop
+   L4 child
+   L4 prop
+   L3 child
+   L3 prop
+   L2 child
+   L2 prop
+   L1 root
+   L2 root
+   L3 root
+   L4 root
+   L1 child
+   L1 prop
+   -
+4 destroy
+   -
+   L2 child
+   L2 prop
+   L1 root
+   L2 root
+   L3 root
+   L4 root
+   L1 child
+   L1 prop
+   L3 child
+   L3 prop
+   L4 child
+   L4 prop
+   D child
+   D prop
+4 guest
+   -
+   holder
+   L1 root
+   L2 root
+   L3 root
+   L4 root
+   L1 child
+   L1 prop
+   D child
+   D prop
+   L4 child
+   L4 prop
+   L3 child
+   L3 prop
+   L2 child
+   L2 prop
+4s list
+   L1 root
+   L2 root
+   L3 root
+   L4 root
+   L1 child
+   L1 prop
+   L4 child
+   L4 prop
+   L3 child
+   L3 prop
+   L2 child
+   L2 prop
+   -
+4s loader
+   L4 child
+   L4 prop
+   L3 child
+   L3 prop
+   L2 child
+   L2 prop
+   L1 root
+   L2 root
+   L3 root
+   L4 root
+   L1 child
+   L1 prop
+   -
+4s destroy
+   -
+   L2 child
+   L2 prop
+   L1 root
+   L2 root
+   L3 root
+   L4 root
+   L1 child
+   L1 prop
+   L3 child
+   L3 prop
+   L4 child
+   L4 prop
+4s guest
+   -
+   holder
+   L1 root
+   L2 root
+   L3 root
+   L4 root
+   L1 child
+   L1 prop
+   L4 child
+   L4 prop
+   L3 child
+   L3 prop
+   L2 child
+   L2 prop

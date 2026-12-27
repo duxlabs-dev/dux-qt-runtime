@@ -1,0 +1,47 @@
+-- loader
+  gone
+ dropped
+  outside sig 1
+  outside p
+  p 5 0
+-- repeater
+  gone
+ dropped
+  outside sig 1
+  outside p
+  p 5 0
+-- list
+  gone
+ dropped
+  outside sig 1
+  outside p
+  p 5 0
+-- destroy
+ dropped
+  own sig 1
+  outside sig 1
+  own p 5
+  child zz 5
+  own q 10
+  outside p
+  p 5 10
+  own visible false
+  child opacity
+  inner hears tick
+-- destroy
+ dropped
+  own sig 1
+  outside sig 1
+  own p 5
+  child zz 5
+  own q 10
+  outside p
+  p 5 10
+  own visible false
+  child opacity
+  inner hears tick
+  inner hears tick
+  zero
+  zero
+  gone
+  gone
