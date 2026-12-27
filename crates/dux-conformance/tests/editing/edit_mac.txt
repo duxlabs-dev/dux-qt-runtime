@@ -1,0 +1,484 @@
+What the keys of a Mac do, recorded there. Where Qt has nothing or a slip of its own, `~` is what the Mac's own
+fields do.
+
+= plain from the middle
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(22, 22)
+k Left
+e t.reset(22, 22)
+k Right
+e t.reset(22, 22)
+k Up
+e t.reset(22, 22)
+k Down
+e t.reset(22, 22)
+k Home
+e t.reset(22, 22)
+k End
+e t.reset(22, 22)
+k PageUp
+e t.reset(22, 22)
+k PageDown
+e t.reset(22, 22)
+k Backspace
+e t.reset(22, 22)
+k Delete
+
+= alt from the middle
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(22, 22)
+k Left alt
+e t.reset(22, 22)
+k Right alt
+e t.reset(22, 22)
+k Up alt
+e t.reset(22, 22)
+k Down alt
+e t.reset(22, 22)
+k Home alt
+e t.reset(22, 22)
+k End alt
+e t.reset(22, 22)
+k PageUp alt
+e t.reset(22, 22)
+k PageDown alt
+e t.reset(22, 22)
+k Backspace alt
+e t.reset(22, 22)
+k Delete alt
+e t.reset(22, 22)
+k A alt
+e t.reset(22, 22)
+k B alt
+e t.reset(22, 22)
+k D alt
+e t.reset(22, 22)
+k E alt
+e t.reset(22, 22)
+k F alt
+e t.reset(22, 22)
+k H alt
+e t.reset(22, 22)
+k K alt
+e t.reset(22, 22)
+k N alt
+e t.reset(22, 22)
+k O alt
+e t.reset(22, 22)
+k P alt
+e t.reset(22, 22)
+k T alt
+e t.reset(22, 22)
+k Y alt
+e t.reset(22, 22)
+k Z alt
+
+= ctrl from the middle
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(22, 22)
+k Left ctrl
+e t.reset(22, 22)
+k Right ctrl
+e t.reset(22, 22)
+k Up ctrl
+e t.reset(22, 22)
+k Down ctrl
+e t.reset(22, 22)
+k Home ctrl
+e t.reset(22, 22)
+k End ctrl
+e t.reset(22, 22)
+k PageUp ctrl
+e t.reset(22, 22)
+k PageDown ctrl
+e t.reset(22, 22)
+k Backspace ctrl
+~ "one two three\ne.six seven\nlast words here" 14 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+k Delete ctrl
+~ "one two three\nfour fiv\nlast words here" 22 u | canUndo text textEdited
+e t.reset(22, 22)
+k A ctrl
+e t.reset(22, 22)
+k B ctrl
+e t.reset(22, 22)
+k D ctrl
+e t.reset(22, 22)
+k E ctrl
+e t.reset(22, 22)
+k F ctrl
+e t.reset(22, 22)
+k H ctrl
+e t.reset(22, 22)
+k K ctrl
+e t.reset(22, 22)
+k N ctrl
+e t.reset(22, 22)
+k O ctrl
+e t.reset(22, 22)
+k P ctrl
+e t.reset(22, 22)
+k T ctrl
+e t.reset(22, 22)
+k Y ctrl
+e t.reset(22, 22)
+k Z ctrl
+
+= meta from the middle
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(22, 22)
+k Left meta
+e t.reset(22, 22)
+k Right meta
+e t.reset(22, 22)
+k Up meta
+e t.reset(22, 22)
+k Down meta
+e t.reset(22, 22)
+k Home meta
+e t.reset(22, 22)
+k End meta
+e t.reset(22, 22)
+k PageUp meta
+e t.reset(22, 22)
+k PageDown meta
+e t.reset(22, 22)
+k Backspace meta
+~ "one two three\nfour fie.six seven\nlast words here" 21 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+k Delete meta
+e t.reset(22, 22)
+k A meta
+e t.reset(22, 22)
+k B meta
+e t.reset(22, 22)
+k D meta
+e t.reset(22, 22)
+k E meta
+e t.reset(22, 22)
+k F meta
+e t.reset(22, 22)
+k H meta
+~ "one two three\nfour fie.six seven\nlast words here" 21 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+k K meta
+~ "one two three\nfour fiv\nlast words here" 22 u | canUndo text textEdited
+e t.reset(22, 22)
+k N meta
+e t.reset(22, 22)
+k O meta
+~ "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+k P meta
+e t.reset(22, 22)
+k T meta
+e t.reset(22, 22)
+k Y meta
+~ "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+k Z meta
+
+= shift from the middle
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(22, 22)
+k Left shift
+e t.reset(22, 22)
+k Right shift
+e t.reset(22, 22)
+k Up shift
+e t.reset(22, 22)
+k Down shift
+e t.reset(22, 22)
+k Home shift
+e t.reset(22, 22)
+k End shift
+e t.reset(22, 22)
+k PageUp shift
+e t.reset(22, 22)
+k PageDown shift
+e t.reset(22, 22)
+k Backspace shift
+e t.reset(22, 22)
+k Delete shift
+
+= alt shift from the middle
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(22, 22)
+k Left alt shift
+e t.reset(22, 22)
+k Right alt shift
+e t.reset(22, 22)
+k Up alt shift
+e t.reset(22, 22)
+k Down alt shift
+e t.reset(22, 22)
+k Home alt shift
+e t.reset(22, 22)
+k End alt shift
+e t.reset(22, 22)
+k PageUp alt shift
+e t.reset(22, 22)
+k PageDown alt shift
+e t.reset(22, 22)
+k Backspace alt shift
+~ "one two three\nfour e.six seven\nlast words here" 19 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+k Delete alt shift
+
+= ctrl shift from the middle
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(22, 22)
+k Left ctrl shift
+e t.reset(22, 22)
+k Right ctrl shift
+e t.reset(22, 22)
+k Up ctrl shift
+e t.reset(22, 22)
+k Down ctrl shift
+e t.reset(22, 22)
+k Home ctrl shift
+e t.reset(22, 22)
+k End ctrl shift
+e t.reset(22, 22)
+k PageUp ctrl shift
+e t.reset(22, 22)
+k PageDown ctrl shift
+e t.reset(22, 22)
+k Backspace ctrl shift
+~ "one two three\ne.six seven\nlast words here" 14 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+k Delete ctrl shift
+
+= meta shift from the middle
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(22, 22)
+k Left meta shift
+e t.reset(22, 22)
+k Right meta shift
+e t.reset(22, 22)
+k Up meta shift
+e t.reset(22, 22)
+k Down meta shift
+e t.reset(22, 22)
+k Home meta shift
+e t.reset(22, 22)
+k End meta shift
+e t.reset(22, 22)
+k PageUp meta shift
+e t.reset(22, 22)
+k PageDown meta shift
+e t.reset(22, 22)
+k Backspace meta shift
+~ "one two three\nfour fie.six seven\nlast words here" 21 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+k Delete meta shift
+e t.reset(22, 22)
+k A meta shift
+e t.reset(22, 22)
+k B meta shift
+~ "one two three\nfour five.six seven\nlast words here" 21 [21 22 "v"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+k D meta shift
+e t.reset(22, 22)
+k E meta shift
+e t.reset(22, 22)
+k F meta shift
+~ "one two three\nfour five.six seven\nlast words here" 23 [22 23 "e"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+k H meta shift
+e t.reset(22, 22)
+k K meta shift
+e t.reset(22, 22)
+k N meta shift
+~ "one two three\nfour five.six seven\nlast words here" 41 [22 41 "e.six seven\nlast wo"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+k O meta shift
+e t.reset(22, 22)
+k P meta shift
+~ "one two three\nfour five.six seven\nlast words here" 6 [6 22 "o three\nfour fiv"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+k T meta shift
+e t.reset(22, 22)
+k Y meta shift
+e t.reset(22, 22)
+k Z meta shift
+
+= plain with a selection
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(4, 22)
+k Left
+e t.reset(4, 22)
+k Right
+e t.reset(4, 22)
+k Up
+e t.reset(4, 22)
+k Down
+e t.reset(4, 22)
+k Home
+e t.reset(4, 22)
+k End
+e t.reset(4, 22)
+k PageUp
+e t.reset(4, 22)
+k PageDown
+e t.reset(4, 22)
+k Backspace
+e t.reset(4, 22)
+k Delete
+
+= alt with a selection
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(4, 22)
+k Left alt
+e t.reset(4, 22)
+k Right alt
+e t.reset(4, 22)
+k Up alt
+e t.reset(4, 22)
+k Down alt
+e t.reset(4, 22)
+k Home alt
+e t.reset(4, 22)
+k End alt
+e t.reset(4, 22)
+k PageUp alt
+e t.reset(4, 22)
+k PageDown alt
+e t.reset(4, 22)
+k Backspace alt
+e t.reset(4, 22)
+k Delete alt
+
+= ctrl with a selection
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(4, 22)
+k Left ctrl
+e t.reset(4, 22)
+k Right ctrl
+e t.reset(4, 22)
+k Up ctrl
+e t.reset(4, 22)
+k Down ctrl
+e t.reset(4, 22)
+k Home ctrl
+e t.reset(4, 22)
+k End ctrl
+e t.reset(4, 22)
+k PageUp ctrl
+e t.reset(4, 22)
+k PageDown ctrl
+e t.reset(4, 22)
+k Backspace ctrl
+~ "one e.six seven\nlast words here" 4 u | canUndo cursorPosition selectedText selectionEnd text textEdited
+e t.reset(4, 22)
+k Delete ctrl
+~ "one e.six seven\nlast words here" 4 u | canUndo cursorPosition selectedText selectionEnd text textEdited
+
+= meta with a selection
+function reset(from, to) { text = ""; text = "one two three\nfour five.six seven\nlast words here"; select(from, to); }
+
+e t.reset(4, 22)
+k Left meta
+e t.reset(4, 22)
+k Right meta
+e t.reset(4, 22)
+k Up meta
+e t.reset(4, 22)
+k Down meta
+e t.reset(4, 22)
+k Home meta
+e t.reset(4, 22)
+k End meta
+e t.reset(4, 22)
+k PageUp meta
+e t.reset(4, 22)
+k PageDown meta
+e t.reset(4, 22)
+k Backspace meta
+~ "one e.six seven\nlast words here" 4 u | canUndo cursorPosition selectedText selectionEnd text textEdited
+e t.reset(4, 22)
+k Delete meta
+
+= right to left
+function reset(from, to) { text = ""; text = "שלום עולם abc טוב"; select(from, to); }
+
+e t.reset(6, 6)
+k Left
+e t.reset(6, 6)
+k Right
+e t.reset(6, 6)
+k Home
+e t.reset(6, 6)
+k End
+e t.reset(6, 6)
+k Backspace
+e t.reset(6, 6)
+k Delete
+e t.reset(6, 6)
+k Left alt
+e t.reset(6, 6)
+k Right alt
+e t.reset(6, 6)
+k Home alt
+e t.reset(6, 6)
+k End alt
+e t.reset(6, 6)
+k Backspace alt
+e t.reset(6, 6)
+k Delete alt
+e t.reset(6, 6)
+k Left ctrl
+e t.reset(6, 6)
+k Right ctrl
+e t.reset(6, 6)
+k Home ctrl
+e t.reset(6, 6)
+k End ctrl
+e t.reset(6, 6)
+k Backspace ctrl
+~ "ולם abc טוב" 0 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(6, 6)
+k Delete ctrl
+~ "שלום ע" 6 u | canUndo text textEdited
+e t.reset(6, 6)
+k Left shift
+e t.reset(6, 6)
+k Right shift
+e t.reset(6, 6)
+k Home shift
+e t.reset(6, 6)
+k End shift
+e t.reset(6, 6)
+k Backspace shift
+e t.reset(6, 6)
+k Delete shift
+
+= an accent for the letter held down
+
+t caffe
+over -1 1 é
+t s
+e t.undo()
+~ "caffé" 5 u r | canRedo cursorPosition selectionEnd selectionStart text
+
+= composed text stays when the focus goes
+
+t a
+ime にほ
+focus 0
+~ "aにほ" 3 u | cursorPosition editingFinished selectionEnd selectionStart text textEdited
+focus 1
+~ "aにほ" 3 u | 
+t b
+~ "aにほb" 4 u | cursorPosition selectionEnd selectionStart text textEdited

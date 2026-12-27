@@ -1,0 +1,818 @@
+# Qt 6.12.1, cocoa. Written by record.py
+= plain from the middle
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Left
+    "one two three\nfour five.six seven\nlast words here" 21 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Right
+    "one two three\nfour five.six seven\nlast words here" 23 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Up
+    "one two three\nfour five.six seven\nlast words here" 6 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Down
+    "one two three\nfour five.six seven\nlast words here" 41 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Home
+    "one two three\nfour five.six seven\nlast words here" 0 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k End
+    "one two three\nfour five.six seven\nlast words here" 49 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageUp
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageDown
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Backspace
+    "one two three\nfour fie.six seven\nlast words here" 21 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k Delete
+    "one two three\nfour fiv.six seven\nlast words here" 22 u | canUndo text textEdited
+= alt from the middle
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Left alt
+    "one two three\nfour five.six seven\nlast words here" 19 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Right alt
+    "one two three\nfour five.six seven\nlast words here" 23 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Up alt
+    "one two three\nfour five.six seven\nlast words here" 14 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Down alt
+    "one two three\nfour five.six seven\nlast words here" 33 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Home alt
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k End alt
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageUp alt
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageDown alt
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Backspace alt
+    "one two three\nfour e.six seven\nlast words here" 19 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k Delete alt
+    "one two three\nfour fiv.six seven\nlast words here" 22 u | canUndo cursorPosition text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k A alt
+    "one two three\nfour fivae.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k B alt
+    "one two three\nfour fivbe.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k D alt
+    "one two three\nfour fivde.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k E alt
+    "one two three\nfour fivee.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k F alt
+    "one two three\nfour fivfe.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k H alt
+    "one two three\nfour fivhe.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k K alt
+    "one two three\nfour fivke.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k N alt
+    "one two three\nfour fivne.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k O alt
+    "one two three\nfour fivoe.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k P alt
+    "one two three\nfour fivpe.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k T alt
+    "one two three\nfour fivte.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k Y alt
+    "one two three\nfour fivye.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k Z alt
+    "one two three\nfour fivze.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+= ctrl from the middle
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Left ctrl
+    "one two three\nfour five.six seven\nlast words here" 14 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Right ctrl
+    "one two three\nfour five.six seven\nlast words here" 33 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Up ctrl
+    "one two three\nfour five.six seven\nlast words here" 0 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Down ctrl
+    "one two three\nfour five.six seven\nlast words here" 49 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Home ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k End ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageUp ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageDown ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Backspace ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Delete ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k A ctrl
+    "one two three\nfour five.six seven\nlast words here" 49 [0 49 "one two three\nfour five.six seven\nlast words here"] | selectedText selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k B ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k D ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k E ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k F ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k H ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k K ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k N ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k O ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k P ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k T ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Y ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Z ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 | 
+= meta from the middle
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Left meta
+    "one two three\nfour five.six seven\nlast words here" 14 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Right meta
+    "one two three\nfour five.six seven\nlast words here" 33 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Up meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Down meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Home meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k End meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageUp meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageDown meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Backspace meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Delete meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k A meta
+    "one two three\nfour five.six seven\nlast words here" 14 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k B meta
+    "one two three\nfour five.six seven\nlast words here" 21 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k D meta
+    "one two three\nfour fiv.six seven\nlast words here" 22 u | canUndo text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k E meta
+    "one two three\nfour five.six seven\nlast words here" 33 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k F meta
+    "one two three\nfour five.six seven\nlast words here" 23 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k H meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k K meta
+    "one two three\nfour five.six seven\nlast words here" 22 | 
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k N meta
+    "one two three\nfour five.six seven\nlast words here" 41 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k O meta
+    "one two three\nfour fiv\ne.six seven\nlast words here" 23 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k P meta
+    "one two three\nfour five.six seven\nlast words here" 6 | cursorPosition selectionEnd selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k T meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Y meta
+    "one two three\nfour five.six seven\nlast words here" 22 | 
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Z meta
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+= shift from the middle
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Left shift
+    "one two three\nfour five.six seven\nlast words here" 21 [21 22 "v"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Right shift
+    "one two three\nfour five.six seven\nlast words here" 23 [22 23 "e"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Up shift
+    "one two three\nfour five.six seven\nlast words here" 6 [6 22 "o three\nfour fiv"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Down shift
+    "one two three\nfour five.six seven\nlast words here" 41 [22 41 "e.six seven\nlast wo"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Home shift
+    "one two three\nfour five.six seven\nlast words here" 0 [0 22 "one two three\nfour fiv"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k End shift
+    "one two three\nfour five.six seven\nlast words here" 49 [22 49 "e.six seven\nlast words here"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k PageUp shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageDown shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Backspace shift
+    "one two three\nfour fie.six seven\nlast words here" 21 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | canUndo cursorPosition selectionEnd selectionStart text
+k Delete shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+= alt shift from the middle
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Left alt shift
+    "one two three\nfour five.six seven\nlast words here" 19 [19 22 "fiv"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Right alt shift
+    "one two three\nfour five.six seven\nlast words here" 23 [22 23 "e"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Up alt shift
+    "one two three\nfour five.six seven\nlast words here" 14 [14 22 "four fiv"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Down alt shift
+    "one two three\nfour five.six seven\nlast words here" 33 [22 33 "e.six seven"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Home alt shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k End alt shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageUp alt shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageDown alt shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Backspace alt shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Delete alt shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+= ctrl shift from the middle
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Left ctrl shift
+    "one two three\nfour five.six seven\nlast words here" 14 [14 22 "four fiv"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Right ctrl shift
+    "one two three\nfour five.six seven\nlast words here" 33 [22 33 "e.six seven"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Up ctrl shift
+    "one two three\nfour five.six seven\nlast words here" 0 [0 22 "one two three\nfour fiv"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Down ctrl shift
+    "one two three\nfour five.six seven\nlast words here" 49 [22 49 "e.six seven\nlast words here"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Home ctrl shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k End ctrl shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageUp ctrl shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageDown ctrl shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Backspace ctrl shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Delete ctrl shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+= meta shift from the middle
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Left meta shift
+    "one two three\nfour five.six seven\nlast words here" 14 [14 22 "four fiv"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Right meta shift
+    "one two three\nfour five.six seven\nlast words here" 33 [22 33 "e.six seven"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k Up meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Down meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Home meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k End meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageUp meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k PageDown meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Backspace meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Delete meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k A meta shift
+    "one two three\nfour five.six seven\nlast words here" 14 [14 22 "four fiv"] | cursorPosition selectedText selectionStart
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k B meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k D meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k E meta shift
+    "one two three\nfour five.six seven\nlast words here" 33 [22 33 "e.six seven"] | cursorPosition selectedText selectionEnd
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectedText selectionEnd selectionStart text
+k F meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k H meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k K meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k N meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k O meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k P meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k T meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Y meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+e t.reset(22, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 | cursorPosition selectionEnd selectionStart text
+k Z meta shift
+    "one two three\nfour five.six seven\nlast words here" 22 |  ignored
+= plain with a selection
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Left
+    "one two three\nfour five.six seven\nlast words here" 4 | cursorPosition selectedText selectionEnd
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Right
+    "one two three\nfour five.six seven\nlast words here" 22 | selectedText selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Up
+    "one two three\nfour five.six seven\nlast words here" 6 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Down
+    "one two three\nfour five.six seven\nlast words here" 41 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Home
+    "one two three\nfour five.six seven\nlast words here" 0 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k End
+    "one two three\nfour five.six seven\nlast words here" 49 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k PageUp
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k PageDown
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Backspace
+    "one e.six seven\nlast words here" 4 u | canUndo cursorPosition selectedText selectionEnd text textEdited
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | canUndo cursorPosition selectedText selectionEnd selectionStart text
+k Delete
+    "one e.six seven\nlast words here" 4 u | canUndo cursorPosition selectedText selectionEnd text textEdited
+= alt with a selection
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Left alt
+    "one two three\nfour five.six seven\nlast words here" 19 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Right alt
+    "one two three\nfour five.six seven\nlast words here" 23 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Up alt
+    "one two three\nfour five.six seven\nlast words here" 14 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Down alt
+    "one two three\nfour five.six seven\nlast words here" 33 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Home alt
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k End alt
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k PageUp alt
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k PageDown alt
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Backspace alt
+    "one e.six seven\nlast words here" 4 u | canUndo cursorPosition selectedText selectionEnd text textEdited
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | canUndo cursorPosition selectedText selectionEnd selectionStart text
+k Delete alt
+    "one e.six seven\nlast words here" 4 u | canUndo cursorPosition selectedText selectionEnd text textEdited
+= ctrl with a selection
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Left ctrl
+    "one two three\nfour five.six seven\nlast words here" 14 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Right ctrl
+    "one two three\nfour five.six seven\nlast words here" 33 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Up ctrl
+    "one two three\nfour five.six seven\nlast words here" 0 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Down ctrl
+    "one two three\nfour five.six seven\nlast words here" 49 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Home ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k End ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k PageUp ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k PageDown ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Backspace ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Delete ctrl
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+= meta with a selection
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Left meta
+    "one two three\nfour five.six seven\nlast words here" 14 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Right meta
+    "one two three\nfour five.six seven\nlast words here" 33 | cursorPosition selectedText selectionEnd selectionStart
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Up meta
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Down meta
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Home meta
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k End meta
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k PageUp meta
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k PageDown meta
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Backspace meta
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+e t.reset(4, 22)
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] | cursorPosition selectedText selectionEnd selectionStart text
+k Delete meta
+    "one two three\nfour five.six seven\nlast words here" 22 [4 22 "two three\nfour fiv"] |  ignored
+= right to left
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Left
+    "שלום עולם abc טוב" 7 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Right
+    "שלום עולם abc טוב" 5 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Home
+    "שלום עולם abc טוב" 0 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k End
+    "שלום עולם abc טוב" 17 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Backspace
+    "שלום ולם abc טוב" 5 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition selectionEnd selectionStart text
+k Delete
+    "שלום עלם abc טוב" 6 u | canUndo text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition selectionEnd selectionStart text
+k Left alt
+    "שלום עולם abc טוב" 10 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Right alt
+    "שלום עולם abc טוב" 5 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Home alt
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k End alt
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Backspace alt
+    "שלום ולם abc טוב" 5 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition selectionEnd selectionStart text
+k Delete alt
+    "שלום עabc טוב" 6 u | canUndo cursorPosition text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition selectionEnd selectionStart text
+k Left ctrl
+    "שלום עולם abc טוב" 0 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Right ctrl
+    "שלום עולם abc טוב" 17 | cursorPosition selectionEnd selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Home ctrl
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k End ctrl
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Backspace ctrl
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Delete ctrl
+    "שלום עולם abc טוב" 6 |  ignored
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectionEnd selectionStart text
+k Left shift
+    "שלום עולם abc טוב" 7 [6 7 "ו"] | cursorPosition selectedText selectionEnd
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectedText selectionEnd selectionStart text
+k Right shift
+    "שלום עולם abc טוב" 5 [5 6 "ע"] | cursorPosition selectedText selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectedText selectionEnd selectionStart text
+k Home shift
+    "שלום עולם abc טוב" 0 [0 6 "שלום ע"] | cursorPosition selectedText selectionStart
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectedText selectionEnd selectionStart text
+k End shift
+    "שלום עולם abc טוב" 17 [6 17 "ולם abc טוב"] | cursorPosition selectedText selectionEnd
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | cursorPosition selectedText selectionEnd selectionStart text
+k Backspace shift
+    "שלום ולם abc טוב" 5 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+e t.reset(6, 6)
+    "שלום עולם abc טוב" 6 | canUndo cursorPosition selectionEnd selectionStart text
+k Delete shift
+    "שלום עולם abc טוב" 6 |  ignored
+= an accent for the letter held down
+t caffe
+    "caffe" 5 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+over -1 1 é
+    "caffé" 5 u | cursorPosition text textEdited
+t s
+    "caffés" 6 u | cursorPosition selectionEnd selectionStart text textEdited
+e t.undo()
+    "caffe" 5 u r | canRedo cursorPosition selectionEnd selectionStart text
+= composed text stays when the focus goes
+t a
+    "a" 1 u | canUndo cursorPosition selectionEnd selectionStart text textEdited
+ime にほ
+    "a" 1 u | text textEdited
+focus 0
+    "a" 1 u | editingFinished
+focus 1
+    "a" 1 u | 
+t b
+    "ab" 2 u | cursorPosition selectionEnd selectionStart text textEdited
