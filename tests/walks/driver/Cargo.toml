@@ -1,0 +1,20 @@
+[package]
+name = "walkdrive"
+version = "0.1.0"
+edition = "2024"
+license = "LGPL-3.0-only"
+publish = false
+
+[dependencies]
+libc = "0.2"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["server", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+wayland-server = "0.31"
+
+[workspace]
+
+[lib]
+name = "walkfixture"
+crate-type = ["cdylib"]
