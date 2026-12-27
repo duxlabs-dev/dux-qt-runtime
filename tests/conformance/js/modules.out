@@ -1,0 +1,33 @@
+more runs
+lib runs
+bound 0 lib
+hit 1 1 0 1 1 1
+half 2.5 3.5 1.5
+keys bump,counter,default,half,late / Box,count,default,globals,halved,hit,hits,keys,name,obj,other,rootSeen,strict,url
+box 8
+default default 42
+globals object,object,object,function,function,function
+strict ReferenceError
+root root is not defined
+missing undefined undefined
+nested 9 2
+same object true
+in true false
+cycle ab x
+forms bump,callHalf,counter,default,half,halve,late,one,p,pl,r,renamed,s,self,setLocal,shadow,short,tag,two,where
+values 1,2,4,1,2,plain,4,late
+renamed local set
+short {"late":"late","h":2,"def":42}
+shadow x1
+call 46.5latea|b42
+class K
+where 17
+names default anonymous f
+inline:1:17: Script syntax.mjs unavailable / syntax.mjs:2:1: Expected token `)'
+inline:1:17: Script nofile.mjs unavailable / nofile.mjs:-1:-1: Script none.mjs unavailable / none.mjs:-1:-1: No such file or directory
+inline:1:17: Script await.mjs unavailable / await.mjs:1:24: Expected token `;'
+inline:1:17: Script bad.js unavailable / bad.js:2:1: Expected token `)'
+inline:1:17: Script nope.js unavailable / nope.js:-1:-1: No such file or directory
+inline:1:17: Script imp.js unavailable / imp.js:1:1: Script bad.js unavailable / bad.js:2:1: Expected token `)'
+more runs
+worker 2.5

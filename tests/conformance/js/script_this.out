@@ -1,0 +1,9 @@
+browser object [object Object] function
+undefined undefined object function
+ticks 1 true ticks 2 zone z own,ownFunction
+function ticks 3 zone a 6 undefined
+object function number undefined undefined function number
+1 Error: Invalid write to global property "changes" 1
+Error: Invalid write to global property "changes"
+Error: Invalid write to global property "changes"
+true function function

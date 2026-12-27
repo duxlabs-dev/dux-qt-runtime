@@ -1,0 +1,3 @@
+[12,12]
+destroy
+ReferenceError: n is not defined
