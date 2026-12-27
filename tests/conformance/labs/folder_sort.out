@@ -1,0 +1,6 @@
+0 c.TXT,z.txt,b.dat,multi.part.txt,A.txt
+1 A.txt,multi.part.txt,b.dat,z.txt,c.TXT
+2 z.txt,multi.part.txt,A.txt,b.dat,c.TXT
+3 z.txt,multi.part.txt,c.TXT,A.txt,b.dat
+4 z.txt,multi.part.txt,c.TXT,b.dat,A.txt
+5 z.txt,multi.part.txt,c.TXT,b.dat,A.txt

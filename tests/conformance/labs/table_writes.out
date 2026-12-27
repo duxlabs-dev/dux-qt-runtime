@@ -1,0 +1,6 @@
+A
+true B
+W file:///conformance/labs/table_writes.qml:3:1: QML TableModel: getRow(): "rowIndex" cannot be negative
+2 C undefined
+W file:///conformance/labs/table_writes.qml:3:1: QML TableModel: removeRow(): "rowIndex" 2 is greater than or equal to rowCount() of 2
+2

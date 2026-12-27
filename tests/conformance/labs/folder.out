@@ -1,0 +1,11 @@
+1 6 1 true true true true false false false false false false
+0 2 1 1 2 3 4
+0 A.txt A txt false false 0
+1 Sub Sub  true true 1
+2 b.dat b dat false false 2
+3 c.TXT c TXT false false 3
+4 multi.part.txt multi part.txt false false 4
+5 z.txt z txt false false 5
+6 /conformance/labs/entries/z.txt undefined file:///conformance/labs/entries/z.txt true true
+undefined false 5 0 undefined z.txt 6 false file:///conformance/labs/entries/z.txt
+file:///conformance/labs 

@@ -1,0 +1,37 @@
+made a
+made b
+-- append
+table about to insert 2 2 2
+table inserted 2 2 3
+made c
+table rows changed
+-- insert
+table about to insert 0 0 3
+table inserted 0 0 4
+made d
+table rows changed
+-- move
+table moved 0 0 3
+table rows changed
+-- remove
+table about to remove 0 0 4
+table removed 0 0 3
+gone a
+table rows changed
+-- replace
+table about to reset 3
+table reset 1
+gone c
+gone d
+gone b
+made x
+table rows changed
+-- clear
+table about to reset 1
+table reset 0
+gone x
+table rows changed
+-- tree
+tree about to reset 1
+tree reset 1
+tree rows changed

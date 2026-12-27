@@ -1,0 +1,3 @@
+W file:///conformance/labs/legacy.qml:4:30: QML Settings: The Settings type from Qt.labs.settings is deprecated and will be removed in a future release. Please use the one from QtCore instead.
+false  7
+5

@@ -1,0 +1,34 @@
+-- color
+#000000 #000000 0
+color #ff0000
+#ff0000
+color rejected
+#ff0000 #0000ff
+color #0000ff
+color result 1
+color accepted
+color options 1
+stays 1
+2 4 8
+-- font
+font 20
+20
+font 30
+font accepted
+font options 16
+4 8 32 1
+-- message
+1024
+text a
+informative b
+detailed c
+buttons 81920
+clicked 16384
+yes
+message result 16384
+message result 1
+message accepted
+message result 0
+message rejected
+0 1024 2048 4096 8192 32768 131072 262144 524288 1048576 2097152 4194304 8388608 16777216 33554432 67108864 134217728
+0 1 function

@@ -1,0 +1,15 @@
+number function undefined 3
+number function 0 undefined
+number function 0 undefined
+number function undefined undefined
+number function undefined undefined
+1 2 3
+0 1 2
+0 1 undefined
+0 1 0 1 true
+undefined 0 1 2
+modes 1
+modes 3
+calendar 2
+contacts 1
+TypeError: Cannot assign to read-only property "status"

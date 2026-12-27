@@ -1,0 +1,59 @@
+-- made
+false 3 1 0 true true
+[All Files (*)] -1 [] true
+[file:///tmp/a.txt] true 1
+0 Text [txt,md]
+-1 true
+-- files
+file file:///tmp/b.txt
+files [file:///tmp/b.txt]
+file:///tmp/c.txt [file:///tmp/c.txt] file:///tmp/b.txt
+file:///tmp/d 2
+-- filters
+index 0
+name Text
+extensions [txt,md]
+filters [Text (*.txt *.md),Pictures (*.png)]
+index -1
+name 
+extensions []
+filters []
+index 0
+name Sound
+extensions [ogg]
+filters [Sound (*.ogg)]
+index -1
+name 
+extensions []
+filters []
+-- options
+mode 2
+options 20
+options 0
+suffix txt
+suffix md
+suffix 
+accept yes
+accept 
+reject no
+reject 
+title t
+flags
+modality 0
+-- results
+result 1
+accepted 1
+accepted 1
+result 0
+rejected 0
+result 7
+-- folder
+true file:///tmp/x
+folder file:///usr
+file:///tmp/x
+folder rejected
+folder file:///tmp/x
+folder result 1
+folder accepted
+0 1 2 1 2 8 32 64 1 0
+1 4 32

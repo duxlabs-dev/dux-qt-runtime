@@ -1,0 +1,48 @@
+open in menu
+sub in menu
+-- made
+QPlatformMenu(0xN) QPlatformMenuItem(0xN) QPlatformMenuItem(0xN) 0
+4 3 null null null
+-1 0 true true false 1 undefined
+true true true sub false null
+-- what the item shows
+menu's item textChanged
+title
+menu's item enabledChanged
+enabled
+menu's item visibleChanged
+visible
+menu's item iconChanged
+icon pen  false
+menu's item iconChanged
+icon pen file:///a.png false
+menu's item iconChanged
+icon pen file:///a.png true
+font
+minimum
+type
+file false false pen file:///a.png true
+-- insert
+extra in file
+items [extra,open,,sub]
+-- remove
+items [extra,open,sub]
+sub in null
+sub's item in null
+items [extra,open]
+null null
+-- a menu elsewhere
+sub in other
+sub's item in other
+other 1
+other 2
+file true
+-- clear
+extra in null
+open in null
+items []
+0 1
+Error: Insufficient arguments
+TypeError
+null QPlatformMenuItem(0xN) null sub file
+function function undefined

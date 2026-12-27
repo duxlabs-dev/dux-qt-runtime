@@ -1,0 +1,10 @@
+"#a" 1
+";a" 2
+" a" 3
+"[x" a]
+"a\tb" 4
+"raw key" 5
+"raw[key" 7
+"#comment" 8
+"comment" undefined
+9

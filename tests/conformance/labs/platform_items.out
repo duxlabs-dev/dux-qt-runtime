@@ -1,0 +1,31 @@
+--
+true true
+checkable true
+checked true
+checkable false
+true
+checked false
+checkable true
+checked true
+checked false
+checked true
+icon x  false
+icon x file:///x.png false
+icon x file:///x.png true
+shortcut Ctrl+C
+shortcut 9
+shortcut undefined
+role 6
+role 40
+text b
+font
+enabled false
+visible false
+separator true
+triggered
+hovered
+true true true
+line false
+0 1 2 3 4 5 6 7 8 9 10 11
+0 1
+undefined undefined function

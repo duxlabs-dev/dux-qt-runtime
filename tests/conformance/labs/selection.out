@@ -1,0 +1,20 @@
+0 1 2 4 8 16 32 64 18 24 3
+false false -1 -1 
+0 0 false false false
+change 1 0
+current 1 1 -1 -1
+true true 1 1 1,0|1,1
+1 0 true true false
+change 1 0
+true true 1 1 1,0|1,1|0,0
+1 0 true true true
+change 0 1
+true true 1 1 0,0|1,1
+0 0 false true true
+change 1 1
+true true 1 1 0,0|1,0|2,0
+0 1 false true true
+change 0 1
+current -1 -1 1 1
+false false -1 -1 
+0 0 false false false

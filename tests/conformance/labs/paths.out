@@ -1,0 +1,27 @@
+8 7 11 22 13 16 0 1
+1 true
+object true
+ 0
+0 Desktop
+1 Documents
+2 Fonts
+3 Applications
+4 Music
+5 Movies
+6 Pictures
+7 Temporary Directory
+8 Home
+9 Application Data
+10 Cache
+11 Shared Data
+12 Runtime
+13 Configuration
+14 Downloads
+15 Shared Cache
+16 Shared Configuration
+17 Application Configuration
+18 Application Configuration
+19 Public
+20 Templates
+21 State
+22 Shared State

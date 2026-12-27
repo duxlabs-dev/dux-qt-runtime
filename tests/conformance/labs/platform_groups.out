@@ -1,0 +1,85 @@
+ checked true
+ checked true
+ enabled false
+ checked true
+w1 group true
+w2 group true
+-- made
+QQuickLabsPlatformMenuItemGroup(0xN) 2 true true
+-- add
+b group true
+checkedItem b
+items 1
+c group true
+b checked false
+checkedItem c
+items 2
+a group true
+items 3
+a group true
+-- check
+a checked true
+c checked false
+checkedItem a
+b checked true
+a checked false
+checkedItem b
+b checked false
+b
+checkedItem c
+c checked true
+c checked false
+checkedItem null
+-- not exclusive
+exclusive false
+a checked true
+b checked true
+null
+checkedItem a
+a checked false
+checkedItem b
+exclusive true
+a checked true
+b checked false
+checkedItem a
+-- together
+d group true
+items 4
+group enabled false
+b enabled false
+c enabled false
+a enabled false
+group enabled true
+b enabled true
+c enabled true
+a enabled true
+group visible false
+b visible false
+c visible false
+a visible false
+d visible false
+group visible true
+b visible true
+c visible true
+a visible true
+d visible true
+triggered a
+hovered b
+-- leave
+c group false
+items 3
+a group false
+a checked false
+checkedItem null
+items 2
+b group false
+d group false
+items 0
+null null
+-- into one that is off
+b group true
+b enabled false
+b visible false
+b enabled true
+b group false
+b visible true

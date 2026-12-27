@@ -1,0 +1,10 @@
+false false true
+.   true
+..  . true
+.hidden  hidden false
+A.txt A txt false
+Sub Sub  true
+b.dat b dat false
+c.TXT c TXT false
+multi.part.txt multi part.txt false
+z.txt z txt false

@@ -1,0 +1,59 @@
+c.text b
+-- start
+m m | b b | 1 1 d | e f | 1 1
+-- source object
+m m | b b | 1 1 d | e f | 1 1
+-- model
+nn nn | b b | 1 1 d | e f | 2 2
+-- a
+ooo ooo | b b | 1 1 d | e f | 3 3
+-- refused
+b.text no
+c.text no
+c.text yes
+on bounced c text
+ooo ooo | no yes | 1 1 d | e f | 3 3
+-- target
+c.text z
+b.text z
+ooo ooo | z z | 1 1 d | e f | 3 3
+-- changed by its handler
+c.text no
+c.text yes
+b.text yes
+on ignored b text
+ooo ooo | yes yes | 1 1 d | e f | 3 3
+-- fraction
+d.real 13.7
+d.whole 13
+ooo ooo | yes yes | 13.7 13 d | e f | 3 3
+-- the same whole number
+d.real 13.6
+pair ignored d whole
+ooo ooo | yes yes | 13.6 13 d | e f | 3 3
+-- whole
+d.whole 4
+d.real 4
+ooo ooo | yes yes | 4 4 d | e f | 3 3
+-- aliases
+ooo ooo | yes yes | 4 4 d | 2 2 | 3 3
+-- binding stays
+abcd abcd | yes yes | 4 4 d | 2 2 | 4 4
+-- other type
+d.real 6
+d.text 6
+d.text 33
+d.real 33
+abcd abcd | yes yes | 33 4 33 | 2 2 | 4 4
+-- not a number
+d.text bad
+d.real NaN
+pair bounced d real
+abcd abcd | yes yes | NaN 4 bad | 2 2 | 4 4
+-- no object
+d.real 7
+abcd abcd | yes yes | 7 4 bad | 2 2 | 4 4
+-- missing
+W file:///conformance/labs/synchronizer.qml:50:5: QML Say: Target object has no property called gone
+d.real 8
+abcd abcd | yes yes | 8 4 bad | 2 2 | 4 4

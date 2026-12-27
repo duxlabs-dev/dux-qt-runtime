@@ -1,0 +1,34 @@
+a 0,1 1
+ parent invalid 
+ sibling 0,0 a
+ next 1,0 b
+ none invalid 
+ below true true 2 35
+b 1,1 5
+ parent invalid 
+ sibling 0,0 a
+ next 1,0 b
+ none invalid 
+ below false false 0 35
+a1 0,1 in 0,0 2
+ parent 0,0 a
+ sibling 0,0 in 0,0 a1
+ next 1,0 in 0,0 a2
+ none invalid 
+ below false false 0 35
+a2 1,1 in 0,0 3
+ parent 0,0 a
+ sibling 0,0 in 0,0 a1
+ next 1,0 in 0,0 a2
+ none invalid 
+ below true true 1 35
+leaf 0,1 in 1,0 in 0,0 4
+ parent 1,0 in 0,0 a2
+ sibling 0,0 in 1,0 in 0,0 leaf
+ next invalid 
+ none invalid 
+ below false false 0 35
+true true false
+in a table invalid 
+35
+[a] [a1,a2] [a2,a1] []

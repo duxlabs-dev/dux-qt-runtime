@@ -1,0 +1,96 @@
+objectName 
+enabled true
+minimum 0
+minimumOvershoot 0
+maximum 0
+maximumOvershoot 0
+overshootScale 0.5
+currentOvershoot 0
+peakOvershoot 0
+overshootFilter 0
+returnDuration 100
+2 0 1 false
+150 0 false
+-- x 10
+x 10.000
+-- x 100
+x 100.000
+-- x 101
+overshoot 1.000
+peak 1.000
+x 100.994
+-- x 110
+overshoot 10.000
+peak 10.000
+x 109.375
+-- x 150
+overshoot 50.000
+peak 50.000
+x 134.375
+-- x 200
+overshoot 100.000
+peak 100.000
+x 140.000
+-- x 1000
+overshoot 900.000
+peak 900.000
+-- x 90
+peak 0.000
+overshoot 0.000
+x 90.000
+-- x -49
+x -49.000
+-- x -60
+overshoot -10.000
+peak -10.000
+x -59.375
+-- x -55
+overshoot -5.000
+x -54.844
+-- x 105
+overshoot 5.000
+peak 5.000
+x 104.844
+-- x -100
+overshoot -50.000
+peak -50.000
+x -84.375
+-- x -1000
+overshoot -950.000
+peak -950.000
+x -90.000
+-- return
+peak 0.000
+overshoot 0.000
+x -50.000
+returned
+true false
+-- peak
+overshoot 20.000
+peak 20.000
+x 130.000
+overshoot 30.000
+peak 30.000
+x 137.500
+overshoot 25.000
+overshoot 10.000
+peak 0.000
+overshoot 0.000
+x 99.000
+overshoot 20.000
+peak 20.000
+x 130.000
+-- easing
+overshoot 10.000
+x 110.000
+-- off
+x 500.000
+10
+-- no room
+overshoot 500.000
+peak 500.000
+x 100.000
+-- whole
+whole 12
+whole 18
+whole 7

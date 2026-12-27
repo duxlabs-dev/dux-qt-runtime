@@ -1,0 +1,32 @@
+file in a bar true
+edit in a bar true
+first in tray true
+-- bar
+QQuickLabsPlatformMenuBar(0xN) 2 3 null true
+help in a bar true
+menus [file,edit,help]
+file in a bar false
+menus [edit,help]
+file in a bar true
+menus [file,edit,help]
+file in a bar false
+edit in a bar false
+help in a bar false
+menus []
+0 1
+-- tray
+QPlatformSystemTrayIcon(0xN) false false false 0
+first in tray false
+second in tray true
+tray menu true
+second in tray false
+tray menu false
+tray icon x  false
+tray icon x  true
+tray icon x file:///x.png true
+tooltip other
+activated 3
+clicked
+function function function
+0 1 2 3 4
+0 1 2 3
