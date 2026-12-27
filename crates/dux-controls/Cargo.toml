@@ -1,0 +1,20 @@
+[package]
+name = "dux-controls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dux-engine.workspace = true
+dux-scene.workspace = true
+dux-quick.workspace = true
+url = "2"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+dux-qml.workspace = true
+tempfile = "3"

@@ -8,6 +8,7 @@ members = [
     "crates/dux-services",
     "crates/dux-qsb",
     "crates/dux-quick",
+    "crates/dux-controls",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -55,6 +56,7 @@ memmap2 = "0.9"
 xxhash-rust = { version = "0.8", default-features = false, features = ["xxh3"] }
 smallvec = { version = "1", features = ["union", "const_generics"] }
 dux-scene = { path = "crates/dux-scene" }
+dux-quick = { path = "crates/dux-quick" }
 dux-qml = { path = "crates/dux-qml" }
 dux-qsb = { path = "crates/dux-qsb" }
 dux-engine = { path = "crates/dux-engine" }

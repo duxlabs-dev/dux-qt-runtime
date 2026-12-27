@@ -600,6 +600,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dux-controls"
+version = "0.4.93"
+dependencies = [
+ "dux-engine",
+ "dux-qml",
+ "dux-quick",
+ "dux-scene",
+ "tempfile",
+ "url",
+]
+
+[[package]]
 name = "dux-engine"
 version = "0.4.93"
 dependencies = [
