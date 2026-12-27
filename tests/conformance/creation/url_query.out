@@ -1,0 +1,13 @@
+W file:///conformance/creation/url_query/Thing.qml:7: ReferenceError: nope is not defined
+url_query/Thing.qml Thing.qml url_query/x.png  1
+W file:///conformance/creation/url_query/Thing.qml?revision=1:7: ReferenceError: nope is not defined
+url_query/Thing.qml?revision=1 Thing.qml?revision=1 url_query/x.png  1
+W file:///conformance/creation/url_query/Thing.qml?revision=1#here:7: ReferenceError: nope is not defined
+url_query/Thing.qml?revision=1#here Thing.qml?revision=1#here url_query/x.png  1
+url_query/Gone.qml?revision=1 failed Gone.qml?revision=1: No such file or directory
+
+Thing_QMLTYPE Thing_QMLTYPE
+loader Part.qml?a=1 true
+W file:///conformance/creation/url_query/Thing.qml?a=1:7: ReferenceError: nope is not defined
+W file:///conformance/creation/url_query/Thing.qml?a=2:7: ReferenceError: nope is not defined
+b.qml?x=/c/../d

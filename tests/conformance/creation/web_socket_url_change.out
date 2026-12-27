@@ -1,0 +1,41 @@
+-- step 1
+error Unsupported WebSocket scheme: http
+status 4 "Unsupported WebSocket scheme: http" ""
+closed, then http 4 "Unsupported WebSocket scheme: http" ""
+inactive 4 "Unsupported WebSocket scheme: http" ""
+error 
+status 0 "" ""
+again 0 "" ""
+status 1 "" ""
+negotiated chat
+-- step 2
+error Unsupported WebSocket scheme: http
+status 4 "Unsupported WebSocket scheme: http" "chat"
+negotiated 
+open, then http 4 "Unsupported WebSocket scheme: http" ""
+error Messages can only be sent when the socket is open.
+0
+sent 4 "Messages can only be sent when the socket is open." ""
+error 
+status 0 "" ""
+again 0 "" ""
+status 1 "" ""
+negotiated chat
+-- step 3
+open, then empty 1 "" "chat"
+status 2 "" "chat"
+negotiated 
+status 3 "" ""
+-- step 4
+status 0 "" ""
+again 0 "" ""
+connecting, then empty 0 "" ""
+status 1 "" ""
+negotiated chat
+-- step 5
+status 0 "" "chat"
+negotiated 
+again 0 "" ""
+error Unsupported WebSocket scheme: http
+status 4 "Unsupported WebSocket scheme: http" ""
+connecting, then http 4 "Unsupported WebSocket scheme: http" ""

@@ -1,0 +1,46 @@
+[0,1,2,3,4] [0,1,2,3,4]
+readyState 0
+status Error: Invalid state 11 true
+statusText Error: Invalid state 11 true
+responseText ""
+response ""
+responseURL ""
+responseXML null
+responseType ""
+header Error: Invalid state 11 true
+headers Error: Invalid state 11 true
+send Error: Invalid state 11 true
+set header Error: Invalid state 11 true
+open none Error: Incorrect argument count 12 true
+open one Error: Incorrect argument count 12 true
+open odd Error: Unsupported HTTP method type 12 true
+open undefined
+readyState 1
+status Error: Invalid state 11 true
+statusText Error: Invalid state 11 true
+responseText ""
+response ""
+responseURL ""
+responseXML null
+responseType ""
+header Error: Invalid state 11 true
+headers Error: Invalid state 11 true
+set header undefined
+set half Error: Incorrect argument count 12 true
+mime undefined
+abort undefined
+state 0
+W XMLHttpRequest: Using PUT on a local file is disabled by default.
+Set QML_XHR_ALLOW_FILE_WRITE to 1 to enable this feature.
+put undefined
+again Error: Invalid state 11 true
+sync 4 0
+sync error
+sync end
+4 0 ""
+state 1
+later Error: Invalid state 11 true
+state 4
+done 0 ""
+error
+end

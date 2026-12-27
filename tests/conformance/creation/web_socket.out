@@ -1,0 +1,52 @@
+url ""
+status 3
+active false
+errorString "QQmlWebSocket is not ready."
+negotiatedSubprotocol ""
+requestedSubprotocols ["zip","chat"]
+url "ws://127.0.0.1:PORT"
+host "127.0.0.1"
+name "Test"
+listen false
+accept true
+errorString ""
+supportedSubprotocols ["x","chat"]
+-- step 1
+error Messages can only be sent when the socket is open.
+status 4 false "Messages can only be sent when the socket is open."
+0 4
+listen true
+active true
+error 
+status 0 true ""
+connecting true
+client 1 true ws://127.0.0.1:PORT/some/path?x=1 "chat" [zip,chat]
+status 1 true ""
+negotiated chat
+-- step 2
+6
+text echo héllo
+-- step 3
+3
+binary 3 65
+-- step 4
+pong true abc
+-- step 5
+other 0 ""
+client 1 true ws://127.0.0.1:PORT/ "" [zip]
+other 1 ""
+-- step 6
+true false
+busy The bound address is already in use
+active false
+status 2 false ""
+negotiated 
+status 3 false ""
+-- step 7
+nobody 
+nobody 0 
+nobody 3 
+nobody Connection refused
+nobody 4 Connection refused
+-- step 8
+nobody Unsupported WebSocket scheme: http
