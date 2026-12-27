@@ -1,0 +1,44 @@
+[package]
+name = "dux-conformance"
+description = "Runs the recorded Qt transcripts in tests/conformance against this runtime."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Does all but the driver's part, to measure.
+null-gpu = ["dux-rune/null-gpu"]
+
+[dependencies]
+dux-engine.workspace = true
+dux-qml.workspace = true
+dux-quick.workspace = true
+dux-qt-labs.workspace = true
+dux-pdf.workspace = true
+dux-shell.workspace = true
+dux-test.workspace = true
+dux-multimedia.workspace = true
+dux-rune.workspace = true
+dux-scene.workspace = true
+dux-controls.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { workspace = true, features = ["CFDate", "CFRunLoop", "CFString"] }
+
+[target.'cfg(all(target_os = "linux", target_pointer_width = "64"))'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { workspace = true }
+
+[lints]
+workspace = true
+
+[package.metadata.cargo-machete]
+# Only tests/clock.rs names it, which is outside of the crate.
+ignored = ["libc"]

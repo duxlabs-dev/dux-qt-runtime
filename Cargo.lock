@@ -682,6 +682,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
+name = "dux-conformance"
+version = "0.4.93"
+dependencies = [
+ "dux-controls",
+ "dux-engine",
+ "dux-multimedia",
+ "dux-pdf",
+ "dux-qml",
+ "dux-qt-labs",
+ "dux-quick",
+ "dux-rune",
+ "dux-scene",
+ "dux-shell",
+ "dux-test",
+ "image",
+ "libc",
+ "objc2-core-foundation",
+ "rustix",
+]
+
+[[package]]
 name = "dux-controls"
 version = "0.4.93"
 dependencies = [

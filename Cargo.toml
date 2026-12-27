@@ -18,6 +18,7 @@ members = [
     "crates/dux-native-derive",
     "crates/dux-native",
     "crates/dux-qt-runtime",
+    "crates/dux-conformance",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
