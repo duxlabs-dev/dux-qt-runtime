@@ -1,0 +1,31 @@
+[package]
+name = "dux-native"
+description = "Windowless Rune element trees for Dux surfaces"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+views = [
+    "dep:bytemuck", "dep:dux-scene", "dep:dux-rune", "dux-rune/native",
+    "dep:rune-a11y", "dep:rune-runtime", "dep:rune-runtime-a11y", "dep:rune-runtime-paint", "dep:rune-text",
+]
+surfaces = ["views", "dep:rune-host"]
+
+[dependencies]
+bytemuck = { workspace = true, optional = true }
+rune-a11y = { workspace = true, optional = true }
+rune-host = { workspace = true, optional = true, features = ["devtools"] }
+rune-runtime = { workspace = true, optional = true, features = [
+    "eager-scroll-cull", "retained-paint", "retained-region", "text-full", "virtual-list",
+] }
+rune-runtime-a11y = { workspace = true, optional = true, features = ["a11y-tree", "text-edit"] }
+rune-runtime-paint = { workspace = true, optional = true, features = ["a11y-tree", "text-edit", "icons", "retained-paint"] }
+rune-text = { workspace = true, optional = true, features = ["icons"] }
+dux-scene = { workspace = true, optional = true }
+dux-rune = { workspace = true, optional = true }
+
+[lints]
+workspace = true
