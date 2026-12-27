@@ -1,0 +1,96 @@
+  ints [3,1,2]
+  texts [a,b]
+  reals [1.5,2.5]
+  arr [1,2,3]
+- facts own
+facts own false|object|true|3,1,2|[3,1,2]|[object V4Sequence]|3|true|0,1,2
+- facts give
+facts give false|object|true|3,1,2|[3,1,2]|[object V4Sequence]|3|true|0,1,2
+- facts give array
+facts give array false|object|true|1,2|[1,2]|[object V4Sequence]|2|true|0,1
+- facts fresh
+facts fresh false|object|true|2,2,0|[2,2,0]|[object V4Sequence]|3|true|0,1,2
+- facts open
+facts open true|object|true|1,x|[1,"x"]|[object Array]|2|true|0,1
+- facts open none
+TypeError: Cannot read property 'length' of undefined
+- facts open text
+facts open text false|string|false|12|"12"|[object String]|2|false|0,1
+- facts points
+facts points false|object|true|QPointF(1, 2)|[{"x":1,"y":2}]|[object V4Sequence]|1|true|0
+- add own
+  ints [3,1,2,9]
+add own [3,1,2,9]
+- add array
+add array [1]
+- add var
+add var [1,2,3]
+- add reals
+add reals [1.5,2.5]
+- reals ints
+  in [9]
+reals ints [3,1,2,9]
+- text ints
+  in [1]
+text ints [3,1,2,9]
+- text own
+  texts [a,b,9]
+  texts [1,b,9]
+  in [1,b,9]
+text own [1,b,9]
+- own push
+  ints [3,1,2,9,4]
+own push [3,1,2,9,4]
+- own set
+  ints [4,1,2,9,4]
+own set [4,1,2,9,4]
+- own length
+  ints [4]
+own length [4]
+- own sort
+  ints [3,1,2]
+  ints [1,1,2]
+  ints [1,2,2]
+  ints [1,2,3]
+own sort [1,2,3]
+- give push
+  ints [1,2,3,4]
+give push [1,2,3,4]
+- open push
+  ints [1,2,3,4,4]
+open push [1,2,3,4,4]
+- kept
+  ints [8,8]
+  ints [8,8,1]
+kept 8,8,1 8,8,1
+- same
+same [true,true,true,true,true,false]
+- fresh push
+fresh push [2,2,0,5,7,0,0,2]
+- fresh length
+fresh length [2]
+- fresh sort
+fresh sort [1,2,3,1]
+- fresh splice
+fresh splice true|object|true|1|[1]|[object Array]|1|true|0 3,5,6,2
+- fresh delete
+fresh delete [4,undefined,false,false,[3,undefined,2]]
+- fresh kept
+  arr [3,1,2]
+fresh kept true|object|true|3,1,2,4|[3,1,2,4]|[object Array]|4|true|0,1,2,3 true|object|true|3,1,2,4|[3,1,2,4]|[object Array]|4|true|0,1,2,3
+- fresh in ints
+  ints [3,1,2]
+fresh in ints 3,1,2,4 3,1,2
+- var any
+  ints [3,1,2,6]
+var any 3,1,2,6 3,1,2,6
+- twice
+twice 1 1,2 false
+- spread
+spread [1,2,4]
+- slice
+slice true|object|true|2,3|[2,3]|[object Array]|2|true|0,1
+- map
+map true|object|true|1,2,3|[1,2,3]|[object Array]|3|true|0,1,2
+- destroyed
+destroyed false|object|true|1,2|[1,2]|[object V4Sequence]|2|true|0,1

@@ -1,0 +1,5 @@
+["0","1","2","length"] ["0","1","2"] ["0","1","2","length"]
+["0","length"] ["0","length"]
+string 3,1,2 string object
+3,1,21 3,1,2 true NaN false
+3.5 7 3.5 3.5

@@ -1,0 +1,11 @@
+TypeError / TypeError
+TypeError / TypeError
+TypeError / TypeError
+TypeError / TypeError
+TypeError / TypeError
+TypeError / TypeError
+[object Uint8Array] 1,2 / [object Uint8Array] 1,2
+[object Float32Array] 1.5,2 / [object Float32Array] 1.5,2
+[object Float32Array] 1.5,2 / [object Float32Array] 1.5,2
+[object Float32Array] 1.5,2 / [object Float32Array] 1.5,2
+[object Float32Array] 1.5 / [object Float32Array] 1.5 / [object Int16Array] 1

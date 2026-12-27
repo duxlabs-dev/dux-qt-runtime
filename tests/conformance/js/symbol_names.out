@@ -1,0 +1,13 @@
+Symbol(x) Symbol() Symbol() Symbol(r) Symbol(Symbol.iterator) Symbol(Symbol.toStringTag)
+[Symbol(x),1] Symbol(x) Symbol(x)
+["[x]","[x]","[x]","get [x]","set [x]","[x]","[x]"]
+["","","","get ","set ","",""]
+["","","","get ","set ","",""]
+["[r]","[r]","[r]","get [r]","set [r]","[r]","[r]"]
+["[Symbol.iterator]","[Symbol.iterator]","[Symbol.iterator]","get [Symbol.iterator]","set [Symbol.iterator]","[Symbol.iterator]","[Symbol.iterator]"]
+["text","text","text","get text","set text","text","text"]
+["1","1","1","get 1","set 1","1","1"]
+TypeError
+TypeError
+Cannot read property 'Symbol(x)' of null
+undefined is not a function

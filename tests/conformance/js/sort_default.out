@@ -1,0 +1,24 @@
+nums [1,10,9]
+mixed [1,10,9,null,true,undefined]
+objs [1,0]
+objs2 [a,b]
+nested 1,2|10|2,1
+mix2 |3|[object Object]|a|z
+items 2
+urls [a,b]
+dates [1000000000000,0]
+fn 2
+maps 2
+sym ! TypeError: Cannot convert a symbol to a string.
+null [[object Object],null]
+bools [false,true]
+enc a%20b
+enc 1%2Ca%20b
+dec [object Object]
+re a b
+re true
+enc ! x
+enc QObject(0xN%2C%20%22q%22)
+err a b
+err Error: [object Object]
+bto 
