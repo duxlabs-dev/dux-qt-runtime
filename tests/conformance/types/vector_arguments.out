@@ -1,0 +1,462 @@
+v3 undef times QVector3D(nan, nan, nan)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 undef plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector3DValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 undef dotProduct ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector3DValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 undef fuzzyEquals ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+v3 nul times QVector3D(0, 0, 0)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value null
+W "Could not convert argument 0 from null to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 nul plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector3DValueType to call with value null
+W "Could not convert argument 0 from null to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 nul dotProduct ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector3DValueType to call with value null
+W "Could not convert argument 0 from null to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 nul fuzzyEquals ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+v3 bool times QVector3D(3, 4, 5)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value true
+W "Could not convert argument 0 from true to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 bool plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector3DValueType to call with value true
+W "Could not convert argument 0 from true to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 bool dotProduct ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector3DValueType to call with value true
+W "Could not convert argument 0 from true to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 bool fuzzyEquals ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+v3 num times QVector3D(6, 8, 10)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 2
+W "Could not convert argument 0 from 2 to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 num plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 2
+W "Could not convert argument 0 from 2 to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 num dotProduct ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 2
+W "Could not convert argument 0 from 2 to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:6"
+v3 num fuzzyEquals ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+v3 text times QVector3D(9, 12, 15)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 3
+v3 text plus QVector3D(3, 4, 5)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 3
+v3 text dotProduct 0
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 3
+v3 text fuzzyEquals false
+v3 bad times QVector3D(nan, nan, nan)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value x
+v3 bad plus QVector3D(3, 4, 5)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value x
+v3 bad dotProduct 0
+W Could not find any constructor for value type QQuickVector3DValueType to call with value x
+v3 bad fuzzyEquals false
+v3 csv times QVector3D(nan, nan, nan)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1,2,3
+v3 csv plus QVector3D(4, 6, 8)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1,2,3
+v3 csv dotProduct 26
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1,2,3
+v3 csv fuzzyEquals false
+v3 empty times QVector3D(3, 4, 5)
+v3 empty plus QVector3D(3, 4, 5)
+v3 empty dotProduct 0
+v3 empty fuzzyEquals false
+v3 one times QVector3D(3, 4, 5)
+v3 one plus QVector3D(3, 4, 5)
+v3 one dotProduct 0
+v3 one fuzzyEquals false
+v3 three times QVector3D(3, 4, 5)
+v3 three plus QVector3D(3, 4, 5)
+v3 three dotProduct 0
+v3 three fuzzyEquals false
+v3 two times QVector3D(3, 4, 5)
+v3 two plus QVector3D(3, 4, 5)
+v3 two dotProduct 0
+v3 two fuzzyEquals false
+v3 four times QVector3D(3, 4, 5)
+v3 four plus QVector3D(3, 4, 5)
+v3 four dotProduct 0
+v3 four fuzzyEquals false
+v3 xy times QVector3D(nan, nan, nan)
+v3 xy plus QVector3D(4, 6, 5)
+v3 xy dotProduct 11
+v3 xy fuzzyEquals false
+v3 xyz times QVector3D(nan, nan, nan)
+v3 xyz plus QVector3D(4, 6, 8)
+v3 xyz dotProduct 26
+v3 xyz fuzzyEquals false
+v3 obj times QVector3D(nan, nan, nan)
+v3 obj plus QVector3D(3, 4, 5)
+v3 obj dotProduct 0
+v3 obj fuzzyEquals false
+v3 date times QVector3D(15, 20, 25)
+v3 date plus QVector3D(3, 4, 5)
+v3 date dotProduct 0
+v3 date fuzzyEquals false
+v3 point times QVector3D(nan, nan, nan)
+v3 point plus QVector3D(4, 6, 5)
+v3 point dotProduct 11
+v3 point fuzzyEquals false
+v3 size times QVector3D(nan, nan, nan)
+v3 size plus QVector3D(3, 4, 5)
+v3 size dotProduct 0
+v3 size fuzzyEquals false
+v3 rect times QVector3D(nan, nan, nan)
+v3 rect plus QVector3D(4, 6, 5)
+v3 rect dotProduct 11
+v3 rect fuzzyEquals false
+v3 color times QVector3D(nan, nan, nan)
+v3 color plus QVector3D(3, 4, 5)
+v3 color dotProduct 0
+v3 color fuzzyEquals false
+v3 v2 times QVector3D(nan, nan, nan)
+v3 v2 plus QVector3D(4, 6, 5)
+v3 v2 dotProduct 11
+v3 v2 fuzzyEquals false
+v3 v3 times QVector3D(3, 8, 15)
+v3 v3 plus QVector3D(4, 6, 8)
+v3 v3 dotProduct 26
+v3 v3 fuzzyEquals false
+v3 v4 times QVector3D(nan, nan, nan)
+v3 v4 plus QVector3D(4, 6, 8)
+v3 v4 dotProduct 26
+v3 v4 fuzzyEquals false
+v3 quat times QVector3D(nan, nan, nan)
+v3 quat plus QVector3D(5, 7, 9)
+v3 quat dotProduct 38
+v3 quat fuzzyEquals false
+v3 mat times QVector3D(3, 4, 5)
+v3 mat plus QVector3D(3, 4, 5)
+v3 mat dotProduct 0
+v3 mat fuzzyEquals false
+v3 font times QVector3D(nan, nan, nan)
+v3 font plus QVector3D(3, 4, 5)
+v3 font dotProduct 0
+v3 font fuzzyEquals false
+v3 func times QVector3D(nan, nan, nan)
+v3 func plus QVector3D(3, 4, 5)
+v3 func dotProduct 0
+v3 func fuzzyEquals false
+v2 undef times QVector2D(nan, nan)
+v4 undef times QVector4D(nan, nan, nan, nan)
+W Could not find any constructor for value type QQuickVector2DValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QVector2D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:7"
+v2 undef plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector4DValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QVector4D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:7"
+v4 undef plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+v2 nul times QVector2D(0, 0)
+v4 nul times QVector4D(0, 0, 0, 0)
+W Could not find any constructor for value type QQuickVector2DValueType to call with value null
+W "Could not convert argument 0 from null to QVector2D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:7"
+v2 nul plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector4DValueType to call with value null
+W "Could not convert argument 0 from null to QVector4D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:7"
+v4 nul plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+v2 bool times QVector2D(3, 4)
+v4 bool times QVector4D(3, 4, 5, 6)
+W Could not find any constructor for value type QQuickVector2DValueType to call with value true
+W "Could not convert argument 0 from true to QVector2D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:7"
+v2 bool plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector4DValueType to call with value true
+W "Could not convert argument 0 from true to QVector4D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:7"
+v4 bool plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+v2 num times QVector2D(6, 8)
+v4 num times QVector4D(6, 8, 10, 12)
+W Could not find any constructor for value type QQuickVector2DValueType to call with value 2
+W "Could not convert argument 0 from 2 to QVector2D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:7"
+v2 num plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickVector4DValueType to call with value 2
+W "Could not convert argument 0 from 2 to QVector4D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:7"
+v4 num plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+v2 text times QVector2D(9, 12)
+v4 text times QVector4D(9, 12, 15, 18)
+W Could not find any constructor for value type QQuickVector2DValueType to call with value 3
+v2 text plus QVector2D(3, 4)
+W Could not find any constructor for value type QQuickVector4DValueType to call with value 3
+v4 text plus QVector4D(3, 4, 5, 6)
+v2 bad times QVector2D(nan, nan)
+v4 bad times QVector4D(nan, nan, nan, nan)
+W Could not find any constructor for value type QQuickVector2DValueType to call with value x
+v2 bad plus QVector2D(3, 4)
+W Could not find any constructor for value type QQuickVector4DValueType to call with value x
+v4 bad plus QVector4D(3, 4, 5, 6)
+v2 csv times QVector2D(nan, nan)
+v4 csv times QVector4D(nan, nan, nan, nan)
+W Could not find any constructor for value type QQuickVector2DValueType to call with value 1,2,3
+v2 csv plus QVector2D(3, 4)
+W Could not find any constructor for value type QQuickVector4DValueType to call with value 1,2,3
+v4 csv plus QVector4D(3, 4, 5, 6)
+v2 empty times QVector2D(0, 0)
+v4 empty times QVector4D(3, 4, 5, 6)
+v2 empty plus QVector2D(3, 4)
+v4 empty plus QVector4D(3, 4, 5, 6)
+v2 one times QVector2D(6, 8)
+v4 one times QVector4D(3, 4, 5, 6)
+v2 one plus QVector2D(3, 4)
+v4 one plus QVector4D(3, 4, 5, 6)
+v2 three times QVector2D(nan, nan)
+v4 three times QVector4D(3, 4, 5, 6)
+v2 three plus QVector2D(3, 4)
+v4 three plus QVector4D(3, 4, 5, 6)
+v2 two times QVector2D(nan, nan)
+v4 two times QVector4D(3, 4, 5, 6)
+v2 two plus QVector2D(3, 4)
+v4 two plus QVector4D(3, 4, 5, 6)
+v2 four times QVector2D(nan, nan)
+v4 four times QVector4D(3, 4, 5, 6)
+v2 four plus QVector2D(3, 4)
+v4 four plus QVector4D(3, 4, 5, 6)
+v2 xy times QVector2D(nan, nan)
+v4 xy times QVector4D(nan, nan, nan, nan)
+v2 xy plus QVector2D(4, 6)
+v4 xy plus QVector4D(4, 6, 5, 6)
+v2 xyz times QVector2D(nan, nan)
+v4 xyz times QVector4D(nan, nan, nan, nan)
+v2 xyz plus QVector2D(4, 6)
+v4 xyz plus QVector4D(4, 6, 8, 6)
+v2 obj times QVector2D(nan, nan)
+v4 obj times QVector4D(nan, nan, nan, nan)
+v2 obj plus QVector2D(3, 4)
+v4 obj plus QVector4D(3, 4, 5, 6)
+v2 date times QVector2D(15, 20)
+v4 date times QVector4D(15, 20, 25, 30)
+v2 date plus QVector2D(3, 4)
+v4 date plus QVector4D(3, 4, 5, 6)
+v2 point times QVector2D(nan, nan)
+v4 point times QVector4D(nan, nan, nan, nan)
+v2 point plus QVector2D(4, 6)
+v4 point plus QVector4D(4, 6, 5, 6)
+v2 size times QVector2D(nan, nan)
+v4 size times QVector4D(nan, nan, nan, nan)
+v2 size plus QVector2D(3, 4)
+v4 size plus QVector4D(3, 4, 5, 6)
+v2 rect times QVector2D(nan, nan)
+v4 rect times QVector4D(nan, nan, nan, nan)
+v2 rect plus QVector2D(4, 6)
+v4 rect plus QVector4D(4, 6, 5, 6)
+v2 color times QVector2D(nan, nan)
+v4 color times QVector4D(nan, nan, nan, nan)
+v2 color plus QVector2D(3, 4)
+v4 color plus QVector4D(3, 4, 5, 6)
+v2 v2 times QVector2D(3, 8)
+v4 v2 times QVector4D(nan, nan, nan, nan)
+v2 v2 plus QVector2D(4, 6)
+v4 v2 plus QVector4D(4, 6, 5, 6)
+v2 v3 times QVector2D(nan, nan)
+v4 v3 times QVector4D(nan, nan, nan, nan)
+v2 v3 plus QVector2D(4, 6)
+v4 v3 plus QVector4D(4, 6, 8, 6)
+v2 v4 times QVector2D(nan, nan)
+v4 v4 times QVector4D(3, 8, 15, 24)
+v2 v4 plus QVector2D(4, 6)
+v4 v4 plus QVector4D(4, 6, 8, 10)
+v2 quat times QVector2D(nan, nan)
+v4 quat times QVector4D(nan, nan, nan, nan)
+v2 quat plus QVector2D(5, 7)
+v4 quat plus QVector4D(5, 7, 9, 6)
+v2 mat times QVector2D(nan, nan)
+v4 mat times QVector4D(3, 4, 5, 6)
+v2 mat plus QVector2D(3, 4)
+v4 mat plus QVector4D(3, 4, 5, 6)
+v2 font times QVector2D(nan, nan)
+v4 font times QVector4D(nan, nan, nan, nan)
+v2 font plus QVector2D(3, 4)
+v4 font plus QVector4D(3, 4, 5, 6)
+v2 func times QVector2D(nan, nan)
+v4 func times QVector4D(nan, nan, nan, nan)
+v2 func plus QVector2D(3, 4)
+v4 func plus QVector4D(3, 4, 5, 6)
+q undef times QQuaternion(nan, nan, nan, nan)
+m undef times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value undefined
+W "Could not convert argument 0 from undefined to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:8"
+cross undef crossProduct ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value undefined
+mp undef plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q nul times QQuaternion(0, 0, 0, 0)
+m nul times QMatrix4x4(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value null
+W "Could not convert argument 0 from null to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:8"
+cross nul crossProduct ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value null
+mp nul plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q bool times QQuaternion(1, 2, 3, 4)
+m bool times QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value true
+W "Could not convert argument 0 from true to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:8"
+cross bool crossProduct ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value true
+W "Could not convert argument 0 from true to QMatrix4x4"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:8"
+mp bool plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+q num times QQuaternion(2, 4, 6, 8)
+m num times QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 2
+W "Could not convert argument 0 from 2 to QVector3D"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:8"
+cross num crossProduct ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value 2
+W "Could not convert argument 0 from 2 to QMatrix4x4"
+W 	 "t@file:///conformance/types/vector_arguments.qml:4"
+W 	 "expression for onCompleted@file:///conformance/types/vector_arguments.qml:8"
+mp num plus ! TypeError: Passing incompatible arguments to C++ functions from JavaScript is not allowed.
+q text times QQuaternion(3, 6, 9, 12)
+m text times QMatrix4x4(3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 3)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 3
+cross text crossProduct QVector3D(0, 0, 0)
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value 3
+mp text plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q bad times QQuaternion(nan, nan, nan, nan)
+m bad times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value x
+cross bad crossProduct QVector3D(0, 0, 0)
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value x
+mp bad plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q csv times QQuaternion(nan, nan, nan, nan)
+m csv times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+W Could not find any constructor for value type QQuickVector3DValueType to call with value 1,2,3
+cross csv crossProduct QVector3D(2, -4, 2)
+W Could not find any constructor for value type QQuickMatrix4x4ValueType to call with value 1,2,3
+mp csv plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q empty times QVector3D(0, 0, 0)
+m empty times QVector4D(0, 0, 0, 0)
+cross empty crossProduct QVector3D(0, 0, 0)
+mp empty plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q one times QVector3D(0, 0, 0)
+m one times QVector4D(0, 0, 0, 0)
+cross one crossProduct QVector3D(0, 0, 0)
+mp one plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q three times QVector3D(0, 0, 0)
+m three times QVector4D(0, 0, 0, 0)
+cross three crossProduct QVector3D(0, 0, 0)
+mp three plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q two times QVector3D(0, 0, 0)
+m two times QVector4D(0, 0, 0, 0)
+cross two crossProduct QVector3D(0, 0, 0)
+mp two plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q four times QVector3D(0, 0, 0)
+m four times QVector4D(0, 0, 0, 0)
+cross four crossProduct QVector3D(0, 0, 0)
+mp four plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q xy times QQuaternion(nan, nan, nan, nan)
+m xy times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross xy crossProduct QVector3D(-10, 5, 2)
+mp xy plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q xyz times QQuaternion(nan, nan, nan, nan)
+m xyz times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross xyz crossProduct QVector3D(2, -4, 2)
+mp xyz plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q obj times QQuaternion(nan, nan, nan, nan)
+m obj times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross obj crossProduct QVector3D(0, 0, 0)
+mp obj plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q date times QQuaternion(5, 10, 15, 20)
+m date times QMatrix4x4(5, 0, 0, 0, 0, 5, 0, 0, 0, 0, 5, 0, 0, 0, 0, 5)
+cross date crossProduct QVector3D(0, 0, 0)
+mp date plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q point times QQuaternion(nan, nan, nan, nan)
+m point times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross point crossProduct QVector3D(-10, 5, 2)
+mp point plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q size times QQuaternion(nan, nan, nan, nan)
+m size times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross size crossProduct QVector3D(0, 0, 0)
+mp size plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q rect times QQuaternion(nan, nan, nan, nan)
+m rect times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross rect crossProduct QVector3D(-10, 5, 2)
+mp rect plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q color times QQuaternion(nan, nan, nan, nan)
+m color times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross color crossProduct QVector3D(0, 0, 0)
+mp color plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q v2 times QQuaternion(nan, nan, nan, nan)
+m v2 times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross v2 crossProduct QVector3D(-10, 5, 2)
+mp v2 plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q v3 times QVector3D(54, 60, 78)
+m v3 times QVector3D(1, 2, 3)
+cross v3 crossProduct QVector3D(2, -4, 2)
+mp v3 plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q v4 times QQuaternion(nan, nan, nan, nan)
+m v4 times QVector4D(1, 2, 3, 4)
+cross v4 crossProduct QVector3D(2, -4, 2)
+mp v4 plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q quat times QQuaternion(-28, 4, 6, 8)
+m quat times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross quat crossProduct QVector3D(1, -2, 1)
+mp quat plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q mat times QQuaternion(nan, nan, nan, nan)
+m mat times QMatrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+cross mat crossProduct QVector3D(0, 0, 0)
+mp mat plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q font times QQuaternion(nan, nan, nan, nan)
+m font times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross font crossProduct QVector3D(0, 0, 0)
+mp font plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+q func times QQuaternion(nan, nan, nan, nan)
+m func times QMatrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+cross func crossProduct QVector3D(0, 0, 0)
+mp func plus QMatrix4x4(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2)
+none times ! Error: Unable to determine callable overload.  Candidates are:
+    times(double)
+    times(QVector3D)
+    times(QMatrix4x4)
+none plus ! Error: Insufficient arguments
+W t@file:///conformance/types/vector_arguments.qml:4
+W Too many arguments, ignoring 1
+two times QVector3D(3, 4, 5)
+W t@file:///conformance/types/vector_arguments.qml:4
+W Too many arguments, ignoring 1
+two length 7.071067810058594
