@@ -1,0 +1,72 @@
+rcount 0
+items changed  0:3:
+made c 0 0 true false ["items"] false false
+added 0 c
+vi a 1 1
+made a 1 1 true false ["items"] false false
+added 1 a
+vi b 2 2
+made b 2 2 true false ["items"] false false
+added 2 b
+rcount 3
+dm count 3
+start 3 [c,a,b] 3 3 0
+items true persistedItems false 0 items 3
+items changed 0:1:1 2:1:1
+vi a 0 1
+vi b 1 2
+vi c 2 0
+move 3 [a,b,c] 3 3 0
+sel changed  0:2:
+sel count 2
+sel a true
+sel b true
+add 3 [a,b,c] 3 3 2
+a 1 0 true true 0 ["items","selected"] false
+removed 2 c
+rcount 2
+dm count 2
+filter 2 [a,b] 2 3 2
+sel changed 0:1: 
+sel count 1
+removed 0 a
+rcount 1
+dm count 1
+off 1 [b] 1 3 1
+items changed  3:1:
+append 1 [b] 1 4 1
+made a 1 0 true false ["items"] false false
+added 0 a
+vi c 2 0
+made c 0 2 true false ["items"] false false
+added 2 c
+vi d 3 3
+made d 3 3 true false ["items"] false false
+added 3 d
+rcount 4
+dm count 4
+back 4 [a,b,c,d] 4 4 1
+items changed 2:1: 
+removed 2 c
+rcount 3
+dm count 3
+vi d 2 2
+removed c 3 [a,b,d] 3 3 1
+items changed 0:1: 
+sel changed  0:1:
+sel count 2
+removed 0 a
+rcount 2
+dm count 2
+vi b 0 1
+vi d 1 2
+setGroups 2 [b,d] 2 2 2
+items changed 0:1: 
+removed 0 b
+rcount 1
+dm count 1
+vi d 0 2
+items.remove 1 [d] 1 1 2
+set 1 [d] 1 1 2
+W file:///conformance/models/delegate_model_groups.qml:7:5: QML DelegateModel (parent or ancestor of DelegateModelGroup): get: index out of range
+undefined zz

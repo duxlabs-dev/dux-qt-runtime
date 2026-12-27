@@ -1,0 +1,1392 @@
+append num
+   1 s:number:1
+append two num
+   2 s:number:1 | s:number:1
+insert num
+   1 s:number:1
+set new role num
+   1 n,s:number:1
+set new row num
+   1 s:number:1
+setProperty new role num
+   1 n,s:number:1
+append num num
+   2 s:number:1 | s:number:1
+setProperty num num
+   1 s:number:1
+set num num
+   1 s:number:1
+write num num
+   1 s:number:1
+append num text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Number]
+   2 s:number:1 | s:number:0
+setProperty num text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Number]
+   1 s:number:0
+set num text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Number]
+   1 s:number:1
+write num text
+   1 s:number:1
+append num bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> Number]
+   2 s:number:1 | s:number:0
+setProperty num bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> Number]
+   1 s:number:1
+set num bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> Number]
+   1 s:number:1
+write num bool
+   1 s:number:1
+append num url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> Number]
+   2 s:number:1 | s:number:0
+setProperty num url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> Number]
+   1 s:number:0
+set num url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> Number]
+   1 s:number:1
+write num url
+   1 s:number:1
+append num date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Number]
+   2 s:number:1 | s:number:0
+setProperty num date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Number]
+   1 s:number:0
+set num date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Number]
+   1 s:number:1
+write num date
+   1 s:number:1
+append num obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Number]
+   2 s:number:1 | s:number:0
+setProperty num obj
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Number]
+   1 s:number:0
+set num obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Number]
+   1 s:number:1
+write num obj
+   1 s:number:1
+append num list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Number]
+   2 s:number:1 | s:number:0
+setProperty num list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Number]
+   1 s:number:0
+append num func
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Number]
+   2 s:number:1 | s:number:0
+setProperty num func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> Number]
+   1 s:number:0
+set num func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> Number]
+   1 s:number:1
+write num func
+   1 s:number:1
+append num nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:number:1 | s:number:0
+setProperty num nul
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:number:1
+set num nul
+   1 s:number:0
+write num nul
+   1 s:number:0
+append num undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:number:1 | s:number:0
+setProperty num undef
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:number:1
+set num undef
+   1 s:number:0
+write num undef
+   1 s:number:0
+append num nan
+   2 s:number:1 | s:number:NaN
+setProperty num nan
+   1 s:number:NaN
+set num nan
+   1 s:number:NaN
+write num nan
+   1 s:number:NaN
+append text
+   1 s:string:a
+append two text
+   2 s:string:a | s:string:a
+insert text
+   1 s:string:a
+set new role text
+   1 n,s:string:a
+set new row text
+   1 s:string:a
+setProperty new role text
+   1 n,s:string:a
+append text num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> String]
+   2 s:string:a | s:string:
+setProperty text num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> String]
+   1 s:string:1
+set text num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> String]
+   1 s:string:a
+write text num
+   1 s:string:a
+append text text
+   2 s:string:a | s:string:a
+setProperty text text
+   1 s:string:a
+set text text
+   1 s:string:a
+write text text
+   1 s:string:a
+append text bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> String]
+   2 s:string:a | s:string:
+setProperty text bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> String]
+   1 s:string:true
+set text bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> String]
+   1 s:string:a
+write text bool
+   1 s:string:a
+append text url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> String]
+   2 s:string:a | s:string:
+setProperty text url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> String]
+   1 s:string:x
+set text url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> String]
+   1 s:string:a
+write text url
+   1 s:string:a
+append text date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> String]
+   2 s:string:a | s:string:
+setProperty text date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> String]
+   1 s:string:1970-01-01T00:00:00.005
+set text date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> String]
+   1 s:string:a
+write text date
+   1 s:string:a
+append text obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> String]
+   2 s:string:a | s:string:
+setProperty text obj
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> String]
+   1 s:string:
+set text obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> String]
+   1 s:string:a
+write text obj
+   1 s:string:a
+append text list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> String]
+   2 s:string:a | s:string:
+setProperty text list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> String]
+   1 s:string:
+append text func
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> String]
+   2 s:string:a | s:string:
+setProperty text func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> String]
+   1 s:string:
+set text func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> String]
+   1 s:string:a
+write text func
+   1 s:string:a
+append text nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:string:a | s:string:
+setProperty text nul
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:string:a
+set text nul
+   1 s:string:
+write text nul
+   1 s:string:
+append text undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:string:a | s:string:
+setProperty text undef
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:string:a
+set text undef
+   1 s:string:
+write text undef
+   1 s:string:
+append text nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> String]
+   2 s:string:a | s:string:
+setProperty text nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> String]
+   1 s:string:nan
+set text nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> String]
+   1 s:string:a
+write text nan
+   1 s:string:a
+append bool
+   1 s:boolean:true
+append two bool
+   2 s:boolean:true | s:boolean:true
+insert bool
+   1 s:boolean:true
+set new role bool
+   1 n,s:boolean:true
+set new row bool
+   1 s:boolean:true
+setProperty new role bool
+   1 n,s:boolean:true
+append bool num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Bool]
+   2 s:boolean:true | s:boolean:false
+setProperty bool num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Bool]
+   1 s:boolean:true
+set bool num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Bool]
+   1 s:boolean:true
+write bool num
+   1 s:boolean:true
+append bool text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Bool]
+   2 s:boolean:true | s:boolean:false
+setProperty bool text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Bool]
+   1 s:boolean:true
+set bool text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Bool]
+   1 s:boolean:true
+write bool text
+   1 s:boolean:true
+append bool bool
+   2 s:boolean:true | s:boolean:true
+setProperty bool bool
+   1 s:boolean:true
+set bool bool
+   1 s:boolean:true
+write bool bool
+   1 s:boolean:true
+append bool url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> Bool]
+   2 s:boolean:true | s:boolean:false
+setProperty bool url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> Bool]
+   1 s:boolean:false
+set bool url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> Bool]
+   1 s:boolean:true
+write bool url
+   1 s:boolean:true
+append bool date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Bool]
+   2 s:boolean:true | s:boolean:false
+setProperty bool date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Bool]
+   1 s:boolean:false
+set bool date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Bool]
+   1 s:boolean:true
+write bool date
+   1 s:boolean:true
+append bool obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Bool]
+   2 s:boolean:true | s:boolean:false
+setProperty bool obj
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Bool]
+   1 s:boolean:false
+set bool obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Bool]
+   1 s:boolean:true
+write bool obj
+   1 s:boolean:true
+append bool list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Bool]
+   2 s:boolean:true | s:boolean:false
+setProperty bool list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Bool]
+   1 s:boolean:false
+append bool func
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Bool]
+   2 s:boolean:true | s:boolean:false
+setProperty bool func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> Bool]
+   1 s:boolean:false
+set bool func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> Bool]
+   1 s:boolean:true
+write bool func
+   1 s:boolean:true
+append bool nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:boolean:true | s:boolean:false
+setProperty bool nul
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:boolean:true
+set bool nul
+   1 s:boolean:false
+write bool nul
+   1 s:boolean:false
+append bool undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:boolean:true | s:boolean:false
+setProperty bool undef
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:boolean:true
+set bool undef
+   1 s:boolean:false
+write bool undef
+   1 s:boolean:false
+append bool nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Bool]
+   2 s:boolean:true | s:boolean:false
+setProperty bool nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Bool]
+   1 s:boolean:false
+set bool nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Bool]
+   1 s:boolean:true
+write bool nan
+   1 s:boolean:true
+append url
+   1 s:object:x
+append two url
+   2 s:object:x | s:object:x
+insert url
+   1 s:object:x
+set new role url
+   1 n,s:object:x
+set new row url
+   1 s:object:x
+setProperty new role url
+   1 n,s:object:x
+append url num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Url]
+   2 s:object:x | s:undefined:undefined
+setProperty url num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Url]
+   1 s:undefined:undefined
+set url num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Url]
+   1 s:object:x
+write url num
+   1 s:object:x
+append url text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Url]
+   2 s:object:x | s:undefined:undefined
+setProperty url text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Url]
+   1 s:object:a
+set url text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Url]
+   1 s:object:x
+write url text
+   1 s:object:x
+append url bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> Url]
+   2 s:object:x | s:undefined:undefined
+setProperty url bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> Url]
+   1 s:undefined:undefined
+set url bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> Url]
+   1 s:object:x
+write url bool
+   1 s:object:x
+append url url
+   2 s:object:x | s:object:x
+setProperty url url
+   1 s:object:x
+set url url
+   1 s:object:x
+write url url
+   1 s:object:x
+append url date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Url]
+   2 s:object:x | s:undefined:undefined
+setProperty url date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Url]
+   1 s:undefined:undefined
+set url date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Url]
+   1 s:object:x
+write url date
+   1 s:object:x
+append url obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Url]
+   2 s:object:x | s:undefined:undefined
+setProperty url obj
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Url]
+   1 s:undefined:undefined
+set url obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Url]
+   1 s:object:x
+write url obj
+   1 s:object:x
+append url list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Url]
+   2 s:object:x | s:undefined:undefined
+setProperty url list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Url]
+   1 s:undefined:undefined
+append url func
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Url]
+   2 s:object:x | s:undefined:undefined
+setProperty url func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> Url]
+   1 s:undefined:undefined
+set url func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> Url]
+   1 s:object:x
+write url func
+   1 s:object:x
+append url nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:object:x | s:undefined:undefined
+setProperty url nul
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:object:x
+set url nul
+   1 s:undefined:undefined
+write url nul
+   1 s:undefined:undefined
+append url undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:object:x | s:undefined:undefined
+setProperty url undef
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:object:x
+set url undef
+   1 s:undefined:undefined
+write url undef
+   1 s:undefined:undefined
+append url nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Url]
+   2 s:object:x | s:undefined:undefined
+setProperty url nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Url]
+   1 s:undefined:undefined
+set url nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> Url]
+   1 s:object:x
+write url nan
+   1 s:object:x
+append date
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+append two date
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:object:Thu Jan 1 00:00:00 1970 GMT
+insert date
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+set new role date
+   1 n,s:object:Thu Jan 1 00:00:00 1970 GMT
+set new row date
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+setProperty new role date
+   1 n,s:object:Thu Jan 1 00:00:00 1970 GMT
+append date num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> DateTime]
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:undefined:undefined
+setProperty date num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> DateTime]
+   1 s:object:Invalid Date
+set date num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> DateTime]
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+write date num
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+append date text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> DateTime]
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:undefined:undefined
+setProperty date text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> DateTime]
+   1 s:object:Invalid Date
+set date text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> DateTime]
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+write date text
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+append date bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> DateTime]
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:undefined:undefined
+setProperty date bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> DateTime]
+   1 s:object:Invalid Date
+set date bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> DateTime]
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+write date bool
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+append date url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> DateTime]
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:undefined:undefined
+setProperty date url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> DateTime]
+   1 s:object:Invalid Date
+set date url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> DateTime]
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+write date url
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+append date date
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:object:Thu Jan 1 00:00:00 1970 GMT
+setProperty date date
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+set date date
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+write date date
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+append date obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> DateTime]
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:undefined:undefined
+setProperty date obj
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> DateTime]
+   1 s:object:Invalid Date
+set date obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> DateTime]
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+write date obj
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+append date list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> DateTime]
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:undefined:undefined
+setProperty date list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> DateTime]
+   1 s:object:Invalid Date
+append date func
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> DateTime]
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:undefined:undefined
+setProperty date func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> DateTime]
+   1 s:object:Invalid Date
+set date func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> DateTime]
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+write date func
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+append date nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:undefined:undefined
+setProperty date nul
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+set date nul
+   1 s:object:Invalid Date
+write date nul
+   1 s:object:Invalid Date
+append date undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:undefined:undefined
+setProperty date undef
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+set date undef
+   1 s:object:Invalid Date
+write date undef
+   1 s:object:Invalid Date
+append date nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> DateTime]
+   2 s:object:Thu Jan 1 00:00:00 1970 GMT | s:undefined:undefined
+setProperty date nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> DateTime]
+   1 s:object:Invalid Date
+set date nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> DateTime]
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+write date nan
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+append obj
+   1 s:object:[object V4ReferenceObject]
+append two obj
+   2 s:object:[object V4ReferenceObject] | s:object:[object V4ReferenceObject]
+insert obj
+   1 s:object:[object V4ReferenceObject]
+set new role obj
+   1 n,s:object:[object V4ReferenceObject]
+set new row obj
+   1 s:object:[object V4ReferenceObject]
+setProperty new role obj
+   1 n,s:undefined:undefined
+append obj num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   2 s:object:[object V4ReferenceObject] | s:undefined:undefined
+setProperty obj num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   1 s:undefined:undefined
+set obj num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   1 s:object:[object V4ReferenceObject]
+write obj num
+   1 s:object:[object V4ReferenceObject]
+append obj text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> VariantMap]
+   2 s:object:[object V4ReferenceObject] | s:undefined:undefined
+setProperty obj text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> VariantMap]
+   1 s:undefined:undefined
+set obj text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> VariantMap]
+   1 s:object:[object V4ReferenceObject]
+write obj text
+   1 s:object:[object V4ReferenceObject]
+append obj bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> VariantMap]
+   2 s:object:[object V4ReferenceObject] | s:undefined:undefined
+setProperty obj bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> VariantMap]
+   1 s:undefined:undefined
+set obj bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> VariantMap]
+   1 s:object:[object V4ReferenceObject]
+write obj bool
+   1 s:object:[object V4ReferenceObject]
+append obj url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> VariantMap]
+   2 s:object:[object V4ReferenceObject] | s:undefined:undefined
+setProperty obj url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> VariantMap]
+   1 s:undefined:undefined
+append obj date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> VariantMap]
+   2 s:object:[object V4ReferenceObject] | s:undefined:undefined
+setProperty obj date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> VariantMap]
+   1 s:undefined:undefined
+set obj date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> VariantMap]
+   1 s:object:[object V4ReferenceObject]
+write obj date
+   1 s:object:[object V4ReferenceObject]
+append obj obj
+   2 s:object:[object V4ReferenceObject] | s:object:[object V4ReferenceObject]
+setProperty obj obj
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> VariantMap]
+   1 s:object:[object V4ReferenceObject]
+set obj obj
+   1 s:object:[object V4ReferenceObject]
+write obj obj
+   1 s:object:[object V4ReferenceObject]
+append obj list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> VariantMap]
+   2 s:object:[object V4ReferenceObject] | s:undefined:undefined
+setProperty obj list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> VariantMap]
+   1 s:undefined:undefined
+append obj func
+   2 s:object:[object V4ReferenceObject] | s:undefined:undefined
+setProperty obj func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> VariantMap]
+   1 s:undefined:undefined
+set obj func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> VariantMap]
+   1 s:object:[object V4ReferenceObject]
+write obj func
+   1 s:object:[object V4ReferenceObject]
+append obj nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:object:[object V4ReferenceObject] | s:undefined:undefined
+setProperty obj nul
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:object:[object V4ReferenceObject]
+set obj nul
+   1 s:undefined:undefined
+write obj nul
+   1 s:undefined:undefined
+append obj undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:object:[object V4ReferenceObject] | s:undefined:undefined
+setProperty obj undef
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:object:[object V4ReferenceObject]
+set obj undef
+   1 s:undefined:undefined
+write obj undef
+   1 s:undefined:undefined
+append obj nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   2 s:object:[object V4ReferenceObject] | s:undefined:undefined
+setProperty obj nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   1 s:undefined:undefined
+set obj nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   1 s:object:[object V4ReferenceObject]
+write obj nan
+   1 s:object:[object V4ReferenceObject]
+append list
+   1 s:object:QQmlListModel(0x)
+append two list
+   2 s:object:QQmlListModel(0x) | s:object:QQmlListModel(0x)
+insert list
+   1 s:object:QQmlListModel(0x)
+set new role list
+   1 n,s:object:QQmlListModel(0x)
+set new row list
+   1 s:object:QQmlListModel(0x)
+setProperty new role list
+   1 n,s:undefined:undefined
+append list num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> List]
+   2 s:object:QQmlListModel(0x) | s:undefined:undefined
+setProperty list num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> List]
+   1 s:undefined:undefined
+set list num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> List]
+   1 s:object:QQmlListModel(0x)
+write list num
+   1 s:object:QQmlListModel(0x)
+append list text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> List]
+   2 s:object:QQmlListModel(0x) | s:undefined:undefined
+setProperty list text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> List]
+   1 s:undefined:undefined
+set list text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> List]
+   1 s:object:QQmlListModel(0x)
+write list text
+   1 s:object:QQmlListModel(0x)
+append list bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> List]
+   2 s:object:QQmlListModel(0x) | s:undefined:undefined
+setProperty list bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> List]
+   1 s:undefined:undefined
+set list bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> List]
+   1 s:object:QQmlListModel(0x)
+write list bool
+   1 s:object:QQmlListModel(0x)
+append list url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> List]
+   2 s:object:QQmlListModel(0x) | s:undefined:undefined
+setProperty list url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> List]
+   1 s:undefined:undefined
+set list url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> List]
+   1 s:object:QQmlListModel(0x)
+write list url
+   1 s:object:QQmlListModel(0x)
+append list date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> List]
+   2 s:object:QQmlListModel(0x) | s:undefined:undefined
+setProperty list date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> List]
+   1 s:undefined:undefined
+set list date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> List]
+   1 s:object:QQmlListModel(0x)
+write list date
+   1 s:object:QQmlListModel(0x)
+append list obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> List]
+   2 s:object:QQmlListModel(0x) | s:undefined:undefined
+setProperty list obj
+   1 s:undefined:undefined
+set list obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> List]
+   1 s:object:QQmlListModel(0x)
+write list obj
+   1 s:object:QQmlListModel(0x)
+append list list
+   2 s:object:QQmlListModel(0x) | s:object:QQmlListModel(0x)
+setProperty list list
+   1 s:undefined:undefined
+append list func
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> List]
+   2 s:object:QQmlListModel(0x) | s:undefined:undefined
+setProperty list func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> List]
+   1 s:undefined:undefined
+set list func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> List]
+   1 s:object:QQmlListModel(0x)
+write list func
+   1 s:object:QQmlListModel(0x)
+append list nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:object:QQmlListModel(0x) | s:undefined:undefined
+setProperty list nul
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:object:QQmlListModel(0x)
+set list nul
+   1 s:undefined:undefined
+write list nul
+   1 s:undefined:undefined
+append list undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:object:QQmlListModel(0x) | s:undefined:undefined
+setProperty list undef
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:object:QQmlListModel(0x)
+set list undef
+   1 s:undefined:undefined
+write list undef
+   1 s:undefined:undefined
+append list nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> List]
+   2 s:object:QQmlListModel(0x) | s:undefined:undefined
+setProperty list nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> List]
+   1 s:undefined:undefined
+set list nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> List]
+   1 s:object:QQmlListModel(0x)
+write list nan
+   1 s:object:QQmlListModel(0x)
+append func
+   1 s:undefined:undefined
+append two func
+   2 s:undefined:undefined | s:undefined:undefined
+insert func
+   1 s:undefined:undefined
+set new role func
+   1 n,s:function:function func() { [native code] }
+set new row func
+   1 s:undefined:undefined
+setProperty new role func
+   1 n,s:function:function func() { [native code] }
+append func num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty func num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   1 s:undefined:undefined
+set func num
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   1 s:undefined:undefined
+write func num
+   1 s:undefined:undefined
+append func text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> VariantMap]
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty func text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> VariantMap]
+   1 s:undefined:undefined
+set func text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> VariantMap]
+   1 s:undefined:undefined
+write func text
+   1 s:undefined:undefined
+append func bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> VariantMap]
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty func bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> VariantMap]
+   1 s:undefined:undefined
+set func bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> VariantMap]
+   1 s:undefined:undefined
+write func bool
+   1 s:undefined:undefined
+append func url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> VariantMap]
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty func url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> VariantMap]
+   1 s:undefined:undefined
+set func url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> VariantMap]
+   1 s:undefined:undefined
+write func url
+   1 s:undefined:undefined
+append func date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> VariantMap]
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty func date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> VariantMap]
+   1 s:undefined:undefined
+set func date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> VariantMap]
+   1 s:undefined:undefined
+write func date
+   1 s:undefined:undefined
+append func obj
+   2 s:undefined:undefined | s:object:[object V4ReferenceObject]
+setProperty func obj
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> VariantMap]
+   1 s:object:[object V4ReferenceObject]
+set func obj
+   1 s:object:[object V4ReferenceObject]
+write func obj
+   1 s:object:[object V4ReferenceObject]
+append func list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> VariantMap]
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty func list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> VariantMap]
+   1 s:undefined:undefined
+append func func
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty func func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> VariantMap]
+   1 s:undefined:undefined
+set func func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> VariantMap]
+   1 s:undefined:undefined
+write func func
+   1 s:undefined:undefined
+append func nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty func nul
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:undefined:undefined
+set func nul
+   1 s:undefined:undefined
+write func nul
+   1 s:undefined:undefined
+append func undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty func undef
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:undefined:undefined
+set func undef
+   1 s:undefined:undefined
+write func undef
+   1 s:undefined:undefined
+append func nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty func nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   1 s:undefined:undefined
+set func nan
+W <Unknown File>: Can't assign to existing role 's' of different type [Number -> VariantMap]
+   1 s:undefined:undefined
+write func nan
+   1 s:undefined:undefined
+append nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append two nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 :undefined:undefined | :undefined:undefined
+insert nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+set new role nul
+   1 n:undefined:undefined
+set new row nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+setProperty new role nul
+W <Unknown File>: Can't create role for unsupported data type
+   1 n:undefined:undefined
+append nul num
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:number:0 | s:number:1
+setProperty nul num
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:number:1
+set nul num
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:number:1
+write nul num
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append nul text
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:string: | s:string:a
+setProperty nul text
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:string:a
+set nul text
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:string:a
+write nul text
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append nul bool
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:boolean:false | s:boolean:true
+setProperty nul bool
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:boolean:true
+set nul bool
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:boolean:true
+write nul bool
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append nul url
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:undefined:undefined | s:object:x
+setProperty nul url
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:object:x
+set nul url
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:object:x
+write nul url
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append nul date
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:undefined:undefined | s:object:Thu Jan 1 00:00:00 1970 GMT
+setProperty nul date
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+set nul date
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+write nul date
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append nul obj
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:undefined:undefined | s:object:[object V4ReferenceObject]
+setProperty nul obj
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:undefined:undefined
+set nul obj
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:object:[object V4ReferenceObject]
+write nul obj
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append nul list
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:undefined:undefined | s:object:QQmlListModel(0x)
+setProperty nul list
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:undefined:undefined
+append nul func
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty nul func
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:function:function func() { [native code] }
+set nul func
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:function:function func() { [native code] }
+write nul func
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append nul nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 :undefined:undefined | :undefined:undefined
+setProperty nul nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+W <Unknown File>: Can't create role for unsupported data type
+   1 :undefined:undefined
+set nul nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+write nul nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append nul undef
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 :undefined:undefined | :undefined:undefined
+setProperty nul undef
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+W <Unknown File>: Can't create role for unsupported data type
+   1 :undefined:undefined
+set nul undef
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+write nul undef
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append nul nan
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:number:0 | s:number:NaN
+setProperty nul nan
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:number:NaN
+set nul nan
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 s:number:NaN
+write nul nan
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   1 :undefined:undefined
+append undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append two undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 :undefined:undefined | :undefined:undefined
+insert undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+set new role undef
+   1 n:undefined:undefined
+set new row undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+setProperty new role undef
+W <Unknown File>: Can't create role for unsupported data type
+   1 n:undefined:undefined
+append undef num
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:number:0 | s:number:1
+setProperty undef num
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:number:1
+set undef num
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:number:1
+write undef num
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append undef text
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:string: | s:string:a
+setProperty undef text
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:string:a
+set undef text
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:string:a
+write undef text
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append undef bool
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:boolean:false | s:boolean:true
+setProperty undef bool
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:boolean:true
+set undef bool
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:boolean:true
+write undef bool
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append undef url
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:undefined:undefined | s:object:x
+setProperty undef url
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:object:x
+set undef url
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:object:x
+write undef url
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append undef date
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:undefined:undefined | s:object:Thu Jan 1 00:00:00 1970 GMT
+setProperty undef date
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+set undef date
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:object:Thu Jan 1 00:00:00 1970 GMT
+write undef date
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append undef obj
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:undefined:undefined | s:object:[object V4ReferenceObject]
+setProperty undef obj
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:undefined:undefined
+set undef obj
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:object:[object V4ReferenceObject]
+write undef obj
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append undef list
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:undefined:undefined | s:object:QQmlListModel(0x)
+setProperty undef list
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:undefined:undefined
+append undef func
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:undefined:undefined | s:undefined:undefined
+setProperty undef func
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:function:function func() { [native code] }
+set undef func
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:function:function func() { [native code] }
+write undef func
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append undef nul
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 :undefined:undefined | :undefined:undefined
+setProperty undef nul
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+W <Unknown File>: Can't create role for unsupported data type
+   1 :undefined:undefined
+set undef nul
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+write undef nul
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append undef undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 :undefined:undefined | :undefined:undefined
+setProperty undef undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+W <Unknown File>: Can't create role for unsupported data type
+   1 :undefined:undefined
+set undef undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+write undef undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append undef nan
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:number:0 | s:number:NaN
+setProperty undef nan
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:number:NaN
+set undef nan
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 s:number:NaN
+write undef nan
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   1 :undefined:undefined
+append nan
+   1 s:number:NaN
+append two nan
+   2 s:number:NaN | s:number:NaN
+insert nan
+   1 s:number:NaN
+set new role nan
+   1 n,s:number:NaN
+set new row nan
+   1 s:number:NaN
+setProperty new role nan
+   1 n,s:number:NaN
+append nan num
+   2 s:number:NaN | s:number:1
+setProperty nan num
+   1 s:number:1
+set nan num
+   1 s:number:1
+write nan num
+   1 s:number:1
+append nan text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Number]
+   2 s:number:NaN | s:number:0
+setProperty nan text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Number]
+   1 s:number:0
+set nan text
+W <Unknown File>: Can't assign to existing role 's' of different type [String -> Number]
+   1 s:number:NaN
+write nan text
+   1 s:number:NaN
+append nan bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> Number]
+   2 s:number:NaN | s:number:0
+setProperty nan bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> Number]
+   1 s:number:1
+set nan bool
+W <Unknown File>: Can't assign to existing role 's' of different type [Bool -> Number]
+   1 s:number:NaN
+write nan bool
+   1 s:number:NaN
+append nan url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> Number]
+   2 s:number:NaN | s:number:0
+setProperty nan url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> Number]
+   1 s:number:0
+set nan url
+W <Unknown File>: Can't assign to existing role 's' of different type [Url -> Number]
+   1 s:number:NaN
+write nan url
+   1 s:number:NaN
+append nan date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Number]
+   2 s:number:NaN | s:number:0
+setProperty nan date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Number]
+   1 s:number:0
+set nan date
+W <Unknown File>: Can't assign to existing role 's' of different type [DateTime -> Number]
+   1 s:number:NaN
+write nan date
+   1 s:number:NaN
+append nan obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Number]
+   2 s:number:NaN | s:number:0
+setProperty nan obj
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Number]
+   1 s:number:0
+set nan obj
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Number]
+   1 s:number:NaN
+write nan obj
+   1 s:number:NaN
+append nan list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Number]
+   2 s:number:NaN | s:number:0
+setProperty nan list
+W <Unknown File>: Can't assign to existing role 's' of different type [List -> Number]
+   1 s:number:0
+append nan func
+W <Unknown File>: Can't assign to existing role 's' of different type [VariantMap -> Number]
+   2 s:number:NaN | s:number:0
+setProperty nan func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> Number]
+   1 s:number:0
+set nan func
+W <Unknown File>: Can't assign to existing role 's' of different type [Function -> Number]
+   1 s:number:NaN
+write nan func
+   1 s:number:NaN
+append nan nul
+W <Unknown File>: s is null. Adding an object with a null member does not create a role for it.
+   2 s:number:NaN | s:number:0
+setProperty nan nul
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:number:NaN
+set nan nul
+   1 s:number:0
+write nan nul
+   1 s:number:0
+append nan undef
+W <Unknown File>: s is undefined. Adding an object with a undefined member does not create a role for it.
+   2 s:number:NaN | s:number:0
+setProperty nan undef
+W <Unknown File>: Can't create role for unsupported data type
+   1 s:number:NaN
+set nan undef
+   1 s:number:0
+write nan undef
+   1 s:number:0
+append nan nan
+   2 s:number:NaN | s:number:NaN
+setProperty nan nan
+   1 s:number:NaN
+set nan nan
+   1 s:number:NaN
+write nan nan
+   1 s:number:NaN

@@ -1,0 +1,10 @@
+W file:///conformance/models/delegate_model_create.qml:6:5: QML DelegateModel (parent or ancestor of DelegateModelGroup): create: index out of range
+undefined
+i1 null 1 true
+0
+5 5
+0
+2 y
+W file:///conformance/models/delegate_model_create.qml:6:5: QML DelegateModel (parent or ancestor of DelegateModelGroup): move: from index out of range
+W file:///conformance/models/delegate_model_create.qml:6:5: QML DelegateModel (parent or ancestor of DelegateModelGroup): remove: index out of range
+2
