@@ -14,6 +14,7 @@ pub(crate) mod number_locale;
 mod numfmt;
 pub(crate) mod object;
 pub mod regexp;
+mod regexp_simple;
 mod regexp_syntax;
 pub(crate) mod sets;
 pub(crate) mod string;
@@ -83,7 +84,7 @@ pub(crate) fn image() -> &'static Image {
     })
 }
 
-fn tag_native_prop(vm: &mut Vm, holder: Id, name: &str, tag: FastMath) {
+pub(crate) fn tag_native_prop(vm: &mut Vm, holder: Id, name: &str, tag: FastMath) {
     let Some(key) = vm.atoms.lookup(name) else {
         return;
     };
@@ -106,12 +107,21 @@ fn tag_array_fast_methods(vm: &mut Vm) {
 }
 
 fn native_fn_prop(vm: &Vm, holder: Id, name: &str) -> Option<NativeFn> {
+    native_method(vm, holder, name).map(|(_, f)| f)
+}
+
+/// Inspect the data property without invoking an accessor.
+pub(crate) fn native_method(vm: &Vm, holder: Id, name: &str) -> Option<(Id, NativeFn)> {
     let key = vm.atoms.lookup(name)?;
-    let Value::Obj(id) = vm.heap[holder as usize].props.get(key, &vm.shapes)? else {
+    let p = vm.heap[holder as usize].props.prop(key, &vm.shapes)?;
+    if p.flags & (ACCESSOR | PENDING_STACK) != 0 || p.slot().is_uninit() {
+        return None;
+    }
+    let Value::Obj(id) = p.value() else {
         return None;
     };
     match &vm.heap[id as usize].kind {
-        Kind::Native { f, .. } => Some(*f),
+        Kind::Native { f, .. } => Some((id, *f)),
         _ => None,
     }
 }
@@ -133,6 +143,13 @@ pub(crate) fn fast_math_of(f: NativeFn) -> FastMath {
     let fast = string::fast_math_of(f);
     if fast != FastMath::None {
         return fast;
+    }
+    let fast = object::fast_math_of(f);
+    if fast != FastMath::None {
+        return fast;
+    }
+    if std::ptr::fn_addr_eq(f, date::GET_TIME) {
+        return FastMath::DateGetTime;
     }
     if std::ptr::fn_addr_eq(f, collections::MAP_GET) {
         return FastMath::MapGet;
@@ -257,6 +274,8 @@ const LAZY: &[LazyGroup] = &[
             "encodeURIComponent",
             "decodeURI",
             "decodeURIComponent",
+            "escape",
+            "unescape",
         ],
         uri::setup,
     ),
@@ -267,6 +286,12 @@ const LAZY: &[LazyGroup] = &[
     (256, &["console"], object::setup_console),
     (LAZY_SYMBOLS, &["Symbol", "Object"], object::setup_symbols),
     (LAZY_FROM_ASYNC, &["Array"], array::setup_from_async),
+    (4096, &["Proxy", "Reflect"], object::reflect::setup),
+    (
+        8192,
+        &["WeakRef", "FinalizationRegistry"],
+        object::weak::setup,
+    ),
 ];
 
 pub const LAZY_REGEXP: u16 = 1;
@@ -673,7 +698,7 @@ pub fn builtin_string(vm: &mut Vm, v: &Value) -> Result<String, Value> {
             }
             out
         }
-        Kind::Date(t) => date::display(*t),
+        Kind::Date(t) => date::display_in(vm, *t),
         Kind::RegExp(_) => regexp::inspect(vm, id),
         Kind::Bytes(b) if b.elem == bytes::Elem::ArrayBuffer => "[object ArrayBuffer]".to_owned(),
         Kind::Bytes(b) if b.elem == bytes::Elem::DataView => "[object DataView]".to_owned(),
@@ -710,9 +735,33 @@ pub fn builtin_string(vm: &mut Vm, v: &Value) -> Result<String, Value> {
     })
 }
 
-/// ToNumber without consulting program-defined methods, as the reference's `coerceToNumber`.
+/// The text a built-in takes from `v`: in a live session as JavaScript converts it, else as `builtin_string` does.
+pub fn input_string(vm: &mut Vm, v: Value) -> Result<crate::strings::StrId, Value> {
+    if vm.live.is_some() {
+        let mut values = [v];
+        fuel::Conversions::default().convert(vm, &[crate::ops::Hint::String], &mut values, true)?;
+        return vm.string_of(&values[0]);
+    }
+    let s = builtin_string(vm, &v)?;
+    vm.string_id_checked(s)
+}
+
+/// ToObject's refusal, in a live session's words.
+fn refuse_nullish(vm: &mut Vm, v: &Value) -> Result<(), Value> {
+    match v {
+        Value::Undef | Value::Null => {
+            let name = if let Value::Null = v { "null" } else { "undefined" };
+            Err(vm.type_error(&format!("Value is {name} and could not be converted to an object")))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// ToNumber without consulting program-defined methods, as the reference's `coerceToNumber`. A live session does
+/// consult them.
 pub fn builtin_number(vm: &mut Vm, v: &Value) -> Result<f64, Value> {
     match v {
+        Value::Obj(_) if vm.live.is_some() => vm.number_of(v),
         Value::Obj(id) => {
             if let Kind::Date(t) = vm.heap[*id as usize].kind {
                 return Ok(t);
@@ -860,6 +909,7 @@ pub fn accessor_error(vm: &mut Vm, this: Id, key: Atom) -> Value {
     }
     let (pk, nk) = (vm.names.constructor, vm.names.name);
     let mut owner = Some(this);
+    let mut links = 0;
     while let Some(o) = owner {
         if matches!(
             vm.heap[o as usize].props.get(key, &vm.shapes),
@@ -867,7 +917,7 @@ pub fn accessor_error(vm: &mut Vm, this: Id, key: Atom) -> Value {
         ) {
             break;
         }
-        owner = vm.heap[o as usize].proto();
+        owner = vm.climb(&mut links, vm.heap[o as usize].proto());
     }
     let ctor = match owner.map(|o| vm.get_obj(o, pk)) {
         Some(Value::Obj(c)) => match vm.get_obj(c, nk) {
@@ -880,23 +930,16 @@ pub fn accessor_error(vm: &mut Vm, this: Id, key: Atom) -> Value {
     incompatible(vm, &format!("{ctor}.prototype.{k}"), &Value::Obj(this))
 }
 
-/// An arguments object's `[Symbol.iterator]`: its values by `length` and index, read when it is called.
+/// An arguments object's `[Symbol.iterator]`: its values by `length` and index, read on each step.
 fn arguments_values(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
     let Value::Obj(id) = this else {
         return Err(vm.type_error("argumentsValues called on a non-object."));
     };
-    let lk = vm.names.length;
-    let len = vm.get_calling(id, lk)?;
-    let n = crate::value::to_integer(vm.number_of(&len)?).max(0.0) as usize;
-    let mut items = Vec::with_capacity(n.min(1 << 16));
-    for i in 0..n {
-        let k = vm.intern_key(&i.to_string())?;
-        items.push(vm.get_calling(id, k)?);
-    }
     let proto = vm.realm.iter_proto;
-    let it = Kind::ListIter {
-        items: items.into(),
+    let it = Kind::ArrayIter {
+        target: id,
         pos: 0,
+        kind: crate::object::IterKind::Values,
     };
     Ok(Value::Obj(vm.alloc(Obj::new(Some(proto), it))))
 }

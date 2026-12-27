@@ -310,7 +310,8 @@ fn inherits_iterator(vm: &Vm, v: &Value) -> bool {
         return false;
     };
     let ip = vm.realm.iter_proto;
-    while let Some(p) = vm.heap[cur as usize].proto() {
+    let mut links = 0;
+    while let Some(p) = vm.climb(&mut links, vm.heap[cur as usize].proto()) {
         if p == ip {
             return true;
         }

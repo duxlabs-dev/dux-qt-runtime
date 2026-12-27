@@ -91,7 +91,7 @@ pub fn prefers_string(vm: &Vm, id: Id) -> bool {
 pub fn inspect(vm: &mut Vm, id: Id) -> Option<String> {
     match &vm.heap[id as usize].kind {
         Kind::RegExp(_) => Some(regexp::inspect(vm, id)),
-        Kind::Date(t) => Some(super::date::display(*t)),
+        Kind::Date(t) => Some(super::date::display_in(vm, *t)),
         Kind::Bytes(_) => Some(bytes::inspect(vm, id)),
         Kind::WeakMap(_) => Some("WeakMap { <items unknown> }".into()),
         Kind::Url(_) => Some(web::url_href(vm, id)),

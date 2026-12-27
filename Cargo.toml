@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/dux-scene",
+    "vendor/psychoscript",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -43,6 +44,9 @@ while_float = "warn"
 
 [workspace.dependencies]
 memmap2 = "0.9"
+
+[patch.crates-io]
+regress = { path = "vendor/regress" }
 
 [profile.dev]
 debug = "line-tables-only"

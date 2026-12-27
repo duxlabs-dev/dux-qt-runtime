@@ -277,6 +277,7 @@ impl Vm {
     #[cold]
     #[inline(never)]
     pub(crate) fn big_binary(&mut self, op: u8, a: &Value, b: &Value) -> Res {
+        self.long_step();
         let (Value::Big(x), Value::Big(y)) = (*a, *b) else {
             return Err(self.type_error(MIX));
         };
@@ -296,6 +297,7 @@ impl Vm {
     #[cold]
     #[inline(never)]
     pub(crate) fn big_unary(&mut self, op: u8, id: Id) -> Res {
+        self.long_step();
         if let Some(a) = self.small_of(id) {
             let r = match op {
                 code::NEG => a.checked_neg(),
@@ -718,7 +720,7 @@ fn as_uint_n(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
 }
 
 fn this_big(vm: &mut Vm, this: &Value, name: &str) -> Result<Id, Value> {
-    match this {
+    match &vm.unbox(*this) {
         Value::Big(id) => Ok(*id),
         _ => Err(vm.type_error(&format!(
             "BigInt.prototype.{name} requires that 'this' be a BigInt."

@@ -1016,6 +1016,19 @@ fn weak_map_of(vm: &mut Vm, this: &Value, name: &str) -> Result<Id, Value> {
     })
 }
 
+/// What a `WeakMap` of the host has for an object.
+pub(super) fn weak_value(vm: &Vm, map: Id, key: &Value) -> Option<Value> {
+    let Kind::WeakMap(table) = &vm.heap[map as usize].kind else { return None };
+    table.get(vm.lookup_map_key(key)?)
+}
+
+pub(super) fn weak_keep(vm: &mut Vm, map: Id, object: Id, value: Value) {
+    let key = Value::Obj(object);
+    let at = vm.map_key(&key);
+    let entry = vm.map_entry_key(at, key);
+    weak_table(vm, map).set(at, entry, value);
+}
+
 fn weak_get(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     let id = weak_map_of(vm, &this, "get")?;
     let k = arg(args, 0);

@@ -1,4 +1,4 @@
-//! encodeURI, encodeURIComponent, decodeURI and decodeURIComponent.
+//! encodeURI, encodeURIComponent, decodeURI, decodeURIComponent, escape and unescape.
 
 use super::arg;
 use crate::value::{Id, Value};
@@ -13,6 +13,8 @@ pub fn setup(vm: &mut Vm) {
         ("encodeURIComponent", encode_uri_component),
         ("decodeURI", decode_uri),
         ("decodeURIComponent", decode_uri_component),
+        ("escape", escape),
+        ("unescape", unescape),
     ] {
         let v = vm.native_fn(name, 1, f, Value::Undef);
         vm.global(name, v);
@@ -101,7 +103,8 @@ fn decode(s: &str, reserved: &str) -> Option<String> {
 }
 
 fn input(vm: &mut Vm, args: &[Value]) -> Result<String, Value> {
-    super::builtin_string(vm, &arg(args, 0))
+    let s = super::input_string(vm, arg(args, 0))?;
+    Ok(vm.text(s).to_owned())
 }
 
 fn run(vm: &mut Vm, args: &[Value], name: &str, f: impl Fn(&str) -> Option<String>) -> Res {
@@ -140,4 +143,42 @@ fn decode_uri(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
 
 fn decode_uri_component(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     run(vm, args, "decodeURIComponent", |s| decode(s, ""))
+}
+
+fn escape(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
+    let s = input(vm, args)?;
+    let mut out = String::with_capacity(s.len());
+    for u in crate::strings::units_of(&s) {
+        match u8::try_from(u) {
+            Ok(b) if b.is_ascii_alphanumeric() || b"@*_+-./".contains(&b) => out.push(b as char),
+            Ok(b) => out.push_str(&format!("%{b:02X}")),
+            Err(_) => out.push_str(&format!("%u{u:04X}")),
+        }
+    }
+    Ok(vm.string_val(out))
+}
+
+fn unescape(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
+    let s = input(vm, args)?;
+    let units = crate::strings::units_of(&s);
+    let digits = |from: usize, n: usize| {
+        let d = units.get(from..from + n)?;
+        d.iter().try_fold(0u16, |v, &u| {
+            Some(v * 16 + char::from(u8::try_from(u).ok()?).to_digit(16)? as u16)
+        })
+    };
+    let mut out = Vec::with_capacity(units.len());
+    let mut i = 0;
+    while let Some(&u) = units.get(i) {
+        let (v, n) = if u != u16::from(b'%') {
+            (u, 1)
+        } else if units.get(i + 1) == Some(&u16::from(b'u')) {
+            digits(i + 2, 4).map_or((u, 1), |v| (v, 6))
+        } else {
+            digits(i + 1, 2).map_or((u, 1), |v| (v, 3))
+        };
+        out.push(v);
+        i += n;
+    }
+    Ok(vm.string_val(crate::strings::from_units(&out)))
 }

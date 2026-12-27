@@ -47,12 +47,20 @@ mod cpu;
 mod cross;
 mod data;
 mod diagnostic;
+mod direct_eval;
 mod exec;
 mod extension;
+mod functions;
 #[cfg(feature = "gc-stats")]
 mod gc;
 mod heap;
 mod host;
+mod host_object;
+pub use functions::{CompiledFunctions, ErrorInfo, HostFrame, LoadedSet, ScopeHost};
+#[cfg(feature = "compiler")]
+pub use functions::{FunctionBody, FunctionSpec, Resolution, compile_functions, compile_script};
+pub use host_object::{HostClass, HostClassId, Parent, PropKey};
+pub use ops::Hint as PrimitiveHint;
 mod host_function;
 mod iteration;
 #[cfg(feature = "labels")]
@@ -64,6 +72,7 @@ pub mod locale;
 mod mem_stats;
 mod module_bytes;
 mod native;
+mod native_stack;
 #[cfg(feature = "compiler")]
 mod nesting;
 mod object;
@@ -78,19 +87,30 @@ mod run;
 mod runtime;
 mod session;
 mod shape;
+mod shared_bytes;
 mod snapshot;
 mod stack;
 mod streaming;
 mod strings;
+mod suspend;
+pub use suspend::{Detached, Resumed};
 #[cfg(feature = "test262")]
 #[doc(hidden)]
 pub mod test262;
-#[allow(unsafe_code)]
+#[cfg_attr(any(target_vendor = "apple", windows), allow(unsafe_code))]
 pub mod thread_clock;
+#[cfg(not(feature = "test-clock"))]
 mod time;
+#[cfg(feature = "test-clock")]
+#[doc(hidden)]
+pub mod time;
 mod value;
 mod vm;
 
+pub use value::{shortest_digits, to_int32};
+pub use vm::js_pow;
+
+pub use builtins::string::running_hypot;
 pub use bytecode::DEFAULT_MAX_SOURCE_BYTES;
 pub use convert::MAX_VALUE_DEPTH_LIMIT;
 pub use data::Data;
@@ -113,7 +133,9 @@ pub use labels::{
     Decision, DecisionKind, Derivation, DeriveHook, Derived, Label, LabelHook, Labels, Origin,
     Verdict,
 };
-pub use live_session::{LiveSession, Root};
+pub use builtins::date::qml_text_utc;
+pub use native_stack::with_stack;
+pub use live_session::{LiveSession, Look, Pinned, Root, SessionHandle, SharedSession, Waiting};
 pub use mem_stats::AllocatedBytes;
 pub use module_bytes::DecodeError;
 pub use ops::DEFAULT_MAX_ARRAY_LENGTH;
@@ -129,11 +151,21 @@ pub use runtime::{
     TranslateFunctions, TranslatePromises, UndeclaredAssignment,
 };
 pub use serde_json::Value as Json;
-pub use session::{Args, HostCtx, Session, Val};
+pub use session::{Args, HostCtx, LiteralField, LiteralTemplate, Seen, Session, Val};
+pub use shared_bytes::SharedBytes;
 pub use snapshot::{Snapshot, SnapshotError, from_bytes, to_bytes};
 pub use streaming::{HttpBody, StreamingResponse};
 pub use value::TOKEN_MASK;
 pub use vm::{DEFAULT_MAX_OBJECTS, DEFAULT_MAX_STRINGS, LIMIT_CEILING};
+
+/// Makes ahead what a session needs of its thread. The first use of each thread-local value that has a destructor takes
+/// the lock that the dynamic loader holds while another thread loads a library.
+pub fn ready_thread() {
+    live_session::ready();
+    convert::ready_scratch();
+    #[cfg(feature = "compiler")]
+    compiler::ready();
+}
 
 /// Releases thread-local scratch caches held by PsychoScript on the calling thread, including the
 /// cached Oxc parser/analysis bump arena (up to 256 KiB, when built with the `compiler` feature)

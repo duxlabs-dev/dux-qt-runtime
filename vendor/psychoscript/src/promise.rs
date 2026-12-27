@@ -387,6 +387,10 @@ impl Vm {
 
     pub fn run_job(&mut self, job: Job) -> Result<(), Value> {
         match job {
+            Job::Cleanup { callback, held } => {
+                self.call(&callback.get(), Value::Undef, &[held.get()])?;
+                Ok(())
+            }
             Job::Thenable {
                 promise,
                 thenable,

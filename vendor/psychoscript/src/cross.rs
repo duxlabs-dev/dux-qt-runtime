@@ -123,7 +123,7 @@ fn flat(vm: &Vm, v: &Value) -> Option<Data> {
     }
     let mut out = Vec::new();
     for p in o.props.iter(&vm.shapes) {
-        if p.flags & ENUMERABLE == 0 || p.key <= SYM_LAST {
+        if p.flags & ENUMERABLE == 0 || vm.atoms.is_symbol(p.key) {
             continue;
         }
         let k = vm.atoms.text(p.key);
@@ -384,7 +384,7 @@ fn plain_json(vm: &Vm, v: &Value) -> Option<Data> {
         _ => {
             let mut out = Vec::new();
             for p in vm.heap[id as usize].props.iter(&vm.shapes) {
-                if p.flags & ENUMERABLE == 0 || p.key <= SYM_LAST {
+                if p.flags & ENUMERABLE == 0 || vm.atoms.is_symbol(p.key) {
                     continue;
                 }
                 if let Some(j) = plain_json(vm, &p.value()) {

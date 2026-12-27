@@ -211,6 +211,7 @@ fn module_entry(vm: &mut Vm, entry_idx: usize) -> Value {
     Value::Obj(vm.alloc(Obj::new(
         Some(fp),
         crate::object::Kind::Closure(Box::new(crate::object::Closure {
+            scope: 0,
             proto,
             upvals: vm.no_upvals.clone(),
             this: Slot::UNDEF,

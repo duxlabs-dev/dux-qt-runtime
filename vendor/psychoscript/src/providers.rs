@@ -25,6 +25,11 @@ pub trait ClockProvider: Send + Sync {
     fn utc_offset_ms(&self, _utc_ms: f64) -> (f64, String) {
         (0.0, "UTC".into())
     }
+
+    /// The offset of `utc_offset_ms` alone, for the arithmetic of dates, which has no use for a name.
+    fn utc_offset(&self, utc_ms: f64) -> f64 {
+        self.utc_offset_ms(utc_ms).0
+    }
 }
 
 /// The host OS's clock, the default: the system time for `now_ms` and the host's time zone for `utc_offset_ms`.
@@ -38,6 +43,10 @@ impl ClockProvider for SystemClock {
 
     fn utc_offset_ms(&self, utc_ms: f64) -> (f64, String) {
         crate::builtins::date::system_utc_offset_ms(utc_ms)
+    }
+
+    fn utc_offset(&self, utc_ms: f64) -> f64 {
+        crate::builtins::date::system_utc_offset(utc_ms).map_or(0.0, |z| z.0)
     }
 }
 

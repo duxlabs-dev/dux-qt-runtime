@@ -271,7 +271,7 @@ impl ProgramOptions {
 }
 
 /// The reference's `globalObject` option: an ordinary object bound to `name`, whose own data properties names no scope
-/// declares fall back to. Not supported by this engine yet: [`Runtime::global_object`] refuses it.
+/// declares fall back to.
 #[derive(Clone, Debug)]
 pub struct GlobalObject {
     /// The name it is bound to, such as `"globalThis"`.
@@ -326,6 +326,7 @@ type BootCache = Arc<BootCacheCell>;
 /// What a runtime shares with every run it starts.
 #[derive(Clone)]
 pub(crate) struct Setup {
+    pub global: Option<GlobalObject>,
     globals_sources: Vec<GlobalsSource>,
     module_sources: Vec<ModuleSource>,
     pub modules: Arc<[(String, String)]>,
@@ -354,6 +355,7 @@ pub(crate) struct Setup {
 impl Default for Setup {
     fn default() -> Self {
         Self {
+            global: None,
             globals_sources: Vec::new(),
             module_sources: Vec::new(),
             modules: Arc::from([]),
@@ -649,14 +651,10 @@ impl Runtime {
         self
     }
 
-    /// The reference's `globalObject` option, which only the TypeScript engine supports so far.
-    ///
-    /// # Panics
-    ///
-    /// Always: `globalObject isn't supported by the Rust engine yet.`
-    pub fn global_object(self, global: GlobalObject) -> Self {
-        let _ = global;
-        panic!("globalObject isn't supported by the Rust engine yet.");
+    /// Configure the fallback object for names outside lexical and host bindings.
+    pub fn global_object(mut self, global: GlobalObject) -> Self {
+        Arc::make_mut(&mut self.setup).global = Some(global);
+        self
     }
 
     /// The lines of the source that are the program's own, `first` to `last` (1-based, inclusive); the rest is the

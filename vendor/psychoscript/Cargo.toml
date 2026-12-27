@@ -45,11 +45,17 @@ preserve-order = ["serde_json/preserve_order"]
 test262 = ["compiler"]
 # Per-run heap counts and collection pauses through `Run::heap_stats`, for the memory benchmarks in bench/ only.
 gc-stats = []
+# A clock that tests move by hand (`src/time.rs`), for this crate's own tests only.
+test-clock = []
 # Value labels and the control-flow hook (`Runtime::labels`, see rust/LABELS.md). Off, the VM builds as without them,
 # instruction for instruction; on, a runtime still has them off unless it turns them on.
 labels = []
+# Builds the tests that read the upstream repository's recordings, which this copy leaves out (UPSTREAM.md).
+upstream-fixtures = []
 
 [dependencies]
+miniz_oxide = "0.9.1"
+scoped-tls-hkt = "0.1.5"
 icu_calendar = { version = "2.4", default-features = false, optional = true }
 icu_collator = { version = "2.4", default-features = false, features = ["compiled_data"], optional = true }
 # Locale-aware date and time formatting for `Date.prototype.toLocale*String`.
@@ -96,20 +102,67 @@ unicode-normalization = "0.1"
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 js-sys = "0.3"
 
-# A thread's CPU time, for `Clock::ThreadCpu` (src/thread_clock.rs, the one module here with `unsafe`, each block one
-# OS call).
-[target.'cfg(unix)'.dependencies]
+# Thread CPU clocks use safe nix APIs on Linux and Android. Only Apple and Windows require
+# direct platform calls in src/thread_clock.rs.
+[target.'cfg(target_vendor = "apple")'.dependencies]
 libc = "0.2"
+
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+nix = { version = "0.30", default-features = false, features = ["time", "process"] }
 
 # `std::time` panics in a browser: the clocks come from `performance.now()` and `Date.now()` there (`src/time.rs`).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-time = "1.1"
 
-# The crate's own tests read `Run::heap_stats` (tests/gc.rs), so they build it with `gc-stats`; normal builds don't.
+# The crate's own tests read `Run::heap_stats` (tests/gc.rs), and some set a fake clock, so they build it with both; normal builds don't.
 [dev-dependencies]
 # `default-features = false` keeps `--no-default-features` test runs from re-enabling `locale`.
-psychoscript = { path = ".", default-features = false, features = ["gc-stats"] }
+psychoscript = { path = ".", default-features = false, features = ["gc-stats", "test-clock"] }
 
 # Pinning threads to one core, for the CPU-time budget's starvation test (tests/clock.rs).
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-libc = "0.2"
+nix = { version = "0.30", default-features = false, features = ["sched"] }
+
+# Same-thread stack growth for deeply reentrant live calls. Pure Rust, no C build.
+[target.'cfg(all(any(target_os = "linux", target_os = "macos"), any(target_arch = "aarch64", target_arch = "x86_64")))'.dependencies]
+corosensei = "0.3.4"
+
+# Not the workspace's: upstream's code isn't written to them.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cloned_ref_to_slice_refs = "allow"
+reversed_empty_ranges = "allow"
+unnecessary_box_pin = "allow"
+multiple_unsafe_ops_per_block = "warn"
+undocumented_unsafe_blocks = "warn"
+
+[[test]]
+name = "boundary"
+required-features = ["upstream-fixtures"]
+
+[[test]]
+name = "heap"
+required-features = ["upstream-fixtures"]
+
+[[test]]
+name = "host_recording"
+required-features = ["upstream-fixtures"]
+
+[[test]]
+name = "streaming"
+required-features = ["upstream-fixtures"]
+
+[[test]]
+name = "typed"
+required-features = ["upstream-fixtures"]
+
+[[test]]
+name = "typescript"
+required-features = ["upstream-fixtures"]
+
+[package.metadata.cargo-machete]
+# It is only there to choose url's.
+ignored = ["idna_adapter"]

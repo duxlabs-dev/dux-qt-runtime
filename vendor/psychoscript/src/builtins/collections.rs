@@ -709,6 +709,8 @@ fn locate_call(vm: &mut Vm, e: &Value) {
         && let Some(offset) = caller
             .func
             .meta
+            .sites
+            .get()
             .pos
             .get(caller.pc.saturating_sub(1))
             .copied()
