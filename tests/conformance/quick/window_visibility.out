@@ -1,0 +1,15 @@
+1 2 3 4 5
+visible true
+visibility 4
+a true 4
+visibility 2
+b true 2
+visible false
+visibility 0
+c false 0
+visible true
+visibility 5
+d true 5
+visible false
+visibility 0
+e false 0

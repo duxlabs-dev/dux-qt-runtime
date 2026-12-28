@@ -1,0 +1,8 @@
+root true true true true false | true true true false | true false false false | focus alone:false focus root:true
+child true true true true false | true true true false | false true false false | focus root:false focus child:true
+deep true true true true false | true true true false | false false true false | focus child:false focus deep:true
+second true true true true false | true true true false | false false false false | focus deep:false
+alone false false false false true | false false false true | false false false true | focus alone:true
+child true true true true false | true true true false | false true false false | focus alone:false focus child:true
+alone false false false false true | false false false true | false false false true | focus child:false focus alone:true
+root true true true true false | true true true false | true false false false | focus alone:false focus root:true

@@ -1,0 +1,36 @@
+root item one
+  one true
+true false root one child none one true true field false false scope false false inner false false
+open
+root item none
+  one false
+  of child true
+true true root none child of child one true false field false false scope false false inner false false
+  of child a
+field
+true true root none child of child one false false field true false scope false false inner false false
+  of child b
+inner
+true true root none child of child one false false field false false scope true false inner true false
+  of child c
+other
+  of child false
+  other true
+true true root none child other one false false field false false scope true false inner true false
+close
+  other false
+root item inner
+  inner true
+true false root inner child none one false false field false false scope true true inner true true
+  inner d
+open
+root item none
+  inner false
+  other true
+true true root none child other one false false field false false scope true false inner true false
+let go
+true true root none child other one false false field false false scope false false inner false false
+close
+  other false
+root item content
+true false root content child none one false false field false false scope false false inner false false

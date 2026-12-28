@@ -1,0 +1,16 @@
+window true
+active false
+width 200
+true false 200 100 2 true true
+W file:///conformance/quick/window_attached.qml:3:1: QML Window: Window.window only supports types derived from Item
+true false
+active true
+true true 200 100 2 true true
+window false
+active false
+width 0
+false false 0 0 0 false false
+window true
+active true
+width 200
+true true 200 100 2 true true

@@ -1,0 +1,25 @@
+start 40 0 QPointF(45, 6) 0 0
+y 40 50
+set 40 50 QPointF(45, 56) 0 0
+shown 40 50 QPointF(45, 56) 2 2
+["","","",""]
+v.x 2
+v.y 2
+turn 0 40 50 QPointF(45, 56) 2 2
+now 70
+x 70 71
+y 70 71
+turn 1 70 71 QPointF(75, 77) 2 2
+geometry 10 20
+x 10 20
+y 10 20
+turn 2 10 20 QPointF(15, 26) 2 2
+hidden 90
+turn 3 90 20 QPointF(95, 26) 2 2
+x 90 20
+turn 4 90 20 QPointF(95, 26) 2 2
+v.x 7
+v.y 8
+turn 5 90 20 QPointF(95, 26) 7 8
+7
+turn 6 90 20 QPointF(95, 26) 7 8

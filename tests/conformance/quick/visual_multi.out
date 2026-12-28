@@ -1,0 +1,12 @@
+true false false 32 0 QRectF(0, 0, 0, 0) true
+false 0 0 0 0 0 0
+true false true 32 0 QRectF(0, 0, 0, 0) true
+false 0 0 0 0 0 0
+true false true 15 0.5 QRectF(1, 2, 3, 4) true
+false 0 0 0 0 0 0
+false true true 15 0.5 QRectF(1, 2, 3, 4) true
+false 0 0 0 0 0 0
+false true true 15 0.5 QRectF(1, 2, 3, 4) false
+false 0 0 0 0 0 0
+false false true 15 0.5 QRectF(1, 2, 3, 4) false
+false 0 0 0 0 0 0

@@ -1,0 +1,15 @@
+false 0 false false 0 0 false false
+1 0  #ffffff 1 0 0 16777215 0 null true 0
+visible true true
+visibility 2 2
+focus QQuickRootItem(0xN)
+active true
+true 2 true true 200 100 true true
+closing true true
+close false
+true 2 true true 200 100 true true
+closing true true
+visible false false
+visibility 0 0
+close true
+false 0 false true 200 100 true true
