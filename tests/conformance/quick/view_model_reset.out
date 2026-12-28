@@ -1,0 +1,31 @@
+-- 0
+-- 1
+now
+L 30 12 p12 160 600 8 p8
+G 30 9 p9 0 300 0 p0
+L 30 12 p12 160 600 8 p8
+G 30 9 p9 0 300 0 p0
+-- 2
+now
+L 40 12 q12 160 800 8 q8
+G 40 9 q9 0 400 0 q0
+L 40 12 q12 160 800 8 q8
+G 40 9 q9 0 400 0 q0
+-- 3
+now
+L 8 12 null 0 160 0 r0
+G 8 9 null 0 80 0 r0
+L 8 12 null 0 160 0 r0
+G 8 9 null 0 80 0 r0
+-- 4
+now
+L 0 12 null 0 0 -1 null
+G 0 9 null 0 0 -1 null
+L 0 12 null 0 0 -1 null
+G 0 9 null 0 0 -1 null
+-- 5
+now
+L 8 12 null 0 160 0 s0
+G 8 9 null 0 80 0 s0
+L 8 12 null 0 160 0 s0
+G 8 9 null 0 80 0 s0

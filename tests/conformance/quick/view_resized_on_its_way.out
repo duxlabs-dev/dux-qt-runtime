@@ -1,0 +1,15 @@
+-- set 5
+-- rest
+-- rest
+   down 150, across 150, slow 150
+-- set 9
+-- rest
+-- rest
+   down 280, across 280, slow 280
+-- set 1
+-- rest
+-- rest
+   down 40, across 40, slow 40
+-- 50
+-- rest
+   down 40, across 40, slow 40

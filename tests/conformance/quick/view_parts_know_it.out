@@ -1,0 +1,41 @@
+c highlight undefined
+c highlight made undefined
+b header list undefined
+b header grid b
+b header made undefined b false
+b footer list undefined
+b footer grid b
+b footer made undefined b false
+b row 0 list undefined
+b row 0 grid b
+b row 0 made undefined b false
+b row 1 list undefined
+b row 1 grid b
+b row 1 made undefined b false
+b row 1 current true
+b highlight list undefined
+b highlight grid b
+b highlight made undefined b false
+a header list a
+a header grid undefined
+a header made a undefined false
+a footer list a
+a footer grid undefined
+a footer made a undefined false
+a row 0 list a
+a row 0 grid undefined
+a row 0 made a undefined false
+a row 1 list a
+a row 1 grid undefined
+a row 1 made a undefined false
+a row 1 current true
+a highlight list a
+a highlight grid undefined
+a highlight made a undefined false
+--
+a row 1 current false
+a row 0 current true
+b row 1 current false
+b row 0 current true
+--
+a b a a b undefined

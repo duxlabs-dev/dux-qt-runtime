@@ -1,0 +1,367 @@
+  model p
+  count g 0
+  model g
+  count b 0
+  model b
+  count a 0
+  model a
+  item p 1
+  count p 2
+  count g 2
+  index g 0
+  item g 1
+  count g 2
+  count b 2
+  count b 2
+  count a 2
+  index a 0
+  item a 1
+  count a 2
+-- same count
+  item a none
+  count a 2
+  index a 0
+  item a 1
+  count a 2
+  model a
+  count b 2
+  index b 0
+  item b 1
+  count b 2
+  model b
+  item g none
+  count g 2
+  index g 0
+  item g 1
+  count g 2
+  model g
+  item p 1
+  model p
+  .
+-- and back
+  item a none
+  count a 2
+  index a 0
+  item a 1
+  count a 2
+  model a
+  item b none
+  count b 2
+  index b 0
+  item b 1
+  count b 2
+  model b
+  item g none
+  count g 2
+  index g 0
+  item g 1
+  count g 2
+  model g
+  item p 1
+  model p
+  .
+-- three
+  item a none
+  count a 3
+  index a 0
+  item a 1
+  count a 3
+  model a
+  item b none
+  count b 3
+  index b 0
+  item b 1
+  count b 3
+  model b
+  item g none
+  count g 3
+  index g 0
+  item g 1
+  count g 3
+  model g
+  item p 1
+  count p 3
+  model p
+  .
+-- none
+  item a none
+  index a -1
+  count a 0
+  model a
+  item b none
+  index b -1
+  count b 0
+  model b
+  item g none
+  index g -1
+  count g 0
+  model g
+  count p 0
+  model p
+  .
+-- null
+  index a -1
+  count a 0
+  model a
+  index b -1
+  count b 0
+  model b
+  index g -1
+  count g 0
+  model g
+  model p
+  .
+-- none
+  index a -1
+  count a 0
+  model a
+  index b -1
+  count b 0
+  model b
+  index g -1
+  count g 0
+  model g
+  model p
+  .
+-- two
+  count a 2
+  index a 0
+  item a 1
+  count a 2
+  model a
+  count b 2
+  index b 0
+  item b 1
+  count b 2
+  model b
+  count g 2
+  index g 0
+  item g 1
+  count g 2
+  model g
+  item p 1
+  count p 2
+  model p
+  .
+-- 2
+  item a none
+  count a 2
+  index a 0
+  item a 1
+  count a 2
+  model a
+  item b none
+  count b 2
+  index b 0
+  item b 1
+  count b 2
+  model b
+  item g none
+  count g 2
+  index g 0
+  item g 1
+  count g 2
+  model g
+  item p 1
+  model p
+  .
+-- [..]
+  item a none
+  count a 2
+  index a 0
+  item a 1
+  count a 2
+  model a
+  item b none
+  count b 2
+  index b 0
+  item b 1
+  count b 2
+  model b
+  item g none
+  count g 2
+  index g 0
+  item g 1
+  count g 2
+  model g
+  item p 1
+  model p
+  .
+-- another
+  item a none
+  count a 2
+  index a 0
+  item a 1
+  count a 2
+  model a
+  item b none
+  count b 2
+  index b 0
+  item b 1
+  count b 2
+  model b
+  item g none
+  count g 2
+  index g 0
+  item g 1
+  count g 2
+  model g
+  item p 1
+  model p
+  .
+-- four
+  item a none
+  count a 4
+  index a 0
+  item a 1
+  count a 4
+  model a
+  item b none
+  count b 4
+  index b 0
+  item b 1
+  count b 4
+  model b
+  item g none
+  count g 4
+  index g 0
+  item g 1
+  count g 4
+  model g
+  item p 1
+  count p 4
+  model p
+  .
+-- null
+  item a none
+  index a -1
+  count a 0
+  model a
+  item b none
+  index b -1
+  count b 0
+  model b
+  item g none
+  index g -1
+  count g 0
+  model g
+  count p 0
+  model p
+  .
+-- four
+  count a 4
+  index a 0
+  item a 1
+  count a 4
+  model a
+  count b 4
+  index b 0
+  item b 1
+  count b 4
+  model b
+  count g 4
+  index g 0
+  item g 1
+  count g 4
+  model g
+  item p 1
+  count p 4
+  model p
+  .
+-- two
+  item a none
+  count a 2
+  index a 0
+  item a 1
+  count a 2
+  model a
+  item b none
+  count b 2
+  index b 0
+  item b 1
+  count b 2
+  model b
+  item g none
+  count g 2
+  index g 0
+  item g 1
+  count g 2
+  model g
+  item p 1
+  count p 2
+  model p
+  .
+-- remove, too
+  index p 0
+  count p 1
+  item a none
+  count a 2
+  index a 0
+  item a 1
+  count a 2
+  model a
+  item b none
+  count b 2
+  index b 0
+  item b 1
+  count b 2
+  model b
+  item g none
+  count g 2
+  index g 0
+  item g 1
+  count g 2
+  model g
+  item p 1
+  count p 2
+  model p
+  .
+-- one
+  item a none
+  count a 1
+  index a 0
+  item a 1
+  count a 1
+  model a
+  item b none
+  count b 1
+  index b 0
+  item b 1
+  count b 1
+  model b
+  item g none
+  count g 1
+  index g 0
+  item g 1
+  count g 1
+  model g
+  item p 1
+  count p 1
+  model p
+  .
+-- last
+  index a 1
+  item a none
+  count a 3
+  index a 0
+  item a 1
+  count a 3
+  model a
+  index b 1
+  item b none
+  count b 3
+  index b 0
+  item b 1
+  count b 3
+  model b
+  index g 1
+  item g none
+  count g 3
+  index g 0
+  item g 1
+  count g 3
+  model g
+  item p 1
+  count p 3
+  model p
+  .

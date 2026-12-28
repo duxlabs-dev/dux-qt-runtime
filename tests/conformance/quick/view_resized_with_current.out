@@ -1,0 +1,21 @@
+-- set 5
+-- rest
+   instant 60, default 60, range 80, strict 90, across 140
+-- rest
+   instant 60, default 60, range 80, strict 90, across 140
+-- wider
+-- rest
+   instant 60, default 60, range 80, strict 90, across 140
+-- shorter
+-- rest
+   instant 60, default 60, range 80, strict 90, across 140
+-- taller
+-- set 7
+-- rest
+   instant 100, default 100, range 120, strict 130, across 220
+-- shorter
+-- rest
+   instant 100, default 100, range 120, strict 130, across 220
+-- next
+-- rest
+   instant 140, default 140, range 140, strict 150, across 310
