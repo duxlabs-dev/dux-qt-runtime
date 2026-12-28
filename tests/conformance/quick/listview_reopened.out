@@ -1,0 +1,22 @@
+  current 0 0 [undefined,undefined,undefined,undefined] undefined
+add 1 50 200
+40 0 0 0
+0 0 0 -1
+add 1 50 200
+  current 0 40 [0,50,200,250] 0
+40 0 0 0
+0 0 0 -1
+add 1 50 200
+  current 0 40 [0,50,200,250] 0
+40 0 0 0
+add 1 50 100
+  current 2 42 [0,50,100,150] 0
+42 0 0 2
+0 0 0 -1
+add 1 0 0
+  current 0 40 [0,0,0,0] 0
+40 0 0 0
+0 0 0 -1
+add 1 0 0
+  current 0 40 [0,0,0,0] 0
+40 0 0 0

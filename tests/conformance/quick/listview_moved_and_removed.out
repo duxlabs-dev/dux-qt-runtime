@@ -1,0 +1,75 @@
+  add a 0
+  add a 1
+  add a 2
+  add a 3
+  add a 4
+  add b 0
+  add b 1
+  add b 2
+  add b 3
+  add b 4
+-- move 1 0, clear
+  remove a 0
+  remove a 2
+  remove a 3
+  remove a 4
+  end a 1
+  end a 4
+  end a 3
+  end a 2
+  end a 0
+  remove b 0
+  remove b 2
+  remove b 3
+  remove b 4
+  end b 1
+  end b 4
+  end b 3
+  end b 2
+  end b 0
+-- fill
+  add a 10
+  add a 11
+  add a 12
+  add a 13
+  add a 14
+  add b 10
+  add b 11
+  add b 12
+  add b 13
+  add b 14
+-- move 1 0, remove 0
+  end a 11
+  end b 11
+-- move 0 2, remove 0
+  remove a 12
+  end a 12
+  remove b 12
+  end b 12
+-- move 0 2, remove 2
+  end a 13
+  end b 13
+-- remove 0, move 1 0
+  remove a 10
+  end a 10
+  remove b 10
+  end b 10
+-- move 0 1 2, remove 1
+  add a 20
+  add a 21
+  end a 15
+  add b 20
+  add b 21
+  end b 15
+-- insert 0, remove 0
+-- insert 0, move 0 1
+  add a 31
+  add b 31
+  end b 31
+  end b 21
+  end b 20
+  end b 14
+  end a 31
+  end a 21
+  end a 20
+  end a 14

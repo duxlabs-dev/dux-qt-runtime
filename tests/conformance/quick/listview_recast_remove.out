@@ -1,0 +1,8 @@
+new 12
+new 15
+remove 12 true
+destroy 12
+new 21
+now 21
+destroy 21
+destroy 15

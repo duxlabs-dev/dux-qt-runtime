@@ -1,0 +1,144 @@
+  count a 0
+  count a 6
+-- insert 0
+  index a 0
+  item a 40
+  count a 7
+  index a 4
+  item a 3
+-- -1
+  index a -1
+  item a none
+-- insert 0 twice
+  index a 1
+  item a 41
+  count a 9
+  index a 4
+  item a 1
+-- -1
+  index a -1
+  item a none
+-- append, insert 0
+  index a 1
+  item a 42
+  count a 11
+  index a 4
+  item a 0
+-- -1
+  index a -1
+  item a none
+-- insert 0, remove 3
+  index a 0
+  item a 45
+  index a 4
+  item a 0
+-- -1
+  index a -1
+  item a none
+-- insert 3, remove 0
+  index a 0
+  item a 44
+  index a 4
+  item a 0
+-- -1
+  index a -1
+  item a none
+-- remove 0, insert 3
+  index a 0
+  item a 42
+  index a 4
+  item a 0
+-- -1
+  index a -1
+  item a none
+-- move up
+  index a 0
+  item a 45
+  index a 4
+  item a 0
+-- -1
+  index a -1
+  item a none
+-- move up, insert 0
+  index a 1
+  item a 40
+  count a 12
+  index a 4
+  item a 45
+-- -1
+  index a -1
+  item a none
+-- move
+  index a 0
+  item a 46
+  index a 4
+  item a 45
+-- -1
+  index a -1
+  item a none
+-- move first
+  index a 0
+  item a 42
+  index a 4
+  item a 45
+-- -1
+  index a -1
+  item a none
+-- insert 0, move up
+  index a 2
+  item a 46
+  count a 13
+  index a 4
+  item a 40
+-- -1
+  index a -1
+  item a none
+-- set
+  index a 4
+  item a 40
+-- -1
+  index a -1
+  item a none
+-- set, remove
+  count a 12
+  index a 4
+  item a 45
+-- -1
+  index a -1
+  item a none
+-- clear, fill
+  index a 0
+  item a 0
+  count a 6
+  index a 4
+  item a 4
+-- -1
+  index a -1
+  item a none
+-- clear, fill, insert 0
+  index a 1
+  item a 0
+  count a 7
+  index a 4
+  item a 3
+-- -1
+  index a -1
+  item a none
+-- clear, fill, remove 0
+  index a 0
+  item a 1
+  count a 5
+  index a 4
+  item a 5
+-- -1
+  index a -1
+  item a none
+-- clear, fill, move up
+  index a 2
+  item a 0
+  count a 6
+  index a 4
+  item a 4
+-- -1
+  index a -1
+  item a none

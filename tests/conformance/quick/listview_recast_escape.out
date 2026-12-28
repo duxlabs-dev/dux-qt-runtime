@@ -1,0 +1,4 @@
+11 true
+heard 0
+false 30
+W file:///conformance/quick/listview_recast_escape.qml:21: TypeError: Cannot read property 'index' of null

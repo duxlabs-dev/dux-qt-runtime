@@ -1,0 +1,13 @@
+ci 0
+ms
+me -25 0
+s1 -25 0 0 false false 0
+ms
+me -25 0
+s2 -25 0 0 false false 0
+ms
+ci 1
+ci 2
+ci 3
+me 50 3
+s3 50 0 3 false false 0

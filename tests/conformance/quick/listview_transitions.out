@@ -1,0 +1,116 @@
+add 0
+add 1
+add 2
+add 3
+add 4
+add 0 d0 QPointF(0, 0) [0,1,2,3,4] 5 0
+add 1 d1 QPointF(0, 20) [0,1,2,3,4] 5 0
+add 2 d2 QPointF(0, 40) [0,1,2,3,4] 5 0
+add 3 d3 QPointF(0, 60) [0,1,2,3,4] 5 0
+add 4 d4 QPointF(0, 80) [0,1,2,3,4] 5 0
+end add
+end add
+end add
+end add
+end add
+then n 5 cur 0 d0 pos 0 0 size -1 100 org 0 0 0:d0@0,0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80
+step 0
+now n 6 cur 0 d0 pos 0 0 size -1 100 org 0 0 0:d0@0,0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80
+add 1
+add 1 d100 QPointF(0, 20) [1] 1 0
+displaced 2 d1 QPointF(0, 40) [1] 1 20
+displaced 3 d2 QPointF(0, 60) [1] 1 40
+displaced 4 d3 QPointF(0, 80) [1] 1 60
+displaced 5 d4 QPointF(0, 100) [1] 1 80
+end add
+end displaced
+end displaced
+end displaced
+end displaced
+then n 6 cur 0 d0 pos 0 0 size -1 120 org 0 0 0:d0@0,0 1:d100@0,20 2:d1@0,40 3:d2@0,60 4:d3@0,80 5:d4@0,100
+step 1
+now n 6 cur 0 d0 pos 0 0 size -1 120 org 0 0 0:d0@0,0 1:d100@0,20 2:d1@0,40 3:d2@0,60 4:d3@0,80 5:d4@0,100
+then n 6 cur 0 d0 pos 0 0 size -1 120 org 0 0 0:d0@0,0 1:d100@0,20 2:d1@0,40 3:d2@0,60 4:d3@0,80 5:d4@0,100
+step 2
+now n 5 cur 0 d0 pos 0 0 size -1 120 org 0 0 0:d0@0,0 1:d100@0,20 2:d1@0,40 3:d2@0,60 4:d3@0,80
+remove -1
+displaced 1 d1 QPointF(0, 20) [1] 1 40
+displaced 2 d2 QPointF(0, 40) [1] 1 60
+displaced 3 d3 QPointF(0, 60) [1] 1 80
+displaced 4 d4 QPointF(0, 80) [1] 1 100
+remove 1 d100 QPointF(0, 20) [1] 1 20
+end displaced
+end displaced
+end displaced
+end displaced
+end remove
+gone d100
+then n 5 cur 0 d0 pos 0 0 size -1 100 org 0 0 0:d0@0,0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80
+step 3
+now n 5 cur 0 d0 pos 0 0 size -1 100 org 0 0 0:d0@0,0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80
+then n 5 cur 0 d0 pos 0 0 size -1 100 org 0 0 0:d0@0,0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80
+step 4
+now n 5 cur 0 d0 pos 0 0 size -1 100 org 0 0 0:d0@0,0 1:d1@0,20 2:d2@0,40 3:d3@0,60 4:d4@0,80
+displaced 0 d1 QPointF(0, 0) [3] 1 20
+displaced 1 d2 QPointF(0, 20) [3] 1 40
+displaced 2 d3 QPointF(0, 40) [3] 1 60
+move 3 d0 QPointF(0, 60) [3] 1 0
+end displaced
+end displaced
+end displaced
+end move
+then n 5 cur 3 d0 pos 0 0 size -1 100 org 0 0 0:d1@0,0 1:d2@0,20 2:d3@0,40 3:d0@0,60 4:d4@0,80
+step 5
+now n 5 cur 3 d0 pos 0 0 size -1 100 org 0 0 0:d1@0,0 1:d2@0,20 2:d3@0,40 3:d0@0,60 4:d4@0,80
+then n 5 cur 3 d0 pos 0 0 size -1 100 org 0 0 0:d1@0,0 1:d2@0,20 2:d3@0,40 3:d0@0,60 4:d4@0,80
+step 6
+now n 5 cur 3 d0 pos 0 0 size -1 100 org 0 0 0:d1@0,0 1:d2@0,20 2:d3@0,40 3:d0@0,60 4:d4@0,80
+then n 5 cur 3 d0 pos 0 0 size -1 100 org 0 0 0:d1@0,0 1:d2@0,20 2:d3@0,40 3:d0@0,60 4:d4@0,80
+step 7
+now n 3 cur 3 d0 pos 0 0 size -1 100 org 0 0 0:d1@0,0 1:d2@0,20 2:d3@0,40
+remove -1
+remove -1
+displaced 0 d3 QPointF(0, 0) [1,0] 2 40
+displaced 1 d0 QPointF(0, 20) [1,0] 2 60
+displaced 2 d4 QPointF(0, 40) [1,0] 2 80
+remove 1 d2 QPointF(0, 20) [1,0] 2 20
+remove 0 d1 QPointF(0, 0) [1,0] 2 0
+end displaced
+end displaced
+end displaced
+end remove
+gone d2
+end remove
+gone d1
+then n 3 cur 1 d0 pos 0 0 size -1 60 org 0 0 0:d3@0,0 1:d0@0,20 2:d4@0,40
+step 8
+now n 3 cur 1 d0 pos 0 0 size -1 60 org 0 0 0:d3@0,0 1:d0@0,20 2:d4@0,40
+then n 3 cur 1 d0 pos 0 0 size -1 60 org 0 0 0:d3@0,0 1:d0@0,20 2:d4@0,40
+step 9
+now n 4 cur 1 d0 pos 0 0 size -1 60 org 0 0 0:d3@0,0 1:d0@0,20 2:d4@0,40
+add 3
+add 3 d50 QPointF(0, 60) [3] 1 0
+end add
+then n 4 cur 1 d0 pos 0 0 size -1 80 org 0 0 0:d3@0,0 1:d0@0,20 2:d4@0,40 3:d50@0,60
+step 10
+now n 0 cur 1 d0 pos 0 0 size -1 80 org 0 0 
+remove -1
+remove -1
+remove -1
+remove -1
+remove 3 d50 QPointF(0, 60) [3,2,1,0] 4 60
+remove 2 d4 QPointF(0, 40) [3,2,1,0] 4 40
+remove 1 d0 QPointF(0, 20) [3,2,1,0] 4 20
+remove 0 d3 QPointF(0, 0) [3,2,1,0] 4 0
+end remove
+gone d50
+end remove
+gone d4
+end remove
+gone d0
+end remove
+gone d3
+then n 0 cur -1 null pos 0 0 size -1 0 org 0 0 
+step 11
+now n 0 cur -1 null pos 0 0 size -1 0 org 0 0 
+then n 0 cur -1 null pos 0 0 size -1 0 org 0 0 
