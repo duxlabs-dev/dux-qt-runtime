@@ -19,6 +19,7 @@ DQR_EXPORT int dqr_main(int argc, char** argv);
 
 DQR_EXPORT const char* dqr_version(void);
 DQR_EXPORT const char* dqr_git_revision(void);
+DQR_EXPORT void dqr_set_app_handler(void (*handler)(int event, const char *text));
 
 #ifdef __cplusplus
 }

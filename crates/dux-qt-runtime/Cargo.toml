@@ -1,0 +1,94 @@
+[package]
+name = "dux-qt-runtime"
+description = "A Qt-less runtime for Quickshell configs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+test-delays = ["dux-quick/test-delays"]
+scroll-replay = ["dux-rune/scroll-replay", "rustix/time", "rustix/use-libc"]
+native = ["dep:dux-native-derive", "dep:dux-native", "dux-native/views", "dux-quick/native"]
+surfaces = ["native", "dux-native/surfaces"]
+# Tells `tests/soak` what is alive. Linux only.
+census = ["dux-engine/census"]
+delegate-profile = ["dep:stats_alloc", "dux-quick/delegate-profile", "dux-rune/delegate-profile"]
+default = ["pdf", "multimedia"]
+pdf = ["dep:dux-pdf"]
+multimedia = ["dep:dux-multimedia"]
+
+[dependencies]
+dux-native-derive = { path = "../dux-native-derive", optional = true }
+dux-native = { workspace = true, optional = true }
+stats_alloc = { version = "0.1", optional = true }
+dux-engine.workspace = true
+dux-qml.workspace = true
+dux-quick.workspace = true
+dux-controls.workspace = true
+dux-qt-labs.workspace = true
+dux-pdf = { workspace = true, optional = true }
+dux-multimedia = { workspace = true, optional = true }
+dux-rune.workspace = true
+dux-scene.workspace = true
+dux-services.workspace = true
+dux-shell.workspace = true
+dux-test.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rustc-hash.workspace = true
+xxhash-rust.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+rustix = { version = "1", features = ["process"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
+
+[[example]]
+name = "native"
+path = "../../examples/native/main.rs"
+required-features = ["native"]
+
+[[example]]
+name = "calendar"
+path = "../../examples/native/calendar/main.rs"
+required-features = ["native"]
+
+[[example]]
+name = "files"
+path = "../../examples/native/files/main.rs"
+required-features = ["native"]
+
+[[example]]
+name = "shelf"
+path = "../../examples/native/shelf/main.rs"
+required-features = ["native"]
+
+[[example]]
+name = "launcher"
+path = "../../examples/native/launcher/main.rs"
+required-features = ["native"]
+
+[[example]]
+name = "control-center"
+path = "../../examples/native/control-center/main.rs"
+required-features = ["native"]
+
+[[example]]
+name = "native-shell"
+path = "../../examples/native/shell/main.rs"
+required-features = ["native"]
+
+[[example]]
+name = "scroll"
+path = "../../tests/perf/scroll/main.rs"
+required-features = ["scroll-replay"]

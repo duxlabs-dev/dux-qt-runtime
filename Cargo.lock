@@ -817,6 +817,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "dux-qt-runtime"
+version = "0.4.93"
+dependencies = [
+ "dux-controls",
+ "dux-engine",
+ "dux-multimedia",
+ "dux-native",
+ "dux-native-derive",
+ "dux-pdf",
+ "dux-qml",
+ "dux-qt-labs",
+ "dux-quick",
+ "dux-rune",
+ "dux-scene",
+ "dux-services",
+ "dux-shell",
+ "dux-test",
+ "libc",
+ "rustc-hash 2.1.5",
+ "rustix",
+ "serde",
+ "serde_json",
+ "stats_alloc",
+ "tempfile",
+ "xxhash-rust",
+]
+
+[[package]]
 name = "dux-quick"
 version = "0.4.93"
 dependencies = [

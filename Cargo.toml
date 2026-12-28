@@ -17,6 +17,7 @@ members = [
     "crates/dux-test",
     "crates/dux-native-derive",
     "crates/dux-native",
+    "crates/dux-qt-runtime",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -65,12 +66,18 @@ xxhash-rust = { version = "0.8", default-features = false, features = ["xxh3"] }
 smallvec = { version = "1", features = ["union", "const_generics"] }
 dux-scene = { path = "crates/dux-scene" }
 dux-quick = { path = "crates/dux-quick" }
+dux-qt-labs = { path = "crates/dux-qt-labs" }
+dux-pdf = { path = "crates/dux-pdf" }
+dux-multimedia = { path = "crates/dux-multimedia" }
 dux-controls = { path = "crates/dux-controls" }
+dux-test = { path = "crates/dux-test" }
 dux-qml = { path = "crates/dux-qml" }
 dux-qsb = { path = "crates/dux-qsb" }
 dux-engine = { path = "crates/dux-engine" }
 dux-services = { path = "crates/dux-services" }
+dux-shell = { path = "crates/dux-shell" }
 dux-rune = { path = "crates/dux-rune" }
+dux-native = { path = "crates/dux-native" }
 rune-a11y = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
 rune-core = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
 rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
