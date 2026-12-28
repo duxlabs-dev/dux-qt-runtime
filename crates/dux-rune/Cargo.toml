@@ -1,0 +1,164 @@
+[package]
+name = "dux-rune"
+description = "Draws display lists and implements windows, text and the desktop with Rune."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+scroll-replay = []
+native = []
+# Does all but the driver's part, to measure.
+null-gpu = ["rune-gpu/test-gpu-noop"]
+delegate-profile = []
+
+[dependencies]
+icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }
+bytemuck = { workspace = true }
+dux-scene = { workspace = true }
+memmap2 = { workspace = true }
+rune-core = { workspace = true }
+rune-font = { workspace = true, features = ["aat"] }
+rune-gpu = { workspace = true, features = ["metal-backend", "metal-wgsl-compiler", "uber-shaders", "wgsl-compiler"] }
+rune-image = { workspace = true, features = ["png", "runtime"] }
+rune-paint = { workspace = true }
+rune-render-core = { workspace = true, features = ["metal-backend", "metal-wgsl-compiler", "uber-shaders", "wgsl-compiler"] }
+rune-staging = { workspace = true }
+rune-svg = { workspace = true }
+rune-text = { workspace = true, features = ["aat", "autohint", "png", "text-full", "tt-hinting"] }
+rune-text-raster = { workspace = true }
+rune-text-types = { workspace = true }
+rune-unicode = { workspace = true }
+rune-wgsl-gpu = { workspace = true }
+smallvec = { workspace = true }
+
+[dev-dependencies]
+dux-qsb = { workspace = true }
+libloading = { workspace = true }
+stats_alloc = "0.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = { workspace = true }
+objc2 = { workspace = true }
+objc2-app-kit = { workspace = true, features = [
+    "NSAppearance", "NSApplication", "NSBitmapImageRep", "NSButton", "NSCell", "NSColor", "NSCursor", "NSControl", "NSDragging",
+    "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem",
+    "NSOpenPanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSPopUpButton", "NSResponder", "NSSavePanel", "NSScreen",
+    "NSAccessibility", "NSRunningApplication", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSVisualEffectView", "NSWindow", "NSWorkspace",
+    "block2", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core",
+] }
+objc2-core-foundation = { workspace = true, features = ["CFData", "alloc"] }
+objc2-core-video = { workspace = true, features = ["CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
+objc2-core-graphics = { workspace = true, features = ["CGDataProvider", "CGDirectDisplay", "CGDisplayConfiguration", "CGImage"] }
+objc2-foundation = { workspace = true, features = [
+    "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSData", "NSDate", "NSDictionary", "NSEnumerator", "NSGeometry", "NSKeyValueObserving",
+    "NSNotification", "NSObjCRuntime", "NSObject", "NSOperation", "NSRunLoop", "NSSet", "NSString", "NSThread", "NSURL",
+    "NSUserDefaults", "NSValue", "block2", "objc2-core-foundation", "objc2-core-services",
+] }
+objc2-quartz-core = { workspace = true, features = [
+    "CABase", "CADisplayLink", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-metal",
+] }
+rune-a11y-desktop = { path = "../../vendor/rune-a11y" }
+rune-media-surface = { workspace = true, features = ["metal-backend"] }
+# Only for the types in Rune's own calls.
+rune-objc = { workspace = true, features = ["app-kit", "foundation"] }
+rune-window = { workspace = true, features = ["macos"] }
+scoped-tls = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dux-services = { workspace = true }
+kbvm = { workspace = true }
+libloading = { workspace = true }
+raw-window-handle = { workspace = true }
+roxmltree = "0.21"
+rune-a11y-desktop = { path = "../../vendor/rune-a11y" }
+rune-media-surface = { workspace = true }
+rune-wayland = { workspace = true }
+rustix = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# For the code wayland-scanner makes.
+bitflags = "2"
+rune-dbus = { workspace = true }
+wayland-protocols = { workspace = true }
+wayland-protocols-wlr = { workspace = true }
+wayland-scanner = { workspace = true }
+wayland-server = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+# Without it Rune has a GPU that draws nothing.
+rune-gpu = { workspace = true, features = ["dx12-backend"] }
+rune-window = { workspace = true, features = ["windows"] }
+scoped-tls = { workspace = true }
+# For the file dialog and drags, which are objects of COM.
+windows = { version = "0.62", default-features = false, features = [
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
+    "Win32_UI_Shell_Common",
+    "std",
+] }
+windows-core = "0.62"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_DataExchange",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Registry",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[[bench]]
+name = "frames"
+harness = false
+
+[[bench]]
+name = "start"
+harness = false
+
+[[bench]]
+name = "text"
+harness = false
+
+[[example]]
+name = "library"
+crate-type = ["cdylib"]
+
+[[test]]
+name = "covered"
+harness = false
+
+[[test]]
+name = "library"
+harness = false
+
+[[test]]
+name = "wayland"
+harness = false
+
+[[test]]
+name = "windows"
+harness = false
+
+[package.metadata.cargo-machete]
+# Only generated code names them: wayland-scanner's in the tests, and that of `implement` on Windows.
+ignored = ["bitflags", "windows-core"]
+
+[lints]
+workspace = true

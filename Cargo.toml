@@ -12,6 +12,7 @@ members = [
     "crates/dux-qt-labs",
     "crates/dux-multimedia",
     "crates/dux-pdf",
+    "crates/dux-rune",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -64,14 +65,42 @@ dux-qml = { path = "crates/dux-qml" }
 dux-qsb = { path = "crates/dux-qsb" }
 dux-engine = { path = "crates/dux-engine" }
 dux-services = { path = "crates/dux-services" }
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
 rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
+rune-font = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
+rune-gpu = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+rune-image = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+rune-media-surface = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+rune-objc = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
+rune-paint = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
+rune-render-core = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+rune-staging = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+rune-svg = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+rune-text = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+rune-text-raster = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+rune-text-types = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
+rune-unicode = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
+rune-wayland = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false, features = ["kde-blur"] }
+rune-wgsl-gpu = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
+rune-window = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1", default-features = false }
+bytemuck = { version = "1", default-features = false, features = ["derive"] }
 libloading = "0.8"
+scoped-tls = "1"
 block2 = "0.6"
 objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false }
 objc2-core-foundation = { version = "0.3", default-features = false }
 objc2-core-video = { version = "0.3", default-features = false }
+objc2-core-graphics = { version = "0.3", default-features = false }
 objc2-foundation = { version = "0.3", default-features = false }
+objc2-quartz-core = { version = "0.3", default-features = false }
+kbvm = { version = "0.1", default-features = false, features = ["compose"] }
+raw-window-handle = { version = "0.6", default-features = false }
 rustix = { version = "1", features = ["event", "fs", "pipe", "time"] }
+wayland-protocols = { version = "0.32", features = ["server", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
+wayland-scanner = "0.31"
+wayland-server = "0.31"
 
 [patch.crates-io]
 regress = { path = "vendor/regress" }
