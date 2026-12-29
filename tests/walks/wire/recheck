@@ -1,0 +1,25 @@
+cache-quiet cache-quiet
+ready wait 6000
+ipc wait 0;ipc lock isLocked;wait 20
+ipc2 wait 0;ipc lock isLocked;wait 20
+ipc3 wait 0;ipc lock isLocked;wait 20
+launcher-open ipc spotlight open
+eight down 20 0;sleep 60;up 20 0;sleep 65;down 18 0;sleep 60;up 18 0;sleep 65;down 31 0;sleep 60;up 31 0;sleep 65;down 20 0;sleep 60;up 20 0;sleep 65;down 23 0;sleep 60;up 23 0;sleep 65;down 49 0;sleep 60;up 49 0;sleep 65;down 34 0;sleep 60;up 34 0;sleep 65;down 31 0;sleep 60;up 31 0;sleep 65
+launcher-close ipc spotlight close
+control-open ipc control-center open
+control-close ipc control-center hide
+clip-open ipc clipboard open
+clip-close ipc clipboard close
+rest wait 4000
+lock ipc lock lock;sleep 950
+unlock ipc lock unlock
+rest2 wait 4000
+launcher-again ipc spotlight open
+launcher-reopen key 1;sleep 10;ipc spotlight open
+launcher-end ipc spotlight close
+clip-again ipc clipboard open
+clip-reopen key 1;sleep 10;ipc clipboard open
+clip-end ipc clipboard close
+control-again ipc control-center open
+control-reopen key 1;sleep 10;ipc control-center open
+control-end ipc control-center hide

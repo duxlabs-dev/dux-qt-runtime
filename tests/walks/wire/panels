@@ -1,0 +1,15 @@
+launcher-open ipc spotlight open
+type key 20
+blink wait 3000
+launcher-close ipc spotlight close
+control-open ipc control-center open
+control-close ipc control-center hide
+notice notify
+dismiss ipc notifications dismissAllPopups
+tooltip move 22 23 1920 1200;sleep 850
+tooltip-close move 400 540 1920 1200
+bar move 20 24 1920 1200;sleep 20;move 60 24 1920 1200;sleep 20;move 950 24 1920 1200;sleep 20;move 1650 24 1920 1200;sleep 20;move 1710 24 1920 1200;sleep 20;move 1800 24 1920 1200;sleep 20;move 1880 24 1920 1200
+context-open move 1300 23 1920 1200;sleep 45;press 273;sleep 60;release 273
+context-close key 1
+workspace sway workspace 2
+theme ipc theme toggle

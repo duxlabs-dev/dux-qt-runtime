@@ -1,0 +1,9 @@
+cache-quiet cache-quiet
+ready wait 5000
+focus-target cover;sleep 500;sway [app_id="walkscreen"] move position 1850 50;sleep 4000
+unfocused wait 120000
+cover-target sway [app_id="walkscreen"] move position 0 0;sleep 4000
+covered wait 120000
+hide-cover sway [app_id="walkscreen"] move scratchpad;sleep 1000
+hide-app sway move scratchpad;sleep 4000
+minimised wait 120000

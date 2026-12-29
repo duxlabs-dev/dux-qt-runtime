@@ -1,0 +1,4 @@
+cache-quiet cache-quiet
+resolution sway output HEADLESS-1 mode 2560x1600;sleep 2000
+lock ipc lock lock;sleep 1100
+unlock ipc lock unlock

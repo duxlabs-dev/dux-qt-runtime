@@ -1,0 +1,4 @@
+cache-quiet cache-quiet
+clock wait 60000
+playing player
+media-clock wait 60000

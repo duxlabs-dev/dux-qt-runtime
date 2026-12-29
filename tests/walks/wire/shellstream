@@ -1,0 +1,13 @@
+bar-start move 20 23 1920 1200
+bar sweep 20 23 1870 0
+dock-start move 830 1164 1920 1200;sleep 650
+dock sweep 830 1164 260 0
+away move 400 540 1920 1200
+control-open ipc control-center open
+slider-start move 1884 158 1920 1200;press 272;sleep 60
+slider sweep 1884 158 -138 0
+slider-end release 272
+control-close ipc control-center hide
+launcher-open ipc spotlight open
+type type-stream
+launcher-close ipc spotlight close

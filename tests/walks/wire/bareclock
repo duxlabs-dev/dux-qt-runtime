@@ -1,0 +1,5 @@
+cache-quiet cache-quiet
+ready wait 6000
+minutes wait 120000
+prepare-video video;sleep 500;sway [app_id="walkscreen"] move position 0 0;sleep 4000
+video wait 120000

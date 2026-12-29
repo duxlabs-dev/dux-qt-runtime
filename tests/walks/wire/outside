@@ -1,0 +1,8 @@
+cache-quiet cache-quiet
+second sway create_output;sleep 500;sway output HEADLESS-2 mode 1920x1200 position 1920 0;sleep 2500
+open move 1100 700 3840 1200;ipc control-center open
+elsewhere move 2300 540 3840 1200;sleep 50;press 272;sleep 60;release 272
+outside move 400 540 3840 1200;sleep 50;press 272;sleep 60;release 272
+reset ipc control-center hide
+again move 2300 540 3840 1200;ipc control-center open
+during ipc control-center hide;sleep 30;move 2300 540 3840 1200;sleep 15;press 272;sleep 60;release 272

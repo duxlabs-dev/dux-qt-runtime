@@ -1,0 +1,5 @@
+folder move 800 535 1920 1200;press 272;release 272;sleep 85;press 272;release 272
+list-start move 800 425 1920 1200
+list sweep 800 425 0 300
+resize-start sway resize set width 900 px height 600 px
+resize resize-stream

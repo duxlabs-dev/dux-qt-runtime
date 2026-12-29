@@ -1,0 +1,3 @@
+ready wait 7000
+lock ipc lock lock;sleep 950
+password key 19;key 23;key 34;key 35;key 20;key 28;sleep 700

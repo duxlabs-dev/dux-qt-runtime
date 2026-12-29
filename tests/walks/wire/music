@@ -1,0 +1,4 @@
+cache-quiet cache-quiet
+ready wait 6000
+playing player;sleep 5000
+music wait 120000

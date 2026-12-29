@@ -1,0 +1,3 @@
+cache-quiet cache-quiet
+ready wait 6000
+traffic wait 120000

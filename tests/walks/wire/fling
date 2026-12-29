@@ -1,0 +1,2 @@
+folder move 800 535 1920 1200;press 272;release 272;sleep 85;press 272;release 272
+fling touch down 0 0.44 0.64;sleep 20;touch move 0 0.44 0.62;sleep 18;touch move 0 0.44 0.59;sleep 18;touch move 0 0.44 0.55;sleep 18;touch move 0 0.44 0.50;sleep 18;touch move 0 0.44 0.44;sleep 15;touch up 0

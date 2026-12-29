@@ -1,0 +1,7 @@
+cache-quiet cache-quiet
+ready wait 6000
+control-open ipc control-center open
+control-close ipc control-center hide
+control-again ipc control-center open
+control-reopen key 1;sleep 10;ipc control-center open
+control-end ipc control-center hide

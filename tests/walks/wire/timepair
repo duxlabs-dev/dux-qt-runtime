@@ -1,0 +1,4 @@
+launcher-open ipc spotlight open
+launcher-close ipc spotlight close
+context-open move 1300 23 1920 1200;sleep 45;press 273;sleep 60;release 273
+context-close key 1

@@ -1,0 +1,10 @@
+folder move 800 535 1920 1200;press 272;release 272;sleep 85;press 272;release 272
+list move 800 445 1920 1200;move 800 485 1920 1200;move 800 525 1920 1200;move 800 565 1920 1200;move 800 605 1920 1200;move 800 645 1920 1200
+wheel wheel 1
+select press 272;release 272
+preview-hide key 57
+preview key 57
+resize sway resize set width 1100 px height 750 px
+output-add sway create_output
+output-move sway move container to output HEADLESS-2
+scale sway output HEADLESS-2 scale 1.5

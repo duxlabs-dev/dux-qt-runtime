@@ -1,0 +1,3 @@
+event-open move 832 646 1920 1200;press 272;release 272
+event-close key 1
+next-month key 109

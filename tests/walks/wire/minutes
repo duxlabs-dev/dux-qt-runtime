@@ -1,0 +1,14 @@
+cache-quiet cache-quiet
+ready wait 6000
+bar wait 120000
+prepare-two sway create_output;sleep 5000
+two wait 120000
+prepare-one sway output HEADLESS-2 disable;sleep 4000
+prepare-lock ipc lock lock;sleep 5000
+locked wait 120000
+prepare-unlock ipc lock unlock;sleep 4000
+prepare-off sway output HEADLESS-1 power off;sleep 4000
+powered-off wait 120000
+prepare-on sway output HEADLESS-1 power on;sleep 4000
+prepare-disable sway output HEADLESS-1 disable;sleep 4000
+disabled wait 120000

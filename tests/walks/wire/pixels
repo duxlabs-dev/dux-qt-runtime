@@ -1,0 +1,6 @@
+control-open ipc control-center open
+control-close ipc control-center hide
+dashboard-open ipc dash open notifications
+dashboard-close ipc dash close
+centre-open ipc notifications open
+centre-close ipc notifications close
