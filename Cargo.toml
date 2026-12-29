@@ -7,6 +7,7 @@ members = [
     "crates/dux-engine",
     "crates/dux-services",
     "crates/dux-qsb",
+    "crates/dux-quick",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -55,8 +56,11 @@ xxhash-rust = { version = "0.8", default-features = false, features = ["xxh3"] }
 smallvec = { version = "1", features = ["union", "const_generics"] }
 dux-scene = { path = "crates/dux-scene" }
 dux-qml = { path = "crates/dux-qml" }
+dux-qsb = { path = "crates/dux-qsb" }
+dux-engine = { path = "crates/dux-engine" }
 rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "3a5ca6152c6d7ee93fe21f5996c69a616be067c1" }
 objc2-foundation = { version = "0.3", default-features = false }
+rustix = { version = "1", features = ["event", "fs", "pipe", "time"] }
 
 [patch.crates-io]
 regress = { path = "vendor/regress" }
@@ -67,6 +71,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 2
 debug = false
+
+# Its blending counts on numbers of 16 bits to wrap.
+[profile.dev.package.tiny-skia]
+overflow-checks = false
 
 [profile.release]
 debug = 0

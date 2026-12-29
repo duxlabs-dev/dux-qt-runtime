@@ -1,0 +1,45 @@
+[package]
+name = "dux-quick"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+test-delays = ["dux-engine/test-delays"]
+native = []
+delegate-profile = ["dux-engine/delegate-profile"]
+
+[dependencies]
+dux-engine.workspace = true
+dux-qsb.workspace = true
+dux-scene.workspace = true
+smallvec.workspace = true
+image = { version = "0.25", default-features = false, features = ["png","jpeg","webp","gif","ico","bmp","pnm"] }
+jpeg-decoder = { version = "0.3.2", default-features = false }
+flate2 = "1"
+resvg = { version = "0.47", default-features = false, features = ["raster-images"] }
+kurbo = "0.13"
+glam = "0.30"
+url = "2"
+base64 = "0.22"
+percent-encoding = "2"
+pulldown-cmark = { version = "0.13", default-features = false }
+unicode-segmentation = "1"
+icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }
+regex-automata = { version = "0.4", default-features = false, features = ["std","syntax","hybrid","unicode-case"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider","gzip"] }
+rustls-rustcrypto = "0.1.0-pre.0"
+rustls-native-certs = "0.8"
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+tungstenite = "0.30"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+dux-qml.workspace = true
