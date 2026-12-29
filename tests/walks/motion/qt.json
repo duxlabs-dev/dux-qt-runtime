@@ -1,0 +1,14 @@
+{
+  "folder": {"span": 10.37, "start": 21, "duration": 50, "outside": 0.281, "reversal": 0, "samples": [0.81, 0.81, 0.81, 0.88, 0.88, 0.88, 0.91, 0.91, 0.91, 0.93]},
+  "swipe": {"span": 7.61, "start": 45, "duration": 0, "outside": 0.006, "reversal": 0, "samples": [0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99]},
+  "launcher-in": {"span": 40.27, "start": 293, "duration": 75, "outside": 0.096, "reversal": 0.001, "samples": [0.57, 0.57, 0.57, 0.79, 0.79, 0.89, 0.89, 0.91, 0.91, 0.93]},
+  "launcher-out": {"span": 40.27, "start": 62, "duration": 95, "outside": 0.261, "reversal": 0, "samples": [0.22, 0.22, 0.22, 0.22, 0.46, 0.46, 0.7, 0.7, 0.84, 0.93]},
+  "control-center-in": {"span": 65.81, "start": 516, "duration": 35, "outside": 0.053, "reversal": 0.006, "samples": [0.17, 0.17, 0.17, 0.17, 0.17, 0.6, 0.6, 0.6, 0.6, 0.99]},
+  "control-center-out": {"span": 65.81, "start": 97, "duration": 71, "outside": 0.034, "reversal": 0.0, "samples": [0.5, 0.5, 0.5, 0.7, 0.7, 0.82, 0.82, 0.9, 0.9, 0.94]},
+  "notice": {"span": 28.97, "start": 219, "duration": 135, "outside": 0.053, "reversal": 0.034, "samples": [0.08, 0.08, 0.16, 0.25, 0.37, 0.5, 0.63, 0.75, 0.83, 0.94]},
+  "clear": {"span": 28.97, "start": 94, "duration": 35, "outside": 0.014, "reversal": 0, "samples": [0.65, 0.65, 0.65, 0.65, 0.65, 0.82, 0.82, 0.82, 0.82, 0.94]},
+  "osd-in": {"span": 2.52, "start": 78, "duration": 143, "outside": 0.207, "reversal": 0.005, "samples": [0.19, 0.19, 0.29, 0.46, 0.64, 0.75, 0.82, 0.84, 0.86, 0.92]},
+  "osd-out": {"span": 2.52, "start": 2057, "duration": 105, "outside": 0.188, "reversal": 0, "samples": [0.5, 0.5, 0.63, 0.75, 0.75, 0.84, 0.88, 0.88, 0.92, 0.92]},
+  "magnify": {"span": 16.38, "start": 49, "duration": 75, "outside": 0.083, "reversal": 0.016, "samples": [0.71, 0.71, 0.71, 0.75, 0.75, 0.82, 0.82, 0.85, 0.85, 0.93]},
+  "unlock": {"span": 33.77, "start": 240, "duration": 177, "outside": 0.007, "reversal": 0, "samples": [0.1, 0.1, 0.1, 0.1, 0.13, 0.23, 0.38, 0.54, 0.7, 0.93]}
+}
