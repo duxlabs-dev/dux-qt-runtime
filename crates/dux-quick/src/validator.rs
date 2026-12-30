@@ -251,7 +251,7 @@ fn automaton(source: &str, flags: &str) -> Result<Option<(DFA, Cache)>, String> 
         .case_insensitive(flags.contains('i'))
         .multi_line(flags.contains('m'))
         .dot_matches_new_line(flags.contains('s'));
-    let pattern = format!("^(?:{})$", translated(source));
+    let pattern = format!("\\A(?:{})\\z", translated(source));
     let dfa = DFA::builder().configure(config).syntax(syntax).build(&pattern).map_err(|e| {
         let mut e: &dyn std::error::Error = &e;
         while let Some(inner) = e.source() {
@@ -356,6 +356,7 @@ mod tests {
         assert_eq!(states("[a-c]{2,4}\\d?", "", &["", "a", "ab", "abc1", "abc12", "x"]), "112200");
         assert_eq!(states("^#?[\\da-f]*$", "i", &["#", "#1F", "g", "1#"]), "2200");
         assert_eq!(states("yes|no", "", &["y", "ye", "yes", "yesn", "n"]), "11201");
+        assert_eq!(states("foo", "m", &["x", "junk\nfoo", "foo\njunk", "foo"]), "0002");
         assert_eq!(states("\\u00e9\\/[[&]", "", &["é/", "é/["]), "12");
     }
 }
