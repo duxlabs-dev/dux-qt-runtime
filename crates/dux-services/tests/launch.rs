@@ -38,7 +38,10 @@ fn run(dir: &TempDir, arguments: &[&str]) -> (Outcome, String) {
 fn an_unreadable_manifest_is_named() {
     use std::os::unix::fs::PermissionsExt;
     let dir = TempDir::new();
-    let manifest = dir.write("home/.config/quickshell/manifest.conf", "bar = bar\n");
+    let config = env(&dir).app_config();
+    std::fs::create_dir_all(&config).unwrap();
+    let manifest = config.join("manifest.conf");
+    std::fs::write(&manifest, "bar = bar\n").unwrap();
     std::fs::set_permissions(&manifest, std::fs::Permissions::from_mode(0o000)).unwrap();
     // Root reads it all the same.
     if std::fs::read(&manifest).is_ok() {
