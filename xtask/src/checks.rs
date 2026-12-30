@@ -65,12 +65,12 @@ pub fn merged() -> Result {
         .args(["--features", "dux-rune/native,dux-qt-runtime/surfaces,dux-qt-runtime/scroll-replay"])
         .args(without_fonts());
     debug.push(("tests with native", native));
-    debug.push(("conformance", conformance_with(&[], &half)?));
     let mut agree = cargo(["test", "--release", "--package", "dux-engine", "--test", "agree"])?;
     agree.env("DUX_AGREE_SEEDS", "3000");
     let mut release =
         vec![("conformance in release", conformance_with(&["--release"], &half)?), ("compiled code and the VM", agree)];
     release.extend(other_systems()?);
+    release.push(("conformance", conformance_with(&[], &half)?));
     let session = Session::new()?;
     for (_, command) in debug.iter_mut().chain(&mut release) {
         session.enter(command.env("CARGO_BUILD_JOBS", &half).env("CARGO_INCREMENTAL", "0"));

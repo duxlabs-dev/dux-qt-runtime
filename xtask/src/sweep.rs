@@ -12,7 +12,6 @@ use crate::tools::{Result, root};
 const BUILDS: usize = 4;
 /// Of a crate's name, which its library, its tests and clippy share.
 const INCREMENTAL: usize = 8;
-/// Bytes in all of `target`'s profiles. The oldest go first. A run of `merged` adds about as much before it sweeps.
 const LIMIT: u64 = 16_000_000_000;
 const LOCKS: [&str; 3] = [".cargo-lock", ".cargo-artifact-lock", ".cargo-build-lock"];
 
@@ -80,19 +79,28 @@ struct Unit {
     fingerprint: u64,
     dependencies: Vec<u64>,
     used: SystemTime,
+    executable: bool,
 }
 
-type Folders = Vec<(SystemTime, PathBuf)>;
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Priority {
+    DebugLink(SystemTime),
+    Other(SystemTime),
+}
+
+type Folders = Vec<(Priority, PathBuf)>;
 
 fn units(build: &Path) -> HashMap<String, Folders> {
     let mut units: Vec<Unit> =
         folders(build).iter().flat_map(|package| folders(package)).filter_map(|folder| read_unit(&folder)).collect();
     use_with_users(&mut units);
     let mut alike: HashMap<String, Folders> = HashMap::new();
+    let debug = build == root().join("target/debug/build");
     for unit in units {
-        if let Some(kind) = unit.kind {
-            alike.entry(kind).or_default().push((unit.used, unit.folder));
-        }
+        let Some(kind) = unit.kind else { continue };
+        let priority =
+            if debug && unit.executable { Priority::DebugLink(unit.used) } else { Priority::Other(unit.used) };
+        alike.entry(kind).or_default().push((priority, unit.folder));
     }
     alike
 }
@@ -125,6 +133,11 @@ fn read_unit(folder: &Path) -> Option<Unit> {
     let same = ["target", "profile", "path", "features", "compile_kind", "rustflags"].map(|key| json[key].to_string());
     // The runs of build scripts look the same for two versions of a package. They are small.
     let kind = (!name.starts_with("run-build-script")).then(|| format!("{package} {name} {}", same.join(" ")));
+    let executable = (name.starts_with("test-") || name.starts_with("example-"))
+        && fs::read_dir(folder.join("out")).into_iter().flatten().flatten().any(|entry| {
+            let path = entry.path();
+            path.extension().is_none_or(|ext| ext == "exe") && path.is_file()
+        });
     Some(Unit {
         folder: folder.to_owned(),
         kind,
@@ -132,6 +145,7 @@ fn read_unit(folder: &Path) -> Option<Unit> {
         fingerprint: u64::from_str_radix(hash.trim(), 16).ok()?.swap_bytes(),
         dependencies: json["deps"].as_array()?.iter().filter_map(|dependency| dependency[3].as_u64()).collect(),
         used,
+        executable,
     })
 }
 
@@ -141,7 +155,7 @@ fn incremental(incremental: &Path) -> HashMap<String, Folders> {
         let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let Some((name, _)) = name.rsplit_once('-') else { continue };
         let Ok(used) = folder.metadata().and_then(|m| m.modified()) else { continue };
-        alike.entry(name.to_owned()).or_default().push((used, folder));
+        alike.entry(name.to_owned()).or_default().push((Priority::Other(used), folder));
     }
     alike
 }
@@ -157,7 +171,7 @@ fn split(alike: HashMap<String, Folders>, kept: usize) -> (Folders, Folders) {
     (stay, old)
 }
 
-fn beyond(mut folders: Vec<(SystemTime, u64, PathBuf)>, limit: u64) -> impl Iterator<Item = PathBuf> {
+fn beyond(mut folders: Vec<(Priority, u64, PathBuf)>, limit: u64) -> impl Iterator<Item = PathBuf> {
     folders.sort_by(|a, b| b.cmp(a));
     let mut total = 0;
     folders.into_iter().filter_map(move |(_, size, folder)| {
@@ -195,6 +209,7 @@ mod tests {
             fingerprint,
             dependencies: dependencies.to_vec(),
             used: at(used),
+            executable: false,
         };
         let mut units = [unit(1, &[], 1), unit(2, &[1], 2), unit(3, &[2, 7], 9), unit(4, &[], 4)];
         use_with_users(&mut units);
@@ -204,16 +219,27 @@ mod tests {
     #[test]
     fn the_newest_stay() {
         let at = |seconds| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
-        let folders = [3, 1, 4, 2].map(|n| (at(n), PathBuf::from(n.to_string())));
+        let folders = [3, 1, 4, 2].map(|n| (Priority::Other(at(n)), PathBuf::from(n.to_string())));
         let (stay, old) = split(HashMap::from([(String::new(), folders.into())]), 2);
-        assert_eq!(stay, [4, 3].map(|n| (at(n), PathBuf::from(n.to_string()))));
-        assert_eq!(old, [2, 1].map(|n| (at(n), PathBuf::from(n.to_string()))));
+        assert_eq!(stay, [4, 3].map(|n| (Priority::Other(at(n)), PathBuf::from(n.to_string()))));
+        assert_eq!(old, [2, 1].map(|n| (Priority::Other(at(n)), PathBuf::from(n.to_string()))));
+    }
+
+    #[test]
+    fn relink_debug_tests_before_rebuilding_release() {
+        let old = SystemTime::UNIX_EPOCH;
+        let recent = old + std::time::Duration::from_secs(1);
+        let folders = vec![
+            (Priority::DebugLink(recent), 10, PathBuf::from("test")),
+            (Priority::Other(old), 10, PathBuf::from("release")),
+        ];
+        assert_eq!(beyond(folders, 10).collect::<Vec<_>>(), [PathBuf::from("test")]);
     }
 
     #[test]
     fn the_oldest_go_beyond_the_limit() {
         let at = |seconds| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
-        let folders = [3, 1, 4, 2].map(|n| (at(n), 10, PathBuf::from(n.to_string())));
+        let folders = [3, 1, 4, 2].map(|n| (Priority::Other(at(n)), 10, PathBuf::from(n.to_string())));
         assert_eq!(beyond(folders.into(), 25).collect::<Vec<_>>(), [PathBuf::from("2"), PathBuf::from("1")]);
     }
 }
