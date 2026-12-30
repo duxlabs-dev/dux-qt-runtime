@@ -14,6 +14,7 @@ Item {
         v.loops = -2; v.volume = 0.5; v.playbackRate = 1
         console.log(told())
         v.loops = -1
+        v.muted = true // Seeking must work without a sound server.
         v.source = Qt.resolvedUrl(Qt.platform.os === "osx" ? "fixtures/red.mp4" : "fixtures/red.webm")
         v.position = 300
         console.log(told())
