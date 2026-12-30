@@ -1,0 +1,21 @@
+object [object Object]
+own join x0
+join is data [object Object]
+array like [object Object]
+borrowed join p,q
+string [object String]
+number [object Number]
+boolean [object Boolean]
+function [object Function]
+arguments [object Arguments]
+date [object Date]
+map [object Map]
+proxy 1,2
+proxy of an object y
+ints 7,9
+strings a,b
+one object [object V4QObjectWrapper]
+undefined TypeError
+null TypeError
+nested 1,2,3,
+7,9 a,b 7,9

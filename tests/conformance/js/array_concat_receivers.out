@@ -1,0 +1,20 @@
+object 2 object true true 2
+alone 1 object true true 
+array like 2 object true true 2
+string 2 object true false 1
+number 3 object true false 6|7
+boolean 1 object true false 
+function 2 function true true 2
+arguments 2 object true true 3
+date 2 object true true 3
+proxy 3 number true false 2|3
+proxy of a proxy 3 number true false 2|3
+proxy of an object 2 object true true 3
+ints 5 number true false 9|3|7|9
+var 3 number true false 2|3
+one object 2 object true true 3
+undefined TypeError
+null TypeError
+3
+2 6
+second 7,9,1,7,9

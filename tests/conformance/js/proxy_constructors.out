@@ -1,0 +1,6 @@
+true false true true TypeError [true,false,true]
+true true true
+true [true,false,true,false]
+false [true,false,false,true]
+[{"same":true,"args":1},{"same":true,"args":0},{"same":false,"args":2}]
+true true
