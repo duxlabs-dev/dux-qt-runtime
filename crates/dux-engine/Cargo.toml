@@ -1,0 +1,45 @@
+[package]
+name = "dux-engine"
+description = "QML objects, properties, bindings and components, and their bridge to JavaScript."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+test-delays = []
+# Counts what is alive, for `tests/soak`.
+census = []
+delegate-profile = []
+profile-qml = ["dux-qml/profile-qml"]
+
+[dependencies]
+glam = "0.30"
+md-5 = "0.10"
+base64 = "0.22"
+unicode-normalization = "0.1"
+tz-rs = "0.7"
+icu_collator = "2"
+icu_datetime = { version = "2.4", default-features = false, features = ["compiled_data"] }
+icu_time = { version = "2.4", default-features = false }
+icu_locale_core = "2"
+ryu-js = "1"
+
+dux-qml.workspace = true
+dux-scene.workspace = true
+psychoscript.workspace = true
+rustc-hash.workspace = true
+hashbrown = { version = "0.17", default-features = false, features = ["inline-more"] }
+smallvec.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { workspace = true, features = ["std", "NSDateFormatter", "NSFormatter", "NSLocale", "NSString"] }
+
+[target.'cfg(windows)'.dependencies]
+# The name of the system's zone, and the rules of all.
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform"] }
+jiff-tzdb = "1"

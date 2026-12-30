@@ -4,6 +4,7 @@ members = [
     "crates/dux-scene",
     "vendor/psychoscript",
     "crates/dux-qml",
+    "crates/dux-engine",
 ]
 exclude = ["vendor/regress", "vendor/rune-a11y"]
 
@@ -49,6 +50,10 @@ rustc-hash = "2"
 filebuffer = "1"
 memmap2 = "0.9"
 xxhash-rust = { version = "0.8", default-features = false, features = ["xxh3"] }
+smallvec = { version = "1", features = ["union", "const_generics"] }
+dux-scene = { path = "crates/dux-scene" }
+dux-qml = { path = "crates/dux-qml" }
+objc2-foundation = { version = "0.3", default-features = false }
 
 [patch.crates-io]
 regress = { path = "vendor/regress" }
