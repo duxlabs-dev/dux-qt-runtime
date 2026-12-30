@@ -130,10 +130,12 @@ fn condition(code: &str, env: &Env) -> Result<bool, String> {
 
 /// The document of a `.qml.json` file: a singleton with a constant property for each key.
 fn json_document(url: &str, text: &str) -> Result<String, Vec<Error>> {
-    let json: serde_json::Value = serde_json::from_str(text).map_err(|e| {
+    let mut json: serde_json::Value = serde_json::from_str(text).map_err(|e| {
         let pos = Pos { line: e.line() as u32, column: e.column() as u32 };
         vec![Error::new(format!("Failed to parse qml.json file: {e}")).at(&url.into(), pos)]
     })?;
+    // Keep the generated properties in key order even when another crate enables preserve_order.
+    json.sort_all_objects();
     Ok(format!("pragma Singleton\nimport QtQuick as Q\n\n{}", json_expression(&json, 0).1))
 }
 
@@ -220,7 +222,7 @@ mod tests {
 
     #[test]
     fn json_becomes_a_singleton() {
-        let made = json_document("file:///A.qml", r##"{"b": {"c": "#fff", "d": "#x\n"}, "a": 1.5, "l": [1], "n": 2}"##);
+        let made = json_document("file:///A.qml", r##"{"b": {"d": "#x\n", "c": "#fff"}, "a": 1.5, "l": [1], "n": 2}"##);
         let want = "pragma Singleton\nimport QtQuick as Q\n\nQ.QtObject {\n  readonly property real a: 1.5;\n  \
                     readonly property Q.QtObject b: Q.QtObject {\n    readonly property Q.color c: \"#fff\";\n    \
                     readonly property string d: \"#x\\n\";\n  };\n  readonly property var l: [1];\n  \
