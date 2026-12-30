@@ -414,10 +414,14 @@ pub fn parse(l: &Locale, kind: u8, text: &str, f: Option<&Value>) -> Option<f64>
                     zone_names(l, ms, (offset / 60000.) as i16, &abbr)
                 });
                 let own: Vec<String> = own.flat_map(|(a, b)| [a, b]).map(|n| ascii(l, &n)).collect();
-                if s.starts_with(['+', '-']) {
-                    let sign = if s.starts_with('-') { -1 } else { 1 };
-                    s = &s[1..];
+                let signed = s.strip_prefix("UTC").unwrap_or(s);
+                if signed.starts_with(['+', '-']) {
+                    let sign = if signed.starts_with('-') { -1 } else { 1 };
+                    s = &signed[1..];
                     let h = digits(&mut s, 2, 2)?;
+                    if n == 2 && s.starts_with(':') || n == 3 && !s.starts_with(':') {
+                        return None;
+                    }
                     s = s.strip_prefix(':').unwrap_or(s);
                     offset = Some(sign * (i32::from(h) * 60 + i32::from(digits(&mut s, 2, 2)?)));
                 } else if let Some(rest) = s.strip_prefix("UTC").or_else(|| s.strip_prefix('Z')) {
@@ -435,7 +439,8 @@ pub fn parse(l: &Locale, kind: u8, text: &str, f: Option<&Value>) -> Option<f64>
             _ => return None,
         }
     }
-    if !s.is_empty() {
+    // A leap second is one for UtcDateTime, but not for Qt.
+    if !s.is_empty() || t.second > 59 {
         return None;
     }
     if let Some(pm) = pm {

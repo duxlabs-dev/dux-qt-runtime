@@ -53,9 +53,10 @@ fn clock(s: &str, normalize: bool) -> Option<i64> {
     (normalize || ms <= 86_400_000).then_some(ms)
 }
 
-fn zone(s: &str) -> Option<i64> {
-    if s.eq_ignore_ascii_case("Z") {
-        return Some(0);
+fn zone(s: &str, format: bool) -> Option<i64> {
+    if s.starts_with(['Z', 'z']) {
+        // Qt's formatters don't mind what follows.
+        return (format || s.len() == 1).then_some(0);
     }
     let rest = &s[1..];
     let (h, m) = match rest.split_once(':') {
@@ -91,7 +92,7 @@ fn iso(s: &str, format: bool) -> Option<(f64, Option<i16>)> {
         let (wall, offset) = time.split_at(i);
         ms += clock(wall, format)?;
         if !offset.is_empty() {
-            let minutes = zone(offset)?;
+            let minutes = zone(offset, format)?;
             // Qt formats a zoned ISO string in its own zone.
             return Some(((ms - minutes * 60_000) as f64, Some(minutes as i16)));
         }
@@ -142,6 +143,8 @@ mod tests {
             "2024-02-01T00:00+16:01",
             "2024-02-01T00:00+01:60",
             "2024-02-01T00:00+é2",
+            "2024-02-01T00:00Z05",
+            "2024-02-01T00:00Z05:30",
         ] {
             assert!(crate::coerce::literal(crate::Ty::Date, s).is_none(), "{s}");
         }
