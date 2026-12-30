@@ -4,3 +4,4 @@
 "<pre>  ab cd ef gh  </pre>" true 1 true 1
 "x <pre>a  b</pre>  y" true 3 true 3
 "ab     <br>xx" true 2 true 2
+true true

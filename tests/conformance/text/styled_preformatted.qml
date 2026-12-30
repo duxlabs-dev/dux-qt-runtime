@@ -12,6 +12,8 @@ Item {
             for (const q of [r, r2]) { const t = q.itemAt(i); l.push(t.contentWidth === t.implicitWidth, t.lineCount) }
             console.log(l.join(" "))
         }
+        const wide = s => { const t = r.itemAt(0); t.text = s; return t.implicitWidth }
+        console.log(wide("<pre>ab  cd</pre>") > wide("<pre>ab cd</pre>"), wide("<pre>  ab</pre>") > wide("<pre>ab</pre>"))
         Qt.quit()
     }
 }
