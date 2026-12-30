@@ -1,0 +1,5 @@
+made index 0, text a, display a, edit a, value a
+set index 2aa, text c, display c, edit c, value c
+none index -1cc, text , display , edit , value undefined
+next index 0, text a, display a, edit a, value a
+model text x, display x, edit x, value x

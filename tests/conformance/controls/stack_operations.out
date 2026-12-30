@@ -1,0 +1,62 @@
+push Transition page 2 true pushEnter
+pushItem Transition page 2 true pushEnter
+replace Transition page 1 true replaceEnter
+replaceCurrentItem Transition page 1 true replaceEnter
+pop Transition page 2 true popEnter
+pop null Transition page 1 true popEnter
+popCurrentItem Transition page 2 true popEnter
+popToIndex Transition page 1 true popEnter
+popToItem Transition page 1 true popEnter
+clear Transition  0 true undefined
+push Immediate page 2 false 
+pushItem Immediate page 2 false 
+replace Immediate page 1 false 
+replaceCurrentItem Immediate page 1 false 
+pop Immediate page 2 false 
+pop null Immediate page 1 false 
+popCurrentItem Immediate page 2 false 
+popToIndex Immediate page 1 false 
+popToItem Immediate page 1 false 
+clear Immediate  0 false 
+push PushTransition page 2 true pushEnter
+pushItem PushTransition page 2 true pushEnter
+replace PushTransition page 1 true pushEnter
+replaceCurrentItem PushTransition page 1 true pushEnter
+pop PushTransition page 2 true pushEnter
+pop null PushTransition page 1 true pushEnter
+popCurrentItem PushTransition page 2 true pushEnter
+popToIndex PushTransition page 1 true pushEnter
+popToItem PushTransition page 1 true pushEnter
+clear PushTransition  0 true undefined
+push ReplaceTransition page 2 true replaceEnter
+pushItem ReplaceTransition page 2 true replaceEnter
+replace ReplaceTransition page 1 true replaceEnter
+replaceCurrentItem ReplaceTransition page 1 true replaceEnter
+pop ReplaceTransition page 2 true replaceEnter
+pop null ReplaceTransition page 1 true replaceEnter
+popCurrentItem ReplaceTransition page 2 true replaceEnter
+popToIndex ReplaceTransition page 1 true replaceEnter
+popToItem ReplaceTransition page 1 true replaceEnter
+clear ReplaceTransition  0 true undefined
+push PopTransition page 2 true popEnter
+pushItem PopTransition page 2 true popEnter
+replace PopTransition page 1 true popEnter
+replaceCurrentItem PopTransition page 1 true popEnter
+pop PopTransition page 2 true popEnter
+pop null PopTransition page 1 true popEnter
+popCurrentItem PopTransition page 2 true popEnter
+popToIndex PopTransition page 1 true popEnter
+popToItem PopTransition page 1 true popEnter
+clear PopTransition  0 true undefined
+push page 2 true pushEnter
+replace page 1 true replaceEnter
+pop page 2 true popEnter
+popCurrentItem page 2 true popEnter
+popToIndex page 2 true popEnter
+popToItem page 2 true popEnter
+clear  0 false 
+popCurrentItem of the last page 0 true undefined
+push on empty page 1 false 
+push Transition on empty page 1 true pushEnter
+replace on empty page 1 false 
+replace Transition on empty page 1 true replaceEnter

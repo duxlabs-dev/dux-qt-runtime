@@ -1,0 +1,18 @@
+W file:///conformance/controls/stack_pop_to.qml:5:5: QML StackView: popToIndex: index 7 is out of bounds (3 item(s))
+index 7 null 3
+W file:///conformance/controls/stack_pop_to.qml:5:5: QML StackView: popToIndex: index -1 is out of bounds (3 item(s))
+index -1 null 3
+index of the current null 3
+W file:///conformance/controls/stack_pop_to.qml:5:5: QML StackView: pop: item cannot be null
+no item null 3
+the current null 3
+index 1 third 2
+pop second 1
+pop the last null 1
+the last first 0
+true null
+W file:///conformance/controls/stack_pop_to.qml:5:5: QML StackView: pop: no items to pop
+none left null 0
+pop none null 0
+W file:///conformance/controls/stack_pop_to.qml:5:5: QML StackView: popToIndex: index 0 is out of bounds (0 item(s))
+index of none null 0
