@@ -81,6 +81,8 @@ pub struct Editor {
     version: u64,
     /// How many bytes at the start and at the end no change has touched since somebody asked.
     kept: Cell<Option<[usize; 2]>>,
+    // Edits are published even when there is no text layout yet.
+    pub(crate) pending: Cell<Option<[usize; 2]>>,
     /// A position in bytes and in UTF-16, near which the next one asked for often is, and the length in UTF-16.
     near: Cell<(usize, usize)>,
     units: Cell<Option<usize>>,
@@ -103,6 +105,7 @@ impl Editor {
             clean: Some(0),
             version: 0,
             kept: Cell::default(),
+            pending: Cell::default(),
             near: Cell::default(),
             units: Cell::default(),
         }
@@ -126,6 +129,8 @@ impl Editor {
     /// Before a range is replaced.
     fn touch(&mut self, range: &Range<usize>, with: &str) {
         let after = self.text.len() - range.end;
+        let [a, b] = self.pending.get().unwrap_or([usize::MAX; 2]);
+        self.pending.set(Some([a.min(range.start), b.min(after)]));
         let [head, tail] = self.kept.get().unwrap_or([range.start, after]);
         self.kept.set(Some([head.min(range.start), tail.min(after)]));
         if self.near.get().0 > range.start {
@@ -231,6 +236,7 @@ impl Editor {
     pub fn set_text(&mut self, text: String) {
         self.restored_selection = false;
         if self.text != text {
+            self.pending.set(Some([0; 2]));
             // A log that grows stays what it was at its start.
             let [head, tail] = common(self.text.as_bytes(), text.as_bytes());
             let [before, after] = self.kept.get().unwrap_or([usize::MAX; 2]);
@@ -380,6 +386,10 @@ impl Editor {
             }),
         }
         self.sealed = false;
+    }
+
+    pub fn undo_steps(&self) -> usize {
+        self.done.len()
     }
 
     pub fn can_undo(&self) -> bool {

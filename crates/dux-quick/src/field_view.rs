@@ -195,6 +195,7 @@ impl Page {
     /// Lays out each paragraph on its own. Those that `before` has too are taken from it, so that typing costs what
     /// the paragraph typed in does. `base` says how, with a width when lines wrap. `room` is what lines that don't wrap
     /// are aligned in. `kept` are the bytes at the start and at the end that the text of `before` has too, at least.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         t: &dyn TextEngine,
         text: &str,
@@ -203,6 +204,7 @@ impl Page {
         base: TextRequest,
         room: f64,
         before: Option<Self>,
+        formats: Option<&crate::text_document::lines::Lines>,
     ) -> Self {
         let epoch = t.epoch();
         let before = before.and_then(|p| Some((p.rows, p.source?)));
@@ -257,6 +259,12 @@ impl Page {
                     font.underline = true;
                     let (color, background, link, rise, object) = (None, None, None, 0.0, None);
                     r.spans.push(TextSpan { range, font, color, background, link, rise, object });
+                    t.layout(&r)
+                } else if let Some(f) = formats
+                    && !f.runs(first + new.len()).is_empty()
+                {
+                    let mut r = TextRequest { text: line.into(), ..(*base).clone() };
+                    f.apply(first + new.len(), &mut r);
                     t.layout(&r)
                 } else if long {
                     t.paragraph(line.into(), &base)
@@ -576,7 +584,8 @@ mod tests {
                 kept = kept.map(|n| n.saturating_sub(random(4)));
             }
             let page = |before| {
-                Page::new(&t, &text, kept, composed.clone(), base.clone(), 9.0, before).with_text(text.as_str().into())
+                Page::new(&t, &text, kept, composed.clone(), base.clone(), 9.0, before, None)
+                    .with_text(text.as_str().into())
             };
             let (next, fresh) = (page(Some(last)), page(None));
             let laid = |r: &Row| {
@@ -592,7 +601,7 @@ mod tests {
         // Only the paragraph typed in is laid out.
         let page = |text: &str, before: Option<Page>| {
             let kept = before.as_ref().map_or([0; 2], |b| b.kept_in(text));
-            Page::new(&t, text, kept, 0..0, base.clone(), 9.0, before).with_text(text.into())
+            Page::new(&t, text, kept, 0..0, base.clone(), 9.0, before, None).with_text(text.into())
         };
         let first = page("a\nbb\nccc\ndddd", None);
         for (text, max_layouts) in [

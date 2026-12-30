@@ -4,6 +4,8 @@ use dux_quick::item::{
     self, Change,
     item::{IMPLICIT_HEIGHT, IMPLICIT_WIDTH},
 };
+mod decorations;
+mod minimap;
 const URI: &str = "Quickshell.Widgets";
 const PREFIX: &str = "qrc:/quickshell/widgets/";
 macro_rules! documents {
@@ -22,6 +24,7 @@ documents!(
 );
 
 pub fn register(e: &Engine) {
+    e.register(URI, &[], &[("TextDecorations", &decorations::DECORATIONS), ("TextMinimap", &minimap::MINIMAP)]);
     e.register(URI, &[], &[("WrapperManager", &WRAPPER), ("MarginWrapperManager", &MARGIN)]);
     e.register(URI, &[], &[("ClipArea", &CLIP)]);
     for (name, source) in DOCUMENTS {

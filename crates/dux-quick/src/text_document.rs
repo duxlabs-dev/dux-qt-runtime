@@ -13,12 +13,29 @@ use crate::field::{self, publish, read, state};
 use crate::text_edit::{TEXT_EDIT, text_edit};
 use crate::{image, rich_field, text};
 
+pub mod lines;
+
+/// A document cursor edits independently of the visible caret. U+2028 is
+/// a soft line break, even in the middle of a larger replacement.
+pub fn replace(o: &Obj, range: Range<usize>, text: &str) {
+    let normalized;
+    let text = if text.contains(['\r', '\u{2029}']) {
+        normalized = text.replace("\r\n", "\n").replace(['\r', '\u{2029}'], "\n");
+        &normalized
+    } else {
+        text
+    };
+    if field::replace_document(o, range, text, How::Single, true) {
+        publish(o, false)
+    }
+}
+
 type R = Result<Value, Error>;
 
 class! {
     pub TEXT_DOCUMENT "TextDocument": QT_OBJECT, mod document {
         kind: Kind::Abstract("TextDocument is only available as a property of TextEdit or TextArea.");
-        state: |_| Rc::new(Document);
+        state: |_| Rc::new(Document::default());
         props {
             SOURCE "source": Ty::Url;
             MODIFIED "modified": Ty::Bool;
@@ -60,7 +77,10 @@ const READ_ERROR: f64 = 5.0;
 const WRITE_ERROR: f64 = 6.0;
 const NOT_LOCAL: f64 = 7.0;
 
-struct Document;
+#[derive(Default)]
+pub(crate) struct Document {
+    pub(crate) lines: RefCell<lines::Lines>,
+}
 
 impl Native for Document {
     fn adopted(&self, d: &Obj, o: &Obj) {
@@ -98,7 +118,7 @@ impl Native for Document {
     }
 }
 
-fn document_of(o: &Obj) -> Option<Obj> {
+pub(crate) fn document_of(o: &Obj) -> Option<Obj> {
     o.has_group(text_edit::TEXT_DOCUMENT).then(|| o.group(text_edit::TEXT_DOCUMENT))?
 }
 

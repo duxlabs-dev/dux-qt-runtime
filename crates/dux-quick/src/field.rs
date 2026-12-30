@@ -408,6 +408,11 @@ pub fn replace(o: &Obj, range: Range<usize>, with: &str, kind: How, aside: bool)
     }
     // Shift and Return break a line without starting a block.
     let with = &*if with == "\u{2028}" { with.into() } else { edit::unix(with) };
+    replace_document(o, range, with, kind, aside)
+}
+
+pub(crate) fn replace_document(o: &Obj, range: Range<usize>, with: &str, kind: How, aside: bool) -> bool {
+    let s = state(o);
     let changes = !range.is_empty() || !with.is_empty();
     if changes && rich_field::replace(o, range.clone(), with, kind, aside) {
         return true;
@@ -735,7 +740,10 @@ fn lay_out(o: &Obj, view: &View) -> Option<Rc<Page>> {
     {
         r.align = if rtl { HAlign::Right } else { HAlign::Left };
     }
-    let mut page = Page::new(&*engine, &text, kept, composed, r, within, before);
+    let document = plain.then(|| text_document::document_of(o)).flatten();
+    let mut lines = document.as_ref().and_then(|d| d.state::<text_document::Document>()).map(|d| d.lines.borrow_mut());
+    let kept = lines.as_mut().map_or(kept, |l| l.keep(kept));
+    let mut page = Page::new(&*engine, &text, kept, composed, r, within, before, lines.as_deref());
     if let Some(rtl) = direction {
         page.right_to_left = rtl;
     }
@@ -970,6 +978,8 @@ pub fn publish(o: &Obj, edited: bool) {
         return;
     }
     let s = state(o);
+    let document = if s.is_line() { None } else { text_document::document_of(o) };
+    let delta = document.as_ref().and_then(|d| text_document::lines::prepare(d, o));
     let view = view(o);
     let mut told = u32::from(edited) << Told::Edited as u32;
     // Before the layout, which goes by its font.
@@ -1045,6 +1055,9 @@ pub fn publish(o: &Obj, edited: bool) {
         put_cursor(o);
     }
     if !s.is_line() {
+        if let Some(d) = document {
+            text_document::lines::notify(&d, delta);
+        }
         text_document::changed(o);
     }
     tell(o, told);
@@ -1456,6 +1469,12 @@ impl Visual for Draw {
             }
         }
         drop(lists);
+        if !s.is_line()
+            && view.preedit.is_empty()
+            && let Some(d) = text_document::document_of(o)
+        {
+            text_document::lines::with_runs(&d, |l| l.spell(&page, from, list));
+        }
         if o.flag(field::CURSOR_VISIBLE) && s.blink.get().1 && o.obj(field::CURSOR_DELEGATE).is_none() {
             list.cmds.push(Cmd::from(RectCmd {
                 rect: caret(o),
