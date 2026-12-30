@@ -467,8 +467,9 @@ fn main() {
             if !line.ends_with(b"\n") {
                 continue;
             }
-            if let Some((id, request)) =
-                String::from_utf8_lossy(&line).split_once(" -> wl_surface@").and_then(|(_, s)| s.split_once('.'))
+            if let Some((id, request)) = context::log(&String::from_utf8_lossy(&line))
+                .split_once(" -> wl_surface@")
+                .and_then(|(_, s)| s.split_once('.'))
             {
                 if request.starts_with("attach(wl_buffer") {
                     pending.insert(id.to_owned());
@@ -484,8 +485,7 @@ fn main() {
     }
     if app == "shell" {
         wait(|| {
-            let bytes = fs::read(&log).unwrap();
-            let text = String::from_utf8_lossy(&bytes);
+            let text = context::log(&String::from_utf8_lossy(&fs::read(&log).unwrap()));
             text.lines()
                 .find(|line| line.contains(".get_layer_surface(") && line.contains("\"dms:dock\""))
                 .and_then(|line| line.split_once(", wl_surface@"))
@@ -587,7 +587,7 @@ fn main() {
             if name == "lock" && password {
                 wait(|| {
                     fs::read_to_string(&log).unwrap().rsplit_once(".locked()").is_some_and(|(_, tail)| {
-                        tail.lines().any(|l| l.contains("wl_keyboard@") && l.contains(".enter("))
+                        tail.lines().any(|l| l.contains(" wl_keyboard") && l.contains(".enter("))
                     })
                 });
             }
@@ -617,7 +617,7 @@ fn main() {
             }
             if name == "context-open" {
                 let bytes = fs::read(&log).unwrap();
-                let step = String::from_utf8_lossy(&bytes[from as usize..]);
+                let step = context::log(&String::from_utf8_lossy(&bytes[from as usize..]));
                 match context::elapsed(&step) {
                     Ok(us) => eprintln!("{label} {cycle} right release to editor attach {us} us"),
                     Err(why) if audit_click => eprintln!("{label} {cycle} incomplete {why}"),

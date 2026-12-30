@@ -482,7 +482,7 @@ fn read(dir: &Path) -> Rows {
         let now: [usize; 5] = fields.map(|s| s.parse().unwrap()).collect::<Vec<_>>().try_into().unwrap();
         let part = |i: usize| String::from_utf8_lossy(&logs[i][prev[i + 1]..now[i + 1]]);
         let mut c = Counts::new();
-        let wl = part(0);
+        let wl = context::log(&part(0));
         let mut names = Map::new();
         let next = sched(dir, n, &mut names);
         let sample = cpu(dir, n);
@@ -516,7 +516,7 @@ fn read(dir: &Path) -> Rows {
             }
         }
         if label != "_" {
-            let sys = part(1);
+            let sys = context::log(&part(1));
             if label == "start" {
                 let mut initial = first(&wl, &sys, &logs, &ids);
                 if let Ok(sample) = fs::read_to_string(dir.join("sched-first")) {
