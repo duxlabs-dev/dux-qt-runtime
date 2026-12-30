@@ -26,6 +26,7 @@ pub const CASES: &[Case] = &[
     ("gives_tokens_away", gives_tokens_away),
     ("opens_links", opens_links),
     ("a_dialog_belongs_to_a_window", a_dialog_belongs_to_a_window),
+    ("a_dialog_belongs_to_the_window_it_was_given", a_dialog_belongs_to_the_window_it_was_given),
     ("rings_the_bell", rings_the_bell),
     ("the_loop_waits_for_other_descriptors", the_loop_waits_for_other_descriptors),
     ("one_readiness_after_a_long_turn", one_readiness_after_a_long_turn),
@@ -179,6 +180,32 @@ fn a_dialog_belongs_to_a_window(name: &str) {
                 let s = &t.server.get().others;
                 s.exported == ["one"] && s.taken_back == 1
             }),
+        ],
+    );
+}
+
+fn a_dialog_belongs_to_the_window_it_was_given(name: &str) {
+    let (a, b) = (Kept::default(), Kept::default());
+    run(
+        name,
+        Options::default(),
+        vec![
+            open(&a, "one"),
+            open(&b, "two"),
+            shown(&a),
+            shown(&b),
+            act(&a, "keys go to the first", |t, _| t.server.get().focus("one")),
+            until(&a, "it is active", |_, v| v.heard(&WindowEvent::ActiveChanged(true))),
+            act(&b, "ask for the second", |t, v| {
+                let ask = |parent| {
+                    let spec = FileDialog { title: "Pick".into(), parent, ..Default::default() };
+                    t.platform.file_dialog(spec, Box::new(|_| {}));
+                };
+                ask(Some(v.window()));
+                v.window().hide();
+                ask(Some(v.window()));
+            }),
+            step("the first has the other", |t| t.server.get().others.exported == ["two", "one"]),
         ],
     );
 }

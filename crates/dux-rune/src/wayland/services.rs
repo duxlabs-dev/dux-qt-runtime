@@ -97,7 +97,9 @@ impl RunePlatform {
             filters: spec.filters,
         };
         // Only toplevels can be exported: anything else is a protocol error.
-        let window = self.typed_into().and_then(|w| role::chain(w).find(|w| w.top(|_| ()).is_some()));
+        let toplevel = |w| role::chain(w).find(|w| w.top(|_| ()).is_some());
+        let given = spec.parent.and_then(|w| self.window(w.id())).and_then(toplevel);
+        let window = given.or_else(|| self.typed_into().and_then(toplevel));
         let exported = self
             .link()
             .zip(window.and_then(|w| w.surface()))
