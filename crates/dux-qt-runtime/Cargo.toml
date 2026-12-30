@@ -85,6 +85,7 @@ required-features = ["native"]
 
 [[example]]
 name = "native-shell"
+test = true
 path = "../../examples/native/shell/main.rs"
 required-features = ["native"]
 
