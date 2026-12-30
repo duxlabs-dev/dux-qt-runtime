@@ -1,18 +1,6 @@
-# related repos
-/docs
-/examples
-
-# build files
-/result
-/build/
-/compile_commands.json
-
-# clangd
-/.cache
-
-# direnv
-/.envrc
-/.direnv/
-
-# build logs
-build-*.log
+target/
+.DS_Store
+fuzz/corpus/
+fuzz/artifacts/
+fuzz/coverage/
+__pycache__/
