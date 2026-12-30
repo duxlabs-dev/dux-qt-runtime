@@ -91,18 +91,7 @@ fn call_own<'a>(ctx: &mut HostCtx<'a>, o: &Obj, name: Atom, args: Args<'a>) -> J
     // Qt converts to a signed 32-bit millisecond delay before
     // deciding whether to post the deletion or start a timer.
     let arg = args.get(0);
-    let wait = if arg.is_undefined() {
-        0
-    } else {
-        let n = if let Some(n) = arg.as_f64() {
-            n
-        } else {
-            let js = o.engine().js();
-            let f = js.0.helpers.get().and_then(|h| ctx.get_root(h.number.root())).unwrap_or(Val::undefined());
-            ctx.call(f, Val::undefined(), &[arg])?.as_f64().unwrap_or(0.)
-        };
-        crate::coerce::to_int32(n)
-    };
+    let wait = if arg.is_undefined() { 0 } else { crate::coerce::to_int32(o.engine().js().to_number(ctx, arg)?) };
     ctx.with_reentry(|| o.destroy_after(wait));
     Ok(Val::undefined())
 }
@@ -1010,6 +999,21 @@ impl Js {
     fn help<'a>(&self, ctx: &mut HostCtx<'a>, f: impl Fn(&Helpers) -> &Pinned, args: &[Val<'a>]) -> Val<'a> {
         let Some(f) = self.0.helpers.get().and_then(|h| ctx.get_root(f(h).root())) else { return Val::undefined() };
         ctx.call(f, Val::undefined(), args).unwrap_or_else(|_| Val::undefined())
+    }
+
+    /// `Number(v)`, which can run code that throws.
+    fn to_number<'a>(&self, ctx: &mut HostCtx<'a>, v: Val<'a>) -> Js2<'a, f64> {
+        if let Some(n) = v.as_f64() {
+            return Ok(n);
+        }
+        let f = self.0.helpers.get().and_then(|h| ctx.get_root(h.number.root())).unwrap_or(Val::undefined());
+        Ok(ctx.call(f, Val::undefined(), &[v])?.as_f64().unwrap_or(f64::NAN))
+    }
+
+    /// `None` for what can't be the length of a list.
+    fn to_length<'a>(&self, ctx: &mut HostCtx<'a>, v: Val<'a>) -> Js2<'a, Option<usize>> {
+        let n = self.to_number(ctx, v)?;
+        Ok((n >= 0. && n.fract() == 0. && n <= f64::from(i32::MAX)).then_some(n as usize))
     }
 
     fn on_module(&self, f: impl Fn(&Helpers) -> &Pinned, args: &[Value]) -> Result<Value, Error> {
@@ -2057,9 +2061,14 @@ impl Js {
     fn warn_of_void<'a>(&self, ctx: &mut HostCtx<'a>, e: &Engine, v: Val<'a>) {
         let text = self.help(ctx, |h| &h.text, &[v]);
         let text = ctx.text(text).unwrap_or_default().into_owned();
-        let mut error = Error::new(format!(
+        let error = Error::new(format!(
             "{text} should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt."
         ));
+        self.warn_here(ctx, e, error);
+    }
+
+    /// Warns with the line that is running.
+    fn warn_here(&self, ctx: &mut HostCtx, e: &Engine, mut error: Error) {
         if let Some((_, place)) = crate::console::frames(&self.stack(ctx)).next()
             && let Some((url, line)) = place.rsplit_once(':')
         {
@@ -2792,14 +2801,19 @@ impl HostClass for Bridge {
             // Lost outside of strict code, as with any function.
             Kind::Function => Ok(name == known::NAME || name == known::LENGTH),
             Kind::List if name == known::LENGTH => {
-                let len = value.as_f64().unwrap_or(0.0) as usize;
                 let Some(l) = js.0.lists.get(handle) else { return Ok(false) };
+                let Some(len) = js.to_length(ctx, value)? else {
+                    return Err(js.throw(ctx, &Error::new("RangeError: Invalid list length.")));
+                };
                 ctx.with_reentry(|| edit_list(&l, |v| v.truncate(len)));
                 Ok(true)
             }
             Kind::Seq if name == known::LENGTH => {
-                let len = value.as_f64().unwrap_or(0.0) as usize;
                 let Some(s) = js.0.seqs.get(handle) else { return Ok(false) };
+                let Some(len) = js.to_length(ctx, value)? else {
+                    js.warn_here(ctx, &js.engine(), Error::new("Index out of range during length set"));
+                    return Ok(true);
+                };
                 let blank = s.blank();
                 let r = ctx.with_reentry(|| s.edit(&js.engine(), |v, _| v.resize(len, blank)));
                 r.map(|()| true).map_err(|e| js.throw(ctx, &e))

@@ -1,0 +1,50 @@
+string 2
+ numbers 2
+ items 2
+string 
+ numbers 0
+ items 0
+string x
+W file:///conformance/js/list_length.qml:10: Index out of range during length set
+ numbers 3
+ items RangeError: Invalid list length.
+number -1
+W file:///conformance/js/list_length.qml:10: Index out of range during length set
+ numbers 3
+ items RangeError: Invalid list length.
+number -0.5
+W file:///conformance/js/list_length.qml:10: Index out of range during length set
+ numbers 3
+ items RangeError: Invalid list length.
+number 1.5
+W file:///conformance/js/list_length.qml:10: Index out of range during length set
+ numbers 3
+ items RangeError: Invalid list length.
+number NaN
+W file:///conformance/js/list_length.qml:10: Index out of range during length set
+ numbers 3
+ items RangeError: Invalid list length.
+object null
+ numbers 0
+ items 0
+undefined undefined
+W file:///conformance/js/list_length.qml:10: Index out of range during length set
+ numbers 3
+ items RangeError: Invalid list length.
+boolean true
+ numbers 1
+ items 1
+object [object Object]
+W file:///conformance/js/list_length.qml:10: Index out of range during length set
+ numbers 3
+ items RangeError: Invalid list length.
+object 2
+ numbers 2
+ items 2
+object [object Object]
+ numbers 1
+ items 1
+number 0
+ numbers 0
+ items 0
+Error: mine
