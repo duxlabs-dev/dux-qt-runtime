@@ -93,9 +93,9 @@ def prepare(ref, work, app):
     folder = work / app
     shutil.copytree(source, folder, ignore=lambda d, _: ["DCommon"] if Path(d) == source else [])
     common = source / "DCommon"
-    if not common.is_dir() and name == "files":
+    if not (common / "Common").is_dir() and name == "files":
         common = ref / "dux-files-recursive/quickshell/DCommon"
-    if not common.is_dir():
+    if not (common / "Common").is_dir():
         common = ref / "dux-qml-common/DCommon"
     shutil.copytree(common, folder / "DCommon")
     instrument(folder)

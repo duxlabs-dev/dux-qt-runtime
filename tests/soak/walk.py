@@ -67,7 +67,7 @@ def drive(opts, stage):
     opts.config = stage.config = stage.dir / "config"
     source = REF / f"dux-{opts.name}" / "quickshell"
     common = source / "DCommon"
-    if not common.is_dir():
+    if not (common / "Common").is_dir():
         common = REF / "dux-qml-common/DCommon"
     shutil.copytree(source, stage.config, ignore=lambda path, _: ["DCommon"] if Path(path) == source else [])
     shutil.copytree(common, stage.config / "DCommon")
