@@ -3,6 +3,7 @@ import argparse
 import os
 from statistics import median
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from pathlib import Path
 import re
 import shutil
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 TARGETS = """control-center notifications clipboard dash battery launcher color-picker
@@ -175,48 +177,31 @@ def timings(work, rounds):
         print(f"| {t} | " + " | ".join(cells) + " |")
 
 
-def capture(app, binary, config, log, cpu="", rounds="6"):
-    if cpu == "keyboard":
-        from keyboard import trial
-        return trial(binary, config, log, rounds)
-    phase = "startup" if app == "shell" else "window"
+@contextmanager
+def running(binary, config, log, phase, seconds=90, env=None):
+    """The program once it has loaded. Each line of the log starts with the phase it came in."""
     ready = threading.Event()
-    proc = subprocess.Popen([binary, "--no-color", "-p", config], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    proc = subprocess.Popen([binary, "--no-color", "-p", config], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            env=env)
+    program = SimpleNamespace(proc=proc, phase=phase, loaded=False)
 
     def drain():
-        with open(log, "wb") as output:
+        with proc.stdout, open(log, "wb") as output:
             for line in proc.stdout:
-                output.write(phase.encode() + b" " + line)
+                output.write(program.phase.encode() + b" " + line)
                 if b"Configuration Loaded" in line:
+                    program.loaded = True
                     ready.set()
         ready.set()
-
-    def call(*args):
-        subprocess.run([binary, "ipc", "--pid", str(proc.pid), "call", *args], check=True,
-                       timeout=25, stdout=sys.stderr)
 
     reader = threading.Thread(target=drain)
     reader.start()
     try:
-        if not ready.wait(90) or proc.poll() is not None:
+        if not ready.wait(seconds) or not program.loaded or proc.poll() is not None:
             raise RuntimeError(f"load failed, see {log}")
-        if cpu:
-            measure(proc, call, cpu, log, rounds)
-        elif app == "shell":
-            time.sleep(9)
-            for target in TARGETS:
-                phase = target
-                call(*command(target, True))
-                time.sleep(.95 if target == "settings" else 1.2)
-                phase = "close"
-                call(*command(target, False))
-                time.sleep(.85)
-        elif app == "files":
-            time.sleep(6)
-        elif proc.wait(60):
-            raise RuntimeError(f"calendar failed, see {log}")
+        yield program
     finally:
-        phase = "end"
+        program.phase = "end"
         if proc.poll() is None:
             proc.terminate()
             try:
@@ -225,6 +210,35 @@ def capture(app, binary, config, log, cpu="", rounds="6"):
                 proc.kill()
                 proc.wait()
         reader.join()
+
+
+def capture(app, binary, config, log, cpu="", rounds="6"):
+    if cpu == "keyboard":
+        from keyboard import trial
+        return trial(binary, config, log, rounds)
+    phase = "startup" if app == "shell" else "window"
+    with running(binary, config, log, phase) as program:
+        proc = program.proc
+
+        def call(*args):
+            subprocess.run([binary, "ipc", "--pid", str(proc.pid), "call", *args], check=True,
+                           timeout=25, stdout=sys.stderr)
+
+        if cpu:
+            measure(proc, call, cpu, log, rounds)
+        elif app == "shell":
+            time.sleep(9)
+            for target in TARGETS:
+                program.phase = target
+                call(*command(target, True))
+                time.sleep(.95 if target == "settings" else 1.2)
+                program.phase = "close"
+                call(*command(target, False))
+                time.sleep(.85)
+        elif app == "files":
+            time.sleep(6)
+        elif proc.wait(60):
+            raise RuntimeError(f"calendar failed, see {log}")
 
 
 def read(path, app):

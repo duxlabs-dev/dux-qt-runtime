@@ -6,10 +6,11 @@ import re
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 
-from run import HERE, command
+from run import HERE, command, running
+
+FIELDS = ("notepad", "workspace-rename", "clipboard", "spotlight", "spotlight-bar")
 
 
 def instrument(shell):
@@ -49,27 +50,12 @@ def trial(binary, config, log, wtype):
 
 
 def probe(binary, config, log, wtype):
-    ready = threading.Event()
-    phase = "startup"
-    proc = subprocess.Popen([binary, "--no-color", "-p", config], stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, env=dict(os.environ, WAYLAND_DEBUG="client"))
-
-    def drain():
-        with open(log, "wb") as out:
-            for line in proc.stdout:
-                out.write(phase.encode() + b" " + line)
-                if b"Configuration Loaded" in line:
-                    ready.set()
-
-    reader = threading.Thread(target=drain)
-    reader.start()
-    try:
-        if not ready.wait(45):
-            raise RuntimeError(f"startup failed, see {log}")
+    env = dict(os.environ, WAYLAND_DEBUG="client")
+    with running(binary, config, log, "startup", seconds=45, env=env) as program:
         time.sleep(4)
-        for target in ("notepad", "workspace-rename", "clipboard", "spotlight", "spotlight-bar"):
-            phase = target
-            ipc = [binary, "ipc", "--pid", str(proc.pid), "call"]
+        for target in FIELDS:
+            program.phase = target
+            ipc = [binary, "ipc", "--pid", str(program.proc.pid), "call"]
             subprocess.run(ipc + list(command(target, True)), check=True, stdout=subprocess.DEVNULL, timeout=25)
             subprocess.run([wtype, "-d", "55", "abc"], check=True)
             time.sleep(.55)
@@ -81,16 +67,8 @@ def probe(binary, config, log, wtype):
             time.sleep(.25)
             subprocess.run(ipc + list(command(target, False)), check=True, stdout=subprocess.DEVNULL, timeout=25)
             time.sleep(.7)
-    finally:
-        proc.terminate()
-        try:
-            proc.wait(8)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
-        reader.join()
     lines = Path(log).read_text(errors="replace").splitlines()
-    for target in ("notepad", "workspace-rename", "clipboard", "spotlight", "spotlight-bar"):
+    for target in FIELDS:
         group = [s for s in lines if s.startswith(target + " ")]
         down = sum(bool(re.search(r"wl_keyboard[@#]\d+\.key\(.*?, 1\)", s)) for s in group)
         typed = [s.split("qml: TYPED ")[1] for s in group if "qml: TYPED " in s and s.endswith("xyz")]
