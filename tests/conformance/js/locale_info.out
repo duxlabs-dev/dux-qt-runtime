@@ -1,0 +1,40 @@
+C
+["C","","",""]
+1 [1,2,3,4,5] 0 0 AM PM
+. , 0 - + % e
+ar_EG
+["ar_EG","العربية","مصر","مصر"]
+6 [1,2,3,4,0] 0 1 ص م
+٫ ٬ ٠ ؜- ؜+ ٪؜ أس
+de_DE
+["de_DE","Deutsch","Deutschland","Deutschland"]
+1 [1,2,3,4,5] 0 0 AM PM
+, . 0 - + % E
+en_GB
+["en_GB","British English","United Kingdom","United Kingdom"]
+1 [1,2,3,4,5] 2 0 am pm
+. , 0 - + % E
+en_US
+["en_US","American English","United States","United States"]
+0 [1,2,3,4,5] 1 0 AM PM
+. , 0 - + % E
+fr_FR
+["fr_FR","français","France","France"]
+1 [1,2,3,4,5] 0 0 AM PM
+,   0 - + % E
+he_IL
+["he_IL","עברית","ישראל","ישראל"]
+0 [1,2,3,4,0] 0 1 AM PM
+. , 0 ‎- ‎+ % E
+ja_JP
+["ja_JP","日本語","日本","日本"]
+0 [1,2,3,4,5] 0 0 午前 午後
+. , 0 - + % E
+pt_BR
+["pt_BR","português","Brasil","Brasil"]
+0 [1,2,3,4,5] 0 0 AM PM
+, . 0 - + % E
+zh_CN
+["zh_CN","简体中文","中国","中国"]
+1 [1,2,3,4,5] 0 0 上午 下午
+. , 0 - + % E

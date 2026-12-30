@@ -1,0 +1,72 @@
+28 Sun Sep 9 01:46:40 2001 GMT
+28 Sun Sep 9 01:46:40 2001 GMT
+28 Sun Sep 9 01:46:40 2001 GMT
+28 Sun Sep 9 2001
+28 01:46:40
+28 September 9, 2001 1:46:40 AM +0000
+28 September 9, 2001
+28 1:46:40 AM GMT
+28 2001-09-09T01:46:40.000Z
+28 101
+28 936841600000
+28 1000000000000
+28 NaN
+28 Sun Apr 24 22:13:20 1938 GMT
+28 Sun Apr 24 22:13:20 1938 GMT
+28 Sun Apr 24 22:13:20 1938 GMT
+28 Sun Apr 24 1938
+28 22:13:20
+28 April 24, 1938 10:13:20 PM +0000
+28 April 24, 1938
+28 10:13:20 PM GMT
+28 1938-04-24T22:13:20.000Z
+28 38
+28 924992000000
+28 988150400000
+28 NaN
+28 Thu Jan 1 00:00:00 1970 GMT
+28 Thu Jan 1 00:00:00 1970 GMT
+28 Thu Jan 1 00:00:00 1970 GMT
+28 Thu Jan 1 1970
+28 00:00:00
+28 January 1, 1970 12:00:00 AM +0000
+28 January 1, 1970
+28 12:00:00 AM GMT
+28 1970-01-01T00:00:00.000Z
+28 70
+28 915148800000
+28 978307200000
+28 NaN
+28 []
+28 0
+28 []
+28 true
+28 [a,b]
+28 ab
+28 []
+28 Symbol(x)
+! TypeError: Value is null and could not be converted to an object
+! TypeError: Value is null and could not be converted to an object
+! TypeError: Value is undefined and could not be converted to an object
+! TypeError: Value is undefined and could not be converted to an object
+28 []
+28 NaN
+28 []
+28 function() { [native code] }
+28 [undefined,undefined]
+28 [object Object]
+! SyntaxError: JSON.parse: Parse error
+! SyntaxError: JSON.parse: Parse error
+28 1
+! SyntaxError: JSON.parse: Parse error
+28 [3]
+28 null
+! SyntaxError: JSON.parse: Parse error
+28 true
+28 5
+! SyntaxError: JSON.parse: Parse error
+! SyntaxError: JSON.parse: Parse error
+28 7
+28 [-1,-1,false,0,false,-1,-1]
+28 [0,1,true,0,true,1,0]
+28 [-1,-1,false,-1,false,-1,-1]

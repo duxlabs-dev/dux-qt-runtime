@@ -1,0 +1,50 @@
+C
+dddd, d MMMM yyyy HH:mm:ss t dddd, d MMMM yyyy HH:mm:ss t
+dddd, d MMMM yyyy HH:mm:ss t dddd, d MMMM yyyy HH:mm:ss t
+d MM yyyy HH:mm d MM yyyy HH:mm
+d MM yyyy HH:mm d MM yyyy HH:mm
+ar_EG
+dddd، d MMMM yyyy h:mm:ss Ap tttt dddd، d MMMM yyyy h:mm:ss Ap tttt
+dddd، d MMMM yyyy h:mm:ss Ap tttt dddd، d MMMM yyyy h:mm:ss Ap tttt
+d‏/M‏/yyyy h:mm Ap d‏/M‏/yyyy h:mm Ap
+d‏/M‏/yyyy h:mm Ap d‏/M‏/yyyy h:mm Ap
+de_DE
+dddd, d. MMMM yyyy HH:mm:ss tttt dddd, d. MMMM yyyy HH:mm:ss tttt
+dddd, d. MMMM yyyy HH:mm:ss tttt dddd, d. MMMM yyyy HH:mm:ss tttt
+dd.MM.yy HH:mm dd.MM.yy HH:mm
+dd.MM.yy HH:mm dd.MM.yy HH:mm
+en_GB
+dddd, d MMMM yyyy HH:mm:ss tttt dddd, d MMMM yyyy HH:mm:ss tttt
+dddd, d MMMM yyyy HH:mm:ss tttt dddd, d MMMM yyyy HH:mm:ss tttt
+dd/MM/yyyy HH:mm dd/MM/yyyy HH:mm
+dd/MM/yyyy HH:mm dd/MM/yyyy HH:mm
+en_US
+dddd, MMMM d, yyyy h:mm:ss Ap tttt dddd, MMMM d, yyyy h:mm:ss Ap tttt
+dddd, MMMM d, yyyy h:mm:ss Ap tttt dddd, MMMM d, yyyy h:mm:ss Ap tttt
+M/d/yy h:mm Ap M/d/yy h:mm Ap
+M/d/yy h:mm Ap M/d/yy h:mm Ap
+fr_FR
+dddd d MMMM yyyy HH:mm:ss tttt dddd d MMMM yyyy HH:mm:ss tttt
+dddd d MMMM yyyy HH:mm:ss tttt dddd d MMMM yyyy HH:mm:ss tttt
+dd/MM/yyyy HH:mm dd/MM/yyyy HH:mm
+dd/MM/yyyy HH:mm dd/MM/yyyy HH:mm
+he_IL
+dddd, d בMMMM yyyy H:mm:ss tttt dddd, d בMMMM yyyy H:mm:ss tttt
+dddd, d בMMMM yyyy H:mm:ss tttt dddd, d בMMMM yyyy H:mm:ss tttt
+d.M.yyyy H:mm d.M.yyyy H:mm
+d.M.yyyy H:mm d.M.yyyy H:mm
+ja_JP
+yyyy年M月d日dddd H時mm分ss秒 tttt yyyy年M月d日dddd H時mm分ss秒 tttt
+yyyy年M月d日dddd H時mm分ss秒 tttt yyyy年M月d日dddd H時mm分ss秒 tttt
+yyyy/MM/dd H:mm yyyy/MM/dd H:mm
+yyyy/MM/dd H:mm yyyy/MM/dd H:mm
+pt_BR
+dddd, d 'de' MMMM 'de' yyyy HH:mm:ss tttt dddd, d 'de' MMMM 'de' yyyy HH:mm:ss tttt
+dddd, d 'de' MMMM 'de' yyyy HH:mm:ss tttt dddd, d 'de' MMMM 'de' yyyy HH:mm:ss tttt
+dd/MM/yyyy HH:mm dd/MM/yyyy HH:mm
+dd/MM/yyyy HH:mm dd/MM/yyyy HH:mm
+zh_CN
+yyyy年M月d日dddd tttt HH:mm:ss yyyy年M月d日dddd tttt HH:mm:ss
+yyyy年M月d日dddd tttt HH:mm:ss yyyy年M月d日dddd tttt HH:mm:ss
+yyyy/M/d HH:mm yyyy/M/d HH:mm
+yyyy/M/d HH:mm yyyy/M/d HH:mm
