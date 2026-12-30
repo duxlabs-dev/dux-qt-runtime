@@ -1330,9 +1330,9 @@ impl Face {
                 return (-self.bearings(glyph).1).max(0);
             }
             let whole = |v: f32| (v * 64.0).round() / 64.0;
-            let right = if self.oblique && cfg!(not(target_vendor = "apple")) {
-                // Qt draws at 12 degrees there, and measures the upright glyph's box leaning by three eighths, after
-                // FreeType fitted its height to whole pixels.
+            let right = if self.oblique {
+                // Qt draws at 12 degrees but measures the upright box leaning by three eighths
+                // after FreeType fits its height to whole pixels.
                 self.leaning(glyph, 0.0)
                     .map_or(0.0, |b| (whole(b[2]).ceil() + (-b[1] * self.fitting()).round() * 0.375).ceil())
             } else {

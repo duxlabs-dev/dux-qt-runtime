@@ -205,7 +205,8 @@ fn compare(sets: &[&str], what: &str, keep: impl Fn(&str, &str, &str) -> bool) {
                 }
             }
             if !off.is_empty() {
-                report.0.push(format!("{line}: {} {} {:?}: {}", f[0], f[1], f[2], off.join(", ")));
+                let rules = t.fonts.borrow().rules;
+                report.0.push(format!("{rules:?} {line}: {} {} {:?}: {}", f[0], f[1], f[2], off.join(", ")));
             }
         }
     }
@@ -822,11 +823,11 @@ fn wrapping() {
 #[test]
 fn weights_and_axes() {
     let plain = |f: &str, _: &str, _: &str| {
-        !f.contains("italic") && (f.contains("weight") || f.contains("axes")) && !f.contains("Symbols")
+        (f.contains("italic") || f.contains("weight") || f.contains("axes")) && !f.contains("Symbols")
     };
     compare(&[ALL, MAC_ALL], "weights", plain);
     compare(&[STATIC, MAC_STATIC], "static weights", move |f, o, t| plain(f, o, t) && f.contains("weight"));
-    compare(&[VAR, MAC_VAR], "axes", |f, _, _| f.contains("axes"));
+    compare(&[VAR, MAC_VAR], "axes", |f, _, _| f.contains("axes") || f.ends_with("weight:400"));
 }
 
 #[test]
@@ -1393,7 +1394,8 @@ fn native_text_drawn_again_comes_out_the_same() {
                 *a = [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])];
             }
             assert_eq!(out, anew, "{step}");
-            if let (Some(a), Some(all)) = (area, again.area) {
+            if let Some(a) = area {
+                let all = again.area.expect("bounds of native glyphs");
                 assert!(all[0] <= a[0] && all[1] <= a[1] && all[2] >= a[2] && all[3] >= a[3], "{a:?} in {all:?}");
             }
         }
