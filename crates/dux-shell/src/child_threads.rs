@@ -140,7 +140,8 @@ impl Child {
             let (shared, tell) = (shared.clone(), tell.clone());
             thread::Builder::new().name("child's output".into()).spawn(move || shared.read(i, pipe, &*tell))?;
         }
-        thread::Builder::new().name("child's end".into()).spawn(move || {
+        let waiter = if cfg!(target_os = "linux") { format!("wait {id}") } else { "child's end".into() };
+        thread::Builder::new().name(waiter).spawn(move || {
             wait_for_end();
             let status = lock(&shared.child).as_mut().and_then(|c| c.try_wait().ok().flatten());
             shared.close_output();
@@ -215,16 +216,20 @@ mod tests {
         for pipe in [Stdio::piped, Stdio::null] {
             let (child, events) = run("exec sleep 60", pipe);
             thread::sleep(Duration::from_secs(1));
-            let wakes: u32 = std::fs::read_dir("/proc/self/task")
+            let waiter = format!("wait {}", child.id());
+            let task = std::fs::read_dir("/proc/self/task")
                 .unwrap()
                 .flatten()
-                .filter(|t| std::fs::read_to_string(t.path().join("comm")).is_ok_and(|n| n.trim() == "child's end"))
-                .filter_map(|t| std::fs::read_to_string(t.path().join("status")).ok())
-                .filter_map(|s| {
-                    s.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:")?.trim().parse::<u32>().ok())
-                })
-                .sum();
-            // Those of the other test end by themselves.
+                .find(|t| std::fs::read_to_string(t.path().join("comm")).is_ok_and(|n| n.trim() == waiter))
+                .expect("child waiter");
+            let status = std::fs::read_to_string(task.path().join("status")).unwrap();
+            let wakes: u32 = status
+                .lines()
+                .find_map(|l| l.strip_prefix("voluntary_ctxt_switches:"))
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
             assert!(wakes < 5, "{wakes} times in a second");
             drop(child);
             assert!(matches!(events.iter().last(), Some(Event::Ended(_))));
