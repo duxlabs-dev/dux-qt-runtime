@@ -1,0 +1,30 @@
+-- inserted
+left 2 2 2 2 index 1 0 0
+ items true true true true true
+changed 2 2 2 2 index 1 0 0
+ items true true true true true
+-- removed
+left 2 2 2 2 index 1 0 0
+ items true true true true true
+changed 2 2 2 2 index 1 0 0
+ items true true true true true
+-- cleared
+left 2 2 2 2 index 1 0 0
+ items true true true true true
+changed 2 2 2 2 index 1 0 0
+ items true true true true true
+-- moved
+left 2 2 2 2 index 1 0 0
+ items true true true true true
+changed 2 2 2 2 index 1 0 0
+ items true true true true true
+-- objects removed
+left 2 2 2 2 index 1 0 0
+ items true true true true true
+changed 2 2 2 2 index 1 0 0
+ items true true true true true
+-- objects added
+left 2 2 2 2 index 1 0 0
+ items true true true true true
+changed 2 2 2 2 index 1 0 0
+ items true true true true true

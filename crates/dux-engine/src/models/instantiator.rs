@@ -8,7 +8,7 @@ use crate::class;
 use crate::incubate::Mode;
 use crate::model::Change;
 use crate::models::access::{Access, Shared};
-use crate::models::delegates::{self, Event, Instances};
+use crate::models::delegates::{self, Event, Instances, ModelSource};
 use crate::object::Obj;
 use crate::types::{Native, Slot};
 use crate::value::Value;
@@ -38,10 +38,9 @@ class! {
 }
 
 struct State {
-    source: RefCell<Rc<dyn Instances>>,
+    models: ModelSource,
     own: delegates::Delegates,
     access: Shared,
-    listener: delegates::Listener,
     /// By row. Empty where one is still being made.
     objects: RefCell<Vec<Option<Obj>>>,
     /// Being filled: `count` is told once, at the end.
@@ -59,19 +58,17 @@ impl State {
             }
         });
         let own = delegates::Delegates::new(o);
-        own.watch(&listener);
         Self {
-            source: RefCell::new(Rc::new(own.clone())),
+            models: ModelSource::new(&own, listener),
             own,
             access: Shared::new(instantiator::ACCESS),
-            listener,
             objects: RefCell::default(),
             filling: Cell::new(false),
         }
     }
 
     fn source(&self) -> Rc<dyn Instances> {
-        self.source.borrow().clone()
+        self.models.get()
     }
 
     fn heard(&self, o: &Obj, e: &Event<'_>) {
@@ -200,15 +197,8 @@ impl State {
 
     fn take_model(&self, o: &Obj) {
         let v = o.get(instantiator::MODEL);
-        self.own.set_model(&v);
         self.access.follow(o, &v, &self.own);
-        *self.source.borrow_mut() = match v.as_object().and_then(|m| m.as_instances()) {
-            Some(s) => {
-                s.watch(&self.listener);
-                s
-            }
-            None => Rc::new(self.own.clone()),
-        };
+        self.models.take(&v);
     }
 }
 

@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use dux_engine::model::Change;
 use dux_engine::models::access::{Access, Shared};
-use dux_engine::models::delegates::{Delegates, Event, Instances, Listener};
+use dux_engine::models::delegates::{Delegates, Event, Instances, Listener, ModelSource};
 use dux_engine::{Engine, Mode, Native, Obj, Slot, Value, class};
 
 use crate::item::{self, ITEM, is_item, parent_item, place, set_parent_item};
@@ -33,11 +33,9 @@ class! {
 }
 
 struct State {
-    /// The items' source: `own`, or a model that has or makes them itself.
-    source: RefCell<Rc<dyn Instances>>,
+    models: ModelSource,
     own: Delegates,
     access: Shared,
-    listener: Listener,
     /// By row. Empty where one is still being made, or is no item.
     items: RefCell<Vec<Option<Obj>>>,
     refused: Cell<bool>,
@@ -54,19 +52,17 @@ impl State {
             }
         });
         let own = Delegates::new(o);
-        own.watch(&listener);
         Self {
-            source: RefCell::new(Rc::new(own.clone())),
+            models: ModelSource::new(&own, listener),
             own,
             access: Shared::new(repeater::ACCESS),
-            listener,
             items: RefCell::default(),
             refused: Cell::new(false),
         }
     }
 
     fn source(&self) -> Rc<dyn Instances> {
-        self.source.borrow().clone()
+        self.models.get()
     }
 
     fn heard(&self, o: &Obj, e: &Event<'_>) {
@@ -243,16 +239,8 @@ impl State {
 
     fn take_model(&self, o: &Obj) {
         let v = o.get(repeater::MODEL);
-        let shared = v.as_object().and_then(|m| m.as_instances());
-        self.own.set_model(if shared.is_some() { &Value::Null } else { &v });
         self.access.follow(o, &v, &self.own);
-        *self.source.borrow_mut() = match shared {
-            Some(s) => {
-                s.watch(&self.listener);
-                s
-            }
-            None => Rc::new(self.own.clone()),
-        };
+        self.models.take(&v);
     }
 
     fn take_delegate(&self, o: &Obj) {

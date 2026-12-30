@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use dux_engine::builtin::{self, QT_OBJECT};
 use dux_engine::model::Change;
 use dux_engine::models::access::{Access, Shared};
-use dux_engine::models::delegates::{Delegates, Event, Instances, Listener, moved};
+use dux_engine::models::delegates::{Delegates, Event, Instances, Listener, ModelSource, moved};
 use dux_engine::{Mode, Native, Obj, Slot, Value, class};
 use dux_scene::{KeyEvent, Point, Rect};
 use smallvec::SmallVec;
@@ -269,8 +269,7 @@ pub struct State {
     track: Track,
     own: Delegates,
     access: Shared,
-    source: RefCell<Rc<dyn Instances>>,
-    listener: Listener,
+    models: ModelSource,
     /// The rows with items for being near, in order and without a gap.
     rows: RefCell<Vec<Rc<Shown>>>,
     /// The row that would come first and its place, while there are none.
@@ -478,13 +477,11 @@ impl State {
                 }
             });
         });
-        own.watch(&listener);
         Self {
             track: Track::default(),
-            source: RefCell::new(Rc::new(own.clone())),
+            models: ModelSource::new(&own, listener),
             own,
             access: Shared::new(view::ACCESS),
-            listener,
             rows: RefCell::default(),
             base: Cell::default(),
             average: Cell::new(100.0),
@@ -524,7 +521,7 @@ impl State {
     }
 
     pub fn source(&self) -> Rc<dyn Instances> {
-        self.source.borrow().clone()
+        self.models.get()
     }
 
     pub fn shown(&self) -> Vec<Rc<Shown>> {
@@ -2174,21 +2171,13 @@ impl State {
 
     fn take_model(&self, o: &Obj) {
         let v = o.get(view::MODEL);
-        let shared = v.as_object().and_then(|m| m.as_instances());
-        self.own.set_model(if shared.is_some() { &Value::Null } else { &v });
         self.access.follow(o, &v, &self.own);
+        let shared = self.models.take(&v);
         self.shared.set(shared.is_some());
-        *self.source.borrow_mut() = match shared {
-            Some(s) => {
-                s.watch(&self.listener);
-                // A model that has a delegate gives it to the view, and takes another from it.
-                if let Some(d) = s.delegate() {
-                    o.set_quiet(view::DELEGATE, d);
-                }
-                s
-            }
-            None => Rc::new(self.own.clone()),
-        };
+        // A model that has a delegate gives it to the view, and takes another from it.
+        if let Some(d) = shared.and_then(|s| s.delegate()) {
+            o.set_quiet(view::DELEGATE, d);
+        }
     }
 
     /// The model has other rows now. Shows them from the start, or from where the current one is in sight.
@@ -2220,8 +2209,7 @@ impl State {
         self.clear(o);
         self.replacing.set(false);
         // Scrolls back before there is anything new to show.
-        self.own.set_model(&Value::Null);
-        *self.source.borrow_mut() = Rc::new(self.own.clone());
+        self.models.take(&Value::Null);
         self.shared.set(false);
         self.to_start(o);
         o.set_quiet(view::MODEL, v);

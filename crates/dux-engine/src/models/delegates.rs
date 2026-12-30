@@ -76,9 +76,54 @@ impl Listeners {
 
     pub fn tell(&self, e: &Event<'_>) {
         self.0.borrow_mut().retain(|l| l.strong_count() > 0);
-        let all: smallvec::SmallVec<[_; 2]> = self.0.borrow().iter().filter_map(Weak::upgrade).collect();
-        all.iter().for_each(|l| l(e));
+        let all: smallvec::SmallVec<[_; 2]> = self.0.borrow().iter().cloned().collect();
+        // One that is told first can end another's listening.
+        all.iter().filter_map(Weak::upgrade).for_each(|l| l(e));
     }
+}
+
+/// Where a view's items come from: its own delegates, or a model that has or makes them itself. That one is only heard
+/// while the view shows it.
+pub struct ModelSource {
+    own: Delegates,
+    listener: Listener,
+    shown: RefCell<Rc<dyn Instances>>,
+    heard: RefCell<Option<(Obj, Listener)>>,
+}
+
+impl ModelSource {
+    pub fn new(own: &Delegates, listener: Listener) -> Self {
+        own.watch(&listener);
+        Self { own: own.clone(), listener, shown: RefCell::new(Rc::new(own.clone())), heard: RefCell::default() }
+    }
+
+    pub fn get(&self) -> Rc<dyn Instances> {
+        self.shown.borrow().clone()
+    }
+
+    /// The view has let go of the items of the last model before. Returns the new one if it isn't `own`.
+    pub fn take(&self, model: &Value) -> Option<Rc<dyn Instances>> {
+        let shared = model.as_object().and_then(|m| Some((m.as_instances()?, m)));
+        let Some((shown, model)) = shared else {
+            self.own.set_model(model);
+            self.heard.take();
+            self.shown.replace(Rc::new(self.own.clone()));
+            return None;
+        };
+        self.own.set_model(&Value::Null);
+        // A view that takes the same one again keeps its turn among the listeners.
+        let same = self.heard.take().filter(|(m, _)| *m == model);
+        let listener = same.map_or_else(|| forward(&self.listener), |(_, l)| l);
+        shown.watch(&listener);
+        self.heard.replace(Some((model, listener)));
+        self.shown.replace(shown.clone());
+        Some(shown)
+    }
+}
+
+fn forward(l: &Listener) -> Listener {
+    let l = l.clone();
+    Rc::new(move |e| l(e))
 }
 
 /// What a `model` property was given.

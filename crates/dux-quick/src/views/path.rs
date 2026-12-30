@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use dux_engine::builtin::{self, QT_OBJECT};
 use dux_engine::model::Change;
-use dux_engine::models::delegates::{Delegates, Event, Instances, Listener, moved};
+use dux_engine::models::delegates::{Delegates, Event, Instances, Listener, ModelSource, moved};
 use dux_engine::types::{PropInfo, PropTy};
 use dux_engine::{Atom, Def, Engine, Mode, Native, Obj, Slot, Ty, Type, Value, WeakObj, class, flag, qt_api};
 use dux_scene::Point;
@@ -151,9 +151,8 @@ struct Press {
 }
 
 struct State {
+    models: ModelSource,
     own: Delegates,
-    source: RefCell<Rc<dyn Instances>>,
-    listener: Listener,
     items: RefCell<Vec<Rc<Shown>>>,
     /// Held apart from `items`: it stays when it leaves the path.
     current: RefCell<Option<Obj>>,
@@ -200,11 +199,9 @@ impl State {
             }
         });
         let own = Delegates::with_retirement(o, crate::scene::retire_row);
-        own.watch(&listener);
         Self {
-            source: RefCell::new(Rc::new(own.clone())),
+            models: ModelSource::new(&own, listener),
             own,
-            listener,
             items: RefCell::default(),
             current: RefCell::default(),
             count: Cell::default(),
@@ -220,7 +217,7 @@ impl State {
     }
 
     fn source(&self) -> Rc<dyn Instances> {
-        self.source.borrow().clone()
+        self.models.get()
     }
 
     fn count(&self) -> usize {
@@ -947,18 +944,9 @@ impl State {
 
     fn take_model(&self, o: &Obj) {
         let v = o.get(path_view::MODEL);
-        let shared = v.as_object().and_then(|m| m.as_instances());
-        self.own.set_model(if shared.is_some() { &Value::Null } else { &v });
-        *self.source.borrow_mut() = match shared {
-            Some(s) => {
-                s.watch(&self.listener);
-                if let Some(d) = s.delegate() {
-                    o.set_quiet(path_view::DELEGATE, d);
-                }
-                s
-            }
-            None => Rc::new(self.own.clone()),
-        };
+        if let Some(d) = self.models.take(&v).and_then(|s| s.delegate()) {
+            o.set_quiet(path_view::DELEGATE, d);
+        }
     }
 
     /// The offset for the current index, once there are other rows.
