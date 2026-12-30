@@ -259,7 +259,7 @@ class! {
         }
         methods{
             "createImageData"=>raster::create; "getImageData"=>raster::get; "putImageData"=>raster::put;
-            "text"=>|o,a|text_path(o,a,true);
+            "text"=>|o,a|text_path(o,a);
             "reset"=>reset; "save"=>save; "restore"=>restore;
             "beginPath"=>|o,_|{state(o).path.take();ok(o)};
             "closePath"=>|o,_|add(o,Element::Close);
@@ -795,11 +795,11 @@ fn measure(o: &Obj, a: &[Value]) -> R {
 }
 fn text(o: &Obj, a: &[Value], pen: bool) -> R {
     let saved = state(o).path.take();
-    let result = text_path(o, a, false).and_then(|_| draw_path(o, pen));
+    let result = text_path(o, a).and_then(|_| draw_path(o, pen));
     *state(o).path.borrow_mut() = saved;
     result
 }
-fn text_path(o: &Obj, a: &[Value], append: bool) -> R {
+fn text_path(o: &Obj, a: &[Value]) -> R {
     let Some(t) = host::text(o.engine()) else { return Err(Error::new("text engine unavailable")) };
     let f = font(o);
     let text = key(a);
@@ -818,8 +818,8 @@ fn text_path(o: &Obj, a: &[Value], append: bool) -> R {
         _ => metrics.ascent,
     };
     let mut p = t.outline(&text, &f);
-    let scale = if !append && num(a, 3) > 0. && width > num(a, 3) { num(a, 3) / width } else { 1. };
-    let m = Affine::translate(origin.x, origin.y + metrics.ascent).then_inner(Affine::scale(scale, 1.));
+    // Qt doesn't heed a width at most.
+    let m = Affine::translate(origin.x, origin.y + metrics.ascent);
     path::map(&mut p, state(o).matrix.get().then_inner(m));
     state(o).path.borrow_mut().0.extend(p.0);
     ok(o)
