@@ -4,3 +4,16 @@ fuzz/corpus/
 fuzz/artifacts/
 fuzz/coverage/
 __pycache__/
+
+# nix and direnv
+/result
+/.envrc
+/.direnv/
+
+# clangd
+/.cache/
+
+# left by the Qt build on master
+/build/
+/compile_commands.json
+/build-*.log
