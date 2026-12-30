@@ -109,7 +109,10 @@ class! {
     }
 }
 #[derive(Default)]
-struct Panel(Cell<bool>);
+struct Panel {
+    syncing: Cell<bool>,
+    releasing: Cell<bool>,
+}
 impl Native for Panel {
     fn begin(&self, o: &Obj) {
         // WlrLayershell and PanelWindow expose the same layer surface.
@@ -150,8 +153,10 @@ impl Native for Panel {
     fn changed(&self, o: &Obj, s: Slot, _: &Value) {
         match s {
             panel::ZONE => o.set(panel::MODE, 0),
-            panel::ABOVE if !self.0.get() => o.attached(&ATTACHED).set(attached::LAYER, if o.flag(s) { 2 } else { 1 }),
-            panel::FOCUSABLE if !self.0.get() => {
+            panel::ABOVE if !self.syncing.get() => {
+                o.attached(&ATTACHED).set(attached::LAYER, if o.flag(s) { 2 } else { 1 })
+            }
+            panel::FOCUSABLE if !self.syncing.get() => {
                 o.attached(&ATTACHED).set(attached::KEYBOARD, if o.flag(s) { 2 } else { 0 })
             }
             base::IMPLICIT_WIDTH | base::IMPLICIT_HEIGHT | panel::MODE => (),
@@ -165,13 +170,13 @@ impl Native for Options {
     fn changed(&self, a: &Obj, s: Slot, _: &Value) {
         let Some(o) = a.parent().filter(|p| p.is_class(&PANEL)) else { return };
         let panel = o.state::<Panel>().unwrap();
-        let old = panel.0.replace(true);
+        let old = panel.syncing.replace(true);
         match s {
             attached::LAYER => o.set(panel::ABOVE, a.num(s) > 1.),
             attached::KEYBOARD => o.set(panel::FOCUSABLE, a.num(s) != 0.),
             _ => (),
         }
-        panel.0.set(old);
+        panel.syncing.set(old);
         apply(&o)
     }
 }
@@ -196,22 +201,23 @@ fn apply(o: &Obj) {
     }
 }
 fn withdraw(o: &Obj) {
-    if let Some(w) = handle(o) {
-        let mut layer = spec(o);
-        if layer.keyboard == 2 {
-            layer.keyboard = 0;
-            w.set_layer(&layer);
-            restore(o)
-        }
+    // Restoring on the next engine turn can fold both changes into one commit.
+    if window::has_keyboard(o) && spec(o).keyboard == 2 {
+        o.state::<Panel>().unwrap().releasing.set(true);
+        apply(o)
     }
 }
-fn restore(o: &Obj) {
-    let weak = o.downgrade();
-    o.engine().later(move || {
-        if let Some(o) = weak.upgrade() {
-            apply(&o)
-        }
-    });
+pub(super) fn keyboard_left(o: &Obj) {
+    if let Some(panel) = o.state::<Panel>()
+        && panel.releasing.take()
+    {
+        apply(o)
+    }
+}
+pub(super) fn mapping_changed(o: &Obj) {
+    if o.is_class(&PANEL) && !o.attached(&ATTACHED).flag(attached::FOCUS) && config(o).render_control {
+        apply(o)
+    }
 }
 pub(super) fn spec(o: &Obj) -> LayerSpec {
     use geometry::margins::*;
@@ -238,9 +244,12 @@ pub(super) fn spec(o: &Obj) -> LayerSpec {
     };
     let opts = o.attached(&ATTACHED);
     let mut keyboard = opts.num(attached::KEYBOARD) as u32;
-    if keyboard == 2 && !opts.flag(attached::FOCUS) && handle(o).is_none() && config(o).render_control {
+    // On niri, OnDemand in the first buffer commit takes focus even before typing.
+    if keyboard == 2
+        && (o.state::<Panel>().unwrap().releasing.get()
+            || (!opts.flag(attached::FOCUS) && !window::is_mapped(o) && config(o).render_control))
+    {
         keyboard = 0;
-        restore(o)
     }
     LayerSpec {
         anchors,

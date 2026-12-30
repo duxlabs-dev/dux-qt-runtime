@@ -18,10 +18,14 @@ impl dux_engine::Source for Files {
 
 /// A config that isn't told yet that it is the one in use.
 pub fn config(platform: &Rc<Fake>, env: dux_services::env::Env, body: &str) -> Obj {
+    with_config(platform, dux_shell::ShellConfig { env, ..Default::default() }, body)
+}
+
+pub fn with_config(platform: &Rc<Fake>, options: dux_shell::ShellConfig, body: &str) -> Obj {
     let engine = Engine::new(Files(format!("import QtQuick\nimport Quickshell\n{body}")));
     engine.provide(Rc::new(dux_quick::host::Host::new(platform.clone())));
     let platform = Some(platform.clone() as Rc<dyn Platform>);
-    engine.provide(Rc::new(dux_shell::ShellConfig { env, platform, ..Default::default() }));
+    engine.provide(Rc::new(dux_shell::ShellConfig { platform, ..options }));
     dux_quick::register(&engine);
     dux_shell::register(&engine);
     engine.create("file:///shell.qml").unwrap()
@@ -77,6 +81,7 @@ pub struct Glass {
     /// What it was titled since it opened.
     pub titles: RefCell<Vec<String>>,
     pub framed: Cell<bool>,
+    pub keyboard: Cell<u32>,
     pub scale: Cell<f64>,
     /// `show`, `hide`, and the screens it was sent to.
     pub asked: RefCell<Vec<String>>,
@@ -140,7 +145,9 @@ impl Window for Glass {
     fn set_input_region(&self, _: Option<Vec<Rect>>) {}
     fn set_opaque_region(&self, _: Option<Vec<Rect>>) {}
     fn set_blur_region(&self, _: Option<Vec<Rect>>) {}
-    fn set_layer(&self, _: &LayerSpec) {}
+    fn set_layer(&self, layer: &LayerSpec) {
+        self.keyboard.set(layer.keyboard)
+    }
     fn reposition_popup(&self, _: PopupAnchor, _: Size) {}
     fn set_ime(&self, _: Option<ImeState>) {}
     fn set_accessibility(&self, _: Rc<AccessTree>) {}
@@ -199,6 +206,10 @@ impl Platform for Fake {
             id,
             asked: RefCell::default(),
             framed: Cell::new(spec.decorations),
+            keyboard: Cell::new(match &spec.role {
+                WindowRole::Layer(s) => s.keyboard,
+                _ => 0,
+            }),
             spec,
             handler,
             closed: Cell::new(false),

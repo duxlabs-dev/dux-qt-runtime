@@ -132,6 +132,12 @@ struct Base {
 pub(super) fn handle(o: &Obj) -> Option<Rc<dyn dux_scene::Window>> {
     o.state::<Base>()?.handle.borrow().clone()
 }
+pub(super) fn is_mapped(o: &Obj) -> bool {
+    base(o).mapped.get()
+}
+pub(super) fn has_keyboard(o: &Obj) -> bool {
+    base(o).scene.has_keyboard()
+}
 fn move_resize(o: &Obj, edges: Option<u32>) -> bool {
     let Some(w) = handle(o) else { return false };
     if let Some(edges) = edges {
@@ -953,11 +959,15 @@ pub(super) fn present(o: &Obj) {
     }
     if !shows() {
         b.shown.set(false);
-        b.mapped.set(false);
+        let mapped = b.mapped.replace(false);
         b.scene.set_inactive();
         b.scene.set_visibility(0);
         if let Some(w) = handle(o) {
             w.hide()
+        }
+        crate::panel::keyboard_left(o);
+        if mapped {
+            crate::panel::mapping_changed(o);
         }
         tell(o, false);
         if !o.is_class(&FLOATING) && !o.is_ending() && !b.shown.get() {
@@ -1129,6 +1139,7 @@ impl WindowHandler for Surface {
             WindowEvent::Shown => {
                 crate::wayland::blur(&o);
                 b.mapped.set(true);
+                crate::panel::mapping_changed(&o);
                 o.set(BACKING, true);
                 present_followers(&o)
             }
@@ -1173,6 +1184,8 @@ impl WindowHandler for Surface {
             WindowEvent::ActiveChanged(active) => {
                 if active {
                     b.attach_panel();
+                } else {
+                    crate::panel::keyboard_left(&o);
                 }
                 b.scene.set_active(active);
                 crate::wayland::focus(&o, active)
@@ -1183,6 +1196,7 @@ impl WindowHandler for Surface {
                 b.shown.set(false);
                 b.mapped.set(false);
                 dux_quick::drag::abandoned(&b.scene);
+                crate::panel::keyboard_left(&o);
                 o.set(BACKING, false);
                 present_followers(&o);
                 o.emit(LOST, &[])

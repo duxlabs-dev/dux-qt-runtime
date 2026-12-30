@@ -836,6 +836,53 @@ fn a_windows_own_drag_moves_and_tells_what_became_of_it() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn on_demand_focus_waits_for_each_map_and_for_keyboard_leave() {
+    let platform = Fake::new(None, None);
+    let panel = fake::with_config(
+        &platform,
+        dux_shell::ShellConfig { render_control: true, ..Default::default() },
+        r#"import Quickshell.Wayland
+        PanelWindow {
+            visible: false
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+            Component.onCompleted: WlrLayershell.focusOnMap = false
+            function showPanel() { visible = true }
+            function hidePanel() { visible = false }
+            function updateLayer() { margins.top++ }
+            function release() { WlrLayershell.releaseKeyboardFocus() }
+            function exclusive() { WlrLayershell.keyboardFocus = WlrKeyboardFocus.Exclusive }
+        }"#,
+    );
+    dux_shell::reload(&panel, None);
+    for _ in 0..2 {
+        run(&panel, "showPanel");
+        let w = platform.open_windows().pop().unwrap();
+        assert_eq!(w.keyboard.get(), 0);
+        // Several engine turns and layer updates can precede the first buffer.
+        panel.engine().poll();
+        run(&panel, "updateLayer");
+        assert_eq!(w.keyboard.get(), 0);
+        platform.turn();
+        assert_eq!(w.keyboard.get(), 2);
+        w.tell(WindowEvent::ActiveChanged(true));
+        run(&panel, "release");
+        panel.engine().poll();
+        run(&panel, "updateLayer");
+        assert_eq!(w.keyboard.get(), 0);
+        w.tell(WindowEvent::ActiveChanged(false));
+        assert_eq!(w.keyboard.get(), 2);
+        run(&panel, "hidePanel");
+        platform.turn();
+    }
+    run(&panel, "exclusive");
+    run(&panel, "showPanel");
+    assert_eq!(platform.open_windows()[0].keyboard.get(), 1);
+    panel.destroy();
+    panel.engine().shut_down();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn a_new_panel_keeps_the_requested_focus_until_the_keyboard_enters() {
     let r = Rig::new(
         r#"ShellRoot {
