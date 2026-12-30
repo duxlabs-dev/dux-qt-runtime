@@ -291,8 +291,11 @@ impl Native for Line {
     }
 
     fn reset(&self, o: &Obj, slot: Slot) -> bool {
+        if slot != text_input::PASSWORD_DELAY {
+            return false;
+        }
         o.set(slot, 0.0);
-        slot == text_input::PASSWORD_DELAY
+        true
     }
 
     fn changed(&self, o: &Obj, slot: Slot, _: &Value) {
