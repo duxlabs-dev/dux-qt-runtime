@@ -3,10 +3,12 @@
 use std::cell::{Cell, OnceCell, Ref, RefCell, RefMut};
 use std::collections::VecDeque;
 use std::fmt;
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU32};
+use std::ops::Range;
 use std::rc::{Rc, Weak};
 
 use dux_qml::unit::Pos;
+use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
 
 use crate::atom::Atom;
@@ -17,7 +19,8 @@ use crate::builtin;
 use crate::context::{Ctx, Scope};
 use crate::engine::Engine;
 use crate::error::Error;
-use crate::types::{Brief, Class, Interceptor, Member, Native, PropTy, SigId, Slot, Ty, Type, flag, initial_for};
+use crate::link::Doc;
+use crate::types::{Brief, Class, Interceptor, Kept, Member, Native, PropTy, SigId, Slot, Ty, Type, flag, initial_for};
 use crate::value::Value;
 
 /// A QML object. Cloning gives another handle to the same one. A destroyed object stays valid memory whose
@@ -90,6 +93,17 @@ impl Slots {
     }
 }
 
+/// What ends an object. Qt takes the component instances its root is one of in another order for each.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ending {
+    /// `destroy()`, or its owner's end: the second innermost document outwards, each with what is made within it.
+    Object,
+    /// The component that made it, with all in it.
+    Component,
+    /// A view's row: its innermost document, then the component.
+    Row,
+}
+
 #[derive(Default)]
 struct Contexts {
     /// Where the object was written.
@@ -110,33 +124,93 @@ struct Inner {
     /// Slots with bindings that may still wait for their first run. A bit goes once a look finds none of its slots.
     /// Every read asks, so it lies in the object itself.
     waiting: Slotted,
-    parent: RefCell<WeakObj>,
-    contexts: RefCell<Contexts>,
-    reserved: Cell<u64>,
-    extra: RefCell<Option<Box<Extra>>>,
+    parent: Cell<WeakObj>,
+    contexts: Cell<Contexts>,
+    /// Its instance isn't made yet, as nothing needs to look up names in it.
+    reserved: Cell<bool>,
+    /// Out of its place only while something looks at it.
+    extra: Cell<Option<Box<Extras>>>,
     /// Its code doesn't run any more.
     dying: Cell<bool>,
     destroying: Cell<bool>,
     /// Heard of its destruction already, which follows.
     retired: Cell<bool>,
+    /// Retired, and told so.
+    silent: Cell<bool>,
     destroyed: Cell<bool>,
-    /// Where the object itself was written.
-    pos: Cell<Pos>,
+    /// Which object of its context's document it is, plus one.
+    written: Cell<Option<NonZeroU32>>,
     complete: Cell<bool>,
     /// A late signal delivery pass is only needed after the first JS connection.
     js_connected: Cell<bool>,
     /// The engine knows properties of documents that hold it.
     held: Cell<bool>,
-    deferred: Cell<u32>,
-    /// No QML parent and no native owner: it goes when JavaScript lets go of it.
-    script_owned: Cell<bool>,
+    /// How many of its bindings and parts wait to be read. Beyond the last number it isn't counted down again.
+    deferred: Cell<u16>,
+    holder: Cell<Holder>,
     /// Its number among the objects JavaScript holds, plus one.
     pub(crate) js: Cell<u32>,
     /// JavaScript holds functions of it.
     functions: Cell<bool>,
 }
 
-type Natives = SmallVec<[Rc<dyn Native>; 2]>;
+/// Who decides when an object goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Holder {
+    Parent,
+    /// No QML parent and no native owner: it goes when JavaScript lets go of it.
+    Script,
+    /// The root of what a view, a loader or the program made: code may not destroy it.
+    Maker,
+}
+
+/// Most have one or two. Every object has room for them, and a `SmallVec` would need a word more.
+enum Natives {
+    One(Rc<dyn Native>),
+    Two([Rc<dyn Native>; 2]),
+    Other(Box<[Rc<dyn Native>]>),
+}
+
+impl FromIterator<Rc<dyn Native>> for Natives {
+    fn from_iter<I: IntoIterator<Item = Rc<dyn Native>>>(iter: I) -> Self {
+        let mut iter = iter.into_iter();
+        let Some(first) = iter.next() else { return Self::Other(Box::default()) };
+        let Some(second) = iter.next() else { return Self::One(first) };
+        let Some(third) = iter.next() else { return Self::Two([first, second]) };
+        Self::Other([first, second, third].into_iter().chain(iter).collect())
+    }
+}
+
+impl Natives {
+    fn as_mut_slice(&mut self) -> &mut [Rc<dyn Native>] {
+        match self {
+            Self::One(n) => std::slice::from_mut(n),
+            Self::Two(n) => n,
+            Self::Other(n) => n,
+        }
+    }
+}
+
+impl std::ops::Deref for Natives {
+    type Target = [Rc<dyn Native>];
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::One(n) => std::slice::from_ref(n),
+            Self::Two(n) => n,
+            Self::Other(n) => n,
+        }
+    }
+}
+
+impl<'a> IntoIterator for &'a Natives {
+    type Item = &'a Rc<dyn Native>;
+    type IntoIter = std::slice::Iter<'a, Rc<dyn Native>>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
 /// The type they are for, which can't be another at the same address, and those of its classes that can be used again.
 type SpareNatives = (Weak<Type>, SmallVec<[Option<Rc<dyn Native>>; 2]>);
 
@@ -150,13 +224,13 @@ struct Members {
     bindings: RefCell<Bindings>,
     /// By signal, and for each in the order they were connected, as Qt runs them: a binding that reads a slot
     /// listens to its change signal.
-    listeners: RefCell<SmallVec<[Subscribers; 2]>>,
+    listeners: RefCell<Heard>,
     /// The slots whose change signals are in there. The last bit is for all from there on, and stays.
     changes: Slotted,
     scopes: RefCell<Scopes>,
-    children: RefCell<Vec<Obj>>,
-    /// Of the object that was here before, for the next one. Only in a row that is reused.
-    natives: RefCell<Option<SpareNatives>>,
+    children: RefCell<Children>,
+    /// Of the object that was here before, for the next one. Only in a row that is reused, which keeps the box.
+    natives: Cell<Option<Box<SpareNatives>>>,
 }
 
 /// A set of slots, exact for all but the largest types.
@@ -229,7 +303,7 @@ impl Members {
     }
 
     #[inline(always)]
-    fn insert(&self, all: &mut SmallVec<[Subscribers; 2]>, at: usize, signal: SigId, first: Subscribers) {
+    fn insert(&self, all: &mut Heard, at: usize, signal: SigId, first: Subscribers) {
         if at == all.len() {
             all.push(first);
         } else {
@@ -237,6 +311,14 @@ impl Members {
         }
         if let Some(slot) = signal.slot() {
             self.changes.add(slot.min(Self::BEYOND));
+        }
+    }
+
+    fn remove(&self, all: &mut Heard, at: usize) {
+        if let Some(slot) = all.remove(at).signal().slot()
+            && slot < Self::BEYOND
+        {
+            self.changes.remove(slot);
         }
     }
 
@@ -248,15 +330,13 @@ impl Members {
         of(self.bindings.get_mut())
             + of(self.listeners.get_mut())
             + of(self.scopes.get_mut())
-            + self.children.get_mut().capacity() * size_of::<Obj>()
-            + self
-                .natives
-                .get_mut()
-                .as_ref()
-                .map_or(0, |(_, n)| n.iter().flatten().map(|n| 16 + size_of_val(&**n)).sum())
+            + of(self.children.get_mut())
+            + self.natives.get_mut().as_ref().map_or(0, |b| {
+                size_of::<SpareNatives>() + b.1.iter().flatten().map(|n| 16 + size_of_val(&**n)).sum::<usize>()
+            })
     }
 
-    fn take_listeners(&self) -> SmallVec<[Subscribers; 2]> {
+    fn take_listeners(&self) -> Heard {
         self.changes.clear();
         self.listeners.take()
     }
@@ -267,13 +347,7 @@ impl Members {
         if self.bound.is_empty() {
             return;
         }
-        self.bindings.borrow_mut().retain(|entry| match entry {
-            Installed::Local(_, b) => {
-                b.silence();
-                true
-            }
-            _ => false,
-        });
+        self.bindings.borrow_mut().retain(|entry| entry.record().map(Record::silence).is_some());
     }
 
     fn stop(&self) {
@@ -284,7 +358,7 @@ impl Members {
         self.bound.clear();
         let mut bindings = self.bindings.take();
         for entry in &bindings {
-            if let Installed::Local(_, b) = entry {
+            if let Some(b) = entry.record() {
                 b.stop();
             }
         }
@@ -330,7 +404,7 @@ impl Position {
         Some(Members {
             bindings: RefCell::new(Bindings::with_capacity(self.bindings.into())),
             listeners: RefCell::new(SmallVec::with_capacity(self.signals.into())),
-            children: RefCell::new(Vec::with_capacity(self.children.into())),
+            children: RefCell::new(Children::with_capacity(self.children.into())),
             scopes: RefCell::new(Scopes::with_capacity(self.scopes.into())),
             ..Members::default()
         })
@@ -397,8 +471,11 @@ pub(crate) struct Rows {
     engine: crate::engine::WeakEngine,
     layout: Rc<Layout>,
     members: Box<[Members]>,
-    slots: Box<[RefCell<Option<Value>>]>,
+    slots: RowSlots,
 }
+
+/// Together, as each object keeps its own.
+type RowSlots = RefCell<Box<[Option<Value>]>>;
 
 type Records = Box<[OnceCell<Record>]>;
 
@@ -406,7 +483,7 @@ struct Spare {
     layout: Weak<Layout>,
     records: Records,
     members: Box<[Members]>,
-    slots: Box<[RefCell<Option<Value>>]>,
+    slots: RowSlots,
     bytes: usize,
 }
 
@@ -454,7 +531,7 @@ impl Rows {
             members.extend(layout.positions.iter().filter_map(Position::members));
             (
                 members.into_boxed_slice(),
-                (0..layout.slots).map(|_| RefCell::default()).collect(),
+                RefCell::new((0..layout.slots).map(|_| None).collect()),
                 (0..n).map(|_| OnceCell::new()).collect(),
             )
         };
@@ -463,12 +540,12 @@ impl Rows {
 
     pub fn recycle(mut self, mut records: Records) {
         let Some(engine) = self.engine.upgrade() else { return };
-        for b in &mut records {
-            drop(b.take());
+        for b in records.iter_mut().filter(|b| b.get().is_some()) {
+            *b = OnceCell::new();
         }
         // All object identities are gone, even if JS or a saved binding
         // delayed the release. Only empty buffers stay.
-        let mut bytes = size_of_val(&*records) + size_of_val(&*self.members) + size_of_val(&*self.slots);
+        let mut bytes = size_of_val(&*records) + size_of_val(&*self.members) + size_of_val(&**self.slots.get_mut());
         for m in &mut self.members {
             bytes += m.spilled();
             debug_assert!(
@@ -478,7 +555,7 @@ impl Rows {
                     && m.children.get_mut().is_empty()
             );
         }
-        debug_assert!(self.slots.iter_mut().all(|v| v.get_mut().is_none()));
+        debug_assert!(self.slots.get_mut().iter().all(Option::is_none));
         // Nobody makes rows by a layout that only this one still has. And a list that was once very long
         // isn't worth the room of many rows.
         if Rc::strong_count(&self.layout) > 1 && bytes <= Spares::ROOM / 4 {
@@ -489,8 +566,62 @@ impl Rows {
     }
 }
 
+/// One-based positions in installation order. Only wide types make enough passes over long
+/// lists to pay for this. A row already has a use for the space in Relations.
+struct Writers {
+    positions: Box<[Cell<u16>]>,
+    valid: Cell<bool>,
+}
+
+impl Writers {
+    fn for_slots(slots: usize) -> Option<Box<Self>> {
+        // At startup 304–672 slots cost hundreds of thousands of visits each, 151 cost 2,142.
+        (256..=u16::MAX as usize)
+            .contains(&slots)
+            .then(|| Box::new(Self { positions: vec![Cell::new(0); slots].into_boxed_slice(), valid: Cell::new(true) }))
+    }
+
+    /// Keep the ordinary list authoritative. A role, field, second writer or overflow
+    /// makes the index insufficient for the rest of this object's life.
+    fn installed(&self, slot: Slot, position: usize, whole: bool) {
+        if whole
+            && self.positions[slot].get() == 0
+            && let Ok(at) = u16::try_from(position)
+        {
+            self.positions[slot].set(at);
+        } else {
+            self.valid.set(false);
+        }
+    }
+
+    fn remove(&self, slot: Slot) -> Option<usize> {
+        let at = self.positions[slot].take();
+        let i = at.checked_sub(1)?;
+        // Moving the suffix preserves stop order. Adjust positions without visiting the records.
+        for pos in &self.positions {
+            pos.set(pos.get() - u16::from(pos.get() > at));
+        }
+        Some(usize::from(i))
+    }
+
+    fn pending(&self, obj: &Obj, slot: Slot, list: &[Installed]) -> Option<Pending> {
+        let entry = |pos: &Cell<u16>| pos.get().checked_sub(1).map(|i| &list[usize::from(i)]);
+        let pending = entry(&self.positions[slot]).and_then(|b| b.pending(obj));
+        // A miss can clear the waiting bit only if all slots sharing it are settled.
+        if pending.is_none()
+            && !self.positions[slot % Slotted::SLOTS..]
+                .iter()
+                .step_by(Slotted::SLOTS)
+                .any(|p| entry(p).is_some_and(Installed::waiting))
+        {
+            obj.0.waiting.remove(slot);
+        }
+        pending
+    }
+}
+
 enum Relations {
-    Local(OnceCell<Box<Members>>),
+    Local(OnceCell<Box<Members>>, Option<Box<Writers>>),
     Row(Rc<Block>, Place),
 }
 
@@ -538,16 +669,16 @@ impl Relations {
     #[inline]
     fn get(&self) -> Option<&Members> {
         match self {
-            Self::Local(m) => m.get().map(Box::as_ref),
+            Self::Local(m, _) => m.get().map(Box::as_ref),
             Self::Row(block, place) => Some(&block.rows.as_ref()?.members[usize::from(place.members.get()) - 1]),
         }
     }
 
     #[inline]
-    fn slot(&self, slot: Slot) -> Option<&RefCell<Option<Value>>> {
+    fn slot(&self, slot: Slot) -> Option<(&RowSlots, usize)> {
         let Self::Row(block, place) = self else { return None };
         let at = place.find(slot)?;
-        Some(&block.rows.as_ref()?.slots[at])
+        Some((&block.rows.as_ref()?.slots, at))
     }
 
     fn note_missed(&self, slot: Slot) {
@@ -561,26 +692,40 @@ impl Relations {
 
     fn clear_slots(&self) {
         if let Some((rows, pos)) = self.row() {
-            for slot in &rows.slots[pos.start..pos.start + pos.mask.count_ones() as usize] {
-                drop(slot.take());
+            let mine = pos.start..pos.start + pos.mask.count_ones() as usize;
+            // What holds nothing goes at once. The end of anything else may need the row.
+            let mut all = rows.slots.borrow_mut();
+            let holds = |v: &Option<Value>| {
+                use Value::{Bool, Color, Null, Number, Undefined};
+                !matches!(v, None | Some(Undefined | Null | Bool(_) | Number(_) | Color(_)))
+            };
+            let mut held: SmallVec<[Option<Value>; 16]> = SmallVec::new();
+            for v in &mut all[mine] {
+                if holds(v) {
+                    held.push(v.take());
+                } else {
+                    *v = None;
+                }
             }
+            drop(all);
         }
     }
 }
 
 impl Inner {
-    #[inline]
+    #[inline(always)]
     fn value(&self, slot: Slot) -> Option<Ref<'_, Value>> {
-        if let Some(cell) = self.members.slot(slot) {
-            Ref::filter_map(cell.borrow(), Option::as_ref).ok()
+        if let Some((row, at)) = self.members.slot(slot) {
+            // No indexing: what a panic would have to undo costs every read.
+            Ref::filter_map(row.borrow(), |s| s.get(at)?.as_ref()).ok()
         } else {
             Ref::filter_map(self.slots.borrow(), |s| s.get(slot)).ok()
         }
     }
 
     fn value_mut(&self, slot: Slot) -> Option<RefMut<'_, Value>> {
-        if let Some(cell) = self.members.slot(slot) {
-            RefMut::filter_map(cell.borrow_mut(), Option::as_mut).ok()
+        if let Some((row, at)) = self.members.slot(slot) {
+            RefMut::filter_map(row.borrow_mut(), |s| s.get_mut(at)?.as_mut()).ok()
         } else {
             RefMut::filter_map(self.slots.borrow_mut(), |s| s.get_mut(slot)).ok()
         }
@@ -589,17 +734,21 @@ impl Inner {
 
 impl Drop for Inner {
     fn drop(&mut self) {
+        self.engine.count_object(false);
         // The last strong reference is gone. Keep only empty backing allocations,
         // including the box itself, never a reference or an object identity.
-        let Relations::Local(cell) = &mut self.members else {
+        let Relations::Local(cell, _) = &mut self.members else {
             // A reparented sibling may keep the block alive. Free every
             // strong reference in our row even without explicit destroy().
             if let Some(m) = self.members.get() {
                 if self.destroyed.get()
-                    && let Some(natives) = self.natives.take()
+                    && let Some(mut natives) = self.natives.take()
                 {
-                    let renewed = |mut n: Rc<dyn Native>| Rc::get_mut(&mut n)?.renew().then_some(n);
-                    m.natives.replace(Some((Rc::downgrade(&self.ty), natives.into_iter().map(renewed).collect())));
+                    let renewed = |n: &mut Rc<dyn Native>| Rc::get_mut(n)?.renew().then(|| n.clone());
+                    let mut spare = m.natives.take().unwrap_or_default();
+                    spare.0 = Rc::downgrade(&self.ty);
+                    spare.1.extend(natives.as_mut_slice().iter_mut().map(renewed));
+                    m.natives.set(Some(spare));
                 }
                 m.stop();
                 if !m.listeners.borrow().is_empty() {
@@ -640,41 +789,148 @@ impl Drop for Inner {
     }
 }
 
-type Scopes = SmallVec<[(Ctx, Rc<Scope>); 1]>;
+type Children = SmallVec<[Obj; 2]>;
+type Scopes = SmallVec<[Rc<Scope>; 2]>;
 type BindKey = (u32, Option<Atom>);
-type Bindings = SmallVec<[Installed; 2]>;
+type Heard = SmallVec<[Subscribers; 1]>;
+type Bindings = SmallVec<[Installed; 1]>;
 
+/// Two words. The slot is beside the handle, as most looks are for another one.
 enum Installed {
-    Local(BindKey, Handle),
+    One(At, Rc<Binding>),
+    Many(At, u32, Rc<Block>),
     Roles(Rc<crate::models::delegates::RoleLinks>),
     // No change can wake this binding. A state can still save and restore it.
-    Recipe(Rc<Scope>, Rc<Code>),
+    Recipe(Box<(Rc<Scope>, Rc<Code>)>),
     // Zero until this destination's turn in the creation order.
-    Shared(Rc<Shared>, u64),
+    Shared([u8; 7], Rc<Shared>),
 }
 
 impl Installed {
-    fn covers(&self, key: BindKey) -> bool {
+    fn waiting(&self) -> bool {
         match self {
-            Self::Roles(links) => key.1.is_none() && links.has(key.0 as Slot),
-            _ => self.key() == Some(key),
+            Self::Shared(id, _) => *id == [0; 7],
+            _ => self.record().is_some_and(Record::is_waiting),
         }
     }
 
-    fn key(&self) -> Option<BindKey> {
-        Some(match self {
-            Self::Roles(_) => return None,
-            Self::Local(key, _) => *key,
-            Self::Recipe(_, code) => (code.slot as u32, code.field),
-            Self::Shared(node, _) => (node.slot as u32, None),
-        })
+    fn pending(&self, obj: &Obj) -> Option<Pending> {
+        if !self.waiting() {
+            return None;
+        }
+        match self {
+            Self::Shared(_, node) => Some(Pending::Shared(obj.downgrade(), node.clone())),
+            _ => self.handle().map(Pending::Local),
+        }
+    }
+
+    fn local((slot, field): BindKey, b: Handle) -> Self {
+        let at = At::new(slot, field.is_some());
+        match b {
+            Handle::One(b) => Self::One(at, b),
+            Handle::Many(block, i) => Self::Many(at, i, block),
+        }
+    }
+
+    fn shared(node: Rc<Shared>, id: u64) -> Self {
+        let [id @ .., _] = id.to_le_bytes();
+        Self::Shared(id, node)
+    }
+
+    fn shared_id(id: [u8; 7]) -> u64 {
+        let [a, b, c, d, e, f, g] = id;
+        u64::from_le_bytes([a, b, c, d, e, f, g, 0])
+    }
+
+    fn handle(&self) -> Option<Handle> {
+        match self {
+            Self::One(_, b) => Some(Handle::One(b.clone())),
+            Self::Many(_, i, block) => Some(Handle::Many(block.clone(), *i)),
+            _ => None,
+        }
+    }
+
+    #[inline]
+    fn record(&self) -> Option<&Record> {
+        match self {
+            Self::One(_, b) => Some(b.record()),
+            Self::Many(_, i, block) => Some(block.get(*i)),
+            _ => None,
+        }
+    }
+
+    /// Of all but [`Self::Roles`], which has many.
+    #[inline]
+    fn slot(&self) -> Option<u32> {
+        match self {
+            Self::One(at, _) | Self::Many(at, ..) => at.slot().or_else(|| self.far()),
+            Self::Shared(_, node) => Some(node.slot as u32),
+            Self::Recipe(recipe) => Some(recipe.1.slot as u32),
+            Self::Roles(_) => None,
+        }
+    }
+
+    #[cold]
+    fn far(&self) -> Option<u32> {
+        self.record().map(|b| b.destination().0 as u32)
+    }
+
+    /// The field of the slot's value that it is of.
+    #[inline]
+    fn field(&self) -> Option<Atom> {
+        match self {
+            Self::One(at, _) | Self::Many(at, ..) if at.is_part() => self.record()?.destination().1,
+            Self::Recipe(recipe) => recipe.1.field,
+            _ => None,
+        }
+    }
+
+    #[inline]
+    fn covers(&self, (slot, field): BindKey) -> bool {
+        match self {
+            Self::Roles(links) => field.is_none() && links.has(slot as Slot),
+            _ => self.slot() == Some(slot) && self.field() == field,
+        }
+    }
+}
+
+/// A slot, and whether the binding is of a field of its value: `font.bold`. In 16 bits, as an entry has no more left.
+#[derive(Clone, Copy)]
+struct At(u16);
+
+impl At {
+    const PART: u16 = 1 << 15;
+    /// The slot is past these numbers: the record knows it. Its lowest bits are here all the same.
+    const FAR: u16 = 1 << 14;
+
+    #[inline]
+    fn new(slot: u32, is_part: bool) -> Self {
+        let low = slot as u16 & (Self::FAR - 1);
+        let far = if slot >= u32::from(Self::FAR) { Self::FAR } else { 0 };
+        Self(low | far | if is_part { Self::PART } else { 0 })
+    }
+
+    #[inline]
+    fn slot(self) -> Option<u32> {
+        let slot = self.0 & !Self::PART;
+        (slot < Self::FAR).then_some(slot.into())
+    }
+
+    /// Whether it is surely none that shares a bit of [`Slotted`] with the slot.
+    #[inline]
+    fn is_apart(self, slot: Slot) -> bool {
+        (usize::from(self.0) ^ slot) & (Slotted::SLOTS - 1) != 0
+    }
+
+    fn is_part(self) -> bool {
+        self.0 & Self::PART != 0
     }
 }
 
 impl Drop for Installed {
     fn drop(&mut self) {
-        if let Self::Shared(node, id) = self {
-            node.leave(*id);
+        if let Self::Shared(id, node) = self {
+            node.leave(Self::shared_id(*id));
         }
     }
 }
@@ -692,6 +948,8 @@ enum Subscribers {
     Block(SigId, Weak<Block>, u16),
     Readers(SigId, ReaderList),
     Long(SigId, Rc<Long>),
+    /// What a document wrote for a signal that nothing else hears. It takes the number 0 along into a list.
+    Handler(SigId, Rc<Scope>, u16),
     Mixed(SigId, Listeners),
 }
 
@@ -718,14 +976,19 @@ impl Subscribers {
 
     fn signal(&self) -> SigId {
         match self {
-            Self::One(s, _) | Self::Block(s, ..) | Self::Readers(s, _) | Self::Long(s, _) | Self::Mixed(s, _) => *s,
+            Self::One(s, _)
+            | Self::Block(s, ..)
+            | Self::Readers(s, _)
+            | Self::Long(s, _)
+            | Self::Handler(s, ..)
+            | Self::Mixed(s, _) => *s,
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "census"))]
     fn len(&self) -> usize {
         match self {
-            Self::One(..) | Self::Block(..) => 1,
+            Self::One(..) | Self::Block(..) | Self::Handler(..) => 1,
             Self::Readers(_, list) => list.len(),
             Self::Long(_, list) => list.len(),
             Self::Mixed(_, list) => list.len(),
@@ -733,12 +996,22 @@ impl Subscribers {
     }
 
     fn has_handlers(&self) -> bool {
-        matches!(self, Self::Mixed(_, list) if list.iter().any(|(_, l)| !matches!(l, Listener::Reader(_) | Listener::Shared(_))))
+        match self {
+            Self::Handler(..) => true,
+            Self::Mixed(_, list) => list.iter().any(|(_, l)| !matches!(l, Listener::Reader(_) | Listener::Shared(_))),
+            _ => false,
+        }
     }
 
     fn add(&mut self, id: u64, listener: Listener, pool: &Buffers) {
         match (self, listener) {
             (Self::Mixed(_, list), l) => Rc::make_mut(list).push((id, l)),
+            (entry @ Self::Handler(..), l) => {
+                let Self::Handler(signal, scope, func) = &*entry else { unreachable!() };
+                let mut list = pool.listener(0, Listener::Qml { scope: scope.clone(), func: (*func).into() });
+                Rc::make_mut(&mut list).push((id, l));
+                *entry = Self::Mixed(*signal, list);
+            }
             (Self::Long(_, list), Listener::Reader(w)) => Rc::make_mut(list).push(id as u32, w),
             (Self::Readers(_, list), Listener::Reader(w)) if list.len() < LONG => Rc::make_mut(list).push(w),
             (entry @ Self::Readers(..), Listener::Reader(w)) => {
@@ -762,7 +1035,7 @@ impl Subscribers {
                     Self::One(..) | Self::Block(..) => v.push(reader((0, &entry.single()))),
                     Self::Readers(_, list) => v.extend(list.iter().map(|w| reader((0, w)))),
                     Self::Long(_, list) => v.extend(list.present().map(reader)),
-                    Self::Mixed(..) => unreachable!(),
+                    Self::Handler(..) | Self::Mixed(..) => unreachable!(),
                 }
                 v.push((id, l));
                 *entry = Self::Mixed(entry.signal(), list);
@@ -781,14 +1054,18 @@ pub(crate) struct Buffers {
     listeners: RefCell<Vec<Listeners>>,
     readers: RefCell<Vec<ReaderList>>,
     slots: RefCell<[Vec<Vec<Option<Value>>>; 6]>,
+    pub open: crate::binding::Open,
 }
 
 impl Buffers {
     /// Gives back what ended objects left.
     pub fn release_all(&self) {
         drop(self.spares.take());
+        drop(self.members.take());
+        drop(self.slots.take());
         drop(self.listeners.take());
         drop(self.readers.take());
+        self.open.close();
     }
     fn listeners(&self) -> Listeners {
         self.listeners.borrow_mut().pop().unwrap_or_default()
@@ -822,7 +1099,7 @@ impl Buffers {
         }
     }
     fn take_slots(&self, ty: &Type) -> Slots {
-        let mut s = Slots::new(ty.props.len());
+        let mut s = Slots::new(ty.slot_count());
         if let Some(index) = ty.slot_bucket.get()
             && let Some(v) = self.slots.borrow_mut()[index].pop()
         {
@@ -861,17 +1138,55 @@ enum Listener {
     Js(Rc<(Value, Value)>),
 }
 
-#[derive(Default)]
-struct Extra {
-    pins: Vec<(Slot, crate::js::JsRef)>,
-    aliases: Vec<(u32, Alias)>,
-    interceptors: Vec<(u32, Obj)>,
-    completed: Option<(Rc<Scope>, u32)>,
-    pending_handler: Option<Box<PendingHandler>>,
-    pending_children: Option<Box<SmallVec<[(Slot, Ctx, u32); 1]>>>,
-    attached: Vec<(&'static Class, Obj)>,
+/// What few objects have, in the order it came. Most of those have one or two of all this.
+type Extras = SmallVec<[Extra; 2]>;
+
+enum Extra {
+    Pin {
+        slot: u32,
+        _target: crate::js::JsRef,
+    },
+    /// The slot, its target, and the target's slot or `WHOLE`.
+    Alias(u32, WeakObj, u32, Option<Atom>),
+    Interceptor(u32, Obj),
+    Completed(Rc<Scope>, u32),
+    PendingHandler(Box<PendingHandler>),
+    /// An object of a document, for a slot that is made later.
+    PendingChild(Ctx, u32, u32),
+    Attached(&'static Class, Obj),
     /// Kept alive with the object: `resources` that aren't children, native helpers.
-    owned: Vec<Obj>,
+    Owned(Obj),
+    /// A property that JavaScript added.
+    Added(Box<(Atom, Value)>),
+}
+
+const WHOLE: u32 = u32::MAX;
+
+impl Extra {
+    fn alias(&self, of: u32) -> Option<Alias> {
+        match self {
+            Self::Alias(slot, obj, at, field) if *slot == of => {
+                Some(Alias { obj: obj.clone(), slot: (*at != WHOLE).then_some(*at as Slot), field: *field })
+            }
+            _ => None,
+        }
+    }
+
+    fn interceptor(&self, of: u32) -> Option<&Obj> {
+        if let Self::Interceptor(slot, o) = self { (*slot == of).then_some(o) } else { None }
+    }
+
+    fn attached(&self) -> Option<(&'static Class, &Obj)> {
+        if let Self::Attached(class, o) = self { Some((class, o)) } else { None }
+    }
+
+    fn owned(&self) -> Option<&Obj> {
+        if let Self::Owned(o) = self { Some(o) } else { None }
+    }
+
+    fn added(&self) -> Option<&(Atom, Value)> {
+        if let Self::Added(p) = self { Some(p) } else { None }
+    }
 }
 
 struct PendingHandler {
@@ -921,6 +1236,10 @@ impl Listener {
         })
     }
 
+    fn announces(&self, alias: &Obj, slot: Slot) -> bool {
+        matches!(self, Self::Alias(o, s) if *s == slot as u32 && o.is(alias))
+    }
+
     fn run(&self, sender: &Obj, args: &[Value]) {
         match self {
             Self::Reader(_) | Self::Shared(_) => unreachable!("readers run through Binding::dirty"),
@@ -937,9 +1256,16 @@ impl Listener {
                     o.engine().warn(&e);
                 }
             }),
-            Self::Qml { scope, func } => scope.run_handler(*func, args),
+            Self::Qml { scope, func } => run_code(scope, *func, args),
             Self::Js(pair) => sender.engine().run(&pair.0, &pair.1, args),
         }
+    }
+}
+
+fn run_code(scope: &Rc<Scope>, func: u32, args: &[Value]) {
+    // What a loader or view let go of has no code of its own any more, though the object is still there.
+    if !scope.obj.upgrade().is_some_and(|o| o.0.silent.get()) {
+        scope.run_handler(func, args);
     }
 }
 
@@ -978,8 +1304,15 @@ impl fmt::Debug for Obj {
 
 impl WeakObj {
     /// The object, unless it was destroyed.
+    #[inline]
     pub fn upgrade(&self) -> Option<Obj> {
         self.0.upgrade().map(Obj).filter(|o| !o.is_destroyed())
+    }
+
+    pub fn disconnect(&self, id: u64) {
+        if let Some(o) = self.upgrade() {
+            o.disconnect(id);
+        }
     }
 
     pub fn same(&self, o: &Self) -> bool {
@@ -1014,16 +1347,10 @@ impl Obj {
 
     /// How many bindings it has, and how many listen to it.
     pub(crate) fn relations(&self) -> (usize, usize) {
-        let listeners = |s: &Subscribers| match s {
-            Subscribers::One(..) | Subscribers::Block(..) => 1,
-            Subscribers::Readers(_, r) => r.len(),
-            Subscribers::Long(_, r) => r.len(),
-            Subscribers::Mixed(_, l) => l.len(),
-        };
         self.0
             .members
             .get()
-            .map_or((0, 0), |m| (m.bindings.borrow().len(), m.listeners.borrow().iter().map(listeners).sum()))
+            .map_or((0, 0), |m| (m.bindings.borrow().len(), m.listeners.borrow().iter().map(Subscribers::len).sum()))
     }
 }
 
@@ -1054,52 +1381,59 @@ impl Obj {
         {
             Relations::Row(b.clone(), place)
         } else {
-            Relations::Local(OnceCell::new())
+            Relations::Local(OnceCell::new(), Writers::for_slots(ty.slot_count()))
         };
         #[cfg(feature = "delegate-profile")]
         crate::delegate_profile::count(|c| c.objects += 1);
+        engine.count_object(true);
         let obj = Self(Rc::new(Inner {
             engine: engine.clone(),
             id: engine.next_id(),
-            slots: RefCell::new(if matches!(members, Relations::Local(_)) {
+            slots: RefCell::new(if matches!(members, Relations::Local(..)) {
                 engine.buffers().take_slots(&ty)
             } else {
-                Slots::new(ty.props.len())
+                Slots::new(ty.slot_count())
             }),
             ty,
             natives: OnceCell::new(),
             members,
             waiting: Slotted::default(),
-            parent: RefCell::default(),
-            contexts: RefCell::new(Contexts { outer: ctx, own: None }),
-            reserved: Cell::new(0),
-            extra: RefCell::default(),
+            parent: Cell::default(),
+            contexts: Cell::new(Contexts { outer: ctx, own: None }),
+            reserved: Cell::new(false),
+            extra: Cell::default(),
             dying: Cell::new(false),
             destroying: Cell::new(false),
             retired: Cell::new(false),
+            silent: Cell::new(false),
             destroyed: Cell::new(false),
-            pos: Cell::default(),
+            written: Cell::default(),
             complete: Cell::new(false),
             js_connected: Cell::new(false),
             held: Cell::default(),
             deferred: Cell::new(0),
-            script_owned: Cell::new(false),
+            holder: Cell::new(Holder::Parent),
             js: Cell::new(0),
             functions: Cell::new(false),
         }));
         #[cfg(feature = "census")]
         crate::census::born(&obj);
-        let mut spare = match &obj.0.members {
-            Relations::Local(_) => None,
-            m => {
-                m.get().and_then(|m| m.natives.take()).filter(|(ty, _)| std::ptr::eq(ty.as_ptr(), Rc::as_ptr(obj.ty())))
-            }
+        let row = matches!(obj.0.members, Relations::Row(..)).then(|| obj.members());
+        let mut spare = row.and_then(|m| m.natives.take());
+        let mut again = |i: usize| {
+            let (ty, natives) = spare.as_deref_mut()?;
+            std::ptr::eq(ty.as_ptr(), Rc::as_ptr(obj.ty())).then(|| natives.get_mut(i)?.take()).flatten()
         };
-        let mut again = |i: usize| spare.as_mut()?.1.get_mut(i)?.take();
         let factories = obj.0.ty.factories.iter().enumerate();
         let natives = factories.map(|(i, make)| again(i).unwrap_or_else(|| make(&obj))).collect();
         if obj.0.natives.set(natives).is_err() {
             unreachable!("only Obj::new fills in the native state");
+        }
+        if let Some(mut spare) = spare
+            && let Some(m) = row
+        {
+            spare.1.clear();
+            m.natives.set(Some(spare));
         }
         obj.each_native(|n| n.begin(&obj));
         obj
@@ -1114,7 +1448,7 @@ impl Obj {
 
     fn members(&self) -> &Members {
         match &self.0.members {
-            Relations::Local(m) => {
+            Relations::Local(m, _) => {
                 m.get_or_init(|| self.engine().buffers().members.borrow_mut().pop().unwrap_or_default())
             }
             m => m.get().expect("assigned row"),
@@ -1141,10 +1475,12 @@ impl Obj {
         &self.0.ty
     }
 
+    #[inline]
     pub fn is_class(&self, class: &'static Class) -> bool {
-        self.0.ty.class.is(class)
+        self.0.ty.is_class(class)
     }
 
+    #[inline]
     pub fn downgrade(&self) -> WeakObj {
         WeakObj(Rc::downgrade(&self.0))
     }
@@ -1158,6 +1494,21 @@ impl Obj {
         self.0.dying.get() || self.0.retired.get() || self.is_destroyed()
     }
 
+    /// Whether it and what it owns are being destroyed, no more just retired.
+    pub fn is_dying(&self) -> bool {
+        self.0.dying.get()
+    }
+
+    /// Whether its code has run for the last time, which is after its `Component.onDestruction`.
+    pub(crate) fn is_silent(&self) -> bool {
+        self.0.silent.get() || self.0.dying.get() || self.is_destroyed()
+    }
+
+    /// Its own end was told already, and isn't again.
+    pub(crate) fn told_its_end(&self) {
+        self.0.retired.set(true);
+    }
+
     pub(crate) fn is_retired(&self) -> bool {
         self.0.retired.get()
     }
@@ -1166,39 +1517,76 @@ impl Obj {
         self.0.complete.get()
     }
 
+    fn contexts(&self, get: impl Fn(&Contexts) -> Option<Ctx>) -> Option<Ctx> {
+        let contexts = self.0.contexts.take();
+        let got = get(&contexts);
+        self.0.contexts.set(contexts);
+        got
+    }
+
+    /// Whether JavaScript can add properties. As in Qt, not to what a document wrote.
+    pub(crate) fn is_extensible(&self) -> bool {
+        !self.ty().singleton && self.contexts(|c| c.outer.clone().or_else(|| c.own.clone())).is_none()
+    }
+
+    pub(crate) fn added(&self, name: Atom) -> Option<Value> {
+        self.extras(|e| e.iter().filter_map(Extra::added).find(|p| p.0 == name).map(|p| p.1.clone()))
+    }
+
+    pub(crate) fn added_names(&self) -> Vec<Atom> {
+        self.extras(|e| e.iter().filter_map(Extra::added).map(|p| p.0).collect())
+    }
+
+    pub(crate) fn add_property(&self, name: Atom, value: Value) {
+        self.remove_added(name);
+        self.add_extra(Extra::Added(Box::new((name, value))));
+    }
+
+    pub(crate) fn remove_added(&self, name: Atom) -> bool {
+        !self.take_extras(|e| e.added().is_some_and(|p| p.0 == name)).is_empty()
+    }
+
     pub(crate) fn set_ctx(&self, ctx: &Ctx) {
-        self.0.contexts.borrow_mut().outer = Some(ctx.clone());
+        let own = self.0.contexts.take().own;
+        self.0.contexts.set(Contexts { outer: Some(ctx.clone()), own });
     }
 
     /// Notes the instance of the document that is the object's type. One made by its type's name also belongs there.
     pub(crate) fn set_own_ctx(&self, ctx: &Ctx) {
-        self.0.contexts.borrow_mut().own = Some(ctx.clone());
-        if self.0.pos.get() == Pos::default() {
+        let outer = self.0.contexts.take().outer;
+        self.0.contexts.set(Contexts { outer, own: Some(ctx.clone()) });
+        if self.0.written.get().is_none() {
             self.set_ctx(ctx);
         }
     }
 
     /// The instance that ends with the object.
     pub(crate) fn own_ctx(&self) -> Option<Ctx> {
-        let own = self.0.contexts.borrow().own.clone();
+        let own = self.contexts(|c| c.own.clone());
         own.or_else(|| self.ctx())
     }
 
-    pub(crate) fn set_pos(&self, pos: Pos) {
-        self.0.pos.set(pos);
+    /// Notes which object of its context's document it is.
+    pub(crate) fn set_written(&self, object: u32) {
+        self.0.written.set(NonZeroU32::MIN.checked_add(object));
     }
 
     /// The name of its type as messages about the object give it.
     pub fn type_name(&self) -> Rc<str> {
-        // A document's root that nobody named goes by its native class.
-        let named = |t: &&Type| t.origin.is_some() && self.0.pos.get() != Pos::default();
         let mut chain = std::iter::successors(Some(&*self.0.ty), |t| t.base.as_deref());
-        chain.find(named).map_or_else(|| Rc::from(self.0.ty.class.name), |t| t.name.str())
+        chain
+            .find(|t| t.is_part() || t.is_file())
+            .map_or_else(|| Rc::from(self.0.ty.class.name), |t| t.name.str().into())
     }
 
     /// Reports something about the object, with the place it was written.
     pub fn warn(&self, what: &str) {
         self.warn_as(&self.type_name(), what);
+    }
+
+    /// The same about something elsewhere, like a binding of it.
+    pub(crate) fn warn_at(&self, what: &str, url: &Rc<str>, pos: Pos) {
+        self.0.engine.warn(&Error::new(format!("QML {}: {what}", self.type_name())).at(url, pos));
     }
 
     pub(crate) fn warn_as(&self, name: &str, what: &str) {
@@ -1227,33 +1615,41 @@ impl Obj {
         e
     }
 
+    /// Identifies a QML timer firing in a private diagnostic walk.
+    pub fn trace_timer(&self, millis: u64) {
+        if crate::engine::trace_timers()
+            && let Some((url, pos)) = self.place()
+        {
+            eprintln!("dux-tick {} {millis} {url}:{}", self.type_name(), pos.line);
+        }
+    }
+
     /// Where it is written.
     fn place(&self) -> Option<(Rc<str>, Pos)> {
         let root = self.0.ty.object.as_ref().map(|(doc, i)| (doc.url().clone(), doc.object_pos(*i)));
-        let own = self.ctx().filter(|_| self.0.pos.get() != Pos::default());
-        let own = own.map(|c| (c.doc().url().clone(), self.0.pos.get()));
+        let own = self.0.written.get().zip(self.ctx());
+        let own = own.map(|(i, c)| (c.doc().url().clone(), c.doc().object_pos(i.get() - 1)));
         // A component around an object that stands where one is wanted is where the object is.
         own.or_else(|| crate::builtin::written(self)).or(root)
     }
 
     pub(crate) fn reserve_ctx(&self) {
-        self.0.reserved.set(Ctx::reserve());
+        self.0.reserved.set(true);
     }
 
     pub fn ctx(&self) -> Option<Ctx> {
-        let serial = self.0.reserved.replace(0);
-        if serial != 0 {
+        if self.0.reserved.replace(false) {
             let (doc, _) = self.ty().object.as_ref().expect("only a document root can defer its context");
-            let ctx = Ctx::reserved(doc, serial, self);
+            let ctx = Ctx::reserved(doc, self.0.id, self);
             // For a standalone root the two contexts are the same.
             self.set_ctx(&ctx);
             return Some(ctx);
         }
-        self.0.contexts.borrow().outer.clone()
+        self.contexts(|c| c.outer.clone())
     }
 
     fn each_native(&self, mut f: impl FnMut(&Rc<dyn Native>)) {
-        // Taken one by one, by index: a hook may destroy the object, but never changes this list.
+        // A hook may destroy the object, but never changes this list.
         if let Some(n) = self.0.natives.get() {
             n.iter().for_each(&mut f);
         }
@@ -1268,6 +1664,7 @@ impl Obj {
     }
 
     /// That of the first class with any, without a search.
+    #[inline(always)]
     pub fn base_state<T: Native>(&self) -> Option<&T> {
         let any: &dyn std::any::Any = &**self.0.natives.get()?.first()?;
         any.downcast_ref()
@@ -1293,8 +1690,8 @@ impl Obj {
             && !ty.props[slot]
                 .has(flag::ALIAS | flag::COMPUTED | flag::ALWAYS | flag::VALUED | flag::CONSTANT | flag::RESET)
             && !self.is_heard(SigId::changed(slot))
-            && !self.0.extra.borrow().as_ref().is_some_and(|e| e.interceptors.iter().any(|(s, _)| *s == slot as u32))
-            && self.0.natives.get().is_some_and(|v| v.iter().all(|n| !n.observes_qml_properties()))
+            && !self.extras(|e| e.iter().any(|e| e.interceptor(slot as u32).is_some()))
+            && self.0.natives.get().is_some_and(|v| v.is_empty())
     }
 
     pub(crate) fn waiting_for_input(&self, slot: Slot) -> bool {
@@ -1302,10 +1699,13 @@ impl Obj {
     }
 
     pub(crate) fn defer_one(&self) {
-        self.0.deferred.set(self.0.deferred.get() + 1)
+        self.0.deferred.set(self.0.deferred.get().saturating_add(1))
     }
     pub(crate) fn resume_one(&self) {
-        self.0.deferred.set(self.0.deferred.get() - 1)
+        let n = self.0.deferred.get();
+        if n != u16::MAX {
+            self.0.deferred.set(n - 1)
+        }
     }
 
     #[inline]
@@ -1340,13 +1740,13 @@ impl Obj {
     fn make_parts(&self) {
         let mut slots = self.engine().unfinished(self);
         for entry in self.members().bindings.borrow().iter() {
-            if let Installed::Local((slot, _), b) = entry
-                && b.part().is_some()
+            if let Some(slot) = entry.slot()
+                && entry.record().is_some_and(|b| b.part().is_some())
             {
-                slots.push(*slot as Slot);
+                slots.push(slot as Slot);
             }
         }
-        slots.sort_by_key(|s| match &*self.0.ty.props[*s].name.str() {
+        slots.sort_by_key(|s| match self.0.ty.props[*s].name.str() {
             "background" => 1,
             "contentItem" => 2,
             _ => 0,
@@ -1382,11 +1782,10 @@ impl Obj {
         match self.0.value(slot).as_deref() {
             Some(Value::Object(o)) if o.is_destroyed() => Some(Value::Null),
             Some(v) => Some(v.clone()),
-            None => {
-                let info = &self.0.ty.props[slot];
-                matches!(info.ty, PropTy::Native(Ty::Real | Ty::Int | Ty::Bool | Ty::String))
-                    .then(|| crate::types::initial(&info.ty, info.default))
-            }
+            None => match self.0.ty.brief(slot).kind {
+                Kept::Real | Kept::Int | Kept::Bool | Kept::String => self.0.ty.shared_default(slot).cloned(),
+                _ => None,
+            },
         }
     }
 
@@ -1429,15 +1828,15 @@ impl Obj {
     // Most properties of a large type stay at their defaults. In particular, empty lists
     // need no storage until someone asks for their identity or contents.
     fn stored(&self, slot: Slot) -> std::cell::RefMut<'_, Value> {
-        if let Some(cell) = self.0.members.slot(slot) {
-            return RefMut::map(cell.borrow_mut(), |v| {
-                v.get_or_insert_with(|| initial_for(self, slot, &self.ty().props[slot]))
+        if let Some((row, at)) = self.0.members.slot(slot) {
+            return RefMut::map(row.borrow_mut(), |s| {
+                s[at].get_or_insert_with(|| initial_for(self, slot, &self.ty().props[slot]))
             });
         }
         self.0.members.note_missed(slot);
         std::cell::RefMut::map(self.0.slots.borrow_mut(), |slots| {
             slots
-                .entry(slot, self.ty().props.len())
+                .entry(slot, self.ty().slot_count())
                 .get_or_insert_with(|| initial_for(self, slot, &self.ty().props[slot]))
         })
     }
@@ -1448,6 +1847,12 @@ impl Obj {
             if let Some(v) = self.0.value(slot).as_deref().or_else(|| self.ty().shared_default(slot)) {
                 return read(v);
             }
+        }
+        // To store the default would hide which write is the first one, see `replace_slot`.
+        if self.0.ty.brief(slot).declared()
+            && matches!(self.ty().props[slot].ty, PropTy::Native(Ty::Font | Ty::Array | Ty::Seq(_) | Ty::Matrix))
+        {
+            return read(&initial_for(self, slot, &self.ty().props[slot]));
         }
         read(&self.stored(slot))
     }
@@ -1499,8 +1904,7 @@ impl Obj {
     /// property's changes, and must not run bindings before what they name was created.
     pub fn stored_num(&self, slot: Slot) -> f64 {
         self.materialize(slot);
-        let info = &self.0.ty.props[slot];
-        if self.is_destroyed() || self.is_complete() || info.flags & (flag::ALIAS | flag::COMPUTED) != 0 {
+        if self.is_destroyed() || self.is_complete() || self.0.ty.brief(slot).has(flag::ALIAS | flag::COMPUTED) {
             return self.num(slot);
         }
         self.read_stored(slot, Value::number)
@@ -1552,7 +1956,7 @@ impl Obj {
     #[inline]
     pub(crate) fn starting(&self, slot: Slot) {
         if slot < Slotted::SLOTS
-            && self.ty().props.len() <= slot + Slotted::SLOTS
+            && self.ty().slot_count() <= slot + Slotted::SLOTS
             && self.ty().read_flags(slot) & flag::ALIAS == 0
         {
             self.0.waiting.remove(slot);
@@ -1564,21 +1968,24 @@ impl Obj {
             return None;
         }
         let m = self.0.members.get()?;
+        if let Some(index) = self.writers() {
+            return index.pending(self, slot, &m.bindings.borrow());
+        }
         let mut other = false;
-        for entry in m.bindings.borrow().iter() {
+        for entry in m.bindings.borrow().iter().rev() {
             // Most are of other slots, and its state is in another allocation.
-            let at = match entry {
-                Installed::Local(k, _) if k.0 as Slot % Slotted::SLOTS != slot % Slotted::SLOTS => continue,
-                Installed::Local(k, _) => k.0 as Slot,
-                Installed::Shared(node, _) if node.slot % Slotted::SLOTS == slot % Slotted::SLOTS => node.slot,
-                _ => continue,
-            };
             let pending = match entry {
-                Installed::Local(_, b) if b.is_waiting() => Pending::Local(b.clone()),
-                Installed::Shared(node, 0) => Pending::Shared(self.downgrade(), node.clone()),
+                Installed::One(at, _) | Installed::Many(at, ..) if at.is_apart(slot) => continue,
+                Installed::One(_, b) if b.record().is_waiting() => Pending::Local(Handle::One(b.clone())),
+                Installed::Many(_, i, block) if block.get(*i).is_waiting() => {
+                    Pending::Local(Handle::Many(block.clone(), *i))
+                }
+                Installed::Shared(id, node) if *id == [0; 7] && node.slot % Slotted::SLOTS == slot % Slotted::SLOTS => {
+                    Pending::Shared(self.downgrade(), node.clone())
+                }
                 _ => continue,
             };
-            if at == slot {
+            if entry.slot() == Some(slot as u32) {
                 return Some(pending);
             }
             other = true;
@@ -1612,26 +2019,133 @@ impl Obj {
         }
     }
 
-    fn extra_mut(&self) -> std::cell::RefMut<'_, Extra> {
-        std::cell::RefMut::map(self.0.extra.borrow_mut(), |e| e.get_or_insert_default().as_mut())
+    fn extras<R>(&self, look: impl FnOnce(&[Extra]) -> R) -> R {
+        let Some(all) = self.0.extra.take() else { return look(&[]) };
+        let r = look(&all);
+        self.0.extra.set(Some(all));
+        r
+    }
+
+    #[inline]
+    fn has_extras(&self) -> bool {
+        self.extras(|e| !e.is_empty())
+    }
+
+    fn add_extra(&self, extra: Extra) {
+        let mut all = self.0.extra.take().unwrap_or_default();
+        all.push(extra);
+        self.0.extra.set(Some(all));
+    }
+
+    /// For the caller to drop, which may end objects.
+    fn take_extras(&self, which: impl Fn(&Extra) -> bool) -> Extras {
+        let mut taken = Extras::new();
+        let Some(mut all) = self.0.extra.take() else { return taken };
+        if all.iter().any(&which) {
+            for e in std::mem::take(&mut *all) {
+                if which(&e) { taken.push(e) } else { all.push(e) }
+            }
+        }
+        if !all.is_empty() {
+            self.0.extra.set(Some(all));
+        }
+        taken
     }
 
     pub fn alias(&self, slot: Slot) -> Option<Alias> {
-        self.0.extra.borrow().as_ref()?.aliases.iter().find(|(s, _)| *s == slot as u32).map(|(_, a)| a.clone())
+        self.extras(|e| e.iter().find_map(|e| e.alias(slot as u32)))
     }
 
     pub fn set_alias(&self, slot: Slot, alias: Alias) {
         debug_assert!(self.ty().props[slot].has(flag::ALIAS), "only an alias has a target");
-        // The alias announces what its target does.
-        if let (Some(target), Some(s)) = (alias.obj.upgrade(), alias.slot) {
-            target.connect_listener(SigId::changed(s), Listener::Alias(self.downgrade(), slot as u32));
+        let Alias { obj, slot: at, field } = alias;
+        self.add_extra(Extra::Alias(slot as u32, obj, at.map_or(WHOLE, |s| s as u32), field));
+        if self.is_listened(SigId::changed(slot)) {
+            self.follow_target(slot);
         }
-        self.extra_mut().aliases.push((slot as u32, alias));
+    }
+
+    /// Has an alias announce what its target does, once someone handles the alias's change. It joins the target's
+    /// listeners again when others have since: its handlers run after the bindings that had read it before, as in Qt.
+    fn follow_target(&self, slot: Slot) {
+        let Some(Alias { obj, slot: Some(at), .. }) = self.alias(slot) else { return };
+        let Some(target) = obj.upgrade() else { return };
+        let signal = SigId::changed(at);
+        if let Some(Subscribers::Mixed(_, list)) = target.listeners(signal) {
+            let entries: SmallVec<[u64; 2]> =
+                list.iter().filter(|(_, l)| l.announces(self, slot)).map(|(id, _)| *id).collect();
+            if let Some(&last) = entries.last() {
+                let shared = target.ty().singleton.then(|| target.shared_list(at)).flatten();
+                let later = shared.is_some_and(|g| g.snapshot().iter().any(|d| d.id > last));
+                if !later && list.last().is_some_and(|(id, _)| *id == last) {
+                    return;
+                }
+                let empty = |n: usize| {
+                    let part = entries[n]..entries.get(n + 1).copied().unwrap_or(u64::MAX);
+                    n > 0 && !self.handles_within(SigId::changed(slot), part)
+                };
+                let gone: SmallVec<[u64; 2]> = (0..entries.len()).filter(|n| empty(*n)).map(|n| entries[n]).collect();
+                if !gone.is_empty() {
+                    target.remove_listeners(|_, id, _| gone.contains(&id));
+                }
+            }
+        }
+        target.connect_listener(signal, Listener::Alias(self.downgrade(), slot as u32));
+    }
+
+    fn forward(&self, l: &Listener, entry: u64, list: &Listeners) {
+        if let Listener::Alias(o, slot) = l
+            && let Some(o) = o.upgrade()
+        {
+            self.engine().untracked(|| self.engine().notify(|| self.announce_alias(&o, *slot as Slot, entry, list)));
+        }
+    }
+
+    fn handles_within(&self, signal: SigId, ids: Range<u64>) -> bool {
+        matches!(self.listeners(signal), Some(Subscribers::Mixed(_, list)) if list.iter().any(|(id, _)| ids.contains(id)))
+    }
+
+    /// Has the alias at `entry` of this object's listeners run its handlers: those that came between it and its next one.
+    fn announce_alias(&self, alias: &Self, slot: Slot, entry: u64, list: &Listeners) {
+        let mut entries = list.iter().filter(|(_, l)| l.announces(alias, slot)).map(|(id, _)| *id);
+        let first = entries.next().is_none_or(|id| id == entry);
+        let next = list.iter().find(|(id, l)| *id > entry && l.announces(alias, slot)).map(|(id, _)| *id);
+        if first && next.is_none() {
+            return alias.announce(slot);
+        }
+        let part = if first { 0 } else { entry }..next.unwrap_or(u64::MAX);
+        let signal = SigId::changed(slot);
+        let Some(Subscribers::Mixed(_, handlers)) = alias.listeners(signal) else { return };
+        let valued = alias.0.ty.read_flags(slot) & flag::VALUED != 0;
+        let value = valued.then(|| alias.get(slot));
+        for (id, l) in handlers.iter().filter(|(id, _)| part.contains(id)) {
+            if !matches!(l, Listener::Reader(_) | Listener::Shared(_)) && alias.has_listener(signal, *id) {
+                alias.engine().untracked(|| l.run(alias, value.as_slice()));
+            }
+        }
+    }
+
+    /// Stores what bindings and native code hear of, but no handler: for what Qt sets without a signal until an object
+    /// is complete.
+    pub fn set_unheard(&self, slot: Slot, value: Value) {
+        if self.replace_slot(slot, value, false).is_none() {
+            return;
+        }
+        let signal = SigId::changed(slot);
+        match self.listeners(signal) {
+            Some(Subscribers::Mixed(_, list)) => {
+                let heard = |l: &Listener| matches!(l, Listener::Reader(_) | Listener::Shared(_) | Listener::Native(_));
+                let list = Rc::new(list.iter().filter(|(_, l)| heard(l)).cloned().collect());
+                self.emit_mixed(signal, &[], &list, None)
+            }
+            Some(Subscribers::Handler(..)) | None => {}
+            Some(list) => self.deliver(signal, &[], list),
+        }
     }
 
     /// Points an alias at something else.
     pub(crate) fn retarget(&self, slot: Slot, alias: Alias) {
-        self.extra_mut().aliases.retain(|(s, _)| *s != slot as u32);
+        drop(self.take_extras(|e| e.alias(slot as u32).is_some()));
         self.set_alias(slot, alias);
         self.announce(slot);
     }
@@ -1657,6 +2171,13 @@ impl Obj {
         matches!(self.get(slot), Value::Bool(true))
     }
 
+    /// What a property holds, without starting a pending binding: for a filter, which is in the middle of a write that
+    /// another field's binding would be lost in.
+    pub fn stored_value(&self, slot: Slot) -> Value {
+        self.materialize(slot);
+        if self.is_destroyed() { Value::Undefined } else { self.read_live(slot) }
+    }
+
     /// The current object in a stored property, without starting a pending binding.
     pub fn stored_obj(&self, slot: Slot) -> Option<Self> {
         if self.is_destroyed() {
@@ -1667,6 +2188,11 @@ impl Obj {
 
     pub fn obj(&self, slot: Slot) -> Option<Self> {
         self.get(slot).as_object()
+    }
+
+    #[inline]
+    pub fn objects(&self, slot: Slot) -> Vec<Self> {
+        if let Value::List(l) = self.get(slot) { l.to_vec() } else { Vec::new() }
     }
 
     pub fn string(&self, slot: Slot) -> Rc<str> {
@@ -1693,10 +2219,8 @@ impl Obj {
                 .bindings
                 .borrow()
                 .iter()
-                .filter_map(|entry| match entry {
-                    Installed::Local(_, b) if b.deferred() && b.part().is_none() => Some(b.clone()),
-                    _ => None,
-                })
+                .filter(|entry| entry.record().is_some_and(|b| b.deferred() && b.part().is_none()))
+                .filter_map(Installed::handle)
                 .collect();
             for b in pending {
                 b.run_first()
@@ -1715,15 +2239,15 @@ impl Obj {
 
     /// An assignment in QML: the binding on the property goes.
     pub fn assign(&self, slot: Slot, value: Value) -> Result<(), Error> {
-        let info = &self.0.ty.props[slot];
+        let info = || &self.0.ty.props[slot];
         // A QML object list keeps its identity. Assignment clears and appends
         // through that list, even when the property itself is readonly.
-        if info.has(flag::READONLY) && !matches!(info.ty, PropTy::ListOf(_)) {
-            return Err(Error::new(format!("TypeError: Cannot assign to read-only property \"{}\"", info.name)));
+        if self.0.ty.brief(slot).has(flag::READONLY) && !matches!(info().ty, PropTy::ListOf(_)) {
+            return Err(Error::new(format!("TypeError: Cannot assign to read-only property \"{}\"", info().name)));
         }
         if let Some(a) = self.alias(slot) {
             let (Some(target), Some(s)) = (a.obj.upgrade(), a.slot) else {
-                return Err(Error::new(format!("Cannot assign to property \"{}\"", info.name)));
+                return Err(Error::new(format!("Cannot assign to property \"{}\"", info().name)));
             };
             return match a.field {
                 Some(f) => target.assign_field(s, f, value),
@@ -1756,11 +2280,20 @@ impl Obj {
     fn takes_as_is(&self, brief: Brief) -> bool {
         !brief.has(flag::ALIAS)
             && self.0.deferred.get() == 0
-            && self.0.extra.borrow().as_ref().is_none_or(|e| e.interceptors.is_empty())
+            && !self.extras(|e| e.iter().any(|e| matches!(e, Extra::Interceptor(..))))
     }
 
-    /// Converts and stores, for assignments and bindings.
+    /// Converts and stores, for assignments.
     pub fn write(&self, slot: Slot, value: Value) -> Result<(), Error> {
+        self.write_as(slot, value, false)
+    }
+
+    /// The same for the value of a binding, about which Qt's messages differ.
+    pub(crate) fn write_bound(&self, slot: Slot, value: Value) -> Result<(), Error> {
+        self.write_as(slot, value, true)
+    }
+
+    pub(crate) fn write_as(&self, slot: Slot, value: Value, bound: bool) -> Result<(), Error> {
         if self.is_destroyed() {
             return Ok(());
         }
@@ -1770,8 +2303,8 @@ impl Obj {
         {
             return match (a.obj.upgrade(), a.slot) {
                 (Some(t), Some(s)) => match a.field {
-                    Some(f) => t.write_field(s, f, value),
-                    None => t.write(s, value),
+                    Some(f) => t.put_field(s, f, value, bound),
+                    None => t.write_as(s, value, bound),
                 },
                 _ => Ok(()),
             };
@@ -1792,7 +2325,7 @@ impl Obj {
             }
             return Ok(());
         }
-        if matches!(info.ty, PropTy::Native(Ty::Group(_)))
+        if brief.has(flag::GROUPED)
             && self.0.natives.get().is_some_and(|n| n.iter().rev().any(|n| n.write_group(self, slot, &value)))
         {
             return Ok(());
@@ -1807,16 +2340,19 @@ impl Obj {
             _ => None,
         };
         if let Some(list) = list
-            && let Some(items) = crate::coerce::objects(&self.0.engine, &value)
+            && let Some(mut items) = crate::coerce::objects(&self.0.engine, &value)
         {
             if self.is_destroyed() {
                 return Ok(());
             }
-            for i in &items {
-                if !accepts_item(&info.ty, i) {
-                    return Err(Error::new(format!("Cannot append {i} to a list property")));
+            items.retain(|i| {
+                let fits = accepts_item(&info.ty, i);
+                if !fits {
+                    let of = crate::coerce::item_name(&self.0.engine, &info.ty);
+                    self.0.engine.warn(&Error::new(format!("Cannot append {i} to a QML list of {of}*")));
                 }
-            }
+                fits
+            });
             if matches!(info.ty, PropTy::ListOf(_)) && list.edit(|v| v[..] == items[..]) {
                 return Ok(());
             }
@@ -1838,49 +2374,75 @@ impl Obj {
                     _ => value,
                 }
             }
+            Value::Bool(b) if info.is_model() => Value::Number(f64::from(*b)),
+            Value::Number(n) if info.is_model() && n.is_finite() => Value::Number(n.round()),
+            Value::Js(_) if info.is_model() && self.engine().js().is_function(&value) => {
+                return Err(Error::new(if bound {
+                    crate::coerce::refusal(&self.0.engine, self.ty(), slot, &value, true)
+                } else {
+                    "Cannot assign JavaScript function to QVariant".into()
+                }));
+            }
             _ => value,
         };
-        let v = crate::coerce::to(&self.0.engine, &info.ty, value).map_err(|v| {
-            Error::new(format!(
-                "Cannot assign {} to {}",
-                crate::coerce::describe(&v),
-                crate::coerce::type_name(&info.ty)
-            ))
-        })?;
+        let engine = &self.0.engine;
+        // Code is told that an address or a function is no flag.
+        let value = if bound && matches!(info.ty, PropTy::Native(Ty::Bool)) && !matches!(value, Value::Undefined) {
+            Value::Bool(value.truthy())
+        } else {
+            value
+        };
+        let v = crate::coerce::to(engine, &info.ty, value)
+            .map_err(|v| Error::new(crate::coerce::refusal(engine, self.ty(), slot, &v, bound)))?;
         self.store_written(slot, v);
         Ok(())
     }
 
     pub fn write_field(&self, slot: Slot, field: Atom, value: Value) -> Result<(), Error> {
-        if self.ty().props[slot].has(flag::INLINE_GROUP)
+        self.put_field(slot, field, value, false)
+    }
+
+    pub(crate) fn put_field(&self, slot: Slot, field: Atom, value: Value, bound: bool) -> Result<(), Error> {
+        if self.ty().brief(slot).has(flag::INLINE_GROUP)
             && !self.has_group(slot)
             && self.0.natives.get().is_some_and(|ns| ns.iter().rev().any(|n| n.init_field(self, slot, field, &value)))
         {
             return Ok(());
         }
-        let old = self.get(slot);
+        // The other fields' bindings that still wait run after this one, not in the middle of its write.
+        let old = if bound && self.0.ty.read_flags(slot) & (flag::ALIAS | flag::GROUPED | flag::COMPUTED) == 0 {
+            self.read_live(slot)
+        } else {
+            self.get(slot)
+        };
         if let Value::Object(group) = &old {
             let s = group.ty().slot(field).ok_or_else(|| Error::new(format!("Cannot assign to \"{field}\"")))?;
-            return group.write(s, value);
+            return group.write_as(s, value, bound);
         }
         let value = match &value {
             Value::Js(js) => self.engine().js().list_field(js, field).unwrap_or(value),
             _ => value,
         };
-        let new = crate::valuetype::set(&old, field, &value).ok_or_else(|| {
-            match crate::valuetype::field_type(&old, field) {
-                Some(ty) => Error::new(format!("Cannot assign {} to {}", crate::coerce::describe(&value), ty.name())),
-                None => Error::new(format!("Cannot assign {} to \"{field}\"", crate::coerce::describe(&value))),
-            }
+        // Of this binding Qt says nothing.
+        if bound && matches!((&old, &value), (Value::Easing(_), Value::Undefined)) && field == crate::atom::known::TYPE
+        {
+            return Ok(());
+        }
+        let engine = &self.0.engine;
+        let told = crate::qt_values::write(engine, &old, field, &value);
+        let new = told.or_else(|| crate::valuetype::set(&old, field, &value)).ok_or_else(|| {
+            let from = crate::coerce::describe(engine, &value, bound);
+            let to = crate::coerce::field_name(&old, field);
+            Error::new(format!("{} assign {from} to {to}", if bound { "Unable to" } else { "Cannot" }))
         })?;
         self.store(slot, new, true);
         Ok(())
     }
 
     fn coerce_number(&self, slot: Slot, n: f64) -> Option<f64> {
-        match self.0.ty.props[slot].ty {
-            PropTy::Native(Ty::Int | Ty::Enum(_)) | PropTy::QmlEnum => Some(f64::from(crate::coerce::to_int32(n))),
-            PropTy::Native(Ty::Real) => Some(n),
+        match self.0.ty.brief(slot).kind {
+            Kept::Int => Some(f64::from(crate::coerce::to_int32(n))),
+            Kept::Real => Some(n),
             _ => None,
         }
     }
@@ -1893,7 +2455,8 @@ impl Obj {
         let mut held = self.0.value_mut(slot)?;
         let Value::Number(old) = &mut *held else { return None };
         let changed = *old != n;
-        if changed {
+        // Another sign of zero is kept, but no news.
+        if old.to_bits() != n.to_bits() {
             *old = n;
             self.invalidate_shared(slot);
         }
@@ -1907,9 +2470,9 @@ impl Obj {
     /// A numeric loop can preflight an assignment without performing even a same-value write.
     pub(crate) fn silent_number(&self, slot: Slot) -> bool {
         !self.is_destroyed()
-            && !self.0.ty.props[slot].has(flag::READONLY | flag::ALIAS | flag::ALWAYS | flag::VALUED)
+            && !self.0.ty.brief(slot).has(flag::READONLY | flag::ALIAS | flag::ALWAYS | flag::VALUED)
             && self.unobserved()
-            && self.0.extra.borrow().is_none()
+            && !self.has_extras()
             && self.0.natives.get().is_some_and(|n| n.is_empty())
             && self.coerce_number(slot, 0.).is_some()
             && self.untracked_number(slot).is_some()
@@ -1918,9 +2481,9 @@ impl Obj {
     /// A JS assignment may stay inside the VM only when it cannot call back.
     pub(crate) fn assign_unobserved_number(&self, slot: Slot, n: f64) -> bool {
         if self.is_destroyed()
-            || self.0.ty.props[slot].has(flag::READONLY | flag::ALIAS)
+            || self.0.ty.brief(slot).has(flag::READONLY | flag::ALIAS)
             || !self.unobserved()
-            || self.0.extra.borrow().is_some()
+            || self.has_extras()
         {
             return false;
         }
@@ -1942,7 +2505,7 @@ impl Obj {
         if self.is_destroyed() {
             return;
         }
-        if self.0.ty.props[slot].has(flag::ALIAS) {
+        if self.0.ty.brief(slot).has(flag::ALIAS) {
             if let Some(a) = self.alias(slot)
                 && let (Some(t), Some(s)) = (a.obj.upgrade(), a.slot)
             {
@@ -1954,14 +2517,7 @@ impl Obj {
             return;
         }
         if intercept {
-            let i = self
-                .0
-                .extra
-                .borrow()
-                .iter()
-                .flat_map(|e| &e.interceptors)
-                .find(|(s, _)| *s == slot as u32)
-                .map(|(_, i)| i.clone());
+            let i = self.extras(|e| e.iter().find_map(|e| e.interceptor(slot as u32)).cloned());
             if let Some(i) = i
                 && let Some(act) = i.as_interceptor()
                 && act.intercept(&i, self, slot, &value)
@@ -1989,21 +2545,39 @@ impl Obj {
 
     /// Stores what the native classes make of `value`. Gives the old value when it changed.
     fn exchange(&self, slot: Slot, mut value: Value) -> Option<Value> {
-        for n in self.0.natives.get().into_iter().flatten() {
-            value = n.filter(self, slot, value)?;
+        let mut filters = self.0.ty.filters(slot);
+        if (filters != 0 || cfg!(debug_assertions))
+            && let Some(natives) = self.0.natives.get()
+        {
+            for n in natives {
+                if filters & 1 != 0 || cfg!(debug_assertions) {
+                    let next = n.filter(self, slot, value);
+                    #[cfg(debug_assertions)]
+                    debug_assert!(
+                        filters & 1 != 0 || (next.is_some() && n.ignores_slot(slot)),
+                        "undeclared filter on slot {slot}"
+                    );
+                    value = next?;
+                }
+                // Beyond eight states the mask is all ones.
+                filters = filters.rotate_right(1);
+            }
         }
         // A filter can do anything.
         if self.is_destroyed() {
             return None;
         }
-        let always = self.0.ty.read_flags(slot) & flag::ALWAYS != 0;
-        self.replace_slot(slot, value, always)
+        let brief = self.0.ty.brief(slot);
+        self.replace_known(slot, value, brief.flags & flag::ALWAYS != 0, brief.declared())
     }
 
     /// A QML property is a strong reference even after conversion from JS to Obj.
     /// Keep the wrapper identity for weak keys until the slot changes or its owner dies.
     fn replace_slot(&self, slot: Slot, value: Value, always: bool) -> Option<Value> {
-        let declared = self.0.ty.brief(slot).declared;
+        self.replace_known(slot, value, always, self.0.ty.brief(slot).declared())
+    }
+
+    fn replace_known(&self, slot: Slot, value: Value, always: bool, declared: bool) -> Option<Value> {
         let target = match &value {
             Value::Object(o) if o != self && !o.is_destroyed() && (o.is_script_owned() || declared) => Some(o.clone()),
             _ => None,
@@ -2030,48 +2604,57 @@ impl Obj {
         if declared && let Value::Object(target) = &value {
             target.held_by(self, slot)
         }
-        let old = if let Some(cell) = self.0.members.slot(slot) {
-            let mut held = cell.borrow_mut();
+        let old = if let Some((row, at)) = self.0.members.slot(slot) {
+            let mut row = row.borrow_mut();
+            let held = &mut row[at];
             if let Some(old) = held.as_mut() {
                 if !always && old.same(&value) {
+                    keep_rest(old, &value, declared);
                     return None;
                 }
                 std::mem::replace(old, value)
             } else {
                 let old = default();
-                if !always && !first && old.same(&value) {
+                let known = !always && !first && old.same(&value);
+                if known && !is_minus_zero(&value) && !(declared && spreads(&value)) {
                     return None;
                 }
                 *held = Some(value);
+                if known {
+                    return None;
+                }
                 old
             }
         } else {
             let mut slots = self.0.slots.borrow_mut();
             if let Some(held) = slots.get_mut(slot) {
                 if !always && held.same(&value) {
+                    keep_rest(held, &value, declared);
                     return None;
                 }
                 std::mem::replace(held, value)
             } else {
                 let old = default();
-                if !always && !first && old.same(&value) {
+                let known = !always && !first && old.same(&value);
+                if known && !is_minus_zero(&value) && !(declared && spreads(&value)) {
                     return None;
                 }
                 self.0.members.note_missed(slot);
-                *slots.entry(slot, self.ty().props.len()) = Some(value);
+                *slots.entry(slot, self.ty().slot_count()) = Some(value);
+                if known {
+                    return None;
+                }
                 old
             }
         };
         self.invalidate_shared(slot);
-        if matches!(old, Value::Object(_))
-            && let Some(extra) = self.0.extra.borrow_mut().as_mut()
-        {
-            extra.pins.retain(|(s, _)| *s != slot);
+        if matches!(old, Value::Object(_)) {
+            drop(self.take_extras(|e| matches!(e, Extra::Pin { slot: s, .. } if *s == slot as u32)));
         }
         if let Some(target) = target
             && let Some(pin) = self.engine().js().pin_object(self, &target)
         {
-            self.extra_mut().pins.push((slot, pin));
+            self.add_extra(Extra::Pin { slot: slot as u32, _target: pin });
         }
         Some(old)
     }
@@ -2094,15 +2677,22 @@ impl Obj {
         held.push((holder.downgrade(), slot as u32))
     }
 
+    /// From now on the property isn't told when `target` ends.
+    pub(crate) fn hold_untold(&self, slot: Slot, target: &Self) {
+        if let Some(held) = self.engine().holders().borrow_mut().get_mut(&target.0.id) {
+            held.retain(|(o, s)| *s as Slot != slot || o.upgrade().is_none_or(|o| o != *self));
+        }
+    }
+
     fn holds(&self, slot: Slot, target: &Self) -> bool {
         !self.is_destroyed() && matches!(self.0.value(slot).as_deref(), Some(Value::Object(o)) if o == target)
     }
 
     /// Whether it was written in the document of `o`, or around that.
     fn goes_with(&self, o: &Self) -> bool {
-        let own = self.0.contexts.borrow().outer.clone();
+        let own = self.contexts(|c| c.outer.clone());
         let Some(own) = own.filter(|c| c.root().as_ref() != Some(self)) else { return false };
-        let around = o.0.contexts.borrow().outer.clone();
+        let around = o.contexts(|c| c.outer.clone());
         std::iter::successors(around, |c| c.parent().cloned()).any(|c| c == own)
     }
 
@@ -2180,9 +2770,11 @@ impl Obj {
     /// Tells a slot's readers and change handlers.
     pub fn announce(&self, slot: Slot) {
         if self.0.ty.read_flags(slot) & flag::VALUED != 0 {
-            return self.emit(SigId::changed(slot), &[self.get(slot)]);
+            // Getting the argument can itself run code.
+            self.emit(SigId::changed(slot), &[self.get(slot)]);
+        } else if self.may_be_heard(slot) {
+            self.emit(SigId::changed(slot), &[]);
         }
-        self.emit(SigId::changed(slot), &[]);
     }
 
     fn listen(&self, signal: SigId, id: u64, l: Listener) {
@@ -2205,6 +2797,7 @@ impl Obj {
             Err(i) => {
                 let entry = match l {
                     Listener::Reader(w) => Subscribers::one(signal, w),
+                    Listener::Qml { scope, func } if id == 0 => Subscribers::Handler(signal, scope, func as u16),
                     _ => Subscribers::Mixed(signal, pool.listener(id, l)),
                 };
                 m.insert(&mut all, i, signal, entry);
@@ -2244,6 +2837,7 @@ impl Obj {
             Subscribers::Readers(_, list) => find(list.len(), &|i| list[i].is(b)),
             Subscribers::Long(_, list) => find(list.all().len(), &|i| list.all()[i].is(b)),
             Subscribers::Mixed(_, list) => find(list.len(), &|i| matches!(&list[i].1, Listener::Reader(w) if w.is(b))),
+            Subscribers::Handler(..) => Some(false),
             one => Some(one.single().is(b)),
         }
     }
@@ -2251,7 +2845,7 @@ impl Obj {
     #[cfg(test)]
     pub(crate) fn readers_of(&self, slot: Slot, b: &Record) -> usize {
         match self.listeners(SigId::changed(slot)) {
-            None => 0,
+            None | Some(Subscribers::Handler(..)) => 0,
             Some(Subscribers::Readers(_, l)) => l.iter().filter(|w| w.is(b)).count(),
             Some(Subscribers::Long(_, l)) => l.all().iter().filter(|w| w.is(b)).count(),
             Some(Subscribers::Mixed(_, l)) => {
@@ -2302,10 +2896,7 @@ impl Obj {
                 // Block-backed readers identify a record inside the block. During
                 // retirement its last strong handle may already be gone.
                 if one.single().upgrade().is_none_or(|reader| std::ptr::eq(&*reader, b)) {
-                    all.remove(i);
-                    if slot < Members::BEYOND {
-                        m.changes.remove(slot);
-                    }
+                    m.remove(&mut all, i);
                 }
             }
             Subscribers::Readers(_, readers) => {
@@ -2334,6 +2925,7 @@ impl Obj {
                     Rc::make_mut(list).remove(at);
                 }
             }
+            Subscribers::Handler(..) => {}
         }
     }
 
@@ -2363,30 +2955,41 @@ impl Obj {
         }
     }
 
-    /// Notes a binding that has yet to run.
-    fn will_run(&self, slot: Slot) {
+    #[inline]
+    fn install(&self, slot: Slot, binding: Installed) {
         let m = self.members();
         m.bound.add(slot);
         self.0.waiting.add(slot);
+        let mut list = m.bindings.borrow_mut();
+        if let Some(index) = self.writers() {
+            let whole = binding.field().is_none() && !self.ty().brief(slot).has(flag::ALIAS);
+            index.installed(slot, list.len() + 1, whole);
+        }
+        list.push(binding);
+    }
+
+    fn writers(&self) -> Option<&Writers> {
+        // Retirement may already have drained or filtered the list.
+        match &self.0.members {
+            Relations::Local(_, Some(index)) if index.valid.get() && !self.is_ending() => Some(index),
+            _ => None,
+        }
     }
 
     pub(crate) fn bind_shared(&self, node: &Rc<Shared>) {
         self.unbind(node.slot, None);
-        self.will_run(node.slot);
-        self.members().bindings.borrow_mut().push(Installed::Shared(node.clone(), 0));
+        self.install(node.slot, Installed::shared(node.clone(), 0));
     }
 
     pub(crate) fn start_shared(&self, node: &Rc<Shared>) {
         let Some(m) = self.0.members.get() else { return };
         let Some(id) = m.bindings.borrow_mut().iter_mut().find_map(|b| {
-            if let Installed::Shared(current, id) = b
-                && *id == 0
-                && Rc::ptr_eq(current, node)
-            {
-                *id = node.join(self);
-                return Some(*id);
+            if !matches!(b, Installed::Shared(id, current) if *id == [0; 7] && Rc::ptr_eq(current, node)) {
+                return None;
             }
-            None
+            let id = node.join(self);
+            *b = Installed::shared(node.clone(), id);
+            Some(id)
         }) else {
             return;
         };
@@ -2396,13 +2999,19 @@ impl Obj {
 
     pub(crate) fn has_shared(&self, slot: Slot, id: u64) -> bool {
         self.0.members.get().is_some_and(|m| {
-            m.bindings.borrow().iter().any(|b| matches!(b,Installed::Shared(node,n) if *n==id && node.slot==slot))
+            m.bindings
+                .borrow()
+                .iter()
+                .any(|b| matches!(b, Installed::Shared(n, node) if Installed::shared_id(*n) == id && node.slot == slot))
         })
     }
 
     // Bindings
 
     pub(crate) fn bind_roles(&self, links: Rc<crate::models::delegates::RoleLinks>) {
+        if let Some(index) = self.writers() {
+            index.valid.set(false);
+        }
         self.members().bindings.borrow_mut().push(Installed::Roles(links));
     }
 
@@ -2423,28 +3032,27 @@ impl Obj {
 
     pub(crate) fn bind_handle(&self, slot: Slot, field: Option<Atom>, b: Handle) {
         if let Some(f) = field
-            && self.ty().props[slot].has(flag::INLINE_GROUP)
+            && self.ty().brief(slot).has(flag::INLINE_GROUP)
             && let Some(g) = self.stored_obj(slot)
             && let Some(s) = g.ty().slot(f)
         {
             return g.bind_handle(s, None, b);
         }
         self.unbind(slot, field);
-        self.will_run(slot);
-        self.members().bindings.borrow_mut().push(Installed::Local((slot as u32, field), b));
+        self.install(slot, Installed::local((slot as u32, field), b));
     }
 
     /// Drops the binding on a slot. For a whole value its fields' bindings go too.
     pub fn unbind(&self, slot: Slot, field: Option<Atom>) {
         self.materialize(slot);
         if let Some(f) = field
-            && self.ty().props[slot].has(flag::INLINE_GROUP)
+            && self.ty().brief(slot).has(flag::INLINE_GROUP)
             && let Some(g) = self.stored_obj(slot)
             && let Some(s) = g.ty().slot(f)
         {
             return g.unbind(s, None);
         }
-        if self.0.ty.props[slot].has(flag::ALIAS) {
+        if self.0.ty.brief(slot).has(flag::ALIAS) {
             // The binding is its target's.
             if let Some(Alias { obj, slot: Some(at), field: part }) = self.alias(slot)
                 && let Some(target) = obj.upgrade()
@@ -2457,17 +3065,34 @@ impl Obj {
         if !m.bound.has(slot) {
             return;
         }
-        let mut gone: SmallVec<[Handle; 2]> = SmallVec::new();
-        m.bindings.borrow_mut().retain(|entry| {
-            let Some((s, f)) = entry.key() else {
-                if let Installed::Roles(links) = entry {
-                    links.detach(slot);
+        if let Some(index) = self.writers() {
+            if let Some(at) = index.remove(slot) {
+                let binding = m.bindings.borrow_mut().remove(at);
+                if let Some(b) = binding.record() {
+                    b.stop();
                 }
+            }
+            return;
+        }
+        let mut gone: SmallVec<[Handle; 2]> = SmallVec::new();
+        let here = At::new(slot as u32, false);
+        m.bindings.borrow_mut().retain(|entry| {
+            if let Installed::One(at, _) | Installed::Many(at, ..) = entry
+                && at.0 & !At::PART != here.0
+            {
                 return true;
-            };
-            let hit = s == slot as u32 && (field.is_none() || f == field || f.is_none());
-            if hit && let Installed::Local(_, b) = entry {
-                gone.push(b.clone());
+            }
+            if let Installed::Roles(links) = entry {
+                links.detach(slot);
+                return true;
+            }
+            if entry.slot() != Some(slot as u32) {
+                return true;
+            }
+            let of = entry.field();
+            let hit = field.is_none() || of == field || of.is_none();
+            if hit {
+                gone.extend(entry.handle());
             }
             !hit
         });
@@ -2477,10 +3102,10 @@ impl Obj {
     pub(crate) fn keep_recipe(&self, binding: &Rc<Binding>, scope: &Rc<Scope>, code: &Rc<Code>) {
         let Some(m) = self.0.members.get() else { return };
         for entry in m.bindings.borrow_mut().iter_mut() {
-            if let Installed::Local(_, Handle::One(current)) = entry
+            if let Installed::One(_, current) = entry
                 && Rc::ptr_eq(current, binding)
             {
-                *entry = Installed::Recipe(scope.clone(), code.clone());
+                *entry = Installed::Recipe(Box::new((scope.clone(), code.clone())));
                 break;
             }
         }
@@ -2498,15 +3123,20 @@ impl Obj {
         m.bindings
             .borrow_mut()
             .iter_mut()
-            .find(|b| b.covers((slot as u32, field)) && !matches!(b, Installed::Local(_, h) if h.stopped()))
+            .find(|b| b.covers((slot as u32, field)) && !b.record().is_some_and(Record::stopped))
             .map(|b| match b {
-                Installed::Local(_, b) => b.save(),
-                Installed::Recipe(scope, code) => {
-                    let saved = Binding::from_recipe(self, scope.clone(), code.clone());
-                    *b = Installed::Local((slot as u32, field), Handle::One(saved.clone()));
+                Installed::One(_, b) => b.clone(),
+                Installed::Many(at, i, block) => {
+                    let saved = Handle::Many(block.clone(), *i).save();
+                    *b = Installed::One(*at, saved.clone());
                     saved
                 }
-                Installed::Shared(node, _) => node.saved(self),
+                Installed::Recipe(recipe) => {
+                    let saved = Binding::from_recipe(self, recipe.0.clone(), recipe.1.clone());
+                    *b = Installed::local((slot as u32, field), Handle::One(saved.clone()));
+                    saved
+                }
+                Installed::Shared(_, node) => node.saved(self),
                 Installed::Roles(links) => links.saved(self, slot),
             })
     }
@@ -2521,7 +3151,7 @@ impl Obj {
         obj.materialize(slot);
         if let Some(i) = by.as_interceptor() {
             if !i.is_source() {
-                obj.extra_mut().interceptors.push((slot as u32, by.clone()));
+                obj.add_extra(Extra::Interceptor(slot as u32, by.clone()));
             }
             i.attach(by, &obj, slot);
         }
@@ -2541,6 +3171,22 @@ impl Obj {
         self.connect_listener(signal, listener)
     }
 
+    /// Connects what a document wrote, which nothing disconnects by a number.
+    pub(crate) fn connect_code(&self, signal: SigId, scope: Rc<Scope>, func: u32) {
+        let heard = || self.0.members.get().is_some_and(|m| m.signal_index(&m.listeners.borrow(), signal).is_ok());
+        // The numbers of a singleton's put them in order with its shared readers, and those of an alias's with the
+        // readers of its target.
+        let ordered = || signal.slot().is_some_and(|s| self.ty().brief(s).has(flag::ALIAS));
+        if self.ty().singleton || func > u16::MAX.into() || ordered() || heard() {
+            self.connect(signal, Handler::Qml { scope, func });
+        } else {
+            if let Some(slot) = signal.slot() {
+                self.materialize(slot);
+            }
+            self.connect_as(signal, 0, Listener::Qml { scope, func });
+        }
+    }
+
     pub(crate) fn connect_method(&self, signal: SigId, receiver: &Self, index: u32) -> u64 {
         self.connect_listener(signal, Listener::Method(receiver.downgrade(), index))
     }
@@ -2548,14 +3194,19 @@ impl Obj {
     fn connect_listener(&self, signal: SigId, listener: Listener) -> u64 {
         if let Some(slot) = signal.slot() {
             self.materialize(slot);
+            self.follow_target(slot);
         }
         let id = self.0.engine.next_id();
+        self.connect_as(signal, id, listener);
+        id
+    }
+
+    fn connect_as(&self, signal: SigId, id: u64, listener: Listener) {
         let first = !self.is_listened(signal);
         self.listen(signal, id, listener);
         if first {
             self.each_native(|n| n.listened(self, signal, true));
         }
-        id
     }
 
     pub fn on(&self, signal: SigId, f: impl Fn(&Self, &[Value]) + 'static) -> u64 {
@@ -2576,23 +3227,42 @@ impl Obj {
         let snapshot = m.listeners.borrow().clone();
         let mut removed = false;
         for entry in snapshot {
-            let Subscribers::Mixed(signal, list) = entry else { continue };
+            let signal = entry.signal();
             let mut ids = Vec::new();
-            for (id, listener) in list.iter() {
-                if !matches!(listener, Listener::Reader(_) | Listener::Shared(_)) && f(signal, *id, listener) {
-                    ids.push(*id);
+            match entry {
+                Subscribers::Mixed(_, list) => {
+                    for (id, listener) in list.iter() {
+                        if !matches!(listener, Listener::Reader(_) | Listener::Shared(_)) && f(signal, *id, listener) {
+                            ids.push(*id);
+                        }
+                    }
                 }
+                Subscribers::Handler(_, scope, func) => {
+                    if f(signal, 0, &Listener::Qml { scope, func: func.into() }) {
+                        ids.push(0);
+                    }
+                }
+                _ => {}
             }
             if ids.is_empty() {
                 continue;
             }
             let mut all = m.listeners.borrow_mut();
             let Ok(i) = m.signal_index(&all, signal) else { continue };
-            let Subscribers::Mixed(_, list) = &mut all[i] else { continue };
-            let current = Rc::make_mut(list);
-            let before = current.len();
-            current.retain(|(id, _)| ids.binary_search(id).is_err());
-            if current.len() != before {
+            let changed = match &mut all[i] {
+                Subscribers::Mixed(_, list) => {
+                    let current = Rc::make_mut(list);
+                    let before = current.len();
+                    current.retain(|(id, _)| ids.binary_search(id).is_err());
+                    current.len() != before
+                }
+                Subscribers::Handler(..) if ids[0] == 0 => {
+                    m.remove(&mut all, i);
+                    true
+                }
+                _ => false,
+            };
+            if changed {
                 removed = true;
                 drop(all);
                 if !self.is_listened(signal) {
@@ -2610,6 +3280,19 @@ impl Obj {
         m.signal_index(&all, signal).is_ok_and(|i| all[i].has_handlers())
     }
 
+    /// Whether someone may listen for a change of a slot: `false` is certain, and takes next to nothing to know.
+    #[inline]
+    pub fn may_be_heard(&self, slot: Slot) -> bool {
+        self.0.members.get().is_some_and(|m| m.changes.has(slot.min(Members::BEYOND)))
+    }
+
+    /// The same for the signals that aren't about a change.
+    #[inline]
+    pub fn may_hear_named(&self) -> bool {
+        // They sort before the others.
+        self.0.members.get().is_some_and(|m| m.listeners.borrow().first().is_some_and(|s| s.signal().slot().is_none()))
+    }
+
     /// Whether a binding depends on a property. True already while [`crate::Native::read`] answers its first read.
     pub fn is_read(&self, slot: Slot) -> bool {
         self.observed(SigId::changed(slot), false)
@@ -2623,6 +3306,7 @@ impl Obj {
                 Listener::Shared(g) => !g.is_empty(),
                 _ => handlers,
             }),
+            Some(Subscribers::Handler(..)) => handlers,
             Some(Subscribers::Readers(_, r)) => r.iter().any(live),
             Some(Subscribers::Long(_, r)) => r.all().iter().any(live),
             Some(one) => live(&one.single()),
@@ -2652,7 +3336,7 @@ impl Obj {
     // Take a snapshot only for an observed signal. Keep the dispatch
     // frame and its drop work off the common path through announce().
     fn deliver(&self, signal: SigId, args: &[Value], list: Subscribers) {
-        let bindable = signal.slot().filter(|&s| self.ty().props[s].has(flag::BINDABLE));
+        let bindable = signal.slot().filter(|&s| self.ty().brief(s).has(flag::BINDABLE));
         match list {
             Subscribers::One(_, w) => {
                 if let Some(b) = WeakHandle::One(w).upgrade() {
@@ -2666,6 +3350,9 @@ impl Obj {
             }
             Subscribers::Readers(_, readers) => self.tell_all(signal, bindable, &readers),
             Subscribers::Long(_, readers) => self.tell_all(signal, bindable, readers.all()),
+            Subscribers::Handler(_, scope, func) => {
+                self.engine().untracked(|| run_code(&scope, func.into(), args));
+            }
             Subscribers::Mixed(_, list) => self.emit_mixed(signal, args, &list, bindable),
         }
         self.emit_js(signal, args);
@@ -2733,7 +3420,7 @@ impl Obj {
             readers();
             for (id, l) in list.iter() {
                 if matches!(l, Listener::Alias(..)) && self.has_listener(signal, *id) {
-                    self.engine().untracked(|| l.run(self, args));
+                    self.forward(l, *id, list);
                 }
             }
         }
@@ -2759,6 +3446,7 @@ impl Obj {
                 }
                 Listener::Js(_) | Listener::Shared(_) => {}
                 Listener::Alias(..) if early => {}
+                Listener::Alias(..) if self.has_listener(signal, *id) => self.forward(l, *id, list),
                 _ if self.has_listener(signal, *id) => {
                     self.0.engine.untracked(|| l.run(self, args));
                 }
@@ -2788,17 +3476,35 @@ impl Obj {
         Some(all[i].clone())
     }
 
+    /// Of the document that heard `signal` first: of a type's root, the innermost with a handler.
+    pub(crate) fn first_hearer(&self, signal: SigId) -> Option<Ctx> {
+        match self.listeners(signal)? {
+            Subscribers::Handler(_, scope, _) => Some(scope.ctx.clone()),
+            Subscribers::Mixed(_, list) => list.iter().find_map(|(_, l)| match l {
+                Listener::Qml { scope, .. } => Some(scope.ctx.clone()),
+                _ => None,
+            }),
+            _ => None,
+        }
+    }
+
     fn has_listener(&self, signal: SigId, id: u64) -> bool {
         let Some(m) = self.0.members.get() else { return false };
         let all = m.listeners.borrow();
-        m.signal_index(&all, signal)
-            .is_ok_and(|i| matches!(&all[i], Subscribers::Mixed(_, list) if list.iter().any(|(n, _)| *n == id)))
+        m.signal_index(&all, signal).is_ok_and(|i| match &all[i] {
+            Subscribers::Handler(..) => id == 0,
+            Subscribers::Mixed(_, list) => list.iter().any(|(n, _)| *n == id),
+            _ => false,
+        })
     }
 
     // Ownership
 
     pub fn parent(&self) -> Option<Self> {
-        self.0.parent.borrow().upgrade()
+        let parent = self.0.parent.take();
+        let got = parent.upgrade();
+        self.0.parent.set(parent);
+        got
     }
 
     /// Moves the object under a new owner, which destroys it when it goes.
@@ -2817,7 +3523,7 @@ impl Obj {
             m.children.borrow_mut().retain(|c| c != self);
         }
         self.engine().ownership_changed();
-        *self.0.parent.borrow_mut() = parent.map(Self::downgrade).unwrap_or_default();
+        self.0.parent.set(parent.map(Self::downgrade).unwrap_or_default());
         if let Some(p) = parent {
             p.members().children.borrow_mut().push(self.clone());
             self.set_script_owned(false);
@@ -2825,48 +3531,72 @@ impl Obj {
     }
 
     pub fn owned_children(&self) -> Vec<Self> {
-        self.0.members.get().map_or_else(Vec::new, |m| m.children.borrow().clone())
+        self.0.members.get().map_or_else(Vec::new, |m| m.children.borrow().to_vec())
     }
 
     /// Keeps `o` until this object is destroyed, and destroys it then.
     pub fn own(&self, o: Self) {
         self.engine().ownership_changed();
-        self.extra_mut().owned.push(o);
+        self.add_extra(Extra::Owned(o));
     }
 
     pub fn set_script_owned(&self, on: bool) {
-        if self.0.script_owned.replace(on) != on {
+        if self.is_script_owned() != on {
+            self.0.holder.set(if on { Holder::Script } else { Holder::Parent });
             self.refresh_pins();
         }
     }
 
     pub(crate) fn refresh_pins(&self) {
-        let Some(pins) = self.0.extra.borrow_mut().as_mut().map(|e| std::mem::take(&mut e.pins)) else { return };
+        let pins = self.take_extras(|e| matches!(e, Extra::Pin { .. }));
         // Keep old pins alive while installing their replacements. Wrapping a target
         // may follow a property back here, where the list is temporarily empty.
-        for &(slot, _) in &pins {
+        for pin in &pins {
+            let Extra::Pin { slot, .. } = pin else { continue };
+            let slot = *slot as Slot;
             let target = self.stored_obj(slot);
             if let Some(target) = target
                 && let Some(pin) = self.engine().js().pin_object(self, &target)
             {
-                self.extra_mut().pins.push((slot, pin));
+                self.add_extra(Extra::Pin { slot: slot as u32, _target: pin });
             }
         }
     }
 
+    pub(crate) fn keep(&self, on: bool) {
+        if on != (self.0.holder.get() == Holder::Maker) {
+            self.0.holder.set(if on { Holder::Maker } else { Holder::Parent });
+        }
+    }
+
+    /// Whether `destroy()` works: on what a document declares or code made, not on what others count on.
+    pub(crate) fn is_destructible(&self) -> bool {
+        match self.0.holder.get() {
+            Holder::Parent => self.ctx().is_some(),
+            Holder::Script => true,
+            Holder::Maker => false,
+        }
+    }
+
     pub fn is_script_owned(&self) -> bool {
-        self.0.script_owned.get()
+        self.0.holder.get() == Holder::Script
     }
 
     pub(crate) fn defer_child(&self, slot: Slot, ctx: &Ctx, index: u32) {
-        self.extra_mut().pending_children.get_or_insert_default().push((slot, ctx.clone(), index));
+        self.add_extra(Extra::PendingChild(ctx.clone(), slot as u32, index));
     }
 
     /// Build deferred child properties together, in their original context.
     /// Remove them first because a completion handler can reenter the owner.
     pub fn execute_deferred(&self) {
-        let pending = self.0.extra.borrow_mut().as_mut().and_then(|e| e.pending_children.take());
-        if let Some(children) = pending
+        let pending = self.take_extras(|e| matches!(e, Extra::PendingChild(..)));
+        let children: SmallVec<[_; 2]> = pending
+            .into_iter()
+            .filter_map(|e| {
+                if let Extra::PendingChild(ctx, slot, index) = e { Some((slot as Slot, ctx, index)) } else { None }
+            })
+            .collect();
+        if !children.is_empty()
             && !self.is_destroyed()
             && let Err(e) = crate::Making::children(self, &children)
         {
@@ -2877,16 +3607,15 @@ impl Obj {
     /// Keep a lone completed handler on its owner. Reading Component
     /// promotes it to a real connection, even from inside the handler.
     pub(crate) fn keep_completed(&self, scope: Rc<Scope>, func: u32) -> bool {
-        let mut extra = self.extra_mut();
-        if extra.completed.is_some() {
+        if self.has_completed_handler() {
             return false;
         }
-        extra.completed = Some((scope, func));
+        self.add_extra(Extra::Completed(scope, func));
         true
     }
 
     pub(crate) fn has_completed_handler(&self) -> bool {
-        self.0.extra.borrow().as_ref().is_some_and(|e| e.completed.is_some())
+        self.extras(|e| e.iter().any(|e| matches!(e, Extra::Completed(..))))
     }
 
     pub(crate) fn emit_completed(&self) {
@@ -2894,7 +3623,9 @@ impl Obj {
         if self.is_destroyed() {
             return;
         }
-        let handler = self.0.extra.borrow().as_ref().and_then(|e| e.completed.clone());
+        let handler =
+            |e: &Extra| if let Extra::Completed(scope, func) = e { Some((scope.clone(), *func)) } else { None };
+        let handler = self.extras(|e| e.iter().find_map(handler));
         if let Some((scope, func)) = handler {
             self.engine().untracked(|| scope.run_handler(func, &[]));
             if let Some(a) = self.attached_if(&COMPONENT_ATTACHED) {
@@ -2913,14 +3644,13 @@ impl Obj {
         let a = Self::new(&self.0.engine, self.0.engine.native_type(class), self.ctx());
         #[cfg(feature = "delegate-profile")]
         crate::delegate_profile::count(|c| c.attached += 1);
-        *a.0.parent.borrow_mut() = self.downgrade();
+        a.0.parent.set(self.downgrade());
         self.engine().ownership_changed();
-        self.extra_mut().attached.push((class, a.clone()));
-        if std::ptr::eq(class, &raw const builtin::COMPONENT_ATTACHED) {
-            let handler = self.extra_mut().completed.take();
-            if let Some((scope, func)) = handler {
-                a.connect(builtin::component_attached::COMPLETED, Handler::Qml { scope, func });
-            }
+        self.add_extra(Extra::Attached(class, a.clone()));
+        if std::ptr::eq(class, &raw const builtin::COMPONENT_ATTACHED)
+            && let Some(Extra::Completed(scope, func)) = self.take_extras(|e| matches!(e, Extra::Completed(..))).pop()
+        {
+            a.connect_code(builtin::component_attached::COMPLETED, scope, func);
         }
         if self.is_complete() {
             a.mark_complete();
@@ -2931,30 +3661,34 @@ impl Obj {
     // A second declaration takes the ordinary path, promoting the first
     // handler before connecting the next one in subscription order.
     pub(crate) fn keep_handler(&self, class: &'static Class, signal: SigId, scope: Rc<Scope>, func: u32) -> bool {
-        let mut extra = self.extra_mut();
-        if extra.pending_handler.is_some() || extra.attached.iter().any(|(c, _)| std::ptr::eq(*c, class)) {
+        let is_taken = |e: &Extra| match e {
+            Extra::PendingHandler(_) => true,
+            _ => e.attached().is_some_and(|(c, _)| std::ptr::eq(c, class)),
+        };
+        if self.extras(|e| e.iter().any(is_taken)) {
             return false;
         }
-        extra.pending_handler = Some(Box::new(PendingHandler { class, signal, scope, func }));
+        self.add_extra(Extra::PendingHandler(Box::new(PendingHandler { class, signal, scope, func })));
         true
     }
 
     pub fn attached_if(&self, class: &'static Class) -> Option<Self> {
-        {
-            let extra = self.0.extra.borrow();
-            let e = extra.as_ref()?;
-            if !class.defer_handlers || !e.pending_handler.as_ref().is_some_and(|h| std::ptr::eq(h.class, class)) {
-                return e.attached.iter().find(|(c, _)| std::ptr::eq(*c, class)).map(|(_, a)| a.clone());
-            }
+        let is_late = |e: &Extra| matches!(e, Extra::PendingHandler(h) if std::ptr::eq(h.class, class));
+        // There is one or the other.
+        let found = self.extras(|all| {
+            all.iter().find_map(|e| match e {
+                Extra::Attached(c, a) if std::ptr::eq(*c, class) => Some(Some(a.clone())),
+                e if class.defer_handlers && is_late(e) => Some(None),
+                _ => None,
+            })
+        });
+        if let Some(known) = found? {
+            return Some(known);
         }
-        let h = self.extra_mut().pending_handler.take()?;
+        let Some(Extra::PendingHandler(h)) = self.take_extras(is_late).pop() else { return None };
         let a = self.attached(class);
-        a.connect(h.signal, Handler::Qml { scope: h.scope, func: h.func });
+        a.connect_code(h.signal, h.scope, h.func);
         Some(a)
-    }
-
-    pub fn attached_all(&self) -> Vec<Self> {
-        self.0.extra.borrow().iter().flat_map(|e| &e.attached).map(|(_, a)| a.clone()).collect()
     }
 
     /// The scope of code a document declares on this object, once it has any.
@@ -2965,54 +3699,57 @@ impl Obj {
             .scopes
             .borrow()
             .iter()
-            .find(|(c, _)| c.doc() == doc && c.component() == component)
-            .map(|(_, s)| s.clone())
+            .find(|s| s.ctx.doc() == doc && s.ctx.component() == component)
+            .cloned()
     }
 
     /// The scope code in `ctx` runs in when it belongs to this object.
     pub fn scope(&self, ctx: &Ctx) -> Rc<Scope> {
         let m = self.members();
-        let known = m.scopes.borrow().iter().find(|(c, _)| c == ctx).map(|(_, s)| s.clone());
+        let known = m.scopes.borrow().iter().find(|s| s.ctx == *ctx).cloned();
         known.unwrap_or_else(|| {
-            let s = Scope::new(&self.0.engine, self, ctx);
-            m.scopes.borrow_mut().push((ctx.clone(), s.clone()));
+            let s = Scope::new(self, ctx);
+            m.scopes.borrow_mut().push(s.clone());
             s
         })
     }
 
     /// The group object behind a [`Ty::Group`] slot, made on first use.
     pub fn group(&self, slot: Slot) -> Option<Self> {
-        let PropTy::Native(Ty::Group(class)) = self.0.ty.props[slot].ty else { return self.obj(slot) };
+        if !self.0.ty.brief(slot).has(flag::GROUPED) {
+            return self.obj(slot);
+        }
         if self.is_destroyed() {
             return None;
         }
         if let Some(Value::Object(o)) = self.0.value(slot).as_deref() {
             return Some(o.clone());
         }
+        let PropTy::Native(Ty::Group(class)) = self.0.ty.props[slot].ty else { return None };
         let g = Self::new(&self.0.engine, self.0.engine.native_type(class), self.ctx());
         #[cfg(feature = "delegate-profile")]
         crate::delegate_profile::count(|c| c.groups += 1);
-        *g.0.parent.borrow_mut() = self.downgrade();
+        g.0.parent.set(self.downgrade());
         self.engine().ownership_changed();
         self.set_quiet(slot, Value::Object(g.clone()));
         // Move the existing handles, preserving subscription order and any
         // pending first evaluation. Their writes now go through the group.
-        if self.ty().props[slot].has(flag::INLINE_GROUP)
+        if self.ty().brief(slot).has(flag::INLINE_GROUP)
             && let Some(m) = self.0.members.get()
             && m.bound.has(slot)
         {
             m.bindings.borrow_mut().retain(|entry| {
-                let Some((s, field)) = entry.key() else { return true };
+                let (Some(s), field) = (entry.slot(), entry.field()) else { return true };
                 if s != slot as u32 {
                     return true;
                 }
                 let Some(at) = field.and_then(|f| g.ty().slot(f)) else { return true };
                 let b = match entry {
-                    Installed::Local(_, b) => b.clone(),
-                    Installed::Recipe(scope, code) => {
-                        Handle::One(Binding::from_recipe(self, scope.clone(), code.clone()))
+                    Installed::Recipe(recipe) => {
+                        Handle::One(Binding::from_recipe(self, recipe.0.clone(), recipe.1.clone()))
                     }
                     Installed::Shared(..) | Installed::Roles(..) => return true,
+                    _ => entry.handle().expect("one with a record"),
                 };
                 g.bind_handle(at, None, b);
                 false
@@ -3043,14 +3780,8 @@ impl Obj {
         self.each_native(|n| n.complete(self));
         // A completion callback can attach another object. New attachments
         // already complete immediately. Snapshot just the original ones.
-        let attached: SmallVec<[_; 2]> = {
-            let extra = self.0.extra.borrow();
-            let Some(extra) = extra.as_ref() else { return };
-            if extra.attached.is_empty() {
-                return;
-            }
-            extra.attached.iter().map(|(_, a)| a.clone()).collect()
-        };
+        let attached: SmallVec<[_; 2]> =
+            self.extras(|e| e.iter().filter_map(Extra::attached).map(|(_, a)| a.clone()).collect());
         for a in attached {
             a.mark_complete();
         }
@@ -3082,6 +3813,10 @@ impl Obj {
 
     /// Destroys the object and all it owns, now.
     pub fn destroy(&self) {
+        self.destroy_as(Ending::Object);
+    }
+
+    fn destroy_as(&self, ending: Ending) {
         if self.0.destroying.replace(true) {
             return;
         }
@@ -3089,16 +3824,16 @@ impl Obj {
         crate::delegate_profile::count(|c| c.destroyed += 1);
         if self.0.retired.get() && !self.0.dying.replace(true) {
             // Retirement already notified and stopped the instance. A child
-            // acquired later still takes the ordinary destruction path.
+            // with handlers of its own takes the ordinary destruction path.
             if let Some(m) = self.0.members.get() {
                 m.stop();
-                for (_, scope) in m.scopes.borrow().iter() {
+                for scope in m.scopes.borrow().iter() {
                     scope.end();
                 }
             }
         } else if !self.0.dying.get() {
             // All code of the tree ends before the first object goes, so that nothing sees it half gone.
-            let tree = self.notify_destruction();
+            let (tree, _) = self.notify_destruction(self.owned_tree(), ending);
             if self.is_destroyed() {
                 return;
             }
@@ -3112,7 +3847,7 @@ impl Obj {
                 let Some(m) = o.0.members.get() else { continue };
                 m.stop();
                 // Ending a scope invalidates its handle without calling user code.
-                for (_, scope) in m.scopes.borrow().iter() {
+                for scope in m.scopes.borrow().iter() {
                     scope.end();
                 }
             }
@@ -3131,12 +3866,14 @@ impl Obj {
         let extra = self.0.extra.take();
         let scopes = self.0.members.get().map(|m| m.scopes.take());
         self.each_native(|n| n.destroyed(self));
-        self.leave_holders();
         let mut children = self.0.members.get().map(|m| m.children.take()).unwrap_or_default();
-        children.iter().rev().for_each(Self::destroy);
+        // What still has handlers runs them before others hear that the object is gone.
+        children.iter().rev().filter(|c| !c.is_ending()).for_each(|c| c.destroy_as(Ending::Row));
+        self.leave_holders();
+        children.iter().rev().for_each(|c| c.destroy_as(Ending::Row));
         if let Some(extra) = &extra {
-            extra.owned.iter().for_each(Self::destroy);
-            extra.attached.iter().for_each(|(_, a)| a.destroy());
+            extra.iter().filter_map(Extra::owned).for_each(|o| o.destroy_as(Ending::Row));
+            extra.iter().filter_map(Extra::attached).for_each(|(_, a)| a.destroy());
         }
         let listeners = self.0.members.get().map(|m| m.take_listeners());
         for &slot in &self.0.ty.groups {
@@ -3146,7 +3883,7 @@ impl Obj {
             }
         }
         let slots = std::mem::take(&mut *self.0.slots.borrow_mut());
-        self.0.reserved.set(0);
+        self.0.reserved.set(false);
         self.0.contexts.take();
         let pool = self.engine().buffers();
         self.0.members.clear_slots();
@@ -3165,7 +3902,7 @@ impl Obj {
                 m.listeners.replace(lists);
             }
             children.clear();
-            if children.capacity() > 0 && m.children.borrow().is_empty() {
+            if children.spilled() && m.children.borrow().is_empty() {
                 m.children.replace(children);
             }
         }
@@ -3185,22 +3922,43 @@ impl Obj {
     /// Destroys an object that a view or loader made and needs no more. Its `Component.onDestruction` runs now and its
     /// bindings end, but the object itself goes at the next turn of the loop: the code that led here may be its own.
     pub fn retire(&self) {
-        self.retire_tree(false, Self::destroy_later);
+        self.retire_as(Ending::Object);
+    }
+
+    pub fn retire_as(&self, ending: Ending) {
+        if self.is_ending() {
+            return;
+        }
+        let tree = self.owned_tree();
+        self.retire_tree(tree, ending, false, Self::destroy_later);
     }
 
     /// Retire now but let a view choose when to reclaim the stopped tree.
     /// The scheduler must eventually destroy it unless the owner does.
-    pub fn retire_with(&self, schedule: impl FnOnce(&Self)) {
-        self.retire_tree(true, schedule);
-    }
-
-    fn retire_tree(&self, after_draw: bool, schedule: impl FnOnce(&Self)) {
-        if self.is_destroyed() || self.0.dying.get() || self.0.retired.replace(true) {
+    ///
+    /// `before` gets the tree while all of it still runs.
+    pub fn retire_with(&self, ending: Ending, before: impl FnOnce(&[Self]), schedule: impl FnOnce(&Self)) {
+        if self.is_ending() {
             return;
         }
-        let tree = self.notify_destruction();
+        let mut tree = self.owned_tree();
+        let changed = self.engine().changes_ownership(|| before(&tree));
+        if self.is_ending() {
+            return;
+        }
+        if changed {
+            tree.clear();
+            self.walk_owned(&mut tree);
+        }
+        self.retire_tree(tree, ending, true, schedule);
+    }
+
+    fn retire_tree(&self, tree: Vec<Self>, ending: Ending, after_draw: bool, schedule: impl FnOnce(&Self)) {
+        self.0.retired.set(true);
+        let (tree, ran) = self.notify_destruction(tree, ending);
         for o in &tree {
             o.0.retired.set(true);
+            o.0.silent.set(true);
         }
         for o in &tree {
             let Some(m) = o.0.members.get() else { continue };
@@ -3208,6 +3966,11 @@ impl Obj {
         }
         self.recycle_walk(tree);
         schedule(self);
+        if ran {
+            // Those that still have to run do so where Qt's do, not once a view gets to its rows, and what a handler
+            // kept of it is gone then.
+            self.destroy_later();
+        }
     }
 
     fn recycle_walk(&self, mut tree: Vec<Self>) {
@@ -3218,54 +3981,112 @@ impl Obj {
         }
     }
 
-    /// Return spare space once the tree has settled. Only the backing
-    /// allocations change, so handles, connection order and snapshots survive.
-    pub fn compact_tree(&self) {
-        let mut objects = Vec::new();
-        self.walk_owned(&mut objects);
-        for o in objects {
-            o.0.slots.borrow_mut().values.shrink_to_fit();
-            let Some(m) = o.0.members.get() else { continue };
-            m.children.borrow_mut().shrink_to_fit();
-            m.bindings.borrow_mut().shrink_to_fit();
-            m.scopes.borrow_mut().shrink_to_fit();
-            let mut listeners = m.listeners.borrow_mut();
-            listeners.shrink_to_fit();
-            for entry in listeners.iter_mut() {
-                match entry {
-                    Subscribers::Mixed(_, list) => {
-                        if let Some(v) = Rc::get_mut(list) {
-                            v.shrink_to_fit();
-                        }
+    /// Only the backing allocations change, so handles, connection order and snapshots survive.
+    pub(crate) fn compact(&self) {
+        self.0.slots.borrow_mut().values.shrink_to_fit();
+        if let Some(mut extras) = self.0.extra.take() {
+            extras.shrink_to_fit();
+            self.0.extra.set(Some(extras));
+        }
+        let Some(m) = self.0.members.get() else { return };
+        m.children.borrow_mut().shrink_to_fit();
+        let mut bindings = m.bindings.borrow_mut();
+        bindings.shrink_to_fit();
+        bindings.iter().filter_map(Installed::record).for_each(Record::compact);
+        m.scopes.borrow_mut().shrink_to_fit();
+        let mut listeners = m.listeners.borrow_mut();
+        listeners.shrink_to_fit();
+        for entry in listeners.iter_mut() {
+            match entry {
+                Subscribers::Mixed(_, list) => {
+                    if let Some(v) = Rc::get_mut(list) {
+                        v.shrink_to_fit();
                     }
-                    Subscribers::Readers(_, list) => {
-                        if let Some(v) = Rc::get_mut(list) {
-                            v.shrink_to_fit();
-                        }
-                    }
-                    Subscribers::Long(_, list) => {
-                        if let Some(v) = Rc::get_mut(list) {
-                            v.shrink(0);
-                        }
-                    }
-                    _ => {}
                 }
+                Subscribers::Readers(_, list) => {
+                    if let Some(v) = Rc::get_mut(list) {
+                        v.shrink_to_fit();
+                    }
+                }
+                Subscribers::Long(_, list) => {
+                    if let Some(v) = Rc::get_mut(list) {
+                        v.shrink(0);
+                    }
+                }
+                _ => {}
             }
         }
     }
 
-    fn notify_destruction(&self) -> Vec<Self> {
+    /// The object and all that ends with it.
+    pub fn owned_tree(&self) -> Vec<Self> {
         let mut all = self.engine().destruction_walk().take();
         self.walk_owned(&mut all);
-        // Only destruction handlers can have changed ownership during the walk.
-        if self.0.engine.about_to_destroy(&all) {
-            all.clear();
-            self.walk_owned(&mut all);
-        }
         all
     }
 
-    fn walk_owned(&self, all: &mut Vec<Self>) {
+    /// Whether something in it now waits for `Component.onDestruction`.
+    pub fn runs_at_end(&self) -> bool {
+        const DESTRUCTION: SigId = builtin::component_attached::DESTRUCTION;
+        let all = self.owned_tree();
+        let runs = all.iter().any(|o| o.is_class(&builtin::COMPONENT_ATTACHED) && o.is_heard(DESTRUCTION));
+        self.recycle_walk(all);
+        runs
+    }
+
+    /// Runs `Component.onDestruction` in what [`Self::owned_tree`] gave.
+    ///
+    /// Gives what ends with the object, and whether something ran.
+    fn notify_destruction(&self, mut all: Vec<Self>, ending: Ending) -> (Vec<Self>, bool) {
+        let instance = self.instance();
+        let (others, ran) = self.0.engine.about_to_destroy(&mut all, instance.as_ref(), ending);
+        if let Some(c) = instance {
+            c.end();
+        }
+        if !others.is_empty() {
+            let mut kept = Vec::new();
+            others.iter().for_each(|o| o.walk_owned(&mut kept));
+            let kept: FxHashSet<_> = kept.iter().map(Self::id).collect();
+            all.retain(|o| !kept.contains(&o.id()));
+        }
+        (all, ran)
+    }
+
+    /// The component instance it is the root of. For one whose type is a document, that of who made it.
+    pub(crate) fn instance(&self) -> Option<Ctx> {
+        self.own_ctx()?.chain().take_while(|c| c.root().as_ref() == Some(self)).last().cloned()
+    }
+
+    /// The outermost owner below `root` that this came with, by what `ctx` was made in.
+    pub(crate) fn made_apart(&self, root: &Self, ctx: &Ctx) -> Option<Self> {
+        let owners = std::iter::successors(self.parent(), Self::parent).take_while(|o| o != root);
+        owners.filter(|o| ctx.chain().any(|c| c.root().as_ref() == Some(o))).last()
+    }
+
+    /// When the objects of `ctx` end among those of this root, which is an instance of each document its type builds
+    /// on, and of the component that made it.
+    pub(crate) fn end_rank(&self, ctx: &Ctx, ending: Ending) -> usize {
+        let own = self.contexts(|c| c.own.clone());
+        let (Some(own), Some(at)) = (own, ctx.chain().find(|c| c.root().as_ref() == Some(self))) else { return 0 };
+        // Counts from the innermost document, as 1.
+        let level = |c: &Ctx| {
+            let types =
+                std::iter::successors(Some(&**self.ty()), |t| t.base.as_deref()).filter_map(|t| t.object.as_ref());
+            let is_made_from = |(doc, i): &(Doc, u32)| {
+                doc == c.doc() && c.doc().component(c.component()).is_some_and(|c| c.root == *i)
+            };
+            let outer = types.clone().take_while(|t| !is_made_from(t)).count();
+            types.count() - outer
+        };
+        let level = if own.chain().skip(1).any(|c| c == at) { level(&own) + 1 } else { level(at) };
+        match ending {
+            Ending::Component => 0,
+            Ending::Row => usize::from(level > 1),
+            Ending::Object => level.max(2),
+        }
+    }
+
+    pub(crate) fn walk_owned(&self, all: &mut Vec<Self>) {
         if self.is_destroyed() || self.0.dying.get() {
             return;
         }
@@ -3273,24 +4094,24 @@ impl Obj {
         crate::delegate_profile::count(|c| c.ownership_visits += 1);
         all.push(self.clone());
 
+        self.each_owned(|o| o.walk_owned(all));
+    }
+
+    /// What ends with it, without what ends with those.
+    #[inline]
+    pub(crate) fn each_owned(&self, mut f: impl FnMut(&Self)) {
         for &slot in &self.0.ty.groups {
             if let Some(Value::Object(g)) = self.0.value(slot).as_deref() {
-                g.walk_owned(all);
+                f(g);
             }
         }
         if let Some(m) = self.0.members.get() {
-            for child in m.children.borrow().iter() {
-                child.walk_owned(all);
-            }
+            m.children.borrow().iter().for_each(&mut f);
         }
-        if let Some(extra) = self.0.extra.borrow().as_ref() {
-            for owned in &extra.owned {
-                owned.walk_owned(all);
-            }
-            for (_, attached) in &extra.attached {
-                attached.walk_owned(all);
-            }
-        }
+        self.extras(|e| {
+            e.iter().filter_map(Extra::owned).for_each(&mut f);
+            e.iter().filter_map(Extra::attached).for_each(|(_, a)| f(a));
+        });
     }
 
     // By name
@@ -3301,9 +4122,9 @@ impl Obj {
 
     /// Gives the object `o` as what `class.property` reaches on it, with a type made at run time.
     pub(crate) fn attach(&self, class: &'static Class, o: Self) {
-        *o.0.parent.borrow_mut() = self.downgrade();
+        o.0.parent.set(self.downgrade());
         self.engine().ownership_changed();
-        self.extra_mut().attached.push((class, o));
+        self.add_extra(Extra::Attached(class, o));
     }
 
     pub fn member(&self, name: Atom) -> Option<Member> {
@@ -3338,10 +4159,73 @@ pub fn accepts_item(ty: &PropTy, item: &Obj) -> bool {
     }
 }
 
+fn is_minus_zero(v: &Value) -> bool {
+    matches!(v, Value::Number(n) if n.to_bits() == (-0f64).to_bits())
+}
+
+/// What Qt compares with some room.
+fn spreads(v: &Value) -> bool {
+    matches!(v, Value::Point(_) | Value::Size(_) | Value::Rect(_))
+}
+
+/// What equals the value isn't always the same: the other zero, and in a declared property a point, size or rectangle
+/// that is next to it. That is no news, but it is kept.
+fn keep_rest(held: &mut Value, new: &Value, declared: bool) {
+    match (held, new) {
+        (Value::Number(held), Value::Number(new)) => *held = *new,
+        (held, new) if declared && spreads(held) => *held = new.clone(),
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+
     use super::*;
     use crate::engine::tests::Empty;
+
+    crate::class! {
+        pub SOURCE "Source": builtin::QT_OBJECT, mod source {
+            state: |_| Rc::new(Source::default());
+            tells: true;
+            props {
+                WIDTH "width": Ty::Real;
+                HEIGHT "height": Ty::Real;
+                AREA "area": Ty::Real, flag::COMPUTED | flag::VALUED;
+            }
+        }
+    }
+
+    #[derive(Default)]
+    struct Source(RefCell<Vec<&'static str>>);
+    impl Native for Source {
+        fn changed(&self, o: &Obj, slot: Slot, _: &Value) {
+            if slot == source::WIDTH {
+                o.on(SigId::changed(slot), |o, _| o.state::<Source>().unwrap().0.borrow_mut().push("heard"));
+            }
+        }
+        fn announced(&self, _: &Obj, _: Slot) {
+            self.0.borrow_mut().push("announced");
+        }
+        fn read(&self, _: &Obj, slot: Slot) -> Value {
+            assert_eq!(slot, source::AREA);
+            self.0.borrow_mut().push("read");
+            Value::Number(0.)
+        }
+    }
+
+    #[test]
+    fn change_listeners_can_arrive_during_the_write() {
+        let e = Engine::new(Empty);
+        let o = Obj::of(&e, &SOURCE);
+        o.set(source::WIDTH, 3.);
+        o.set(source::HEIGHT, 4.);
+        o.announce(source::AREA);
+        assert_eq!(*o.state::<Source>().unwrap().0.borrow(), ["heard", "announced", "announced", "read"]);
+        o.destroy();
+        e.shut_down();
+    }
 
     crate::class! {
         pub DEFAULTS "Defaults": builtin::QT_OBJECT, mod defaults {
@@ -3390,6 +4274,10 @@ mod tests {
         assert!(size_of::<(u64, Listener)>() <= 4 * size_of::<u64>());
         // Every object has these.
         assert!(size_of::<Relations>() <= 4 * size_of::<u64>());
+        assert!(size_of::<Inner>() <= 27 * size_of::<u64>() && size_of::<Members>() <= 21 * size_of::<u64>());
+        assert_eq!(size_of::<Installed>(), 2 * size_of::<u64>());
+        assert_eq!(size_of::<Extra>(), 3 * size_of::<u64>());
+        assert!(size_of::<Record>() <= (7 + usize::from(cfg!(debug_assertions))) * size_of::<u64>());
         let e = Engine::new(Empty);
         let o = Obj::of(&e, &builtin::QT_OBJECT);
         let signal = SigId::changed(0);
@@ -3447,8 +4335,8 @@ mod tests {
         }
         child.set(0, "before");
         log.borrow_mut().clear();
-        root.compact_tree();
-        assert_eq!(root.members().children.borrow().capacity(), 1);
+        root.owned_tree().iter().for_each(Obj::compact);
+        assert!(!root.members().children.borrow().spilled());
         assert_eq!(&*child.string(0), "before");
         let more = log.clone();
         child.on(SigId::changed(0), move |_, _| more.borrow_mut().push(5));
@@ -3536,15 +4424,15 @@ mod tests {
     #[test]
     fn many_readers_come_and_go_and_are_told_in_order() {
         let e = Engine::new(Empty);
-        let o = Obj::of(&e, &builtin::QT_OBJECT);
-        let signal = SigId::changed(0);
+        let o = Obj::of(&e, &DEFAULTS);
+        let signal = SigId::changed(defaults::WIDTH);
         let log = Rc::new(RefCell::new(Vec::new()));
         // Who goes while the others are told.
         let goes = Rc::new(RefCell::new(None::<Rc<Binding>>));
         let read = |n: u32| {
             let (source, log, goes) = (o.clone(), log.clone(), goes.clone());
             Binding::effect(&o, move || {
-                source.read(0);
+                source.read(defaults::WIDTH);
                 log.borrow_mut().push(n);
                 goes.borrow_mut().take();
             })
@@ -3585,13 +4473,13 @@ mod tests {
                     goes.replace(Some(b));
                 }
                 log.borrow_mut().clear();
-                o.announce(0);
+                o.announce(defaults::WIDTH);
                 assert_eq!(*log.borrow(), told, "{n}");
             }
         }
         assert!(forms.iter().all(|n| *n > 100), "{forms:?}");
         readers.clear();
-        assert!(!o.is_read(0));
+        assert!(!o.is_read(defaults::WIDTH));
         o.destroy();
         e.shut_down();
     }
@@ -3600,14 +4488,14 @@ mod tests {
     fn readers_share_a_signal_until_a_handler_needs_ordering() {
         assert_eq!(size_of::<Subscribers>(), size_of::<(SigId, Listeners)>());
         let e = Engine::new(Empty);
-        let o = Obj::of(&e, &builtin::QT_OBJECT);
-        let signal = SigId::changed(0);
+        let o = Obj::of(&e, &DEFAULTS);
+        let signal = SigId::changed(defaults::WIDTH);
         let calls = Rc::new(RefCell::new(Vec::new()));
         let read = |n| {
             let source = o.clone();
             let log = calls.clone();
             Binding::effect(&o, move || {
-                source.read(0);
+                source.read(defaults::WIDTH);
                 log.borrow_mut().push(n);
             })
         };
@@ -3623,10 +4511,10 @@ mod tests {
         let id = o.on(signal, move |_, _| log.borrow_mut().push(3));
         let c = read(4);
         calls.borrow_mut().clear();
-        o.announce(0);
+        o.announce(defaults::WIDTH);
         assert_eq!(*calls.borrow(), [1, 2, 3, 4]);
         o.disconnect(id);
-        assert!(o.is_read(0));
+        assert!(o.is_read(defaults::WIDTH));
         drop((a, b, c));
         assert!(!o.is_heard(signal));
         o.destroy();
@@ -3671,7 +4559,7 @@ mod tests {
         let before = root.num(defaults::HEIGHT);
         assert!(outside.is_read(defaults::WIDTH));
         let mut job = None;
-        root.retire_with(|pending| job = Some(pending.downgrade()));
+        root.retire_with(Ending::Row, |_| {}, |pending| job = Some(pending.downgrade()));
         assert!(root.binding(defaults::HEIGHT).is_none());
         assert!(!outside.is_read(defaults::WIDTH));
         assert!(!outside.is_heard(SigId::changed(defaults::WIDTH)));
@@ -3804,14 +4692,16 @@ mod tests {
 
     #[test]
     fn a_row_of_any_size_leaves_its_buffers_to_the_next() {
+        // More bindings on one object, and more in all, than a plain row has.
+        static SOURCE: LazyLock<String> = LazyLock::new(|| {
+            let own: String = (0..60).map(|i| format!("property int p{i}: base + {i}\n")).collect();
+            let part = "property QtObject o: QtObject { property int base: 1; X }\n".replace('X', &own);
+            let parts: String = (0..12).map(|i| part.replace(" o:", &format!(" o{i}:"))).collect();
+            format!("import QtQml\nQtObject {{ {parts} }}")
+        });
         let e = Engine::new(Empty);
         let url = "file:///Row.qml";
-        // More bindings on one object, and more in all, than a plain row has.
-        let own: String = (0..60).map(|i| format!("property int p{i}: base + {i}\n")).collect();
-        let part = "property QtObject o: QtObject { property int base: 1; X }\n".replace('X', &own);
-        let parts: String = (0..12).map(|i| part.replace(" o:", &format!(" o{i}:"))).collect();
-        let source = format!("import QtQml\nQtObject {{ {parts} }}");
-        e.register_embedded("Local", "Row", url, source.leak());
+        e.register_embedded("Local", "Row", url, &SOURCE);
         for _ in 0..3 {
             e.create(url).unwrap().destroy();
         }
@@ -3934,6 +4824,36 @@ mod slot_tests {
 mod shared_tests {
     use super::*;
     use crate::engine::tests::Empty;
+
+    #[test]
+    fn a_settled_engine_gives_back_the_spare_room_of_singletons() {
+        let engine = Engine::new(Empty);
+        engine.on_warning(|e| panic!("{e}"));
+        let text = "pragma Singleton\nimport QtQml\nQtObject { property real gap: 4 }";
+        engine.register_embedded("Local", "Theme", "file:///Theme.qml", text);
+        let url = "file:///Host.qml";
+        let text = "import QtQml\nimport Local\nQtObject { property QtObject theme: Theme }";
+        engine.register_embedded("Local", "Host", url, text);
+        let owner = engine.create(url).unwrap();
+        let theme = owner.get_named("theme").unwrap().as_object().unwrap();
+        let gap = theme.ty().slot(Atom::new("gap")).unwrap();
+        let read = |_| {
+            let theme = theme.clone();
+            Binding::effect(&owner, move || drop(theme.read(gap)))
+        };
+        let readers: Vec<_> = (0..9).map(read).collect();
+        let room = || {
+            let listeners = theme.members().listeners.borrow();
+            let of = |s: &Subscribers| if let Subscribers::Readers(_, list) = s { Some(list.capacity()) } else { None };
+            listeners.iter().find_map(of).unwrap()
+        };
+        assert!(room() > 9);
+        engine.release_unused();
+        assert_eq!(room(), 9);
+        drop(readers);
+        owner.destroy();
+        engine.shut_down();
+    }
 
     #[test]
     fn singleton_readers_keep_their_order_across_promotion_and_retirement() {
@@ -4152,21 +5072,156 @@ mod lazy_tests {
         e.shut_down();
     }
 
-    /// The sets of slots have a bit for the first 128.
+    /// A mark that stays makes the next reader look through all bindings of the object.
     #[test]
-    fn bindings_and_readers_of_any_slot_are_told_apart() {
+    fn no_slot_waits_once_its_binding_ran() {
+        let e = Engine::new(Empty);
+        let url = "file:///Ran.qml";
+        let text =
+            "import QtQml\nQtObject { property int a: b + 1; property int b: Math.max(c, 2); property int c: 3 }";
+        e.register_embedded("Local", "Ran", url, text);
+        for _ in 0..3 {
+            let o = e.create(url).unwrap();
+            assert!(o.0.waiting.is_empty());
+            assert_eq!(o.num(o.ty().slot(Atom::new("a")).unwrap()), 4.);
+            o.destroy();
+        }
+        e.shut_down();
+    }
+
+    #[test]
+    fn many_waiting_parts_are_counted_without_wrapping() {
+        let e = Engine::new(Empty);
+        let o = Obj::of(&e, &builtin::QT_OBJECT);
+        for _ in 0..70_000 {
+            o.defer_one();
+        }
+        for _ in 0..70_000 {
+            o.resume_one();
+        }
+        assert_ne!(o.0.deferred.get(), 0, "it may look for nothing, but never miss one");
+        o.destroy();
+        e.shut_down();
+    }
+
+    fn wide() -> (Engine, Obj, Slot) {
+        static SOURCE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+            let props: String = (0..300).map(|i| format!("property int p{i}\n")).collect();
+            format!("import QtQml\nQtObject {{ id: root\n{props} property alias last: root.p299\nproperty point pos }}")
+        });
         let e = Engine::new(Empty);
         e.on_warning(|e| panic!("{e}"));
         let url = "file:///Wide.qml";
+        e.register_embedded("Local", "Wide", url, &SOURCE);
+        let o = e.create(url).unwrap();
+        let slot = o.ty().slot(Atom::new("p299")).unwrap();
+        assert!(o.writers().is_some());
+        (e, o, slot)
+    }
+
+    fn install_number(o: &Obj, slot: Slot, field: Option<Atom>, number: f64) -> Rc<Binding> {
+        let b = Binding::new(o, slot, field, crate::binding::Source::Native(Box::new(move || Value::Number(number))));
+        o.bind(slot, field, b.clone());
+        b
+    }
+
+    #[test]
+    fn replacing_a_writer_keeps_pending_slots_with_the_same_bit() {
+        let (e, o, high) = wide();
+        let low = high - 256;
+        let old = install_number(&o, high, None, 1.);
+        let first = install_number(&o, low, None, 2.);
+        let last = install_number(&o, high, None, 3.);
+        assert!(old.record().stopped());
+        assert!(!o.waiting_for_input(high - 128));
+        o.settle(low);
+        assert_eq!(o.num(low), 2.);
+        assert!(!first.is_waiting());
+        assert!(last.is_waiting());
+        o.settle(high);
+        assert_eq!(o.num(high), 3.);
+        o.destroy();
+        e.shut_down();
+    }
+
+    #[test]
+    fn alias_assignment_removes_only_the_target_writer() {
+        let (e, o, high) = wide();
+        let alias = o.ty().slot(Atom::new("last")).unwrap();
+        let target = install_number(&o, high, None, 1.);
+        install_number(&o, high - 1, None, 2.);
+        o.assign(alias, Value::Number(3.)).unwrap();
+        assert!(target.record().stopped());
+        o.settle(high);
+        assert_eq!(o.num(high), 3.);
+        o.settle(high - 1);
+        assert_eq!(o.num(high - 1), 2.);
+        o.destroy();
+        e.shut_down();
+    }
+
+    #[test]
+    fn fields_of_one_slot_keep_their_order_and_stop_independently() {
+        let (e, o, high) = wide();
+        let slot = o.ty().slot(Atom::new("pos")).unwrap();
+        let x = Some(Atom::new("x"));
+        let y = Some(Atom::new("y"));
+        let a = install_number(&o, slot, x, 1.);
+        let b = install_number(&o, slot, y, 2.);
+        let Some(Pending::Local(Handle::One(last))) = o.waiting(slot) else { panic!() };
+        assert!(Rc::ptr_eq(&last, &b));
+        o.unbind(slot, x);
+        assert!(a.record().stopped());
+        assert!(b.is_waiting());
+        install_number(&o, high, None, 3.);
+        o.unbind(slot, None);
+        assert!(b.record().stopped());
+        o.settle(high);
+        assert_eq!(o.num(high), 3.);
+        o.destroy();
+        e.shut_down();
+    }
+
+    #[test]
+    fn a_running_binding_can_remove_itself_and_read_the_next_slot() {
+        let (e, o, high) = wide();
+        let me = o.downgrade();
+        let source = crate::binding::Source::Native(Box::new(move || {
+            let o = me.upgrade().unwrap();
+            o.unbind(high, None);
+            o.settle(high - 1);
+            assert_eq!(o.num(high - 1), 7.);
+            Value::Number(4.)
+        }));
+        let b = Binding::new(&o, high, None, source);
+        o.bind(high, None, b.clone());
+        install_number(&o, high - 1, None, 7.);
+        b.run_first();
+        assert!(b.record().stopped());
+        assert!(o.binding(high).is_none());
+        assert_eq!(o.num(high), 0.);
+        assert_eq!(o.num(high - 1), 7.);
+        o.destroy();
+        e.shut_down();
+    }
+
+    /// The sets of slots have a bit for the first 128.
+    #[test]
+    fn bindings_and_readers_of_any_slot_are_told_apart() {
         // Each is read by the ones 64 and 128 before it, which are made first and share its bit or its half.
-        let props: String = (0..300)
-            .map(|n| match n {
-                0..172 => format!("property int p{n}: p{} + p{} + 1\n", n + 64, n + 128),
-                _ => format!("property int p{n}: seed + {n}\n"),
-            })
-            .collect();
-        let text = format!("import QtQml\nQtObject {{ property int seed\n{props} }}");
-        e.register_embedded("Local", "Wide", url, text.leak());
+        static SOURCE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+            let props: String = (0..300)
+                .map(|n| match n {
+                    0..172 => format!("property int p{n}: p{} + p{} + 1\n", n + 64, n + 128),
+                    _ => format!("property int p{n}: seed + {n}\n"),
+                })
+                .collect();
+            format!("import QtQml\nQtObject {{ property int seed\n{props} }}")
+        });
+        let e = Engine::new(Empty);
+        e.on_warning(|e| panic!("{e}"));
+        let url = "file:///Wide.qml";
+        e.register_embedded("Local", "Wide", url, &SOURCE);
         let o = e.create(url).unwrap();
         let slot = |n: usize| o.ty().slot(Atom::new(&format!("p{n}"))).unwrap();
         fn expected(n: usize, seed: usize) -> usize {
@@ -4259,6 +5314,8 @@ mod block_tests {
             property var f: () => root.amount
         }"#,
         );
+        // What is made first shares a block, which keeps its places.
+        engine.create(url).unwrap().destroy();
         let o = engine.create(url).unwrap();
         let f = o.ty().slot(Atom::new("f")).unwrap();
         let amount = o.ty().slot(Atom::new("amount")).unwrap();
@@ -4310,14 +5367,7 @@ mod block_tests {
         let child = parent.get_named("child").unwrap().as_object().unwrap();
         let slot = |name| child.ty().slot(Atom::new(name)).unwrap();
         let (x, y, z) = (slot("amount"), slot("offset"), slot("next"));
-        assert!(
-            child
-                .members()
-                .bindings
-                .borrow()
-                .iter()
-                .all(|entry| matches!(entry, Installed::Local(_, Handle::Many(..))))
-        );
+        assert!(child.members().bindings.borrow().iter().all(|entry| matches!(entry, Installed::Many(..))));
         let saved = child.binding(y).unwrap();
         assert!(Rc::ptr_eq(&saved, &child.binding(y).unwrap()));
         assert!(child.0.members.slot(x).is_some());
