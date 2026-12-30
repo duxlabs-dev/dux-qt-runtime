@@ -83,7 +83,7 @@ class! {pub TABLE "TableView":FLICKABLE,mod t{
         "columnAtIndex"=>|o,a|Ok(from_index(o,a).0.into());
         "modelIndex"=>|o,a|Ok(model_index(o,a));
         "index"=>|o,a|Ok(model_index(o,a));
-        "positionViewAtCell"=>|o,a|Ok(position(o,point(a),&a[usize::from(!a.is_empty())..]));
+        "positionViewAtCell"=>|o,a|Ok(position(o,point(a),after_cell(a)));
         "positionViewAtIndex"=>|o,a|Ok(position(o,from_index(o,a),a.get(1..).unwrap_or_default()));
         "positionViewAtRow"=>|o,a|Ok(position(o,(-1,num(a,0)),a.get(1..).unwrap_or_default()));
         "positionViewAtColumn"=>|o,a|Ok(position(o,(num(a,0),-1),a.get(1..).unwrap_or_default()));
@@ -116,6 +116,10 @@ fn num(a: &[Value], i: usize) -> i32 {
 }
 fn point(a: &[Value]) -> Coord {
     if let Some(Value::Point(p)) = a.first() { (p.x as i32, p.y as i32) } else { (num(a, 0), num(a, 1)) }
+}
+fn after_cell(a: &[Value]) -> &[Value] {
+    let cell = if matches!(a.first(), Some(Value::Point(_))) { 1 } else { 2 };
+    a.get(cell..).unwrap_or_default()
 }
 fn point_value((c, r): Coord) -> Value {
     Value::Point(Point::new(c as f64, r as f64))
@@ -161,12 +165,8 @@ fn from_index(o: &Obj, a: &[Value]) -> Coord {
     (tracks[0].visual(c) as i32, tracks[1].visual(r) as i32)
 }
 fn hit(o: &Obj, a: &[Value]) -> Value {
-    let (p, n) = if let Some(Value::Point(p)) = a.first() {
-        (*p, 1)
-    } else {
-        (Point::new(num(a, 0) as f64, num(a, 1) as f64), 2)
-    };
-    let include = a.get(n).is_some_and(Value::truthy);
+    let p = if let Some(Value::Point(p)) = a.first() { *p } else { Point::new(num(a, 0) as f64, num(a, 1) as f64) };
+    let include = after_cell(a).first().is_some_and(Value::truthy);
     let tracks = state(o).tracks.borrow();
     let cell = tracks[0].at(p.x, include).zip(tracks[1].at(p.y, include));
     point_value(cell.map_or((-1, -1), |(c, r)| (c as i32, r as i32)))
