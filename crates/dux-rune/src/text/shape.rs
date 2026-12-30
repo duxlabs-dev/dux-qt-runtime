@@ -473,7 +473,7 @@ fn cased<'a>(text: &'a str, segments: &[Segment], caps: impl Fn(u32) -> Caps) ->
         ends.push(out.len());
     }
     origin.push(text.len() as u32);
-    if out.len() == text.len() && origin.iter().enumerate().all(|(i, &o)| o as usize <= i) {
+    if out.len() == text.len() && out.char_indices().map(|c| c.0).eq(text.char_indices().map(|c| c.0)) {
         // Every character kept its length, so the offsets hold as they are.
         origin.clear();
     }
