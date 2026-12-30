@@ -70,6 +70,10 @@ B	x	12 12 0 0 0 1 left 0	square	75 17 40
 D	html	<ol start="4"><li>x</li><li>y</li></ol>
 B	x	12 0 0 0 0 1 left 0	4.	0 17 40
 B	y	0 12 0 0 0 1 left 0	5.	17 17 40
+D	html	<ol type="i" start="4999"><li>x</li><li>y</li></ol><ol type="I" start="9999999999999"><li>x</li></ol>
+B	x	12 0 0 0 0 1 left 0	mmmmcmxcix.	0 17 40
+B	y	0 12 0 0 0 1 left 0	?.	17 17 40
+B	x	12 12 0 0 0 1 left 0	I.	46 17 40
 D	html	<ul><li><p>one</p></li><li><p>two</p><p>three</p></li></ul>
 B	one	12 12 0 0 0 1 left 0	disc	0 17 40
 B	two	12 12 0 0 0 1 left 0	disc	29 17 40

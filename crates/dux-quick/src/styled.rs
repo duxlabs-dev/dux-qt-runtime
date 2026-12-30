@@ -197,6 +197,8 @@ pub fn number(n: usize, style: u8) -> String {
     match style {
         b'a' => letters(n),
         b'A' => letters(n).to_uppercase(),
+        // As far as Qt writes them.
+        b'i' | b'I' if n >= 5000 => "?".into(),
         b'i' => roman(n),
         b'I' => roman(n).to_uppercase(),
         _ => n.to_string(),

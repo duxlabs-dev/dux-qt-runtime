@@ -250,7 +250,7 @@ fn element(b: &mut Builder, stack: &mut Vec<Element>, tag: &Tag) {
             }
             let size = tag.get("size").and_then(|v| {
                 let n = v.trim().parse::<i32>().ok()?;
-                usize::try_from(if v.trim().starts_with(['+', '-']) { n + 2 } else { n - 1 }).ok()
+                usize::try_from(if v.trim().starts_with(['+', '-']) { n.saturating_add(2) } else { n - 1 }).ok()
             });
             if let Some(n) = size {
                 b.resize(n.min(6));
@@ -308,7 +308,7 @@ fn element(b: &mut Builder, stack: &mut Vec<Element>, tag: &Tag) {
             deepen(b, tag);
         }
         "ol" => {
-            let start = tag.get("start").and_then(|s| s.parse().ok()).unwrap_or(1);
+            let start = tag.get("start").and_then(|s| s.parse::<i32>().ok()?.try_into().ok()).unwrap_or(1);
             let style = tag.get("type").and_then(|t| t.bytes().next()).unwrap_or(b'1');
             b.start_list(ListStyle::Numbers(style, '.'), start);
             deepen(b, tag);

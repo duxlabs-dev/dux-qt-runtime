@@ -68,6 +68,7 @@ before<ul><li>one</li><li>two</li></ul>after
 <ul><li>a</li><ul><li>b<ul><li>c</li></ul></li></ul></ul>x
 <ol type="a"><li>x</li><li>y</li></ol><ol type="I"><li>x</li></ol><ul type="square"><li>x</li></ul>
 <ol start="4"><li>x</li><li>y</li></ol>
+<ol type="i" start="4999"><li>x</li><li>y</li></ol><ol type="I" start="9999999999999"><li>x</li></ol>
 <ul><li><p>one</p></li><li><p>two</p><p>three</p></li></ul>
 <ul><li></li><li>x</li></ul>
 <a href="x">link</a> after

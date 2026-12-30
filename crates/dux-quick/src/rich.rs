@@ -660,4 +660,12 @@ mod tests {
         }
         assert_eq!(wrong, 0, "of {count}");
     }
+
+    #[test]
+    fn numbers_too_large_are_read() {
+        let read = |source: &str| html(source, &FontSpec::default(), Color::BLACK);
+        assert_eq!(read("<font size='+2147483647'>x</font>").blocks[0].text.as_str(), "x");
+        let doc = read("<ol start='18446744073709551615'><li>x<li>y</ol>");
+        assert!(matches!(&doc.marks()[1], Some(Mark::Text(t)) if &**t == "2."));
+    }
 }
