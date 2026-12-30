@@ -121,3 +121,16 @@ fn before_the_first_page_is_nothing() {
     assert_eq!([-1, 0].map(selected), ["", "Hello PDF"]);
     end(o);
 }
+
+#[test]
+fn a_page_fits_the_tighter_side() {
+    let document = format!("PdfDocument {{ source: \"{}\" }}", fixture("sample.pdf"));
+    let o = create(&format!("PdfMultiPageView {{ document: {document} }}"));
+    for (method, width, height, scale) in
+        [("scaleToPage", 400., 300., 1.), ("scaleToPage", 100., 600., 0.5), ("scaleToWidth", 400., 300., 2.)]
+    {
+        call(&o, method, &[width.into(), height.into()]);
+        assert_eq!(o.num(view::viewer::SCALE), scale, "{method}({width}, {height})");
+    }
+    end(o);
+}
