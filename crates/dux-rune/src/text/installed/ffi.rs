@@ -41,22 +41,42 @@ struct FontSet {
 type Ptr = *mut c_void;
 type Unary = unsafe extern "C" fn(Ptr);
 
-/// The file and the index in it of the first font that has each of `chars`, in the order fontconfig prefers them for
-/// `family`. None for those that no font has.
-pub fn fonts_of(family: &str, chars: &[char]) -> Vec<Option<(PathBuf, u32)>> {
-    find(family, chars).unwrap_or_else(|| vec![None; chars.len()])
+// Loading fonts.conf and walking the font caches for every new icon stalls the first layout.
+pub(super) struct Config {
+    library: Library,
+    handle: std::ptr::NonNull<c_void>,
+    destroy: Unary,
+}
+
+impl Config {
+    pub(super) fn load() -> Option<Self> {
+        spare_the_current_config();
+        // SAFETY: the same system library Rune uses. Its initializers have no requirements.
+        let library = unsafe { Library::new("libfontconfig.so.1") }.ok()?;
+        // SAFETY: signatures from fontconfig.h. The library outlives both calls.
+        let load = unsafe { library.get::<unsafe extern "C" fn() -> Ptr>(b"FcInitLoadConfigAndFonts\0") }.ok()?;
+        // SAFETY: as above.
+        let destroy = *unsafe { library.get::<Unary>(b"FcConfigDestroy\0") }.ok()?;
+        // SAFETY: takes no arguments and returns an owned config or null.
+        let handle = std::ptr::NonNull::new(unsafe { load() })?;
+        Some(Self { library, handle, destroy })
+    }
+}
+
+impl Drop for Config {
+    fn drop(&mut self) {
+        // SAFETY: this thread owns the config and the library remains loaded until after drop.
+        unsafe { (self.destroy)(self.handle.as_ptr()) };
+    }
 }
 
 #[expect(clippy::multiple_unsafe_ops_per_block, reason = "the library's handles are made, checked and freed together")]
-fn find(family: &str, chars: &[char]) -> Option<Vec<Option<(PathBuf, u32)>>> {
-    spare_the_current_config();
+pub(super) fn find(config: &Config, family: &str, chars: &[char]) -> Option<Vec<Option<(PathBuf, u32)>>> {
     let family = CString::new(family).ok()?;
-    // SAFETY: the library Rune loads as well, whose initializers have no requirements.
-    let lib = unsafe { Library::new("libfontconfig.so.1") }.ok()?;
+    let lib = &config.library;
     // SAFETY: all of them have their signatures in fontconfig.h, whose FcChar8 is a byte and FcChar32 a u32.
-    let (load, create, add, substitute, defaults, sort) = unsafe {
+    let (create, add, substitute, defaults, sort) = unsafe {
         (
-            lib.get::<unsafe extern "C" fn() -> Ptr>(b"FcInitLoadConfigAndFonts\0").ok()?,
             lib.get::<unsafe extern "C" fn() -> Ptr>(b"FcPatternCreate\0").ok()?,
             lib.get::<unsafe extern "C" fn(Ptr, *const c_char, *const c_char) -> c_int>(b"FcPatternAddString\0")
                 .ok()?,
@@ -81,21 +101,20 @@ fn find(family: &str, chars: &[char]) -> Option<Vec<Option<(PathBuf, u32)>>> {
         )
     };
     // SAFETY: the same.
-    let (drop_set, drop_pattern, drop_config) = unsafe {
+    let (drop_set, drop_pattern) = unsafe {
         (
             lib.get::<unsafe extern "C" fn(*mut FontSet)>(b"FcFontSetDestroy\0").ok()?,
             lib.get::<Unary>(b"FcPatternDestroy\0").ok()?,
-            lib.get::<Unary>(b"FcConfigDestroy\0").ok()?,
         )
     };
 
     let mut out = vec![None; chars.len()];
-    // SAFETY: config, pattern and set are made here, checked for null and destroyed once, after their last use. The
-    // charsets and strings read belong to the set's patterns, and nothing keeps them. `count` is the length of `fonts`.
+    // SAFETY: the borrowed config outlives the pattern and set, both checked and destroyed here.
+    // Charsets and strings belong to the set's patterns. `count` is the length of `fonts`.
     unsafe {
-        let config = load();
+        let config = config.handle.as_ptr();
         let pattern = create();
-        if !config.is_null() && !pattern.is_null() {
+        if !pattern.is_null() {
             add(pattern, c"family".as_ptr(), family.as_ptr());
             substitute(config, pattern, 0);
             defaults(pattern);
@@ -124,12 +143,7 @@ fn find(family: &str, chars: &[char]) -> Option<Vec<Option<(PathBuf, u32)>>> {
                 }
                 drop_set(set);
             }
-        }
-        if !pattern.is_null() {
             drop_pattern(pattern);
-        }
-        if !config.is_null() {
-            drop_config(config);
         }
     }
     Some(out)

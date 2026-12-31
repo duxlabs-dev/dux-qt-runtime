@@ -286,6 +286,7 @@ pub struct Fonts {
     asked: FxMap<char, ()>,
     /// What draws the characters that neither `tail` nor their script's fonts have.
     strays: FxMap<char, FamilyId>,
+    fallback: installed::Fallback,
     /// The characters that no font had when they were asked for: the next loaded one may.
     homeless: Vec<char>,
     pub epoch: u64,
@@ -321,6 +322,7 @@ impl Fonts {
             tail: Vec::new(),
             asked: FxMap::default(),
             strays: FxMap::default(),
+            fallback: installed::Fallback::default(),
             homeless: Vec::new(),
             epoch: 0,
             edges: Vec::new(),
@@ -898,7 +900,7 @@ impl Fonts {
             }
         }
         let (private, other): (Vec<char>, Vec<char>) = lost.into_iter().partition(|ch| needs_no_font(*ch));
-        let fonts = if private.is_empty() { Vec::new() } else { installed::fonts_of(&font.family, &private) };
+        let fonts = if private.is_empty() { Vec::new() } else { self.fallback.fonts_of(&font.family, &private) };
         for (ch, found) in private.into_iter().zip(fonts).chain(other.into_iter().map(|ch| (ch, None))) {
             let installed = found.and_then(|(blob, index)| {
                 let families = self.state.fonts.register_fonts(blob, None);

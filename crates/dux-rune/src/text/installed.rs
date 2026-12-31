@@ -38,20 +38,37 @@ pub fn monospace() -> Option<String> {
     rune_text::fonts::system_fonts::fontconfig::monospace().map(|m| m.0)
 }
 
-/// The font of each of `chars` for a text in `family`, and its index in the file.
-#[cfg(target_os = "linux")]
-pub fn fonts_of(family: &str, chars: &[char]) -> Vec<Option<(rune_text::FontBlob, u32)>> {
-    let load = |(path, index): (std::path::PathBuf, u32)| {
-        let blob = rune_text::fonts::system_fonts::blobs::load_blob(&path)?;
-        Some((blob, index))
-    };
-    ffi::fonts_of(family, chars).into_iter().map(|found| found.and_then(load)).collect()
+#[derive(Default)]
+pub struct Fallback {
+    #[cfg(target_os = "linux")]
+    config: Option<ffi::Config>,
 }
 
-/// Rune asks the other platforms for single characters itself.
-#[cfg(not(target_os = "linux"))]
-pub fn fonts_of(_: &str, chars: &[char]) -> Vec<Option<(rune_text::FontBlob, u32)>> {
-    vec![None; chars.len()]
+impl Fallback {
+    /// The font of each character in family preference order, and its index in the file.
+    #[cfg(target_os = "linux")]
+    pub fn fonts_of(&mut self, family: &str, chars: &[char]) -> Vec<Option<(rune_text::FontBlob, u32)>> {
+        if self.config.is_none() {
+            self.config = ffi::Config::load();
+        }
+        let Some(files) = self.config.as_ref().and_then(|c| ffi::find(c, family, chars)) else {
+            return vec![None; chars.len()];
+        };
+        files
+            .into_iter()
+            .map(|file| {
+                let (path, index) = file?;
+                let blob = rune_text::fonts::system_fonts::blobs::load_blob(&path)?;
+                Some((blob, index))
+            })
+            .collect()
+    }
+
+    /// Rune asks the other platforms for single characters itself.
+    #[cfg(not(target_os = "linux"))]
+    pub fn fonts_of(&mut self, _: &str, chars: &[char]) -> Vec<Option<(rune_text::FontBlob, u32)>> {
+        vec![None; chars.len()]
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -66,3 +83,21 @@ pub fn monospace() -> Option<String> {
 
 #[cfg(target_os = "linux")]
 pub mod preferences;
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn fallback_keeps_family_order_and_missing_glyphs_between_lookups() {
+    let mut shared = Fallback::default();
+    let chars = ['A', '\u{e0b0}', '\u{f013}', '\u{10ffff}'];
+    for family in ["sans-serif", "monospace", "serif"] {
+        let expected = Fallback::default().fonts_of(family, &chars);
+        for (ch, font) in chars.into_iter().zip(expected) {
+            let actual = shared.fonts_of(family, &[ch]).pop().unwrap();
+            match (actual, font) {
+                (Some((a, i)), Some((b, j))) => assert!(i == j && a.data() == b.data(), "{family} {ch:?}"),
+                (None, None) => {}
+                _ => panic!("coverage changed for {family} {ch:?}"),
+            }
+        }
+    }
+}
