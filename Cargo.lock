@@ -1036,6 +1036,7 @@ dependencies = [
  "dux-scene",
  "dux-services",
  "image",
+ "kbvm",
  "memchr",
  "rune-dbus",
  "rustix",

@@ -32,6 +32,8 @@ mod wayland;
 mod wayland_clients;
 mod widgets;
 mod window;
+#[cfg(all(unix, not(target_vendor = "apple")))]
+mod xkb;
 pub use reload::{post_reload, reload, reload_with_roots};
 pub use services::{hyprland, reload_finished};
 pub use window::{HostedWindow, window_around};
@@ -112,6 +114,8 @@ pub fn register(e: &Engine) {
     window::register(e);
     panel::register(e);
     widgets::register(e);
+    #[cfg(all(unix, not(target_vendor = "apple")))]
+    xkb::register(e);
     kirigami::register(e);
     syntax::register(e);
     ipc::register(e);
