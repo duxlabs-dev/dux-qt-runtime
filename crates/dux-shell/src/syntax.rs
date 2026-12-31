@@ -4,12 +4,12 @@ use dux_quick::{
     text_edit::text_edit,
 };
 use dux_scene::Color;
-use std::sync::LazyLock;
+use std::{ptr, sync::LazyLock};
 use syntect::{
     highlighting::{
         Color as Ink, FontStyle, HighlightState, Highlighter, RangedHighlightIterator, StyleModifier, Theme, ThemeItem,
     },
-    parsing::{ParseState, ScopeStack, SyntaxSet},
+    parsing::{ParseState, ParsingError, ScopeStack, SyntaxReference, SyntaxSet},
 };
 
 pub fn register(e: &Engine) {
@@ -30,7 +30,7 @@ class! {
 
 class! {
     HIGHLIGHTER "SyntaxHighlighter", mod highlight {
-        state: |_| Rc::new(SyntaxHighlighter);
+        state: |_| Rc::new(SyntaxHighlighter::default());
         props {
             EDIT "textEdit": Ty::Object("TextEdit");
             REPO "repository": Ty::Object("Repository");
@@ -81,13 +81,36 @@ fn palette(light: bool) -> Theme {
 }
 
 fn detach(edit: Option<Obj>, o: &Obj) {
+    forget(o);
     if let Some(d) = edit.and_then(|e| e.obj(text_edit::TEXT_DOCUMENT)) {
         lines::unobserve(&d, o);
         lines::clear(&d);
     }
 }
 
-struct SyntaxHighlighter;
+/// What a line leaves to the next one: an open comment, say.
+#[derive(Clone, PartialEq)]
+struct State {
+    parser: ParseState,
+    colors: HighlightState,
+}
+
+/// The state each line begins in, which says how far an edit reaches. Most lines share it with one shortly before.
+#[derive(Default)]
+struct Known {
+    /// The definition and theme they are for.
+    of: Option<(*const SyntaxReference, *const Theme)>,
+    begins: Vec<Rc<State>>,
+}
+
+#[derive(Default)]
+struct SyntaxHighlighter(RefCell<Known>);
+
+/// Without colors there is no use for what is known of the lines.
+fn forget(o: &Obj) {
+    o.state::<SyntaxHighlighter>().unwrap().0.take();
+}
+
 impl Native for SyntaxHighlighter {
     fn complete(&self, o: &Obj) {
         if let Some(d) = o.obj(EDIT).and_then(|e| e.obj(text_edit::TEXT_DOCUMENT)) {
@@ -130,49 +153,83 @@ fn rehighlight(o: &Obj) {
         n => n,
     };
     let Some(syntax) = SYNTAXES.find_syntax_by_token(token).filter(|_| o.obj(REPO).is_some()) else {
+        forget(o);
         return lines::clear(&doc);
     };
-    let theme = match &*o.string(THEME) {
+    let theme: &Theme = match &*o.string(THEME) {
         "ayu Light" => &AYU,
         "Monokai" | "" => &MONOKAI,
         other => {
             o.warn(&format!("Unknown highlighting theme {other:?}"));
+            forget(o);
             return lines::clear(&doc);
         }
     };
     let highlighter = Highlighter::new(theme);
-    let mut state = HighlightState::new(&highlighter, ScopeStack::new());
-    let mut parser = ParseState::new(syntax);
-    // A multiline token can change the interpretation of every following line.
-    let breaks = dux_quick::field::read(&edit, |e| memchr::memchr_iter(b'\n', e.text().as_bytes()).count());
-    for i in 0..=breaks {
-        let mut error = None;
-        lines::set_line(&doc, i, |text| {
-            let ops = match parser.parse_line(text, &SYNTAXES) {
-                Ok(ops) => ops,
-                Err(e) => {
-                    error = Some(e);
-                    return vec![];
-                }
-            };
-            RangedHighlightIterator::new(&mut state, &ops, text, &highlighter)
-                .map(|(s, _, range)| {
-                    let c = s.foreground;
-                    let style = Style {
-                        color: Some(Color::from_u8(c.r, c.g, c.b, c.a)),
-                        bold: s.font_style.contains(FontStyle::BOLD),
-                        ..Default::default()
-                    };
-                    Run { range, style }
-                })
-                .collect()
-        });
-        if let Some(e) = error {
-            lines::clear(&doc);
-            o.warn(&format!("Could not highlight line {}: {e}", i + 1));
-            return;
-        }
+    let Some((mut stale, count)) = lines::take_stale(&doc, o) else { return };
+    let native = o.state::<SyntaxHighlighter>().unwrap();
+    // Empty until all went well.
+    let Known { of, begins: mut old } = native.0.take();
+    let new = Some((ptr::from_ref(syntax), ptr::from_ref(theme)));
+    if of != new {
+        stale = 0..count;
+        let colors = HighlightState::new(&highlighter, ScopeStack::new());
+        old = vec![Rc::new(State { parser: ParseState::new(syntax), colors })];
     }
+    if !stale.is_empty() {
+        // Those of the lines behind the edit, which hold if the first of them still begins as it did.
+        let mut behind = old.split_off((old.len() + stale.end).saturating_sub(count).max(1));
+        old.truncate(stale.start + 1);
+        let first = old.len() - 1;
+        let mut state = State::clone(&old[first]);
+        for i in first..count {
+            if let Err(e) = highlight(&doc, i, &mut state, &highlighter) {
+                lines::clear(&doc);
+                o.warn(&format!("Could not highlight line {}: {e}", i + 1));
+                return;
+            }
+            let next = i + 1;
+            if next == count {
+                break;
+            }
+            if let Some(n) = next.checked_sub(stale.end)
+                && *behind[n] == state
+            {
+                old.extend(behind.drain(n..));
+                break;
+            }
+            let shared = old.iter().rev().take(8).find(|s| ***s == state).cloned();
+            old.push(shared.unwrap_or_else(|| Rc::new(state.clone())));
+        }
+        // These runs are its own.
+        lines::take_stale(&doc, o);
+    }
+    native.0.replace(Known { of: new, begins: old });
+}
+
+fn highlight(doc: &Obj, line: usize, state: &mut State, highlighter: &Highlighter) -> Result<(), ParsingError> {
+    let mut result = Ok(());
+    lines::set_line(doc, line, |text| {
+        let ops = match state.parser.parse_line(text, &SYNTAXES) {
+            Ok(ops) => ops,
+            Err(e) => {
+                result = Err(e);
+                return vec![];
+            }
+        };
+        RangedHighlightIterator::new(&mut state.colors, &ops, text, highlighter)
+            .map(|(s, _, range)| {
+                let c = s.foreground;
+                let style = Style {
+                    color: Some(Color::from_u8(c.r, c.g, c.b, c.a)),
+                    bold: s.font_style.contains(FontStyle::BOLD),
+                    ..Default::default()
+                };
+                Run { range, style }
+            })
+            .collect()
+    });
+    result
 }
 
 #[cfg(test)]

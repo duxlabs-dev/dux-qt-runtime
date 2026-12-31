@@ -44,6 +44,7 @@ pub struct Fake {
     desk: Option<Rc<Desk>>,
     pub screens: RefCell<Vec<u64>>,
     pub windows: RefCell<Vec<Rc<Glass>>>,
+    pub text: RefCell<Rc<dyn TextEngine>>,
     later: Rc<RefCell<Vec<Turn>>>,
     #[cfg(unix)]
     pub watched: Watched,
@@ -57,6 +58,7 @@ impl Fake {
             desk,
             screens,
             windows: RefCell::default(),
+            text: RefCell::new(Rc::new(NoText)),
             later: Rc::default(),
             #[cfg(unix)]
             watched: Default::default(),
@@ -165,7 +167,7 @@ impl Platform for Fake {
         Some(self.desk.clone()?)
     }
     fn text(&self) -> Rc<dyn TextEngine> {
-        Rc::new(NoText)
+        self.text.borrow().clone()
     }
     fn screens(&self) -> Vec<Screen> {
         let screen = |id: &u64| Screen {

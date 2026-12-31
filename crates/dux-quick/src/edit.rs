@@ -60,6 +60,22 @@ struct Step {
     docs: [Option<Rc<Document>>; 2],
 }
 
+/// What happened to the text since a document last heard of it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pending {
+    /// How many bytes at the start and at the end are as they were.
+    pub same: [usize; 2],
+    /// It was set anew, which counts as a change of all of it.
+    pub anew: bool,
+}
+
+impl Pending {
+    fn and(before: Option<Self>, [head, tail]: [usize; 2], anew: bool) -> Self {
+        let Self { same: [a, b], anew: was } = before.unwrap_or(Self { same: [usize::MAX; 2], anew });
+        Self { same: [a.min(head), b.min(tail)], anew: was || anew }
+    }
+}
+
 #[derive(Debug)]
 pub struct Editor {
     rules: Rules,
@@ -82,7 +98,7 @@ pub struct Editor {
     /// How many bytes at the start and at the end no change has touched since somebody asked.
     kept: Cell<Option<[usize; 2]>>,
     // Edits are published even when there is no text layout yet.
-    pub(crate) pending: Cell<Option<[usize; 2]>>,
+    pub(crate) pending: Cell<Option<Pending>>,
     /// A position in bytes and in UTF-16, near which the next one asked for often is, and the length in UTF-16.
     near: Cell<(usize, usize)>,
     units: Cell<Option<usize>>,
@@ -129,8 +145,7 @@ impl Editor {
     /// Before a range is replaced.
     fn touch(&mut self, range: &Range<usize>, with: &str) {
         let after = self.text.len() - range.end;
-        let [a, b] = self.pending.get().unwrap_or([usize::MAX; 2]);
-        self.pending.set(Some([a.min(range.start), b.min(after)]));
+        self.pending.set(Some(Pending::and(self.pending.get(), [range.start, after], false)));
         let [head, tail] = self.kept.get().unwrap_or([range.start, after]);
         self.kept.set(Some([head.min(range.start), tail.min(after)]));
         if self.near.get().0 > range.start {
@@ -236,9 +251,11 @@ impl Editor {
     pub fn set_text(&mut self, text: String) {
         self.restored_selection = false;
         if self.text != text {
-            self.pending.set(Some([0; 2]));
             // A log that grows stays what it was at its start.
             let [head, tail] = common(self.text.as_bytes(), text.as_bytes());
+            // They overlap where lines repeat, as in "aa" and "aaa", and a part can't be kept as both.
+            let tail = tail.min(self.text.len().min(text.len()) - head);
+            self.pending.set(Some(Pending::and(self.pending.get(), [head, tail], true)));
             let [before, after] = self.kept.get().unwrap_or([usize::MAX; 2]);
             self.kept.set(Some([head.min(before), tail.min(after)]));
             self.version += 1;

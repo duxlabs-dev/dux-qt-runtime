@@ -1,6 +1,7 @@
 //! Per-paragraph formatting independent of the text and undo history.
 //! Ported from dux-qt-runtime's textdecorations.cpp (LGPL-3.0-only).
 use super::{Document, publish, read};
+use crate::edit::Pending;
 use dux_engine::Obj;
 use dux_engine::WeakObj;
 use dux_scene::{
@@ -42,6 +43,9 @@ pub struct Lines {
     units: usize,
     styles: BTreeMap<usize, Vec<Run>>,
     dirty: Option<Range<usize>>,
+    /// Who formats the lines by their text alone, if somebody does, and which ones it has to look at again. A line
+    /// outside keeps its runs even when the text is set anew.
+    stale: Option<(WeakObj, Range<usize>)>,
     listeners: Vec<(WeakObj, Listener)>,
 }
 
@@ -67,8 +71,20 @@ pub fn observe(d: &Obj, owner: &Obj, notify: Listener) {
 
 pub fn unobserve(d: &Obj, owner: &Obj) {
     if let Some(doc) = d.state::<Document>() {
-        doc.lines.borrow_mut().listeners.retain(|(w, _)| w.upgrade().is_some_and(|old| old != *owner));
+        let mut lines = doc.lines.borrow_mut();
+        lines.listeners.retain(|(w, _)| w.upgrade().is_some_and(|old| old != *owner));
+        lines.stale.take_if(|(w, _)| w.upgrade().is_none_or(|old| old == *owner));
     }
+}
+
+/// The lines to format again since the owner's last call, and how many there are. For who formats them by their text
+/// alone: from the first call on the others keep their runs, whichever way the text changes.
+pub fn take_stale(d: &Obj, owner: &Obj) -> Option<(Range<usize>, usize)> {
+    let mut l = d.state::<Document>()?.lines.borrow_mut();
+    let count = l.starts.len();
+    let old = l.stale.replace((owner.downgrade(), 0..0));
+    let own = old.filter(|(w, _)| w.upgrade().is_some_and(|old| old == *owner));
+    Some((own.map_or(0..count, |(_, range)| range), count))
 }
 
 pub(crate) fn prepare(d: &Obj, o: &Obj) -> Option<Delta> {
@@ -77,14 +93,21 @@ pub(crate) fn prepare(d: &Obj, o: &Obj) -> Option<Delta> {
         return None;
     }
     read(o, |e| {
-        let [head, tail] = e.pending.take()?;
+        let Pending { same, anew } = e.pending.take()?;
+        let [head, tail] = if anew { [0; 2] } else { same };
         let text = e.text();
         let position = e.to_utf16(head);
         let added = e.to_utf16(text.len() - tail) - position;
         let units = e.to_utf16(text.len());
         let removed = l.units + added - units;
+        let [head, tail] = if l.stale.is_some() { same } else { [head, tail] };
+        // What two texts have in common can end within a letter.
+        let head = text.floor_char_boundary(head);
+        let tail = text.len() - text.ceil_char_boundary(text.len() - tail);
         let first = l.starts.partition_point(|p| *p <= head) - 1;
         let after = l.starts.partition_point(|p| *p <= l.bytes - tail);
+        // Rows may be kept that show what goes now.
+        let is_plain = anew && l.stale.is_none() && !l.styles.is_empty();
         let rest = l.styles.split_off(&after);
         drop(l.styles.split_off(&first));
         let old = l.bytes;
@@ -95,11 +118,25 @@ pub(crate) fn prepare(d: &Obj, o: &Obj) -> Option<Delta> {
         l.starts.splice(first + 1..after, starts(&text[head..text.len() - tail], head));
         let next = l.starts.len() - rest_len;
         l.styles.extend(rest.into_iter().map(|(n, v)| (next + (n - after), v)));
-        l.bytes = text.len();
-        l.units = units;
-        if l.dirty.is_some() {
+        if let Some((_, old)) = &mut l.stale {
+            let start = if old.start == old.end { first } else { old.start.min(first) };
+            // Those behind the edit move with their lines.
+            *old = start..next + old.end.saturating_sub(after);
+        }
+        if let Some(range) = &mut l.dirty {
+            // What the edit replaced is laid out anew in any case.
+            let moved = |at, or| match at {
+                at if at <= head => at,
+                at if at > old - tail => text.len() - (old - at),
+                _ => or,
+            };
+            *range = moved(range.start, head)..moved(range.end, text.len() - tail);
+        }
+        if is_plain {
             l.dirty = Some(0..text.len());
         }
+        l.bytes = text.len();
+        l.units = units;
         Some(Delta { position, removed, added })
     })
 }
@@ -138,6 +175,9 @@ pub fn set_line(d: &Obj, line: usize, format: impl FnOnce(&str) -> Vec<Run>) -> 
     if l.runs(line) == runs {
         return false;
     }
+    if let Some((_, old)) = &mut l.stale {
+        *old = if old.start == old.end { line..line + 1 } else { old.start.min(line)..old.end.max(line + 1) };
+    }
     if runs.is_empty() {
         l.styles.remove(&line);
     } else {
@@ -150,6 +190,8 @@ pub fn set_line(d: &Obj, line: usize, format: impl FnOnce(&str) -> Vec<Run>) -> 
 pub fn clear(d: &Obj) {
     let (Some(doc), Some(o)) = (d.state::<Document>(), d.parent()) else { return };
     let mut l = doc.lines.borrow_mut();
+    // Whoever formats them by their text gets all of them when it asks again.
+    l.stale = None;
     if !l.styles.is_empty() {
         l.styles.clear();
         let end = l.bytes;
