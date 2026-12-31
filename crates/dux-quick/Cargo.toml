@@ -29,7 +29,8 @@ pulldown-cmark = { version = "0.13", default-features = false }
 unicode-segmentation = "1"
 icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }
 regex-automata = { version = "0.4", default-features = false, features = ["std","syntax","hybrid","unicode-case"] }
-ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider","gzip"] }
+# Its `unversioned` API, which network/pool.rs uses, may change in 3.7.
+ureq = { version = "~3.6", default-features = false, features = ["rustls-no-provider","gzip"] }
 rustls-rustcrypto = "0.1.0-pre.0"
 rustls-native-certs = "0.8"
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }

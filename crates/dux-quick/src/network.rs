@@ -5,14 +5,13 @@ use dux_engine::{
     xhr::{Network, Request, Response, Transfer, Transport},
 };
 use dux_scene::Size;
-use std::{
-    io::Read as _,
-    sync::{Arc, Mutex, OnceLock, PoisonError},
-    time::Duration,
-};
+use pool::{Line, Pool};
+use std::{io::Read as _, sync::Arc, time::Duration};
 use ureq::ResponseExt as _;
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
 use url::Url;
+
+mod pool;
 
 pub fn register(e: &Engine) {
     let pool = Arc::new(Pool::default());
@@ -30,15 +29,12 @@ struct Client {
     secure: bool,
 }
 
-#[derive(Default)]
-struct Pool {
-    config: OnceLock<ureq::config::Config>,
-    idle: Mutex<Vec<ureq::Agent>>,
-}
-
 fn config() -> ureq::config::Config {
     let store = rustls_native_certs::load_native_certs();
-    let roots = RootCerts::from(store.certs.iter().map(|der| Certificate::from_der(der.as_ref()).to_owned()));
+    config_with(RootCerts::from(store.certs.iter().map(|der| Certificate::from_der(der.as_ref()).to_owned())))
+}
+
+fn config_with(roots: RootCerts) -> ureq::config::Config {
     let tls = TlsConfig::builder()
         .unversioned_rustls_crypto_provider(Arc::new(rustls_rustcrypto::provider()))
         .root_certs(roots)
@@ -49,7 +45,12 @@ fn config() -> ureq::config::Config {
         .timeout_resolve(Some(TIMEOUT))
         .timeout_connect(Some(TIMEOUT))
         .timeout_per_write(Some(TIMEOUT))
+        // Half of what ureq takes, as a kept connection holds one, or two with TLS. It has to be longer than
+        // the longest header accepted: a full one looks to ureq as if the server had closed the connection.
+        .max_response_header_size(1 << 16)
+        .input_buffer_size((1 << 16) + 1)
         .max_idle_connections(1)
+        .max_idle_age(pool::KEEP)
         // Followed here, as ureq sends no body again.
         .max_redirects(0)
         .build()
@@ -128,6 +129,40 @@ fn file(url: &Url, req: &Request, transfer: &Transfer) -> Result<Response, Strin
     Ok(Response { status: 200, reason: "OK".into(), headers, body, url: None })
 }
 
+/// Whether the server had closed the connection, or did so before it answered.
+fn lost(e: &ureq::Error) -> bool {
+    use std::io::ErrorKind::*;
+    matches!(e, ureq::Error::Io(e) if matches!(e.kind(), UnexpectedEof | ConnectionReset | ConnectionAborted | BrokenPipe))
+}
+
+/// Lets an abort of the transfer close the connection.
+fn guard(line: &Line, transfer: &Transfer) -> Result<(), String> {
+    let stop = line.agent.clone();
+    transfer.interrupt_with(move || stop.shutdown())
+}
+
+impl Client {
+    fn send(&self, line: &Line, url: &Url, req: &Request) -> Result<Answer, ureq::http::Error> {
+        let mut builder = ureq::http::Request::builder().method(req.method.as_str()).uri(url.as_str());
+        for (key, value) in &req.headers {
+            builder = builder.header(key, value);
+        }
+        // Without a body no length of it either.
+        if req.body.is_empty() && !matches!(req.method.as_str(), "POST" | "PUT" | "PATCH") {
+            builder.body(()).map(|r| {
+                // A long poll may stay silent. A large image may keep arriving
+                // for minutes, but a stalled read must release its worker.
+                let r = line.agent.configure_request(r).timeout_per_read(self.stall).build();
+                line.agent.run(r)
+            })
+        } else {
+            builder.body(req.body.as_slice()).map(|r| line.agent.run(r))
+        }
+    }
+}
+
+type Answer = Result<ureq::http::Response<ureq::Body>, ureq::Error>;
+
 impl Transport for Client {
     fn check(&self, req: &Request) -> Result<(), String> {
         if Url::parse(&req.url).is_ok_and(|url| url.scheme() == "file") {
@@ -161,30 +196,20 @@ impl Transport for Client {
                 req.headers.push((key.into(), value.into()));
             }
         }
-        // Each checked-out agent serves one transfer. Agent::shutdown can
-        // then interrupt a blocked read without disturbing any other request.
-        let idle = self.pool.idle.lock().unwrap_or_else(PoisonError::into_inner).pop();
-        let agent = idle.unwrap_or_else(|| ureq::Agent::new_with_config(self.pool.config.get_or_init(config).clone()));
-        let stop = agent.clone();
-        transfer.interrupt_with(move || stop.shutdown())?;
+        let mut line = self.pool.take(&url, &req.method, config);
+        guard(&line, transfer)?;
         let mut redirects = 0;
         let answer = loop {
-            let mut builder = ureq::http::Request::builder().method(req.method.as_str()).uri(url.as_str());
-            for (key, value) in &req.headers {
-                builder = builder.header(key, value);
+            let before = line.connections();
+            let mut answer = self.send(&line, &url, &req).map_err(|e| e.to_string())?;
+            // A server may close a kept connection at any time, also while the request is on its way.
+            let kept = before != 0 && before == line.connections();
+            if kept && pool::repeatable(&req.method) && answer.as_ref().is_err_and(lost) {
+                line = self.pool.fresh(&url, config);
+                guard(&line, transfer)?;
+                answer = self.send(&line, &url, &req).map_err(|e| e.to_string())?;
             }
-            // Without a body no length of it either.
-            let answer = if req.body.is_empty() && !matches!(req.method.as_str(), "POST" | "PUT" | "PATCH") {
-                builder.body(()).map(|r| {
-                    // A long poll may stay silent. A large image may keep arriving
-                    // for minutes, but a stalled read must release its worker.
-                    let r = agent.configure_request(r).timeout_per_read(self.stall).build();
-                    agent.run(r)
-                })
-            } else {
-                builder.body(req.body.as_slice()).map(|r| agent.run(r))
-            };
-            let mut answer = answer.map_err(|e| e.to_string())?.map_err(|e| match e {
+            let mut answer = answer.map_err(|e| match e {
                 // Windows has other words for it than Qt.
                 ureq::Error::Io(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
                     "io: Connection refused".into()
@@ -210,6 +235,15 @@ impl Transport for Client {
             }
             // The connection is kept only if nothing is left to read.
             _ = std::io::copy(&mut answer.body_mut().as_reader().take(1 << 16), &mut std::io::sink());
+            drop(answer);
+            if !line.is_to(&url) {
+                if !transfer.detach() {
+                    return Err("request cancelled".into());
+                }
+                self.pool.put(line);
+                line = self.pool.take(&url, &req.method, config);
+                guard(&line, transfer)?;
+            }
         };
         let end = answer.get_uri().to_string();
         let (parts, mut body) = answer.into_parts();
@@ -221,7 +255,7 @@ impl Transport for Client {
         let data = read(body.as_reader(), transfer)?;
         drop(body);
         if transfer.detach() {
-            self.pool.idle.lock().unwrap_or_else(PoisonError::into_inner).push(agent);
+            self.pool.put(line);
         }
         Ok(Response {
             status: parts.status.as_u16(),
