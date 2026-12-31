@@ -35,3 +35,21 @@ Item {
     );
     assert!(o.get_named("found").unwrap().truthy());
 }
+
+#[test]
+fn binding_can_mirror_a_different_items_children() {
+    let o = create(
+        r#"import QtQuick
+Item {
+    property real position: child.x
+    Item {
+        id: box
+        width: 100
+        Item { id: child; width: 10; anchors.left: parent.left }
+    }
+    Binding { target: box; property: "LayoutMirroring.enabled"; value: true }
+    Binding { target: box; property: "LayoutMirroring.childrenInherit"; value: true }
+}"#,
+    );
+    assert_eq!(o.get_named("position").unwrap().number(), 90.);
+}

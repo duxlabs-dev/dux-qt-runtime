@@ -209,7 +209,17 @@ impl State {
     }
 
     fn look(&self, o: &Obj, target: &Obj, path: &str) -> Option<Place> {
-        match Place::find(target, path) {
+        // The attached type belongs to the binding's imports, even if its target
+        // is a native item such as a window's contentItem.
+        let place = if let Some((name, rest)) = path.split_once('.')
+            && name.starts_with(char::is_uppercase)
+            && let Some(class) = o.ctx().and_then(|c| c.doc().attached(None, Atom::new(name)))
+        {
+            Place::find(&target.attached(class), rest)
+        } else {
+            Place::find(target, path)
+        };
+        match place {
             Ok(p) => Some(p),
             Err(why) => {
                 o.warn(&why.replace("{}", &target.type_name()).replace("{path}", path));

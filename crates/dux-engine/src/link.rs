@@ -1779,7 +1779,7 @@ impl Doc {
         })
     }
 
-    fn attached(&self, qualifier: Option<Atom>, name: Atom) -> Option<&'static Class> {
+    pub(crate) fn attached(&self, qualifier: Option<Atom>, name: Atom) -> Option<&'static Class> {
         match self.find_type(qualifier, name)? {
             TypeLoc::Class(c) => c.attached,
             loc @ TypeLoc::Qml(_) => self.resolve(loc).ok()?.class.attached,
