@@ -2895,6 +2895,7 @@ impl HostClass for Bridge {
                 js.engine().warn(&Error::new(format!("Cannot {} {o} {} a QML list of {of}*", how.0, how.1)));
                 return;
             }
+            l.may_repeat();
             edit_list(&l, |v| match v.get_mut(index as usize) {
                 Some(at) => *at = o,
                 None => v.push(o),

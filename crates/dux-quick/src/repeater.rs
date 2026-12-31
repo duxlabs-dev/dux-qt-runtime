@@ -114,7 +114,10 @@ impl State {
                 return;
             }
             all[at] = Some(i.clone());
-            (all[..at].iter().rev().flatten().next().cloned(), all[at + 1..].iter().flatten().next().cloned())
+            let before = all[..at].iter().rev().flatten().next().cloned();
+            // Only the first of all has none before it. For the others the rows after it are mostly empty yet, and many.
+            let after = if before.is_none() { all[at + 1..].iter().flatten().next().cloned() } else { None };
+            (before, after)
         };
         set_parent_item(i, parent_item(o).as_ref());
         match before {

@@ -467,7 +467,27 @@ struct ListInner {
     pending: std::cell::Cell<Option<Box<smallvec::SmallVec<[ComponentEntry; 1]>>>>,
     owner: WeakObj,
     slot: u32,
+    /// Code wrote an item into it, and may have put it there twice.
+    repeats: std::cell::Cell<bool>,
     items: RefCell<Items>,
+}
+
+/// Where one that fits is, looked for from both ends. Repeaters add rows at the end, and let go of them from there or
+/// from the start.
+#[inline]
+pub(crate) fn position_from_ends<T>(all: &[T], fits: impl Fn(&T) -> bool) -> Option<usize> {
+    let (mut start, mut end) = (0, all.len());
+    while start < end {
+        end -= 1;
+        if fits(&all[end]) {
+            return Some(end);
+        }
+        if fits(&all[start]) {
+            return Some(start);
+        }
+        start += 1;
+    }
+    None
 }
 
 /// Most lists of a row's objects have one or two.
@@ -479,6 +499,7 @@ impl ObjList {
             pending: Default::default(),
             owner: owner.downgrade(),
             slot: slot as u32,
+            repeats: Default::default(),
             items: RefCell::default(),
         }))
     }
@@ -489,6 +510,7 @@ impl ObjList {
             pending: Default::default(),
             owner: WeakObj::default(),
             slot: 0,
+            repeats: Default::default(),
             items: RefCell::new(items.into()),
         }))
     }
@@ -555,6 +577,33 @@ impl ObjList {
     pub fn edit<R>(&self, f: impl FnOnce(&mut Items) -> R) -> R {
         self.materialize();
         f(&mut self.0.items.borrow_mut())
+    }
+
+    /// Takes an item out. Tells nobody, as [`Self::edit`].
+    pub fn remove(&self, o: &Obj) {
+        self.edit(|all| self.take(all, o));
+    }
+
+    /// Puts an item right before or after another. It goes last when that one isn't here. Tells nobody either.
+    pub fn place(&self, o: &Obj, sibling: &Obj, after: bool) {
+        self.edit(|all| {
+            self.take(all, o);
+            let at = position_from_ends(all, |x| x == sibling).map_or(all.len(), |i| i + usize::from(after));
+            all.insert(at, o.clone());
+        });
+    }
+
+    #[inline]
+    fn take(&self, all: &mut Items, o: &Obj) {
+        if self.0.repeats.get() {
+            all.retain(|x| x != o);
+        } else if let Some(at) = position_from_ends(all, |x| x == o) {
+            all.remove(at);
+        }
+    }
+
+    pub(crate) fn may_repeat(&self) {
+        self.0.repeats.set(true);
     }
 
     pub fn same(&self, o: &Self) -> bool {

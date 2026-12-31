@@ -1,0 +1,38 @@
+added 0 r0 true
+added 1 r1 true
+added 2 r2 true
+added 3 r3 true
+added 4 r4 true
+added 5 r5 true
+append: A r0 r1 r2 r3 r4 r5 R1 B r0 r1 r2 r3 r4 r5 R2 C | r0:0 r1:1 r2:2 r3:3 r4:4 r5:5 | r0:0 r1:1 r2:2 r3:3 r4:4 r5:5
+added 2 in true
+added 0 first true
+added 8 last true
+insert: A first r0 r1 in r2 r3 r4 r5 last R1 B first r0 r1 in r2 r3 r4 r5 last R2 C | first:0 r0:1 r1:2 in:3 r2:4 r3:5 r4:6 r5:7 last:8 | first:0 r0:1 r1:2 in:3 r2:4 r3:5 r4:6 r5:7 last:8
+down: A first in r2 r3 r4 r0 r1 r5 last R1 B first in r2 r3 r4 r0 r1 r5 last R2 C | first:0 in:1 r2:2 r3:3 r4:4 r0:5 r1:6 r5:7 last:8 | first:0 in:1 r2:2 r3:3 r4:4 r0:5 r1:6 r5:7 last:8
+up: A r0 r1 r5 first in r2 r3 r4 last R1 B r0 r1 r5 first in r2 r3 r4 last R2 C | r0:0 r1:1 r5:2 first:3 in:4 r2:5 r3:6 r4:7 last:8 | r0:0 r1:1 r5:2 first:3 in:4 r2:5 r3:6 r4:7 last:8
+removed 3 first now r0:0 r1:1 r5:2 in:-1 r2:3 r3:4 r4:5
+removed 3 in now r0:0 r1:1 r5:2 r2:3 r3:4 r4:5 last:6
+removed 0 r0 now r1:0 r5:1 r2:2 r3:3 r4:4 last:5
+remove: A r1 r5 r2 r3 r4 last R1 B r1 r5 r2 r3 r4 last R2 C | r1:0 r5:1 r2:2 r3:3 r4:4 last:5 | r1:0 r5:1 r2:2 r3:3 r4:4 last:5
+removed 5 last now r1:0 r5:1 r2:2 r3:3 r4:4
+added 5 z true
+end: A r1 r5 r2 r3 r4 z R1 B r1 r5 r2 r3 r4 z R2 C | r1:0 r5:1 r2:2 r3:3 r4:4 z:5 | r1:0 r5:1 r2:2 r3:3 r4:4 z:5
+lent: A r1 r2 r3 r4 z R1 B r1 r5 r2 r3 r4 z R2 C | r1:0 r5:1 r2:2 r3:3 r4:4 z:5 | r1:0 r5:1 r2:2 r3:3 r4:4 z:5
+removed 0 r1 now r5:0 r2:1 r3:2 r4:3 z:4
+removed 0 r5 now r2:0 r3:1 r4:2 z:3
+returned: A r2 r3 r4 z R1 B r2 r3 r4 z R2 C | r2:0 r3:1 r4:2 z:3 | r2:0 r3:1 r4:2 z:3
+R4
+removed 0 r2 now 
+removed 0 r3 now 
+removed 0 r4 now 
+removed 0 z now 
+clear: A R1 B R2 C |  | 
+added 0 a true
+added 1 b true
+again: A a b R1 B a b R2 C | a:0 b:1 | a:0 b:1
+ints: i0 i1 i2 R4 | i0:0 i1:1 i2:2
+ints: i0 i1 i2 i3 i4 R4 | i0:0 i1:1 i2:2 i3:3 i4:4
+ints: i0 R4 | i0:0
+ints: R4 | 
+ints: i0 i1 R4 | i0:0 i1:1

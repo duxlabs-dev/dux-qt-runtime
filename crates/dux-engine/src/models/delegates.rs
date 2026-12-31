@@ -18,7 +18,7 @@ use crate::models::access::Access;
 use crate::models::chooser::{self, choose, is_chooser};
 use crate::object::{Alias, Ending, Obj, WeakObj};
 use crate::types::{Def, Native, PropInfo, PropTy, SigId, Slot, Ty, Type, flag};
-use crate::value::{ObjList, Value};
+use crate::value::{ObjList, Value, position_from_ends};
 
 /// What a view hears from where it gets its items.
 pub enum Event<'a> {
@@ -201,6 +201,15 @@ struct Inner {
     loose: RefCell<FxHashMap<usize, Loose>>,
     made: Cell<usize>,
     items: RefCell<Vec<Rc<Item>>>,
+    /// None of the items has a row above this one, see [`mark`]. A repeater asks for each new row before there is an
+    /// item, and needn't look through all others then.
+    top: Cell<u32>,
+    /// The items get their new rows one after the other, and two can have the same one meanwhile.
+    shifting: Cell<bool>,
+    /// A handler had an item made while they did.
+    added: Cell<bool>,
+    /// Two items have the same row since then. It belongs to the one made first.
+    shared: Cell<bool>,
     pool: RefCell<Vec<Rc<Item>>>,
     /// Those whose handlers for the end run. They follow the model until then.
     ending: RefCell<Vec<Rc<Item>>>,
@@ -217,6 +226,11 @@ struct Inner {
 
 /// The type of a row's object, and the names that delegates get for one.
 type Names = (Option<Rc<Type>>, Rc<Type>, Option<Atom>);
+
+/// A row as [`Inner::top`] has it: made up ones are all the same there.
+fn mark(row: usize) -> u32 {
+    u32::try_from(row).unwrap_or(u32::MAX)
+}
 
 struct Item {
     index: Cell<Option<usize>>,
@@ -364,6 +378,10 @@ impl Delegates {
             loose: RefCell::default(),
             made: Cell::new(LOOSE),
             items: RefCell::default(),
+            top: Cell::default(),
+            shifting: Cell::default(),
+            added: Cell::default(),
+            shared: Cell::default(),
             pool: RefCell::default(),
             ending: RefCell::default(),
             names: RefCell::default(),
@@ -633,6 +651,7 @@ impl Delegates {
         if let Some(s) = i.row.state::<Row>() {
             s.loose.take();
         }
+        self.reaches(to);
         i.set_index(Some(to));
         if !matches!(&*self.0.rows.borrow(), Rows::Model(_)) {
             i.take_values(&self.row(i.row.engine(), to));
@@ -653,11 +672,54 @@ impl Delegates {
     }
 
     fn item_at(&self, index: usize) -> Option<Rc<Item>> {
-        self.0.items.borrow().iter().find(|i| i.index.get() == Some(index)).cloned()
+        if mark(index) > self.0.top.get() {
+            return None;
+        }
+        let fits = |i: &Item| i.index.get() == Some(index);
+        if self.0.shifting.get() || self.0.shared.get() {
+            // The one made first, which is mostly the one that has its new row.
+            return self.0.items.borrow().iter().find(|i| fits(i)).cloned();
+        }
+        self.find(fits)
     }
 
     fn item_of(&self, o: &Obj) -> Option<Rc<Item>> {
-        self.0.items.borrow().iter().find(|i| i.object.borrow().as_ref() == Some(o)).cloned()
+        self.find(|i| i.object.borrow().as_ref() == Some(o))
+    }
+
+    fn find(&self, fits: impl Fn(&Item) -> bool) -> Option<Rc<Item>> {
+        let all = self.0.items.borrow();
+        position_from_ends(&all, |i| fits(i)).map(|at| all[at].clone())
+    }
+
+    /// An item is about to have this row.
+    fn reaches(&self, row: usize) {
+        self.0.top.set(self.0.top.get().max(mark(row)));
+    }
+
+    fn add(&self, i: &Rc<Item>, row: usize) {
+        self.reaches(row);
+        if self.0.shifting.get() {
+            self.0.added.set(true);
+        }
+        self.0.items.borrow_mut().push(i.clone());
+    }
+
+    fn take_out(&self, i: &Rc<Item>) {
+        let mut all = self.0.items.borrow_mut();
+        if let Some(at) = position_from_ends(&all, |o| Rc::ptr_eq(o, i)) {
+            all.remove(at);
+            if all.is_empty() {
+                self.0.top.set(0);
+                self.0.shared.set(false);
+            }
+        }
+    }
+
+    fn shares_a_row(&self) -> bool {
+        let mut rows: Vec<_> = self.0.items.borrow().iter().filter_map(|i| i.index.get()).collect();
+        rows.sort_unstable();
+        rows.windows(2).any(|r| r[0] == r[1])
     }
 
     /// The object of a row that has one, without making or holding it.
@@ -687,7 +749,7 @@ impl Delegates {
             held: Cell::new(1),
             pooled: Cell::new(0),
         });
-        self.0.items.borrow_mut().push(item.clone());
+        self.add(&item, index);
         let (weak, i2) = (Rc::downgrade(&self.0), item.clone());
         let start = move || {
             let me = weak.upgrade().map(Self).ok_or_else(|| Error::new("The view is gone"))?;
@@ -711,7 +773,7 @@ impl Delegates {
                     me.told(&i2);
                 }
                 Err(e) => {
-                    me.0.items.borrow_mut().retain(|i| !Rc::ptr_eq(i, &i2));
+                    me.take_out(&i2);
                     if let Some(o) = me.0.owner.upgrade() {
                         i2.from.note("Cannot create delegate");
                         o.engine().warn(&e);
@@ -762,7 +824,7 @@ impl Delegates {
         if i.held.get() > 0 {
             return;
         }
-        self.0.items.borrow_mut().retain(|o| !Rc::ptr_eq(o, i));
+        self.take_out(i);
         let Some(o) = i.object.borrow().clone() else { return };
         if reuse && !i.index.get().is_some_and(is_loose) {
             i.pooled.set(0);
@@ -789,7 +851,7 @@ impl Delegates {
             pool.remove(at)
         };
         i.held.set(1);
-        self.0.items.borrow_mut().push(i.clone());
+        self.add(&i, index);
         i.set_index(Some(index));
         // No borrow across take_values: a role handler can replace the model.
         if !matches!(&*self.0.rows.borrow(), Rows::Model(_)) {
@@ -806,15 +868,26 @@ impl Delegates {
     fn cancel_pending(&self, i: &Rc<Item>) {
         let making = i.making.take();
         if let Some(m) = making {
-            self.0.items.borrow_mut().retain(|o| !Rc::ptr_eq(o, i));
+            self.take_out(i);
             m.cancel();
         }
     }
 
     fn model_changed(&self, c: &Change) {
-        let mut all = self.0.items.borrow().clone();
+        // Nothing happens to the rows before. Most lists change at their end, where no item may be yet.
+        let from = match *c {
+            Change::Insert { at, .. } | Change::Remove { at, .. } | Change::Data { at, .. } => at,
+            Change::Move { from, to, .. } => from.min(to),
+            Change::Reset => 0,
+        };
+        let mut all = Vec::new();
+        if mark(from) <= self.0.top.get() {
+            let items = self.0.items.borrow();
+            all.extend(items.iter().filter(|i| i.index.get().is_some_and(|at| at >= from)).cloned());
+        }
         all.extend_from_slice(&self.0.ending.borrow());
         all.sort_by_key(|i| i.index.get());
+        let outer = self.0.shifting.replace(true);
         // Those that wait to be used again hear nothing.
         for i in &all {
             let Some(at) = i.index.get().filter(|at| !is_loose(*at)) else { continue };
@@ -829,12 +902,17 @@ impl Delegates {
                     // By the time views hear about removal, the old index can
                     // already name a different row. Cancel by identity here,
                     // before a pending delegate can read roles from a dead row.
-                    if next.is_none() {
-                        self.cancel_pending(i);
+                    match next {
+                        Some(row) => self.reaches(row),
+                        None => self.cancel_pending(i),
                     }
                     i.set_index(next);
                 }
             }
+        }
+        self.0.shifting.set(outer);
+        if !outer && self.0.added.take() && self.shares_a_row() {
+            self.0.shared.set(true);
         }
         if *c == Change::Reset {
             self.0.names.take();

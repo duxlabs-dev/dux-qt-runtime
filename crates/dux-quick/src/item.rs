@@ -278,6 +278,8 @@ pub struct ItemState {
     implicit: Cell<bool>,
     /// It leaves for good: of the items in it only those that someone listens to are told.
     leaving: Cell<bool>,
+    /// The last change of its parent has put it among that one's children.
+    joined: Cell<bool>,
     watchers: RefCell<SmallVec<[(u64, Watch); 1]>>,
     /// Low bit for this item, then the number of children with pending polish.
     pub(crate) unpolished: Cell<u32>,
@@ -399,6 +401,7 @@ impl Default for ItemState {
             sized: Cell::default(),
             implicit: Cell::default(),
             leaving: Cell::default(),
+            joined: Cell::default(),
             watchers: RefCell::default(),
             unpolished: Cell::default(),
             pending_anchors: Cell::default(),
@@ -1290,18 +1293,22 @@ pub fn owner_item(o: &Obj) -> Option<Obj> {
 /// Puts these of its children last, in this order.
 pub fn put_last(p: &Obj, last: &[Obj]) {
     let mine = children(p);
-    let last: Vec<Obj> = last.iter().filter(|c| mine.contains(c)).cloned().collect();
+    // One item can be two parts of a control.
+    let once = last.iter().enumerate().filter(|(i, c)| mine.contains(c) && !last[..*i].contains(c));
+    let last: Vec<Obj> = once.map(|(_, c)| c.clone()).collect();
     if !mine.ends_with(&last) {
         edit_children(p, |all| {
-            all.retain(|c| !last.contains(c));
-            all.extend(last);
+            all.edit(|all| {
+                all.retain(|c| !last.contains(c));
+                all.extend(last);
+            })
         });
     }
 }
 
-fn edit_children(p: &Obj, f: impl FnOnce(&mut dux_engine::Items)) {
+fn edit_children(p: &Obj, f: impl FnOnce(&ObjList)) {
     if let Value::List(l) = p.get(item::CHILDREN) {
-        l.edit(f);
+        f(&l);
         tell(p, Change::Children);
         reach::reordered(p);
         restack(p);
@@ -1316,11 +1323,7 @@ pub fn place(o: &Obj, sibling: &Obj, after: bool) {
         return;
     }
     let Value::List(l) = p.get(item::CHILDREN) else { return };
-    l.edit(|c| {
-        c.retain(|x| x != o);
-        let at = c.iter().position(|x| x == sibling).map_or(c.len(), |i| i + usize::from(after));
-        c.insert(at, o.clone());
-    });
+    l.place(o, sibling, after);
     reach::reordered(&p);
     restack(&p);
     tell(o, Change::Order);
@@ -1771,8 +1774,9 @@ impl dux_engine::Native for ItemState {
                 // Moving this branch doesn't invalidate the notification
                 // history of unrelated branches in the same frame.
                 self.notified.set(0);
+                self.joined.set(false);
                 if let Some(p) = old.as_object() {
-                    edit_children(&p, |c| c.retain(|x| x != o));
+                    edit_children(&p, |c| c.remove(o));
                     update_children_box(&p, Some(o));
                 }
                 // Its window comes first: who hears that it is visible may ask for it.
@@ -1781,8 +1785,11 @@ impl dux_engine::Native for ItemState {
                     if matches!(old, Value::Object(_)) {
                         hide_with_row(o, &p);
                     }
-                    edit_children(&p, |c| c.push(o.clone()));
-                    update_children_box(&p, Some(o));
+                    // A handler told of what happened so far may have given it this parent itself.
+                    if !self.joined.replace(true) {
+                        edit_children(&p, |c| c.push(o.clone()));
+                        update_children_box(&p, Some(o));
+                    }
                 }
                 settle_visible(o);
                 settle_enabled(o);
@@ -2367,4 +2374,28 @@ fn a_fitted_size_ends_with_the_next_implicit_one() {
     assert_eq!((o.num(item::WIDTH), o.num(item::HEIGHT)), (30., 40.));
     o.set(item::WIDTH, 60.);
     assert!(has_width(&o) && !has_height(&o));
+}
+
+// Not among the cases recorded with Qt, which leaves a stale child in c.
+#[test]
+fn an_item_moved_on_by_a_handler_is_in_one_place() {
+    let o = crate::fixture::create(
+        "import QtQuick
+Item {
+        property string seen
+        property bool first: true
+        function look() { seen += b.children.length + \" \" + c.children.length + \", \" }
+        Item { id: a; Item { id: x }
+            onChildrenChanged: if (parent.first && x.parent === b) { parent.first = false; x.parent = c } }
+        Item { id: b }
+        Item { id: c }
+        Component.onCompleted: {
+            x.parent = b
+            look()
+            x.parent = null
+            look()
+        }
+    }",
+    );
+    assert_eq!(o.get_named("seen").unwrap().to_string(), "0 1, 0 0, ");
 }
