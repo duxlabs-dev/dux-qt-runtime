@@ -108,4 +108,5 @@ fn matrix(Affine(m): Affine) -> Value {
 
 pub(crate) fn register(e: &Engine) {
     e.register("QtQuick", &[], &[("Color", &COLOR), ("PlanarTransform", &PLANAR_TRANSFORM)]);
+    e.module("QtQuick").unwrap().since.borrow_mut().insert(dux_engine::Atom::new("Color"), (6, 12));
 }

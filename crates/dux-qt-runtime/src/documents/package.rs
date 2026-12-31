@@ -225,14 +225,14 @@ pub(crate) fn build(config: &Path, dir: &Path, mode: Check) -> io::Result<()> {
     app.package = Some(package.clone());
     let docs = Documents::open_with(&file, None, env.clone(), None, Vec::new(), &app);
     let engine = Engine::new(docs.clone());
-    crate::generation::register(&engine, &env);
+    crate::generation::register_config(&engine, &env, &pragmas);
     engine.load(&url_of(&file)).map_err(invalid)?;
     // Loaders can select a sibling by name without a type reference in the root.
     // A failed check of an optional entry must not mark any of its new documents as trusted.
     for path in &paths {
         if path != &file && path.parent() == Some(root) && path.extension().is_some_and(|ext| ext == "qml") {
             let extra = Engine::new(docs.clone());
-            crate::generation::register(&extra, &env);
+            crate::generation::register_config(&extra, &env, &pragmas);
             if let Err(errors) = extra.load(&url_of(path)) {
                 report(path, invalid(errors));
             }

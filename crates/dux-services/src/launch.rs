@@ -144,6 +144,7 @@ fn split_variable(content: &str) -> Option<(String, String)> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pragmas {
     pub render_control: bool,
+    pub omarchy_load_patch: bool,
     pub respect_system_style: bool,
     pub drop_expensive_fonts: bool,
     /// Empty for the theme of the system.
@@ -183,6 +184,7 @@ impl Pragmas {
                 Some(("CacheDir", value)) => pragmas.dirs.cache = value.trim().to_owned(),
                 _ => match pragma {
                     "RenderControl" => pragmas.render_control = true,
+                    "OmarchyLoadPatch" => pragmas.omarchy_load_patch = true,
                     "RespectSystemStyle" => pragmas.respect_system_style = true,
                     "DropExpensiveFonts" => pragmas.drop_expensive_fonts = true,
                     // Accepted without effect.

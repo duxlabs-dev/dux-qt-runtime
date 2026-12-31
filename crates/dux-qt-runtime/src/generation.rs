@@ -243,6 +243,14 @@ pub(crate) fn register(engine: &Engine, env: &dux_services::env::Env) {
     dux_test::register(engine);
 }
 
+pub(crate) fn register_config(engine: &Engine, env: &dux_services::env::Env, pragmas: &dux_services::launch::Pragmas) {
+    register(engine, env);
+    // QtQuick 6.12 exports Color, shadowing the shell's own palette.
+    if pragmas.omarchy_load_patch {
+        engine.module("QtQuick").unwrap().default_version.set(Some((6, 11)));
+    }
+}
+
 impl Generation {
     pub fn load(setup: &Rc<Setup>, _previous: Option<&Self>) -> Result<Self, Failed> {
         let Setup { launch, logger, .. } = &**setup;
@@ -355,7 +363,7 @@ impl Generation {
             watch.ok().map(|watch| Box::new(watch) as Box<dyn std::any::Any>)
         }));
         engine.provide(Rc::new(labs));
-        register(engine, &setup.launch.env);
+        register_config(engine, &setup.launch.env, &setup.launch.pragmas);
         engine.provide(Rc::new(Self::shell_config(setup, settle)));
         engine.provide(Rc::new(setup.logger.clone()));
         let serving = setup.clone();
@@ -458,6 +466,42 @@ mod tests {
 
     use super::*;
     use dux_services::env::Env;
+
+    #[test]
+    fn omarchy_keeps_the_shell_palette_for_unversioned_quick_imports() {
+        use std::fs;
+        let dir = tempfile::tempdir().unwrap();
+        let shell = dir.path().join("shell.qml");
+        let colors = dir.path().join("Commons");
+        fs::create_dir(&colors).unwrap();
+        fs::write(
+            colors.join("Color.qml"),
+            r#"pragma Singleton
+import QtQuick
+QtObject { readonly property string marker: "shell" }"#,
+        )
+        .unwrap();
+        for (pragma, version, want) in
+            [(true, "", "shell"), (true, " 6.12", "quick"), (false, "", "quick"), (false, " 6.11", "shell")]
+        {
+            let header = if pragma { "//@ pragma OmarchyLoadPatch" } else { "" };
+            let source = format!(
+                r#"{header}
+import qs.Commons
+import QtQuick{version}
+QtObject {{ property string picked: Color.marker || "quick" }}"#
+            );
+            fs::write(&shell, &source).unwrap();
+            let env = Env::default();
+            let pragmas = dux_services::launch::Pragmas::parse(&source, &env, &Default::default()).unwrap();
+            let engine = Engine::new(Documents::open(&shell, None, env.clone(), None));
+            register_config(&engine, &env, &pragmas);
+            let root = engine.create(&url_of(&shell)).unwrap();
+            assert_eq!(root.get_named("picked").unwrap().text().as_ref(), want, "{pragmas:?}");
+            root.destroy();
+            engine.shut_down();
+        }
+    }
 
     #[test]
     fn settling_runs_once_per_burst_without_periodic_wakes() {

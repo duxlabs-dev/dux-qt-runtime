@@ -106,7 +106,7 @@ struct Imported {
 }
 
 enum What {
-    Module(Rc<Module>),
+    Module(Rc<Module>, Option<(u32, u32)>),
     /// A folder's documents by type name.
     Dir(Rc<Dir>),
     Script(Rc<str>),
@@ -116,6 +116,10 @@ enum What {
 #[derive(Default)]
 pub struct Module {
     pub types: RefCell<FxHashMap<Atom, TypeLoc>>,
+    /// Earliest import version exposing a type. Unlisted names are always visible.
+    pub since: RefCell<FxHashMap<Atom, (u32, u32)>>,
+    /// An application can pin unversioned imports without changing explicit versions.
+    pub default_version: Cell<Option<(u32, u32)>>,
     /// Modules it imports for its users.
     pub also: Vec<Rc<Self>>,
     /// Its place among the modules that documents import, in the order they first do. 0 before.
@@ -406,7 +410,8 @@ impl Doc {
                         if m.used.get() == 0 {
                             m.used.set(engine.next_import())
                         }
-                        What::Module(m)
+                        let version = i.version.or(m.default_version.get());
+                        What::Module(m, version)
                     }
                     (None, None) => return Err(fail(format!("module \"{uri}\" is not installed"))),
                 },
@@ -423,7 +428,7 @@ impl Doc {
                 imports.extend(scripts_of(d));
             }
             let entry = Imported { alias: i.alias.map(Atom::new), what };
-            if matches!(&entry.what, What::Module(m) if m.indirect.get()) {
+            if matches!(&entry.what, What::Module(m, _) if m.indirect.get()) {
                 imports.insert(fallback, entry);
                 fallback += 1;
             } else {
@@ -722,7 +727,14 @@ impl Doc {
 
     fn import(&self, i: &Imported, name: Atom) -> Option<TypeLoc> {
         match &i.what {
-            What::Module(m) => m.find(name),
+            What::Module(m, version) => {
+                if let Some(v) = version
+                    && m.since.borrow().get(&name).is_some_and(|first| first > v)
+                {
+                    return None;
+                }
+                m.find(name)
+            }
             What::Dir(d) => d.find(name, &self.0.url).map(|url| TypeLoc::Qml(Origin { url, inline: None })),
             What::Script(_) => None,
         }
