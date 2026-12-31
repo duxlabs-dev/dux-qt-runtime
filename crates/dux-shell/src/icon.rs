@@ -85,7 +85,7 @@ impl Icons {
         let files = |request: &IconRequest| {
             icons::icon_files(self.lookup(), request, width.min(height) / scale, scale)
                 .into_iter()
-                .find_map(|file| decode_icon(&file.read().ok()?, width, height).ok())
+                .find_map(|file| decode_icon(&file.read().ok()?, file.path.parent(), width, height).ok())
         };
         if self.system.is_none() {
             return files(request);

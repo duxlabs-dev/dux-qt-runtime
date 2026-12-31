@@ -10,7 +10,7 @@ use image::{
 use resvg::{tiny_skia, usvg};
 use std::collections::{HashSet, VecDeque};
 use std::io::{Cursor, Read as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -428,13 +428,41 @@ fn dimensions(r: &Request, w: f64, h: f64, scale: f64, svg: bool) -> Result<(u32
 }
 
 fn svg(r: &Request, bytes: &[u8]) -> Result<Decoded, String> {
-    let (tree, outlined) = parse_svg(bytes)?;
+    let file = path(&r.url).ok();
+    let (tree, outlined) = parse_svg(bytes, file.as_deref().and_then(Path::parent))?;
     let size = tree.size();
     let (w, h) = dimensions(r, size.width().into(), size.height().into(), r.scale, true)?;
     let drawn = Decoded::sized(clip(r, draw_svg(&tree, w, h)?)?, r.scale)?;
     Ok(Decoded { vectors: true, outlined: outlined.map(|text| text.into_bytes().into()), ..drawn })
 }
-fn parse_svg(bytes: &[u8]) -> Result<(usvg::Tree, Option<String>), String> {
+/// Finds the pictures that an SVG links to, which are files but no SVGs, as in Qt. One that is refused isn't drawn.
+fn linked<'a>() -> usvg::ImageHrefStringResolverFn<'a> {
+    // The tree keeps all of them.
+    let left = Mutex::new(IMAGE_BYTES);
+    Box::new(move |name, options| {
+        let name = options.get_abs_path(Path::new(name.trim()));
+        // Opening a pipe would wait for its writer, and a device may have no end.
+        if !name.is_file() {
+            return None;
+        }
+        let mut left = left.lock().unwrap();
+        let bytes = read_limited(&name, *left).ok()?;
+        *left -= bytes.len();
+        let format = image::guess_format(&bytes).ok()?;
+        let kind = match format {
+            ImageFormat::Png => usvg::ImageKind::PNG,
+            ImageFormat::Jpeg => usvg::ImageKind::JPEG,
+            ImageFormat::Gif => usvg::ImageKind::GIF,
+            ImageFormat::WebP => usvg::ImageKind::WEBP,
+            _ => return None,
+        };
+        let (width, height) = ImageReader::with_format(Cursor::new(&bytes[..]), format).into_dimensions().ok()?;
+        check(width, height).ok()?;
+        Some(kind(Arc::new(bytes.into_vec())))
+    })
+}
+/// `dir` is where the file is, if it is one.
+fn parse_svg(bytes: &[u8], dir: Option<&Path>) -> Result<(usvg::Tree, Option<String>), String> {
     use usvg::roxmltree::{Document, ParsingOptions};
     let mut expanded = Vec::new();
     let data = if bytes.starts_with(&[0x1f, 0x8b]) {
@@ -454,7 +482,12 @@ fn parse_svg(bytes: &[u8]) -> Result<(usvg::Tree, Option<String>), String> {
         let options = ParsingOptions { allow_dtd: true, ..Default::default() };
         Document::parse_with_options(text, options).map_err(|e| e.to_string())
     };
-    let tree = |doc: &_| usvg::Tree::from_xmltree(doc, &usvg::Options::default()).map_err(|e| e.to_string());
+    let options = usvg::Options {
+        resources_dir: dir.map(Path::to_owned),
+        image_href_resolver: usvg::ImageHrefResolver { resolve_string: linked(), ..Default::default() },
+        ..Default::default()
+    };
+    let tree = |doc: &_| usvg::Tree::from_xmltree(doc, &options).map_err(|e| e.to_string());
     let doc = read(text)?;
     if text.contains("use") {
         check_uses(&doc)?;
@@ -529,14 +562,15 @@ fn draw_svg(tree: &usvg::Tree, w: u32, h: u32) -> Result<Pixels, String> {
     Ok(Pixels { width: w, height: h, rgba })
 }
 /// Draws an icon file as large as fits the size in pixels, with its proportions. Only vectors are enlarged.
-pub fn icon(bytes: &[u8], width: u32, height: u32) -> Result<Pixels, String> {
+/// `dir` is where the file is, if it is one.
+pub fn icon(bytes: &[u8], dir: Option<&Path>, width: u32, height: u32) -> Result<Pixels, String> {
     let fit = |w: f64, h: f64, largest: f64| {
         let ratio = (f64::from(width) / w).min(f64::from(height) / h).min(largest);
         let size = |v: f64| ((v * ratio).round() as u32).max(1);
         (size(w), size(h))
     };
     let Ok(format) = image::guess_format(bytes) else {
-        let (tree, _) = parse_svg(bytes)?;
+        let (tree, _) = parse_svg(bytes, dir)?;
         let (w, h) = fit(tree.size().width().into(), tree.size().height().into(), f64::INFINITY);
         check(w, h)?;
         return draw_svg(&tree, w, h);
@@ -835,8 +869,8 @@ mod tests {
         </svg>"##
             )
         };
-        assert!(parse_svg(doc("leaf").as_bytes()).is_ok());
-        assert!(parse_svg(doc("a").as_bytes()).is_err());
+        assert!(parse_svg(doc("leaf").as_bytes(), None).is_ok());
+        assert!(parse_svg(doc("a").as_bytes(), None).is_err());
     }
 
     #[test]
@@ -844,7 +878,7 @@ mod tests {
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"><rect width="4" height="2"/></svg>"#;
         let mut png = Cursor::new(Vec::new());
         DynamicImage::new_rgba8(8, 4).write_to(&mut png, ImageFormat::Png).unwrap();
-        let size = |bytes: &[u8], w, h| icon(bytes, w, h).map(|p| (p.width, p.height));
+        let size = |bytes: &[u8], w, h| icon(bytes, None, w, h).map(|p| (p.width, p.height));
         assert_eq!(size(svg, 32, 32), Ok((32, 16)));
         assert_eq!(size(png.get_ref(), 32, 32), Ok((8, 4)));
         assert_eq!(size(png.get_ref(), 4, 4), Ok((4, 2)));
@@ -893,7 +927,7 @@ mod tests {
             decode(&r, &bytes, 1.).unwrap_or_else(|e| panic!("{format:?}: {e}"));
             for data in [&bytes[..6], b"unfinished".as_slice()] {
                 assert!(decode(&r, data, 1.).is_err(), "{format:?}");
-                assert!(icon(data, 32, 32).is_err(), "{format:?}");
+                assert!(icon(data, None, 32, 32).is_err(), "{format:?}");
             }
         }
         let webp = include_bytes!("../../../tests/conformance/sprites/frames/colors.webp");
@@ -979,6 +1013,7 @@ mod tests {
             br#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">
             <filter id="f"><feGaussianBlur stdDeviation="1"/></filter>
             <rect width="8" height="8" filter="url(#f)"/></svg>"#,
+            None,
         )
         .unwrap();
         assert!(layers_fit(tree.root(), tiny_skia::Transform::identity()).is_ok());
@@ -992,6 +1027,34 @@ mod tests {
         // Check the decision with a tiny budget, without reading a large file.
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/decode.rs");
         assert!(read_limited(&path, 32).is_err());
+    }
+    #[test]
+    fn pictures_linked_from_an_svg() {
+        let dir = std::env::temp_dir().join(format!("dux-linked-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let red = image::RgbaImage::from_pixel(8, 8, image::Rgba([255, 0, 0, 255]));
+        red.save(dir.join("red.png")).unwrap();
+        red.save(dir.join("huge.png")).unwrap();
+        let huge = std::fs::File::options().write(true).open(dir.join("huge.png")).unwrap();
+        huge.set_len(IMAGE_BYTES as u64 + 1).unwrap();
+        let svg = |inside: &str| {
+            format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200">{inside}</svg>"#)
+        };
+        std::fs::write(dir.join("other.svg"), svg(r#"<rect width="1200" height="1200"/>"#)).unwrap();
+        let links = ["red.png", "huge.png", "other.svg", "/dev/null"].iter().enumerate();
+        let links =
+            links.map(|(i, name)| format!(r#"<image href="{name}" x="{}" width="300" height="300"/>"#, i * 300));
+        std::fs::write(dir.join("links.svg"), svg(&links.collect::<String>())).unwrap();
+
+        let d = file(&Request { url: format!("file://{}/links.svg", dir.display()), ..request() }).unwrap();
+        let drawn = || {
+            let p = d.pixels(0).unwrap();
+            [150, 450, 750, 1050].map(|x| p.rgba[(150 * 1200 + x) * 4 + 3] > 0)
+        };
+        assert_eq!(drawn(), [true, false, false, false]);
+        assert!(d.let_go());
+        assert_eq!(drawn(), [true, false, false, false], "decoded again");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
     fn inline_images() {

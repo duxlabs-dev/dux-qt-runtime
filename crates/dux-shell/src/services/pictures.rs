@@ -34,7 +34,7 @@ impl Source {
             Self::Pixels(p) => pixels_of(p.clone().fit(w, h)),
             Self::Png(data) => {
                 let limit = |v| if v == 0 { u32::MAX } else { v };
-                decode_icon(data, limit(w), limit(h)).map_err(|_| "Invalid image data")?
+                decode_icon(data, None, limit(w), limit(h)).map_err(|_| "Invalid image data")?
             }
             Self::Tray(base, overlay, icons) => {
                 let (w, h, factor) = icon::target(size, scale);

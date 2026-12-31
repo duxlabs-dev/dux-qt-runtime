@@ -6,6 +6,7 @@ use dux_engine::{
 };
 use dux_scene::Size;
 use std::{
+    io::Read as _,
     sync::{Arc, Mutex, OnceLock, PoisonError},
     time::Duration,
 };
@@ -15,15 +16,18 @@ use url::Url;
 
 pub fn register(e: &Engine) {
     let pool = Arc::new(Pool::default());
-    e.provided_or(|| Network(Arc::new(Client { pool: pool.clone(), stall: None })));
-    image::set_network_provider(e, Arc::new(Client { pool, stall: Some(TIMEOUT) }));
+    e.provided_or(|| Network(Arc::new(Client { pool: pool.clone(), stall: None, secure: false })));
+    image::set_network_provider(e, Arc::new(Client { pool, stall: Some(TIMEOUT), secure: true }));
 }
 
 const TIMEOUT: Duration = Duration::from_secs(60);
+const REDIRECTS: u32 = 10;
 
 struct Client {
     pool: Arc<Pool>,
     stall: Option<Duration>,
+    /// Whether to refuse a redirect from https to http, which Qt does for images but not for XMLHttpRequest.
+    secure: bool,
 }
 
 #[derive(Default)]
@@ -46,7 +50,40 @@ fn config() -> ureq::config::Config {
         .timeout_connect(Some(TIMEOUT))
         .timeout_per_write(Some(TIMEOUT))
         .max_idle_connections(1)
+        // Followed here, as ureq sends no body again.
+        .max_redirects(0)
         .build()
+}
+
+fn redirected(from: &Url, to: &str, secure: bool) -> Result<Url, String> {
+    let mut url = from.join(to).map_err(|e| e.to_string())?;
+    url.set_fragment(None);
+    match url.scheme() {
+        "http" if secure && from.scheme() == "https" => Err("Insecure redirect".into()),
+        "http" | "https" => Ok(url),
+        _ => Err("Unsupported URL scheme".into()),
+    }
+}
+
+/// Takes out what isn't for another server, and what is about a body that isn't sent again. Qt keeps all of it.
+fn strip(headers: &mut Vec<(String, String)>, body: bool) {
+    const BODY: [&str; 11] = [
+        "content-encoding",
+        "content-language",
+        "content-location",
+        "content-range",
+        "content-type",
+        "content-digest",
+        "digest",
+        "expect",
+        "last-modified",
+        "repr-digest",
+        "trailer",
+    ];
+    headers.retain(|(name, _)| {
+        let is = |other: &&str| name.eq_ignore_ascii_case(other);
+        !is(&"authorization") && (body || !BODY.iter().any(is))
+    });
 }
 
 fn file_policy(method: &str, allowed: impl Fn(&str) -> bool) -> Result<(), String> {
@@ -107,7 +144,7 @@ impl Transport for Client {
         self.transfer(req, &Transfer::default())
     }
 
-    fn transfer(&self, req: Request, transfer: &Transfer) -> Result<Response, String> {
+    fn transfer(&self, mut req: Request, transfer: &Transfer) -> Result<Response, String> {
         let mut url = Url::parse(&req.url).map_err(|e| e.to_string())?;
         match url.scheme() {
             "file" => {
@@ -118,15 +155,11 @@ impl Transport for Client {
             _ => return Err("Unsupported URL scheme".into()),
         }
         url.set_fragment(None);
-        let mut builder = ureq::http::Request::builder().method(req.method.as_str()).uri(url.as_str());
         // What Qt says of itself. Some servers refuse others.
         for (key, value) in [("User-Agent", "Mozilla/5.0"), ("Accept-Language", "en,*")] {
             if !req.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case(key)) {
-                builder = builder.header(key, value);
+                req.headers.push((key.into(), value.into()));
             }
-        }
-        for (key, value) in req.headers {
-            builder = builder.header(key, value);
         }
         // Each checked-out agent serves one transfer. Agent::shutdown can
         // then interrupt a blocked read without disturbing any other request.
@@ -134,22 +167,50 @@ impl Transport for Client {
         let agent = idle.unwrap_or_else(|| ureq::Agent::new_with_config(self.pool.config.get_or_init(config).clone()));
         let stop = agent.clone();
         transfer.interrupt_with(move || stop.shutdown())?;
-        // Without a body no length of it either.
-        let answer = if req.body.is_empty() && !matches!(req.method.as_str(), "POST" | "PUT" | "PATCH") {
-            builder.body(()).map(|r| {
-                // A long poll may stay silent. A large image may keep arriving
-                // for minutes, but a stalled read must release its worker.
-                let r = agent.configure_request(r).timeout_per_read(self.stall).build();
-                agent.run(r)
-            })
-        } else {
-            builder.body(req.body).map(|r| agent.run(r))
+        let mut redirects = 0;
+        let answer = loop {
+            let mut builder = ureq::http::Request::builder().method(req.method.as_str()).uri(url.as_str());
+            for (key, value) in &req.headers {
+                builder = builder.header(key, value);
+            }
+            // Without a body no length of it either.
+            let answer = if req.body.is_empty() && !matches!(req.method.as_str(), "POST" | "PUT" | "PATCH") {
+                builder.body(()).map(|r| {
+                    // A long poll may stay silent. A large image may keep arriving
+                    // for minutes, but a stalled read must release its worker.
+                    let r = agent.configure_request(r).timeout_per_read(self.stall).build();
+                    agent.run(r)
+                })
+            } else {
+                builder.body(req.body.as_slice()).map(|r| agent.run(r))
+            };
+            let mut answer = answer.map_err(|e| e.to_string())?.map_err(|e| match e {
+                // Windows has other words for it than Qt.
+                ureq::Error::Io(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
+                    "io: Connection refused".into()
+                }
+                e => e.to_string(),
+            })?;
+            let status = answer.status().as_u16();
+            let to = answer.headers().get("location").and_then(|to| std::str::from_utf8(to.as_bytes()).ok());
+            let (301 | 302 | 303 | 307 | 308, Some(to)) = (status, to.filter(|to| !to.is_empty())) else {
+                break answer;
+            };
+            if redirects == REDIRECTS {
+                return Err("too many redirects".into());
+            }
+            redirects += 1;
+            let again = matches!(status, 307 | 308) || matches!(req.method.as_str(), "GET" | "HEAD");
+            // Qt also sends a body on to http, where others can read it.
+            url = redirected(&url, to, self.secure || again && !req.body.is_empty())?;
+            strip(&mut req.headers, again);
+            if !again {
+                req.method = "GET".into();
+                req.body.clear();
+            }
+            // The connection is kept only if nothing is left to read.
+            _ = std::io::copy(&mut answer.body_mut().as_reader().take(1 << 16), &mut std::io::sink());
         };
-        let answer = answer.map_err(|e| e.to_string())?.map_err(|e| match e {
-            // Windows has other words for it than Qt.
-            ureq::Error::Io(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => "io: Connection refused".into(),
-            e => e.to_string(),
-        })?;
         let end = answer.get_uri().to_string();
         let (parts, mut body) = answer.into_parts();
         let headers = parts
@@ -225,7 +286,7 @@ mod tests {
             }
         });
         let fetch = |stall| {
-            let client = Client { pool: pool.clone(), stall };
+            let client = Client { pool: pool.clone(), stall, secure: true };
             Transport::request(&client, Request { method: "GET".into(), url: url.clone(), ..Default::default() })
         };
         let limit = Some(Duration::from_millis(350));
@@ -233,6 +294,53 @@ mod tests {
         assert!(fetch(limit).is_err());
         assert_eq!(fetch(None).unwrap().body, b"xxxxxx");
         server.join().unwrap();
+    }
+
+    #[test]
+    fn redirects() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let answers = ["307 Again\r\nLocation: /same", "302 Found\r\nLocation: /other", "200 OK"];
+            answers.map(|answer| {
+                let (mut socket, _) = server.accept().unwrap();
+                let mut reader = BufReader::new(&socket);
+                let lines = reader.by_ref().lines().map(|line| line.unwrap().to_lowercase());
+                let head = lines.take_while(|line| !line.is_empty()).collect::<Vec<_>>();
+                let length = head.iter().find_map(|line| line.strip_prefix("content-length: "));
+                let mut body = vec![0; length.map_or(0, |length| length.parse().unwrap())];
+                reader.read_exact(&mut body).unwrap();
+                write!(socket, "HTTP/1.1 {answer}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
+                let has = |name: &str| head.iter().any(|line| line.starts_with(name));
+                let request = head[0].trim_end_matches(" http/1.1").to_owned();
+                (request, String::from_utf8(body).unwrap(), has("authorization:"), has("content-type:"))
+            })
+        });
+        let client = Client { pool: Arc::default(), stall: None, secure: false };
+        let headers = [("Authorization", "secret"), ("Content-Type", "text/plain")];
+        let request = Request {
+            method: "POST".into(),
+            url: format!("{base}/first"),
+            headers: headers.map(|(name, value)| (name.into(), value.into())).into(),
+            body: b"abc".into(),
+        };
+        let answer = client.transfer(request, &Transfer::default());
+        assert_eq!(answer.unwrap().url, Some(format!("{base}/other")));
+        let seen = |request: &str, body: &str, secret, typed| (request.to_owned(), body.to_owned(), secret, typed);
+        assert_eq!(
+            served.join().unwrap(),
+            [
+                seen("post /first", "abc", true, true),
+                seen("post /same", "abc", false, true),
+                seen("get /other", "", false, false)
+            ]
+        );
+
+        let [http, https] = ["http://a/", "https://a/"].map(|url| Url::parse(url).unwrap());
+        assert!(redirected(&https, "http://b/", true).is_err());
+        assert!(redirected(&https, "http://b/", false).is_ok());
+        assert!(redirected(&http, "https://b/", true).is_ok());
+        assert!(redirected(&http, "file:///b", false).is_err());
     }
 
     #[test]

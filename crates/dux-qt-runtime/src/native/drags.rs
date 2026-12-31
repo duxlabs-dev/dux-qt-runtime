@@ -89,7 +89,7 @@ fn picture(o: &Obj, start: &DragOutStart) -> Option<(Pixels, (f32, f32))> {
 }
 
 fn own_picture(o: &Obj, image: &DragImage, start: &DragOutStart) -> Option<(Vec<Cmd>, [f32; 4])> {
-    let pixels = decode_icon(image.png_data(), u32::MAX, u32::MAX);
+    let pixels = decode_icon(image.png_data(), None, u32::MAX, u32::MAX);
     let pixels = pixels.map_err(|why| o.warn(&format!("the drag image can't be read: {why}"))).ok()?;
     let at = image.frame(start.bounds, start.press, (pixels.width as f32, pixels.height as f32));
     let cmd = ImageCmd {
