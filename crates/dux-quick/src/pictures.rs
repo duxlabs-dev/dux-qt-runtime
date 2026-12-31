@@ -100,7 +100,7 @@ impl Pictures {
                 arrived(o);
             }
         };
-        image::request(o, r, true, true, |_| {}, apply);
+        image::request(o, r, true, true, |_| true, apply);
         waits.set(true);
         self.all.borrow().get(&key).cloned().unwrap_or(Found::Loading)
     }

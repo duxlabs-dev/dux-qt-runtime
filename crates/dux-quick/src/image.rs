@@ -5,14 +5,16 @@ use crate::{
     item::{self, ITEM, Visual},
     worker,
 };
+use dux_engine::builtin::{COMPONENT_ATTACHED, component_attached};
 use dux_engine::xhr::{Ticket, Transport};
-use dux_engine::{Engine, Native, Obj, Slot, Value, class};
+use dux_engine::{Engine, Native, Obj, Slot, Value, WeakObj, class};
 use dux_scene::{
     Affine, Cmd, Color, DisplayList, ImageCmd, Picture, Pixels, Rect, Sampling, Size, TextureSource, Wrap,
 };
 use item::item as base;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
@@ -178,34 +180,155 @@ fn fetch_grab(o: &Obj, r: &Request, apply: impl FnOnce(&Obj, ResultImage) + 'sta
 pub(crate) type ResultImage = Result<Arc<Decoded>, String>;
 
 type Recipient = Box<dyn FnOnce(ResultImage)>;
+/// One load, for everybody who asks for the same while it is under way.
 struct Reading {
     key: Request,
-    recipients: RefCell<Vec<Recipient>>,
+    /// In the order they came, as ids only grow.
+    waiting: RefCell<BTreeMap<u64, Recipient>>,
+    /// Of a transfer, which ends when nobody waits for it any more.
+    ticket: Option<Ticket>,
+    /// Where it is found while it is under way, unless it isn't for the cache.
+    listed: Option<(Weak<Reads>, u64)>,
+}
+/// By the hash of the URL, as a list can ask for thousands at once.
+#[derive(Default)]
+struct Reads(RefCell<HashMap<u64, Vec<Weak<Reading>>>>);
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.unlist();
+    }
+}
+impl Reading {
+    /// Whoever asks from here on begins another.
+    fn unlist(&self) {
+        if let Some((reads, hash)) = &self.listed
+            && let Some(reads) = reads.upgrade()
+            && let Entry::Occupied(mut same) = reads.0.borrow_mut().entry(*hash)
+        {
+            same.get_mut().retain(|r| !std::ptr::eq(r.as_ptr(), self));
+            if same.get().is_empty() {
+                same.remove();
+            }
+        }
+    }
+    /// The transfer goes on for the others.
+    fn leave(&self, id: u64) {
+        let mut waiting = self.waiting.borrow_mut();
+        let Some(gone) = waiting.remove(&id) else { return };
+        let nobody = waiting.is_empty();
+        drop(waiting);
+        drop(gone);
+        if nobody && let Some(ticket) = &self.ticket {
+            self.unlist();
+            ticket.cancel();
+        }
+    }
+}
+
+/// Lets an item leave a transfer when it is destroyed, until the picture came.
+struct Leaves(WeakObj, u64);
+impl Leaves {
+    fn new(o: &Obj, read: &Rc<Reading>, id: u64) -> Self {
+        let a = o.attached(&COMPONENT_ATTACHED);
+        let read = Rc::downgrade(read);
+        let handler = a.on(component_attached::DESTRUCTION, move |_, _| {
+            if let Some(read) = read.upgrade() {
+                read.leave(id);
+            }
+        });
+        Self(a.downgrade(), handler)
+    }
+}
+impl Drop for Leaves {
+    fn drop(&mut self) {
+        if let Some(a) = self.0.upgrade() {
+            a.disconnect(self.1);
+        }
+    }
+}
+
+/// Its part in a transfer that an item waits for.
+type Part = (Weak<Reading>, u64);
+fn leave((read, id): Part) {
+    if let Some(read) = read.upgrade() {
+        read.leave(id);
+    }
+}
+
+class! {
+    /// Of a text or an icon, which has no [`State`]. `Component.onDestruction` isn't told to a part of an instance that
+    /// is destroyed on its own.
+    WAITS "PictureWaits", mod waits {
+        state: |_| Rc::new(Waits::default());
+    }
 }
 #[derive(Default)]
-struct Reads(RefCell<Vec<Weak<Reading>>>);
+struct Waits(RefCell<Vec<Part>>);
+impl Native for Waits {
+    fn leaving(&self, _: &Obj) {
+        self.0.take().into_iter().for_each(leave);
+    }
+}
 
-fn read_cached(o: &Obj, key: Request, apply: impl FnOnce(&Obj, ResultImage) + 'static) {
+/// Has `apply` wait for the picture. Gives a new load and where its result goes, or nothing if a load of the same is
+/// under way. As in Qt, only a picture for the cache is shared.
+fn join(
+    o: &Obj,
+    key: &Request,
+    cache: bool,
+    transfer: bool,
+    apply: impl FnOnce(&Obj, ResultImage) + 'static,
+) -> Option<(Rc<Reading>, impl FnOnce(ResultImage) + Send + 'static)> {
+    let reads = o.engine().provided_or(Reads::default);
+    let hash = cache.then(|| {
+        let mut hash = DefaultHasher::new();
+        key.url.hash(&mut hash);
+        hash.finish()
+    });
+    let known =
+        hash.and_then(|hash| reads.0.borrow().get(&hash)?.iter().filter_map(Weak::upgrade).find(|r| r.key == *key));
+    let begins = known.is_none();
+    let read = known.unwrap_or_else(|| {
+        let ticket = transfer.then(|| Ticket::new(None));
+        let listed = hash.map(|hash| (Rc::downgrade(&reads), hash));
+        let read = Rc::new(Reading { key: key.clone(), waiting: RefCell::default(), ticket, listed });
+        if let Some(hash) = hash {
+            reads.0.borrow_mut().entry(hash).or_default().push(Rc::downgrade(&read));
+        }
+        read
+    });
+    let id = o.engine().next_id();
+    let leaves = transfer.then(|| Leaves::new(o, &read, id));
+    if transfer {
+        let part = (Rc::downgrade(&read), id);
+        if let Some(s) = o.state::<State>() {
+            s.network.replace(Some(part));
+        } else {
+            let waits = o.attached(&WAITS);
+            let mut parts = waits.state::<Waits>().unwrap().0.borrow_mut();
+            parts.retain(|(read, _)| read.strong_count() != 0);
+            parts.push(part);
+        }
+    }
     let weak = o.downgrade();
     let recipient: Recipient = Box::new(move |result| {
+        drop(leaves);
         if let Some(o) = weak.upgrade() {
             apply(&o, result);
         }
     });
-    let reads = o.engine().provided_or(Reads::default);
-    let mut pending = reads.0.borrow_mut();
-    pending.retain(|r| r.strong_count() != 0);
-    if let Some(read) = pending.iter().filter_map(Weak::upgrade).find(|r| r.key == key) {
-        read.recipients.borrow_mut().push(recipient);
-        return;
+    read.waiting.borrow_mut().insert(id, recipient);
+    if !begins {
+        return None;
     }
-    let read = Rc::new(Reading { key: key.clone(), recipients: RefCell::new(vec![recipient]) });
-    pending.push(Rc::downgrade(&read));
-    drop(pending);
     let engine = o.engine().downgrade();
+    let all = read.clone();
     let send = worker::reply_to_engine(o.engine(), move |result: ResultImage| {
-        let read = Rc::into_inner(read).unwrap();
-        for receive in read.recipients.into_inner() {
+        let waiting = all.waiting.take();
+        // Whoever asks from here on, such as a handler that tries again, begins another.
+        drop(all);
+        for receive in waiting.into_values() {
             receive(result.clone());
         }
         // A slow read may finish after the window has already settled.
@@ -217,30 +340,29 @@ fn read_cached(o: &Obj, key: Request, apply: impl FnOnce(&Obj, ResultImage) + 's
             host.large_let_go();
         }
     });
-    worker::submit(move || {
-        let result = decode::file(&key).map(Arc::new);
-        if let Ok(img) = &result {
-            decode::remember(key, img.clone());
-        }
-        send(result);
-    });
+    Some((read, send))
 }
 
 fn fetch(o: &Obj, r: Request, cache: bool, apply: impl FnOnce(&Obj, ResultImage) + 'static) {
     if r.url.starts_with(grab::SCHEME) {
         return fetch_grab(o, &r, apply);
     }
-    let loading = |o: &Obj| o.set_together(&[(PROGRESS, 0.into()), (STATUS, 2.into())]);
+    let generation = state(o).generation.get();
+    let loading = |o: &Obj| {
+        o.set_together(&[(PROGRESS, 0.into()), (STATUS, 2.into())]);
+        !o.is_ending() && generation == state(o).generation.get()
+    };
     request(o, r, cache, !o.flag(ASYNC), loading, apply)
 }
 
-/// Gives the picture to `apply`: at once if it's there, else after `loading`. `now` takes one that a provider has ready.
+/// Gives the picture to `apply`: at once if it's there, else after `loading`, which says whether it is still wanted
+/// once the handlers of the program ran. `now` takes one that a provider has ready.
 pub(crate) fn request(
     o: &Obj,
     mut r: Request,
     cache: bool,
     now: bool,
-    loading: impl FnOnce(&Obj),
+    loading: impl FnOnce(&Obj) -> bool,
     apply: impl FnOnce(&Obj, ResultImage) + 'static,
 ) {
     let provider = if let Some(url) = r.url.strip_prefix("image://") {
@@ -282,22 +404,11 @@ pub(crate) fn request(
         apply(o, result);
         return;
     }
-    loading(o);
-    if cache && provider.is_none() {
-        return read_cached(o, r, apply);
+    if !loading(o) {
+        return;
     }
     let transport = provider.as_ref().and_then(|(p, _)| p.clone().transport());
-    let ticket = transport.as_ref().map(|_| Rc::new(Ticket::new(Some(o))));
-    if let Some(t) = &ticket
-        && let Some(s) = o.state::<State>()
-    {
-        s.network.replace(Rc::downgrade(t));
-    }
-    let keep = ticket.clone();
-    let send = worker::reply(o, move |o, result| {
-        let _keep = keep;
-        apply(o, result)
-    });
+    let Some((read, send)) = join(o, &r, cache, transport.is_some(), apply) else { return };
     let key = r.clone();
     let done = move |result: Result<Decoded, String>| {
         let result = result.map(Arc::new);
@@ -306,7 +417,7 @@ pub(crate) fn request(
         }
         send(result);
     };
-    if let (Some(t), Some(network)) = (ticket, transport) {
+    if let (Some(t), Some(network)) = (&read.ticket, transport) {
         let req = dux_engine::xhr::Request { url: r.url.clone(), method: "GET".into(), ..Default::default() };
         t.start(network, req, false, move |result| {
             match result {
@@ -364,7 +475,7 @@ pub fn picture(o: &Obj, source: &str, size: Size, apply: impl FnOnce(&Obj, Resul
         let pixels = result.and_then(|d| d.pixels(0).ok_or_else(|| decode::UNREADABLE.to_owned()));
         apply(o, pixels.map_err(|why| complaint(o, &url, &why)));
     };
-    request(o, r, true, true, |_| {}, taken)
+    request(o, r, true, true, |_| true, taken)
 }
 
 /// Lets go of the pixels of large SVGs that no item shows any more, such as the pattern of a wallpaper: the canvas it was
@@ -437,7 +548,7 @@ impl Frames {
 
 #[derive(Default)]
 struct State {
-    network: RefCell<Weak<Ticket>>,
+    network: RefCell<Option<Part>>,
     measuring: Cell<bool>,
     external: Cell<bool>,
     generation: Cell<u64>,
@@ -477,13 +588,14 @@ impl State {
     fn load(&self, o: &Obj) {
         self.fetch(o, o.flag(RETAIN))
     }
+    fn leave_transfer(&self) {
+        self.network.take().into_iter().for_each(leave);
+    }
     fn fetch(&self, o: &Obj, retain: bool) {
         if self.external.get() {
             return;
         }
-        if let Some(old) = self.network.take().upgrade() {
-            old.cancel();
-        }
+        self.leave_transfer();
         let generation = o.engine().next_id();
         self.generation.set(generation);
         self.cancel(o);
@@ -721,9 +833,7 @@ impl Native for State {
         self.load(o)
     }
     fn leaving(&self, o: &Obj) {
-        if let Some(old) = self.network.take().upgrade() {
-            old.cancel();
-        }
+        self.leave_transfer();
         self.cancel(o)
     }
     fn filter(&self, o: &Obj, s: Slot, v: Value) -> Option<Value> {
@@ -1121,6 +1231,249 @@ mod tests {
         let picture = |o: &Obj| state(o).data.borrow().clone().unwrap();
         assert!(Arc::ptr_eq(&picture(wallpaper), &picture(blur)));
         assert!(!Arc::ptr_eq(&picture(wallpaper), &picture(separate)));
+    }
+
+    /// Hands every transfer to the test, which answers it, and tells it of each that is given up.
+    struct Server(std::sync::mpsc::Sender<Event>);
+    enum Event {
+        Asks(String, Answer),
+        GivenUp(String),
+    }
+    type Answer = std::sync::mpsc::Sender<Result<(u16, Vec<u8>), String>>;
+    impl Transport for Server {
+        fn request(&self, _: dux_engine::xhr::Request) -> Result<dux_engine::xhr::Response, String> {
+            unreachable!()
+        }
+        fn host(&self, r: &dux_engine::xhr::Request) -> String {
+            r.url.split('/').nth(2).unwrap().into()
+        }
+        fn transfer(
+            &self,
+            r: dux_engine::xhr::Request,
+            transfer: &dux_engine::xhr::Transfer,
+        ) -> Result<dux_engine::xhr::Response, String> {
+            let (answer, answered) = std::sync::mpsc::channel();
+            let (stop, tell, url) = (answer.clone(), self.0.clone(), r.url.clone());
+            transfer.interrupt_with(move || {
+                _ = tell.send(Event::GivenUp(url));
+                _ = stop.send(Err("given up".into()));
+            })?;
+            self.0.send(Event::Asks(r.url, answer)).map_err(|e| e.to_string())?;
+            let answer = answered.recv().unwrap();
+            transfer.detach();
+            let (status, body) = answer?;
+            Ok(dux_engine::xhr::Response { status, body, ..Default::default() })
+        }
+    }
+    impl ImageProvider for Server {
+        fn transport(self: Arc<Self>) -> Option<Arc<dyn Transport>> {
+            Some(self)
+        }
+        fn request(&self, _: &str, _: Size, _: f64, _: ImageReply) {
+            unreachable!()
+        }
+    }
+    struct Asked(std::sync::mpsc::Receiver<Event>);
+    impl Asked {
+        fn serve(o: &Obj) -> Self {
+            let (tx, rx) = std::sync::mpsc::channel();
+            set_network_provider(o.engine(), Arc::new(Server(tx)));
+            Self(rx)
+        }
+        fn next(&self) -> Event {
+            self.0.recv_timeout(std::time::Duration::from_secs(10)).expect("nothing happens")
+        }
+        fn transfer(&self, url: &str) -> Answer {
+            match self.next() {
+                Event::Asks(at, answer) if at == url => answer,
+                Event::Asks(at, _) => panic!("asks for {at}"),
+                Event::GivenUp(at) => panic!("gives up {at}"),
+            }
+        }
+        fn given_up(&self, url: &str) {
+            assert!(matches!(self.next(), Event::GivenUp(at) if at == url));
+        }
+    }
+    fn picture() -> Result<(u16, Vec<u8>), String> {
+        let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='7' height='9'><rect width='7' height='9'/></svg>";
+        Ok((200, svg.into()))
+    }
+    fn settle_as(o: &Obj, status: f64) {
+        for _ in 0..10_000 {
+            o.engine().poll();
+            if o.num(STATUS) == status {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        panic!("the status is {}", o.num(STATUS))
+    }
+    fn show(o: &Obj, url: &str) {
+        o.set(SOURCE, Value::Url(url.into()))
+    }
+
+    #[test]
+    fn equal_pictures_from_the_network_are_one_transfer_and_one_decode() {
+        let o = create(
+            "import QtQuick\nItem { Image {} Image {} BorderImage {} Image { cache: false } \
+             Image { sourceSize: Qt.size(14, 18) } AnimatedImage {} }",
+        );
+        let asked = Asked::serve(&o);
+        let url = "http://once.test/a.svg";
+        let all = item::children(&o);
+        all.iter().for_each(|i| show(i, url));
+        // One for the first three, one that isn't for the cache, one of another size, and one with every frame.
+        for _ in 0..4 {
+            asked.transfer(url).send(picture()).unwrap();
+        }
+        all.iter().for_each(|i| settle_as(i, 1.));
+        let shown: Vec<_> = all.iter().map(|i| pixels(i).unwrap()).collect();
+        assert!(Arc::ptr_eq(&shown[0], &shown[1]) && Arc::ptr_eq(&shown[0], &shown[2]));
+        assert!(!Arc::ptr_eq(&shown[0], &shown[3]) && !Arc::ptr_eq(&shown[0], &shown[5]));
+        assert_eq!((shown[0].width, shown[4].width), (7, 14));
+    }
+
+    #[test]
+    fn a_transfer_ends_with_the_last_that_waits_for_it() {
+        let o = create("import QtQuick\nItem { Image {} Image {} }");
+        let asked = Asked::serve(&o);
+        let [first, second] = &item::children(&o)[..] else { panic!() };
+        let [a, b] = ["http://last.test/a.svg", "http://last.test/b.svg"];
+        [first, second].iter().for_each(|i| show(i, a));
+        let answer = asked.transfer(a);
+        first.destroy();
+        answer.send(picture()).unwrap();
+        settle_as(second, 1.);
+
+        show(second, b);
+        let _given_up = asked.transfer(b);
+        show(second, "");
+        asked.given_up(b);
+        // It is wanted again before the end of the old one was noticed.
+        show(second, b);
+        asked.transfer(b).send(picture()).unwrap();
+        settle_as(second, 1.);
+    }
+
+    #[test]
+    fn a_failed_transfer_fails_for_all_and_is_tried_again() {
+        let o = create("import QtQuick\nItem { Image {} Image {} }");
+        let asked = Asked::serve(&o);
+        let all = item::children(&o);
+        o.engine().on_warning(|_| {});
+        let url = "http://fails.test/a.svg";
+        for (answer, status) in [(Ok((404, Vec::new())), 3.), (Err("dropped".into()), 3.), (picture(), 1.)] {
+            all.iter().for_each(|i| show(i, url));
+            asked.transfer(url).send(answer).unwrap();
+            all.iter().for_each(|i| settle_as(i, status));
+            all.iter().for_each(|i| show(i, ""));
+        }
+    }
+
+    #[test]
+    fn a_handler_that_tries_again_gets_another_transfer() {
+        let o = create(
+            "import QtQuick\nItem { Image { onStatusChanged: if (status === Image.Error) { source = ''; \
+             source = 'http://again.test/a.svg' } } Image {} }",
+        );
+        o.engine().on_warning(|_| {});
+        let asked = Asked::serve(&o);
+        let [again, other] = &item::children(&o)[..] else { panic!() };
+        let url = "http://again.test/a.svg";
+        [again, other].iter().for_each(|i| show(i, url));
+        asked.transfer(url).send(Err("dropped".into())).unwrap();
+        settle_as(other, 3.);
+        asked.transfer(url).send(picture()).unwrap();
+        settle_as(again, 1.);
+    }
+
+    #[test]
+    fn a_handler_of_loading_that_wants_another_picture_gets_only_that() {
+        let o = create(
+            "import QtQuick\nItem {
+                component Restless: Image {
+                    property var then: []
+                    property bool busy
+                    onStatusChanged: if (status === Image.Loading && !busy) {
+                        busy = true
+                        for (const next of then) source = next
+                        busy = false
+                    }
+                }
+                Image {}
+                Restless { then: [''] }
+                Restless { then: ['', 'http://during.test/a.svg'] }
+                Restless { then: ['http://during.test/b.svg'] }
+            }",
+        );
+        let asked = Asked::serve(&o);
+        let [plain, clears, repeats, switches] = &item::children(&o)[..] else { panic!() };
+        let [a, b] = ["http://during.test/a.svg", "http://during.test/b.svg"];
+        show(plain, a);
+        let _given_up = asked.transfer(a);
+        show(clears, a);
+        show(plain, "");
+        asked.given_up(a);
+
+        for (image, url) in [(repeats, a), (switches, b)] {
+            show(image, a);
+            let _given_up = asked.transfer(url);
+            show(image, "");
+            asked.given_up(url);
+        }
+    }
+
+    #[test]
+    fn owners_that_are_no_image_leave_a_transfer_when_they_go() {
+        let o = create("import QtQuick\nItem { component Row: Item {} Row {} Item {} }");
+        let asked = Asked::serve(&o);
+        let [row, part] = &item::children(&o)[..] else { panic!() };
+        let url = "http://owners.test/a.svg";
+        // A view lets go of a row long before it destroys it.
+        for (owner, go) in [(row, Obj::retire as fn(&Obj)), (part, Obj::destroy)] {
+            super::picture(owner, url, Size::default(), |_, _| panic!("nobody is left"));
+            let _given_up = asked.transfer(url);
+            go(owner);
+            asked.given_up(url);
+        }
+    }
+
+    struct Slow(std::sync::mpsc::Sender<ImageReply>);
+    impl ImageProvider for Slow {
+        fn request(&self, _: &str, _: Size, _: f64, done: ImageReply) {
+            self.0.send(done).unwrap();
+        }
+    }
+    fn square(side: u32) -> Result<ImageData, String> {
+        Ok(ImageData::Pixels(Pixels { width: side, height: side, rgba: vec![255; (side * side * 4) as usize].into() }))
+    }
+
+    #[test]
+    fn equal_pictures_of_a_provider_are_one_request() {
+        let o = create("import QtQuick\nItem { Image {} Image { asynchronous: true } }");
+        let (tx, rx) = std::sync::mpsc::channel();
+        add_image_provider(o.engine(), "slow", Arc::new(Slow(tx)));
+        let all = item::children(&o);
+        all.iter().for_each(|i| show(i, "image://slow/a"));
+        rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap()(square(1));
+        all.iter().for_each(|i| settle_as(i, 1.));
+    }
+
+    #[test]
+    fn a_replaced_provider_answers_only_those_that_asked_it() {
+        let o = create("import QtQuick\nItem { Image {} Image {} }");
+        let all = item::children(&o);
+        let ask = |i: usize| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            add_image_provider(o.engine(), "slow", Arc::new(Slow(tx)));
+            show(&all[i], "image://slow/a");
+            rx.recv_timeout(std::time::Duration::from_secs(10)).expect("no request")
+        };
+        let [old, new] = [0, 1].map(ask);
+        new(square(2));
+        old(square(1));
+        all.iter().for_each(|i| settle_as(i, 1.));
+        assert_eq!([0, 1].map(|i| pixels(&all[i]).unwrap().width), [1, 2]);
     }
 
     #[test]
