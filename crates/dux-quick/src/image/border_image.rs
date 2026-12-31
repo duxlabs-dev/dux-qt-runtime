@@ -141,8 +141,8 @@ pub(super) fn load(o: &Obj, mut r: Request, generation: u64, apply: impl FnOnce(
     });
     worker::submit(move || {
         let result = decode::path(&url)
-            .and_then(|path| std::fs::read_to_string(path).map_err(|e| e.to_string()))
-            .and_then(|s| parse(&s));
+            .and_then(|path| decode::read(&path).map_err(|e| e.to_string()))
+            .and_then(|bytes| parse(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?));
         done(result.map_err(|e| format!("{url}: {e}")));
     });
 }

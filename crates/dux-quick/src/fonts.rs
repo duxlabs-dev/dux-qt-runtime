@@ -206,7 +206,8 @@ impl Native for Loader {
             Some(c) => resolve_url(c.doc().url(), &source),
             None => source.to_string(),
         };
-        let face = crate::decode::path(&url).ok().and_then(|p| {
+        // Opening a pipe would wait for its writer.
+        let face = crate::decode::path(&url).ok().filter(|p| p.is_file()).and_then(|p| {
             let (weight, italic) = style(&p).unwrap_or((400, false));
             #[cfg(feature = "test-delays")]
             dux_engine::delays::pause(dux_engine::delays::Site::Font);

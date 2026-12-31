@@ -171,7 +171,7 @@ fn load(d: &Obj, url: &str, keep: bool) {
     }
     d.set(document::STATUS, LOADING);
     d.set(document::ERROR_STRING, Value::str(""));
-    match std::fs::read(&path) {
+    match crate::decode::read(&path) {
         Ok(bytes) => {
             if !keep {
                 rich_field::load_file(&o, &path, &String::from_utf8_lossy(&bytes));

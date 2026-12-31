@@ -11,6 +11,8 @@ pub use recolor::recolor_svg;
 pub use request::{IconRequest, URL_PREFIX, icon_url};
 pub use theme::{IconLookup, IconPaths, ThemeIcon};
 
+use std::fs;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use crate::qt::path;
@@ -29,10 +31,32 @@ pub struct IconFile {
 impl IconFile {
     /// What to decode. An SVG that takes the colour has it.
     pub fn read(&self) -> std::io::Result<Vec<u8>> {
-        let data = std::fs::read(&self.path)?;
+        let data = read(&self.path)?;
         let color = self.color.as_deref().filter(|_| self.path.extension().is_some_and(|e| e == "svg"));
         Ok(color.and_then(|color| recolor_svg(&data, color)).unwrap_or(data))
     }
+}
+
+/// Reads a file of at most 256 MiB, as for any `Image`. A pipe would wait for its writer, and a device may have no end.
+fn read(path: &Path) -> io::Result<Vec<u8>> {
+    const MOST: u64 = 256 << 20;
+    let check = |file: &fs::Metadata| match file.is_file() && file.len() <= MOST {
+        true => Ok(file.len()),
+        false => Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file, or too large")),
+    };
+    check(&fs::metadata(path)?)?;
+    let mut options = fs::File::options();
+    #[cfg(unix)]
+    {
+        use rustix::fs::OFlags;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // Another file may have taken its place since.
+        options.custom_flags((OFlags::NONBLOCK | OFlags::NOCTTY).bits() as i32);
+    }
+    let file = options.read(true).open(path)?;
+    let mut data = Vec::with_capacity(check(&file.metadata()?)? as usize + 1);
+    file.take(MOST + 1).read_to_end(&mut data)?;
+    if data.len() as u64 > MOST { Err(io::ErrorKind::FileTooLarge.into()) } else { Ok(data) }
 }
 
 /// The files that can answer a request, for a size in logical pixels at a whole scale factor. The first one that

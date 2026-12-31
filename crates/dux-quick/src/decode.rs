@@ -344,18 +344,71 @@ pub fn file(r: &Request) -> Result<Decoded, String> {
         }
     }
     let factor = if name.file_stem().is_some_and(|s| s.to_string_lossy().ends_with("@2x")) { 2. } else { 1. };
-    let bytes = read(&name).map_err(|_| UNOPENED)?;
+    let bytes = read_limited(&name, IMAGE_BYTES).map_err(|e| match e {
+        Unread::Device => UNREADABLE,
+        Unread::Other(_) => UNOPENED,
+    })?;
     keeping(r, bytes, factor)
 }
-fn read(name: &std::path::Path) -> std::io::Result<Buffer> {
-    read_limited(name, IMAGE_BYTES)
+/// Why a file isn't read. Qt opens a device, and then finds no picture in it.
+enum Unread {
+    Device,
+    Other(std::io::Error),
 }
-fn read_limited(name: &std::path::Path, limit: usize) -> std::io::Result<Buffer> {
-    let mut file = std::fs::File::open(name)?;
-    let too_large = || std::io::Error::new(std::io::ErrorKind::InvalidData, "image file exceeds input budget");
-    let expected = usize::try_from(file.metadata()?.len()).map_err(|_| too_large())?;
+impl From<std::io::Error> for Unread {
+    fn from(e: std::io::Error) -> Self {
+        Self::Other(e)
+    }
+}
+impl From<Unread> for std::io::Error {
+    fn from(e: Unread) -> Self {
+        match e {
+            Unread::Device => Self::new(std::io::ErrorKind::InvalidInput, "Is a device"),
+            Unread::Other(e) => e,
+        }
+    }
+}
+/// Refuses a pipe, which waits for its writer, and a device, which may have no end.
+fn regular(file: &std::fs::Metadata) -> Result<(), Unread> {
+    use std::io::{Error, ErrorKind};
+    let kind = file.file_type();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileTypeExt as _;
+        if kind.is_char_device() || kind.is_block_device() {
+            return Err(Unread::Device);
+        }
+    }
+    if kind.is_dir() {
+        return Err(Error::new(ErrorKind::IsADirectory, "Is a directory").into());
+    }
+    if kind.is_file() { Ok(()) } else { Err(Error::new(ErrorKind::InvalidInput, "Not a regular file").into()) }
+}
+fn open(name: &Path) -> Result<(std::fs::File, u64), Unread> {
+    // Opening a pipe or a device can already have an effect.
+    regular(&std::fs::metadata(name)?)?;
+    let mut options = std::fs::File::options();
+    #[cfg(unix)]
+    {
+        use rustix::fs::OFlags;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // Another file may have taken its place since.
+        options.custom_flags((OFlags::NONBLOCK | OFlags::NOCTTY).bits() as i32);
+    }
+    let file = options.read(true).open(name)?;
+    let found = file.metadata()?;
+    regular(&found)?;
+    Ok((file, found.len()))
+}
+pub(crate) fn read(name: &Path) -> std::io::Result<Buffer> {
+    Ok(read_limited(name, IMAGE_BYTES)?)
+}
+fn read_limited(name: &Path, limit: usize) -> Result<Buffer, Unread> {
+    let (mut file, length) = open(name)?;
+    let too_large = || std::io::Error::new(std::io::ErrorKind::InvalidData, "file exceeds input budget");
+    let expected = usize::try_from(length).map_err(|_| too_large())?;
     if expected > limit {
-        return Err(too_large());
+        return Err(too_large().into());
     }
     let mut bytes = Buffer::zeroed(expected);
     let mut at = 0;
@@ -364,13 +417,13 @@ fn read_limited(name: &std::path::Path, limit: usize) -> std::io::Result<Buffer>
             Ok(0) => break,
             Ok(n) => at += n,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.into()),
         }
     }
     let mut rest = Vec::new();
     file.take((limit - at) as u64 + 1).read_to_end(&mut rest)?;
     if rest.len() > limit - at {
-        return Err(too_large());
+        return Err(too_large().into());
     }
     if at == expected && rest.is_empty() {
         return Ok(bytes);
@@ -441,10 +494,6 @@ fn linked<'a>() -> usvg::ImageHrefStringResolverFn<'a> {
     let left = Mutex::new(IMAGE_BYTES);
     Box::new(move |name, options| {
         let name = options.get_abs_path(Path::new(name.trim()));
-        // Opening a pipe would wait for its writer, and a device may have no end.
-        if !name.is_file() {
-            return None;
-        }
         let mut left = left.lock().unwrap();
         let bytes = read_limited(&name, *left).ok()?;
         *left -= bytes.len();
@@ -1027,6 +1076,24 @@ mod tests {
         // Check the decision with a tiny budget, without reading a large file.
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/decode.rs");
         assert!(read_limited(&path, 32).is_err());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn pipes_and_devices_are_refused() {
+        let pipe = std::env::temp_dir().join(format!("dux-pipe-{}", std::process::id()));
+        _ = std::fs::remove_file(&pipe);
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        assert!(read(Path::new("/dev/null")).is_err());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let urls = ["file:///dev/null".into(), format!("file://{}", pipe.display())];
+        std::thread::spawn(move || {
+            for url in urls {
+                _ = tx.send(file(&Request { url, ..request() }).err());
+            }
+        });
+        let why = [(); 2].map(|()| rx.recv_timeout(Duration::from_secs(10)));
+        std::fs::remove_file(&pipe).unwrap();
+        assert_eq!(why, [UNREADABLE, UNOPENED].map(|why| Ok(Some(why.to_owned()))));
     }
     #[test]
     fn pictures_linked_from_an_svg() {

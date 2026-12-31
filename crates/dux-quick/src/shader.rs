@@ -63,14 +63,14 @@ fn compile(v: Option<&[u8]>, f: Option<&[u8]>) -> Program {
     let fields = dux_qsb::uniforms(v, f).map_err(|e| e.to_string())?;
     Ok((p, fields))
 }
-fn read(path: &str) -> Result<Option<Vec<u8>>, String> {
+fn read(path: &str) -> Result<Option<dux_scene::Buffer>, String> {
     if path.is_empty() {
         return Ok(None);
     }
     if let Some(text) = crate::graphical_effects::shader(path) {
-        return Ok(Some(text.as_bytes().to_vec()));
+        return Ok(Some(dux_scene::Buffer::copy_of(text.as_bytes())));
     }
-    std::fs::read(decode::path(path)?).map(Some).map_err(|e| format!("{path}: {e}"))
+    decode::read(&decode::path(path)?).map(Some).map_err(|e| format!("{path}: {e}"))
 }
 impl State {
     fn load(&self, o: &Obj) {
