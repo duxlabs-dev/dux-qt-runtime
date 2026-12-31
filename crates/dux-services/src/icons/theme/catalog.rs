@@ -70,10 +70,7 @@ impl Catalog {
     }
 
     fn load(path: &Path, revision: u64, count: usize) -> Option<Self> {
-        if fs::metadata(path).ok()?.len() > 32 * 1024 * 1024 {
-            return None;
-        }
-        let data = fs::read(path).ok()?;
+        let data = super::super::read(path, 32 << 20).ok()?;
         let (header, body) = data.split_at_checked(8)?;
         if header != hash((revision, body)).to_le_bytes() || !body.len().is_multiple_of(12) {
             return None;

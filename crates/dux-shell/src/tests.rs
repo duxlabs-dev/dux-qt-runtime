@@ -1045,6 +1045,24 @@ fn missing_file_warning_uses_the_local_path() {
     o.engine().shut_down();
 }
 
+#[cfg(unix)]
+#[test]
+fn a_file_view_reads_only_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let pipe = dir.path().join("pipe");
+    assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+    for path in [&pipe, std::path::Path::new("/dev/null")] {
+        let o = qml(&format!(
+            r#"import Quickshell.Io
+            FileView {{ path: "{}"; printErrors: false; property int failure: 0; onLoadFailed: code => failure = code }}"#,
+            path.display()
+        ));
+        until(&o, || o.get_named("failure").unwrap().number() == 4.);
+        assert!(!o.get_named("loaded").unwrap().truthy());
+        o.destroy();
+    }
+}
+
 #[test]
 fn script_model_steps() {
     let o = qml(r#"Item {

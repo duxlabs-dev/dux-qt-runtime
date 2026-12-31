@@ -1,5 +1,6 @@
 // Ported from dux-qt-runtime (LGPL-3.0-only).
 use super::*;
+use dux_quick::Unread;
 use dux_services::io::{Interest, Watch};
 use dux_services::replace::Replaced;
 use dux_services::service::lock;
@@ -7,7 +8,7 @@ use std::time::{Duration, Instant};
 use std::{
     collections::VecDeque,
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     panic::AssertUnwindSafe,
     path::{Path, PathBuf},
     sync::{
@@ -138,11 +139,12 @@ pub fn finish_saves() {
 }
 struct Failure {
     error: io::Error,
+    not_a_file: bool,
     attempted: Option<(Vec<u8>, bool)>,
 }
 impl From<io::Error> for Failure {
     fn from(error: io::Error) -> Self {
-        Self { error, attempted: None }
+        Self { error, not_a_file: false, attempted: None }
     }
 }
 type Data = Result<Vec<u8>, Failure>;
@@ -155,11 +157,23 @@ struct Job {
 }
 fn run(job: &Job, replaced: &mut Replaced) -> Data {
     let path = &job.path;
-    let Some(Save(bytes)) = &job.write else { return Ok(fs::read(path)?) };
+    let Some(Save(bytes)) = &job.write else { return load(path) };
     let existed = path.exists();
-    *replaced =
-        save(path, bytes, job.atomic).map_err(|error| Failure { error, attempted: Some((bytes.clone(), existed)) })?;
+    *replaced = save(path, bytes, job.atomic).map_err(|error| Failure {
+        error,
+        not_a_file: false,
+        attempted: Some((bytes.clone(), existed)),
+    })?;
     Ok(bytes.clone())
+}
+fn load(path: &Path) -> Data {
+    let (mut file, _) = dux_quick::open_regular(path).map_err(|e| {
+        let not_a_file = matches!(e, Unread::Device | Unread::NotAFile(_));
+        Failure { error: e.into(), not_a_file, attempted: None }
+    })?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 fn save(path: &Path, bytes: &[u8], atomic: bool) -> io::Result<Replaced> {
     if let Some(parent) = path.parent() {
@@ -479,8 +493,9 @@ impl File {
                     o.emit(if saving { SAVE } else { LOAD }, &[])
                 }
             }
-            Err(Failure { error: e, attempted }) => {
+            Err(Failure { error: e, not_a_file, attempted }) => {
                 let code = match e.kind() {
+                    _ if not_a_file => 4,
                     io::ErrorKind::NotFound => 2,
                     io::ErrorKind::PermissionDenied => 3,
                     io::ErrorKind::IsADirectory | io::ErrorKind::NotADirectory => 4,

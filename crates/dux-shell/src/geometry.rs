@@ -360,10 +360,15 @@ impl Native for Quant {
         };
         let target = events::target(o);
         let work = std::thread::Builder::new().name("color-quantizer".into()).spawn(move || {
-            let colors = image::ImageReader::open(&r.source)
-                .and_then(image::ImageReader::with_guessed_format)
+            let colors = dux_quick::read_regular(&r.source)
+                .and_then(|bytes| {
+                    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes[..]));
+                    if let Ok(format) = image::ImageFormat::from_path(&r.source) {
+                        reader.set_format(format);
+                    }
+                    reader.with_guessed_format()?.decode().map_err(std::io::Error::other)
+                })
                 .ok()
-                .and_then(|reader| reader.decode().ok())
                 .and_then(|im| {
                     quantize(
                         Image {

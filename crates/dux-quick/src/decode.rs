@@ -346,13 +346,16 @@ pub fn file(r: &Request) -> Result<Decoded, String> {
     let factor = if name.file_stem().is_some_and(|s| s.to_string_lossy().ends_with("@2x")) { 2. } else { 1. };
     let bytes = read_limited(&name, IMAGE_BYTES).map_err(|e| match e {
         Unread::Device => UNREADABLE,
-        Unread::Other(_) => UNOPENED,
+        Unread::NotAFile(_) | Unread::Other(_) => UNOPENED,
     })?;
     keeping(r, bytes, factor)
 }
 /// Why a file isn't read. Qt opens a device, and then finds no picture in it.
-enum Unread {
+#[derive(Debug)]
+pub enum Unread {
     Device,
+    /// A folder, a pipe or a socket.
+    NotAFile(std::io::Error),
     Other(std::io::Error),
 }
 impl From<std::io::Error> for Unread {
@@ -364,7 +367,7 @@ impl From<Unread> for std::io::Error {
     fn from(e: Unread) -> Self {
         match e {
             Unread::Device => Self::new(std::io::ErrorKind::InvalidInput, "Is a device"),
-            Unread::Other(e) => e,
+            Unread::NotAFile(e) | Unread::Other(e) => e,
         }
     }
 }
@@ -380,11 +383,15 @@ fn regular(file: &std::fs::Metadata) -> Result<(), Unread> {
         }
     }
     if kind.is_dir() {
-        return Err(Error::new(ErrorKind::IsADirectory, "Is a directory").into());
+        return Err(Unread::NotAFile(Error::new(ErrorKind::IsADirectory, "Is a directory")));
     }
-    if kind.is_file() { Ok(()) } else { Err(Error::new(ErrorKind::InvalidInput, "Not a regular file").into()) }
+    if kind.is_file() {
+        return Ok(());
+    }
+    Err(Unread::NotAFile(Error::new(ErrorKind::InvalidInput, "Not a regular file")))
 }
-fn open(name: &Path) -> Result<(std::fs::File, u64), Unread> {
+/// Opens a regular file to read it, and nothing else. Also gives its length, which is 0 for most in `/proc`.
+pub fn open(name: &Path) -> Result<(std::fs::File, u64), Unread> {
     // Opening a pipe or a device can already have an effect.
     regular(&std::fs::metadata(name)?)?;
     let mut options = std::fs::File::options();
@@ -400,7 +407,8 @@ fn open(name: &Path) -> Result<(std::fs::File, u64), Unread> {
     regular(&found)?;
     Ok((file, found.len()))
 }
-pub(crate) fn read(name: &Path) -> std::io::Result<Buffer> {
+/// Reads a regular file of at most 256 MiB.
+pub fn read(name: &Path) -> std::io::Result<Buffer> {
     Ok(read_limited(name, IMAGE_BYTES)?)
 }
 fn read_limited(name: &Path, limit: usize) -> Result<Buffer, Unread> {

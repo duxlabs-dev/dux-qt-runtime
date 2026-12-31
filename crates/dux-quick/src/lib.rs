@@ -12,7 +12,7 @@ pub mod canvas;
 pub mod clock;
 mod composite;
 mod decode;
-pub use decode::{file_url, local_path, path as file_of};
+pub use decode::{Unread, file_url, local_path, open as open_regular, path as file_of, read as read_regular};
 pub mod devices;
 pub mod drag;
 pub mod drags;

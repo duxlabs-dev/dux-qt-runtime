@@ -356,7 +356,7 @@ mod tests {
             K.Icon { source: "drawer"; color: "blue" }"#,
         );
         let root = dir.path().to_str().unwrap();
-        let env = crate::Env::default().with("XDG_DATA_HOME", root).with("XDG_CACHE_HOME", root);
+        let env = crate::Env::default().with("HOME", root).with("USERPROFILE", root).with("XDG_DATA_DIRS", root);
         icon::install(o.engine(), &env, "sample", None);
         polish::run(&o);
         wait(&o, || o.num(STATUS) != 2.);

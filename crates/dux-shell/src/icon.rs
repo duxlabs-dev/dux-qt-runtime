@@ -164,7 +164,8 @@ fn theme_available_before_file_index() {
     std::fs::write(theme.join("index.theme"), "[Icon Theme]\nName=Test\nDirectories=16x16\n[16x16]\nSize=16\n")
         .unwrap();
     std::fs::write(theme.join("16x16/row.svg"), "<svg/>").unwrap();
-    let env = Env::default().with("XDG_DATA_DIRS", dir.path().to_str().unwrap());
+    let root = dir.path().to_str().unwrap();
+    let env = Env::default().with("HOME", root).with("USERPROFILE", root).with("XDG_DATA_DIRS", root);
     let o = super::tests::qml("QtObject { property string name: Quickshell.iconTheme }");
     install(o.engine(), &env, "Test", None);
     assert!(has(o.engine(), "row"));

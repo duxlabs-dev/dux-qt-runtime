@@ -39,7 +39,12 @@ fn file(o: &Obj) -> Option<PathBuf> {
 }
 type Ini = BTreeMap<String, BTreeMap<String, String>>;
 fn read(file: &Path) -> io::Result<Ini> {
-    let text = match fs::read_to_string(file) {
+    // A pipe would wait for its writer, and a device may have no end.
+    let regular = |meta: fs::Metadata| match meta.is_file() {
+        true => fs::read_to_string(file),
+        false => Err(io::Error::new(io::ErrorKind::InvalidInput, "Not a regular file")),
+    };
+    let text = match fs::metadata(file).and_then(regular) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
         r => r?,
     };

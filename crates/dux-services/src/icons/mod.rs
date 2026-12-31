@@ -31,16 +31,18 @@ pub struct IconFile {
 impl IconFile {
     /// What to decode. An SVG that takes the colour has it.
     pub fn read(&self) -> std::io::Result<Vec<u8>> {
-        let data = read(&self.path)?;
+        let data = read(&self.path, MOST)?;
         let color = self.color.as_deref().filter(|_| self.path.extension().is_some_and(|e| e == "svg"));
         Ok(color.and_then(|color| recolor_svg(&data, color)).unwrap_or(data))
     }
 }
 
-/// Reads a file of at most 256 MiB, as for any `Image`. A pipe would wait for its writer, and a device may have no end.
-fn read(path: &Path) -> io::Result<Vec<u8>> {
-    const MOST: u64 = 256 << 20;
-    let check = |file: &fs::Metadata| match file.is_file() && file.len() <= MOST {
+/// As for any `Image`.
+const MOST: u64 = 256 << 20;
+
+/// Reads a file of at most so many bytes. A pipe would wait for its writer, and a device may have no end.
+fn read(path: &Path, most: u64) -> io::Result<Vec<u8>> {
+    let check = |file: &fs::Metadata| match file.is_file() && file.len() <= most {
         true => Ok(file.len()),
         false => Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file, or too large")),
     };
@@ -55,8 +57,8 @@ fn read(path: &Path) -> io::Result<Vec<u8>> {
     }
     let file = options.read(true).open(path)?;
     let mut data = Vec::with_capacity(check(&file.metadata()?)? as usize + 1);
-    file.take(MOST + 1).read_to_end(&mut data)?;
-    if data.len() as u64 > MOST { Err(io::ErrorKind::FileTooLarge.into()) } else { Ok(data) }
+    file.take(most + 1).read_to_end(&mut data)?;
+    if data.len() as u64 > most { Err(io::ErrorKind::FileTooLarge.into()) } else { Ok(data) }
 }
 
 /// The files that can answer a request, for a size in logical pixels at a whole scale factor. The first one that

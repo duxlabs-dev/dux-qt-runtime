@@ -315,7 +315,7 @@ impl Theme {
         }
         for root in search.iter().map(|dir| dir.join(name)).filter(|root| root.is_dir()) {
             if !theme.valid
-                && let Ok(index) = std::fs::read(root.join("index.theme"))
+                && let Ok(index) = super::read(&root.join("index.theme"), super::MOST)
             {
                 theme.valid = true;
                 theme.read_index(&String::from_utf8_lossy(&index));

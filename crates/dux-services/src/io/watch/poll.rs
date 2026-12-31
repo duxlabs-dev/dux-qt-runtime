@@ -35,6 +35,7 @@ struct File {
 struct Stamp {
     device: u64,
     inode: u64,
+    folder: bool,
     size: u64,
     changed: (i64, i64),
 }
@@ -42,7 +43,7 @@ struct Stamp {
 impl Stamp {
     fn of(meta: &std::fs::Metadata) -> Self {
         let changed = (meta.ctime(), meta.ctime_nsec());
-        Self { device: meta.dev(), inode: meta.ino(), size: meta.size(), changed }
+        Self { device: meta.dev(), inode: meta.ino(), folder: meta.is_dir(), size: meta.size(), changed }
     }
 }
 
@@ -108,7 +109,11 @@ impl Looks {
 /// Where only the names matter, as in a home directory, no entry is looked at.
 fn entries(dir: &Path, interest: Option<Interest>) -> io::Result<BTreeMap<OsString, Stamp>> {
     let stamp = |entry: &std::fs::DirEntry| match interest {
-        None => Some(Stamp { device: 0, inode: entry.ino(), size: 0, changed: (0, 0) }),
+        None => {
+            // A folder made where a file was removed can get the file's number.
+            let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            Some(Stamp { device: 0, inode: entry.ino(), folder, size: 0, changed: (0, 0) })
+        }
         Some(_) => entry.metadata().ok().map(|meta| Stamp::of(&meta)),
     };
     Ok(std::fs::read_dir(dir)?.flatten().filter_map(|entry| Some((entry.file_name(), stamp(&entry)?))).collect())

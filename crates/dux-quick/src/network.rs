@@ -122,7 +122,7 @@ fn file(url: &Url, req: &Request, transfer: &Transfer) -> Result<Response, Strin
         std::fs::write(path, &req.body).map_err(|e| e.to_string())?;
         return Ok(Response { status: 200, reason: "OK".into(), ..Default::default() });
     }
-    let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let (f, _) = crate::open_regular(&path).map_err(|e| std::io::Error::from(e).to_string())?;
     let body = read(f, transfer)?;
     let headers = vec![("Content-Length".into(), body.len().to_string())];
     Ok(Response { status: 200, reason: "OK".into(), headers, body, url: None })
@@ -354,6 +354,8 @@ mod tests {
         assert!(file_policy("HEAD", |_| true).is_err());
         let read = file(&url, &Request::default(), &Transfer::default());
         assert_eq!(read.unwrap().body, std::fs::read(path).unwrap());
+        let null = Url::parse("file:///dev/null").unwrap();
+        assert!(file(&null, &Request::default(), &Transfer::default()).is_err());
     }
 
     #[test]

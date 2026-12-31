@@ -22,7 +22,7 @@ impl Clip {
     }
 }
 pub fn decode(path: &Path) -> Option<Arc<Clip>> {
-    let file = std::fs::File::open(path).ok()?;
+    let (file, _) = dux_quick::open_regular(path).ok()?;
     let input = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
@@ -71,5 +71,19 @@ mod tests {
         assert_eq!((clip.channels, clip.rate, clip.duration()), (1, 8000, 200));
         assert_eq!(clip.samples, vec![0; 1600]);
         assert!(super::decode(&crate::fixture("red.webm")).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_is_no_sound() {
+        let pipe = std::env::temp_dir().join(format!("dux-sound-{}", std::process::id()));
+        _ = std::fs::remove_file(&pipe);
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let path = pipe.clone();
+        std::thread::spawn(move || tx.send(super::decode(&path).is_none()));
+        let refused = rx.recv_timeout(std::time::Duration::from_secs(10));
+        std::fs::remove_file(&pipe).unwrap();
+        assert_eq!(refused, Ok(true));
     }
 }
