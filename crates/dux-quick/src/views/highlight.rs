@@ -159,6 +159,19 @@ impl State {
         }
     }
 
+    /// Whoever places the view ends the way of the highlight: it is at the current item at once. Only its size goes on.
+    pub fn land_highlight(&self, o: &Obj) {
+        let current = self.current.borrow().clone();
+        let (Some(c), Some(h)) = (current, self.highlight()) else { return };
+        if o.flag(view::FOLLOWS) {
+            let sh = Shape::of(o);
+            let [.., size] = h.motion.get();
+            h.motion.set([SmoothState::new(c.pos.get()), SmoothState::new(self.across(&sh, &c.item)), size]);
+            self.put_highlight(&sh, &h);
+            self.update_highlight(o);
+        }
+    }
+
     fn send(&self, o: &Obj, h: &Rc<Highlight>, to: [f64; 3]) {
         h.goal.set(to[0]);
         let duration_ms = o.num(view::MOVE_DURATION) as i32;

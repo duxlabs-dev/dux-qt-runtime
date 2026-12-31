@@ -2086,6 +2086,7 @@ impl State {
                 self.prepare_jump(o);
             }
             scroll::move_to(o, &self.track, sh.axis, offset);
+            self.land_highlight(o);
         } else {
             self.position_view(o, index, at);
         }
@@ -2161,6 +2162,7 @@ impl State {
         };
         let offset = sh.along(to.min(last), size);
         scroll::move_to(o, &self.track, sh.axis, scroll::bounded(o, sh.axis, offset));
+        self.land_highlight(o);
         self.show_lanes(o, &sh);
         self.fix(o, &sh);
         self.rest(o, &sh);
