@@ -795,7 +795,10 @@ impl Native for Control {
             crate::parts::install(o)
         }
         for slot in [c::CONTENT, c::BACKGROUND] {
-            if is_bare(o)
+            // ScrollView supplies its own Flickable. A temporary BasicPart
+            // would expose the wrong type to bindings on contentItem.
+            if slot == c::CONTENT && o.is_class(&crate::scroll::VIEW)
+                || is_bare(o)
                 || crate::style::omit_part(o, slot)
                 || crate::parts::styled(o)
                     && (slot == c::BACKGROUND

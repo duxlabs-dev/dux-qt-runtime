@@ -659,3 +659,24 @@ Item {
     );
     assert!(["4", "6", "7", "8"].iter().all(|n| told.iter().any(|w| w.contains(&format!(":{n}: ")))), "{told:?}");
 }
+
+#[test]
+fn scroll_view_binding_sees_the_flickable_during_construction() {
+    let e = engine(
+        r#"import QtQuick
+import QtQuick.Controls
+ScrollView {
+    id: view
+    height: 80
+    Binding { target: view.contentItem; property: "interactive"; value: col.implicitHeight > view.height }
+    Column { id: col; Item { height: 20; width: 10 } }
+}"#,
+    );
+    let o = make(&e);
+    let f = o.obj(dux_controls::control::c::CONTENT).unwrap();
+    assert!(!f.get_named("interactive").unwrap().truthy());
+    o.set(i::HEIGHT, 10.);
+    assert!(f.get_named("interactive").unwrap().truthy());
+    o.destroy();
+    e.shut_down();
+}
