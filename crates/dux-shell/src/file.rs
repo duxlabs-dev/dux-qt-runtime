@@ -234,7 +234,7 @@ struct File {
     bytes: RefCell<Rc<[u8]>>,
     jobs: Arc<Mutex<Option<VecDeque<Job>>>>,
     pending: RefCell<Option<(bool, Receiver<Data>)>>,
-    watch: RefCell<Option<Watch>>,
+    watch: RefCell<Vec<Watch>>,
     adapter: RefCell<Option<(dux_engine::WeakObj, u64)>>,
 }
 fn state(o: &Obj) -> &File {
@@ -310,12 +310,23 @@ impl File {
             return;
         }
         let path = path(o);
+        self.watch_path(o, &path, &path);
+        // A directory FileView also reports entry changes in its parent.
+        // Omarchy watches current/theme when it replaces current/background.
+        if path.is_dir()
+            && let Some(parent) = path.parent()
+        {
+            self.watch_path(o, &path, parent);
+        }
+    }
+    fn watch_path(&self, o: &Obj, path: &Path, source: &Path) {
         let target = events::target(o);
         let stamp = |p: &Path| fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok()));
-        let old = Mutex::new(stamp(&path));
-        let watched = path.clone();
+        let old = Mutex::new(stamp(source));
+        let watched = path.to_owned();
+        let observed = source.to_owned();
         let changed = move || {
-            let new = stamp(&watched);
+            let new = stamp(&observed);
             if std::mem::replace(&mut *lock(&old), new) == new {
                 return;
             }
@@ -326,9 +337,10 @@ impl File {
                 }
             })
         };
-        match config(o).env.io().watch(&path, Interest::Contents, changed) {
-            Ok(watch) => _ = self.watch.replace(Some(watch)),
-            Err(e) => o.warn(&format!("{} is not watched for changes: {e}", path.display())),
+        let interest = if source == path { Interest::Contents } else { Interest::Entries };
+        match config(o).env.io().watch(source, interest, changed) {
+            Ok(watch) => self.watch.borrow_mut().push(watch),
+            Err(e) => o.warn(&format!("{} is not watched for changes: {e}", source.display())),
         }
     }
     fn read(&self, o: &Obj, s: Slot) -> Value {

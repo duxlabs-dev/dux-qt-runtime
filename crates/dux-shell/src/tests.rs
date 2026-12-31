@@ -1559,3 +1559,23 @@ FileView {
     assert_eq!(&*o.get_named("result").unwrap().text(), "saved");
     assert_eq!(std::fs::read_to_string(path).unwrap(), "replacement");
 }
+
+#[test]
+fn a_directory_view_notices_a_sibling_being_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let theme = dir.path().join("theme");
+    let background = dir.path().join("background");
+    std::fs::create_dir(&theme).unwrap();
+    std::fs::write(&background, "a").unwrap();
+    let o = qml(&r#"import Quickshell.Io
+        FileView {
+            path: "PATH"; preload: false; watchChanges: true
+            property int changes: 0
+            onFileChanged: changes++
+        }"#
+    .replace("PATH", &in_qml(&theme)));
+    drop(file::atomic_write(&background, b"b").unwrap());
+    until(&o, || o.get_named("changes").unwrap().number() > 0.);
+    o.destroy();
+    o.engine().shut_down();
+}
