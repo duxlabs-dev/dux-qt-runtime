@@ -70,6 +70,9 @@ pub(crate) fn button(b: MouseButton) -> Button {
         MouseButton::Middle => Button::MIDDLE,
         MouseButton::Back => Button::BACK,
         MouseButton::Forward => Button::FORWARD,
+        // X11 numbers buttons from one and reserves 4 through 7 for the wheel.
+        #[cfg(target_os = "linux")]
+        MouseButton::Other(n @ 10..) => Button(1u32.checked_shl(u32::from(n - 5)).unwrap_or(0)),
         // `Qt.ExtraButton3` on, a bit each. Rune counts from the left button.
         MouseButton::Other(n) => Button(1u32.checked_shl(u32::from(n)).unwrap_or(0)),
     }
@@ -138,6 +141,8 @@ pub(crate) mod tests {
         let all = [MouseButton::Left, MouseButton::Right, MouseButton::Middle, MouseButton::Back, MouseButton::Forward];
         assert_eq!(all.map(|b| button(b).0), [1, 2, 4, 8, 16]);
         assert_eq!(button(MouseButton::Other(5)).0, 32);
+        #[cfg(target_os = "linux")]
+        assert_eq!(button(MouseButton::Other(10)).0, 32);
         assert_eq!(button(MouseButton::Other(900)).0, 0);
     }
 }

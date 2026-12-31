@@ -1,4 +1,4 @@
-//! The window that tests on macOS and Windows start from.
+//! The window that tests on desktop platforms start from.
 
 use dux_scene::*;
 

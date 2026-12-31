@@ -2,7 +2,7 @@
 { pkgs ? import <nixpkgs> { }, shell ? pkgs.dux-shell }:
 let
   libraries = pkgs.lib.makeLibraryPath [
-    pkgs.stdenv.cc.cc.lib pkgs.vulkan-loader pkgs.wayland pkgs.fontconfig pkgs.pam
+    pkgs.stdenv.cc.cc.lib pkgs.vulkan-loader pkgs.wayland pkgs.libxcb pkgs.libxkbcommon pkgs.fontconfig pkgs.pam
     pkgs.gst_all_1.gstreamer pkgs.gst_all_1.gst-plugins-base
   ];
   tools = pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.util-linux pkgs.dbus ];

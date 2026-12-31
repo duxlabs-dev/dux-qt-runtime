@@ -4,14 +4,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use dux_rune::RunePlatform;
+use dux_rune::application_platform;
 use dux_scene::*;
 
 use super::spec::plain;
 
 /// Whether all of them opened and closed, as an exit code.
 pub fn run() -> i32 {
-    let platform = RunePlatform::new();
+    let platform = application_platform(Some("xcb"));
     let app = Test::new(platform.clone());
     platform.run(Box::new(app))
 }
@@ -24,7 +24,7 @@ const RESIZED: Size = Size { w: 200.0, h: 120.0 };
 const MOVED: Point = Point { x: 300.0, y: 200.0 };
 
 struct Test {
-    platform: Rc<RunePlatform>,
+    platform: Rc<dyn Platform>,
     shared: Rc<Shared>,
     until: Instant,
     /// Whether it was dark at each change of the look.
@@ -32,7 +32,7 @@ struct Test {
 }
 
 struct Shared {
-    platform: Rc<RunePlatform>,
+    platform: Rc<dyn Platform>,
     open: RefCell<Vec<Rc<View>>>,
     closed: RefCell<Vec<&'static str>>,
 }
@@ -46,7 +46,7 @@ struct View {
 }
 
 impl Test {
-    fn new(platform: Rc<RunePlatform>) -> Self {
+    fn new(platform: Rc<dyn Platform>) -> Self {
         let shared = Shared { platform: platform.clone(), open: RefCell::default(), closed: RefCell::default() };
         Self { platform, shared: Rc::new(shared), until: Instant::now() + Duration::from_secs(10), looks: Vec::new() }
     }
@@ -101,7 +101,7 @@ fn spec(title: &str, role: WindowRole) -> WindowSpec {
 }
 
 /// Shows two windows and takes them back in the same turn.
-fn change_ones_mind(platform: &RunePlatform, parent: Rc<dyn Window>) {
+fn change_ones_mind(platform: &dyn Platform, parent: Rc<dyn Window>) {
     let open = |title, role| {
         let window = platform.open(spec(title, role), Rc::new(Unseen)).expect("a window");
         window.show();
@@ -180,11 +180,15 @@ impl View {
         }
         if self.index == 0 {
             let first = self.window.borrow().clone().expect("a window");
+            // An X11 window manager can move the frame when it maps the window.
+            #[cfg(target_os = "linux")]
+            assert_eq!(first.size(), RESIZED);
+            #[cfg(not(target_os = "linux"))]
             assert_eq!((first.size(), first.position()), (RESIZED, Some(MOVED)));
             os::look(false);
         }
         if self.index == 2 {
-            change_ones_mind(&self.shared.platform, self.window.borrow().clone().expect("a window"));
+            change_ones_mind(&*self.shared.platform, self.window.borrow().clone().expect("a window"));
         }
         if self.index + 1 < NAMES.len() {
             open(&self.shared, self.index + 1);
@@ -263,7 +267,7 @@ mod os {
 }
 
 /// The look of an app is everybody's there.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod os {
     pub fn settled(_: &[Option<bool>]) -> bool {
         true

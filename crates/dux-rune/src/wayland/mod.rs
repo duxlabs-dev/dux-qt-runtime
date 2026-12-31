@@ -3,7 +3,7 @@
 //! One loop reads the compositor's events and hands them on. The runtime's calls send requests and change state, and
 //! what they cause goes through [`RunePlatform::later`], so that the runtime is never called from inside a call it made.
 
-mod access;
+use crate::atspi;
 mod activation;
 mod blur;
 mod capture;
@@ -23,7 +23,7 @@ mod protocols;
 mod role;
 mod screens;
 mod seat;
-mod services;
+use crate::services::{self, Linux};
 mod slow;
 mod text_input;
 mod toplevels;
@@ -87,8 +87,9 @@ pub struct RunePlatform {
     desk: Desk,
     tokens: activation::Tokens,
     services: services::Services,
+    connection: Cell<Option<rune_wayland::Connection>>,
     active: Cell<bool>,
-    sentinel: access::Sentinel,
+    sentinel: atspi::Sentinel,
     /// The compositor has been sent the first complete frame.
     presented: Cell<bool>,
     /// What windows can be drawn into with, on the GPU there was after so many were lost.
@@ -112,6 +113,9 @@ impl RunePlatform {
     }
 
     pub fn new() -> Rc<Self> {
+        Self::with_connection(None)
+    }
+    pub(super) fn with_connection(connection: Option<rune_wayland::Connection>) -> Rc<Self> {
         let me = Rc::new_cyclic(|me| Self {
             me: me.clone(),
             draw: Offscreen::default(),
@@ -130,6 +134,7 @@ impl RunePlatform {
             desk: Desk::default(),
             tokens: Default::default(),
             services: Default::default(),
+            connection: Cell::new(connection),
             active: Cell::new(false),
             sentinel: Default::default(),
             presented: Cell::new(false),
@@ -387,7 +392,7 @@ impl Platform for RunePlatform {
     }
 
     fn run(self: Rc<Self>, app: Box<dyn App>) -> i32 {
-        let (link, queue) = match Link::connect() {
+        let (link, queue) = match Link::connect(self.connection.take()) {
             Ok(l) => l,
             Err(e) => {
                 eprintln!("dux-rune: {e}");
@@ -817,5 +822,75 @@ impl Loop {
             }
         }
         Ok(())
+    }
+}
+
+impl Linux for RunePlatform {
+    fn services(&self) -> &services::Services {
+        &self.services
+    }
+    fn app_event(&self, e: AppEvent) {
+        self.app_event(e)
+    }
+    fn call(&self, f: Box<dyn FnOnce()>) {
+        self.later(Later::Call(f))
+    }
+    fn give_token(&self, token: String) {
+        self.tokens.give(token)
+    }
+    fn warn(&self, what: &str) {
+        self.complain(what)
+    }
+    fn dialog_parent(&self, id: u64, parent: Option<u64>) -> (String, Option<ZxdgExportedV2>) {
+        // Only toplevels can be exported: anything else is a protocol error.
+        let toplevel = |w| role::chain(w).find(|w| w.top(|_| ()).is_some());
+        let given = parent.and_then(|id| self.window(id)).and_then(toplevel);
+        let window = given.or_else(|| self.typed_into().and_then(toplevel));
+        let exported = self
+            .link()
+            .zip(window.and_then(|w| w.surface()))
+            .and_then(|(link, surface)| Some(link.exporter.as_ref()?.export_toplevel(&surface, &link.qh, id)));
+
+        (String::new(), exported)
+    }
+}
+use rune_wayland::xdg::foreign::zv2::client::zxdg_exported_v2::{self, ZxdgExportedV2};
+impl RunePlatform {
+    pub(super) fn ring(&self) {
+        let surface = self.typed_into().and_then(|w| w.surface());
+        if let Some(bell) = self.link().as_ref().and_then(|l| l.bell.as_ref()) {
+            bell.ring(surface.as_ref());
+        }
+    }
+}
+
+impl rune_wayland::Dispatch<ZxdgExportedV2, u64> for State {
+    fn event(
+        state: &mut Self,
+        _: &ZxdgExportedV2,
+        event: zxdg_exported_v2::Event,
+        dialog: &u64,
+        _: &rune_wayland::Connection,
+        _: &rune_wayland::QueueHandle<Self>,
+    ) {
+        if let zxdg_exported_v2::Event::Handle { handle } = event {
+            state.platform.dialog_exported(*dialog, &handle);
+        }
+    }
+}
+
+impl RunePlatform {
+    /// Gives the windows on screen a tree while one is wanted.
+    fn settle_access(&self) {
+        let on = self.sentinel.is_on();
+        if self.sentinel.given.replace(on) || on {
+            self.windows().iter().for_each(|w| w.settle_access(on));
+        }
+    }
+
+    fn hear_access(&self) {
+        if self.sentinel.given.get() {
+            self.windows().iter().for_each(|w| w.hear_access());
+        }
     }
 }

@@ -70,7 +70,7 @@ impl Budget {
     }
 
     /// Gives background work the time that is left, and says when to ask again.
-    #[cfg(any(target_os = "macos", windows))]
+    #[cfg(any(target_os = "macos", windows, all(target_os = "linux", feature = "x11")))]
     pub fn spare(
         &mut self,
         app: &mut dyn dux_scene::App,

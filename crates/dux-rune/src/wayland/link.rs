@@ -73,8 +73,9 @@ pub(crate) struct Link {
 }
 
 impl Link {
-    pub fn connect() -> Result<(Rc<Self>, EventQueue<State>), String> {
-        let conn = Connection::connect_to_env().map_err(|e| format!("no Wayland compositor: {e}"))?;
+    pub fn connect(conn: Option<Connection>) -> Result<(Rc<Self>, EventQueue<State>), String> {
+        let conn =
+            conn.map_or_else(Connection::connect_to_env, Ok).map_err(|e| format!("no Wayland compositor: {e}"))?;
         let (globals, queue) = registry_queue_init::<State>(&conn).map_err(|e| format!("no Wayland globals: {e}"))?;
         let qh = queue.handle();
         let link = Self {

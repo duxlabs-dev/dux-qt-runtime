@@ -6,24 +6,22 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use dux_scene::{AccessTree, WindowEvent};
+use dux_scene::{AccessTree, Waker, WindowEvent};
 use rune_a11y::linux::Adapter;
 use rune_a11y::{ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, TreeUpdate};
 
-use super::RunePlatform;
-use super::wake::Wake;
 use crate::access;
 
 /// What Rune's thread has for ours.
 #[derive(Clone)]
 struct Word {
-    wake: Arc<Wake>,
+    wake: Waker,
     on: Arc<AtomicBool>,
     asked: Arc<Mutex<Vec<ActionRequest>>>,
 }
 
 impl Word {
-    fn adapter(wake: &Arc<Wake>) -> (Self, Adapter) {
+    fn adapter(wake: &Waker) -> (Self, Adapter) {
         let word = Self { wake: wake.clone(), on: Arc::default(), asked: Arc::default() };
         let adapter = Adapter::new(word.clone(), word.clone(), word.clone());
         (word, adapter)
@@ -31,7 +29,7 @@ impl Word {
 
     fn turn(&self, on: bool) {
         self.on.store(on, Ordering::Release);
-        self.wake.wake();
+        (self.wake)();
     }
 
     fn is_on(&self) -> bool {
@@ -56,30 +54,30 @@ impl DeactivationHandler for Word {
 impl ActionHandler for Word {
     fn do_action(&mut self, request: ActionRequest) {
         self.asked.lock().unwrap_or_else(|e| e.into_inner()).push(request);
-        self.wake.wake();
+        (self.wake)();
     }
 }
 
 /// Hears whether the desktop wants trees at all. It has none itself.
 #[derive(Default)]
-pub(super) struct Sentinel {
+pub(crate) struct Sentinel {
     hears: RefCell<Option<(Word, Adapter)>>,
     /// Whether windows may have a tree.
-    given: Cell<bool>,
+    pub(crate) given: Cell<bool>,
 }
 
 impl Sentinel {
-    pub fn listen(&self, wake: &Arc<Wake>) {
+    pub fn listen(&self, wake: &Waker) {
         self.hears.borrow_mut().get_or_insert_with(|| Word::adapter(wake));
     }
 
-    fn is_on(&self) -> bool {
+    pub(crate) fn is_on(&self) -> bool {
         self.hears.borrow().as_ref().is_some_and(|s| s.0.is_on())
     }
 }
 
 /// A window as assistive technology sees it.
-pub(super) struct Access {
+pub(crate) struct Access {
     word: Word,
     adapter: RefCell<Adapter>,
     tree: RefCell<Rc<AccessTree>>,
@@ -88,7 +86,7 @@ pub(super) struct Access {
 }
 
 impl Access {
-    pub fn new(wake: &Arc<Wake>, tree: Rc<AccessTree>) -> Self {
+    pub fn new(wake: &Waker, tree: Rc<AccessTree>) -> Self {
         let (word, adapter) = Word::adapter(wake);
         let (given, focused) = Default::default();
         Self { word, adapter: RefCell::new(adapter), tree: RefCell::new(tree), given, focused }
@@ -121,21 +119,5 @@ impl Access {
         }
         let asked = std::mem::take(&mut *self.word.asked.lock().unwrap_or_else(|e| e.into_inner()));
         asked.into_iter().filter_map(|r| access::asked(r, &self.tree.borrow())).collect()
-    }
-}
-
-impl RunePlatform {
-    /// Gives the windows on screen a tree while one is wanted.
-    pub(super) fn settle_access(&self) {
-        let on = self.sentinel.is_on();
-        if self.sentinel.given.replace(on) || on {
-            self.windows().iter().for_each(|w| w.settle_access(on));
-        }
-    }
-
-    pub(super) fn hear_access(&self) {
-        if self.sentinel.given.get() {
-            self.windows().iter().for_each(|w| w.hear_access());
-        }
     }
 }

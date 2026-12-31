@@ -978,10 +978,12 @@ dependencies = [
  "rune-text",
  "rune-text-raster",
  "rune-text-types",
+ "rune-transfer",
  "rune-unicode",
  "rune-wayland",
  "rune-wgsl-gpu",
  "rune-window",
+ "rune-x11",
  "rustix",
  "scoped-tls",
  "smallvec",
@@ -4010,6 +4012,7 @@ dependencies = [
  "rune-objc",
  "rune-wayland",
  "rune-win32",
+ "rune-x11",
  "wasm-bindgen",
 ]
 
@@ -4093,11 +4096,21 @@ dependencies = [
  "rune-alloc",
  "rune-core",
  "rune-objc",
+ "rune-unix",
  "rune-wayland",
  "rune-win32",
+ "rune-x11",
  "rune-xkb",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "rune-x11"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=95b60a23424614f93198503bffa669eb1bf9720c#95b60a23424614f93198503bffa669eb1bf9720c"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

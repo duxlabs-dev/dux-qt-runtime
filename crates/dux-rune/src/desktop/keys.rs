@@ -1,4 +1,4 @@
-//! A key event of Windows by Qt's numbers.
+//! Rune key events by Qt’s numbers.
 
 use dux_scene::Modifiers;
 use rune_window::keyboard::{Key, KeyEvent, KeyLocation, ModifiersState};

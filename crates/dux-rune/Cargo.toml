@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
+x11 = ["dep:rune-window", "dep:rune-transfer", "dep:rune-x11", "dep:scoped-tls"]
 scroll-replay = []
 native = []
 # Does all but the driver's part, to measure.
@@ -76,6 +77,10 @@ roxmltree = "0.21"
 rune-a11y-desktop = { path = "../../vendor/rune-a11y" }
 rune-media-surface = { workspace = true }
 rune-wayland = { workspace = true }
+rune-window = { workspace = true, optional = true, features = ["x11"] }
+rune-transfer = { workspace = true, optional = true, features = ["x11"] }
+rune-x11 = { workspace = true, optional = true }
+scoped-tls = { workspace = true, optional = true }
 rustix = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

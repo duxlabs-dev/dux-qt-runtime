@@ -46,7 +46,7 @@
         postFixup = ''
           for file in "$out/lib/libdux-qt-runtime.so.0" "$out/bin/dux-qt-runtime"; do
             patchelf --add-rpath "${pkgs.lib.makeLibraryPath [
-              pkgs.vulkan-loader pkgs.wayland pkgs.libxkbcommon pkgs.fontconfig
+              pkgs.vulkan-loader pkgs.wayland pkgs.libxcb pkgs.libxkbcommon pkgs.fontconfig
               pkgs.pam pkgs.gst_all_1.gstreamer pkgs.gst_all_1.gst-plugins-base
             ]}" "$file"
           done

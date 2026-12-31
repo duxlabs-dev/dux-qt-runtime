@@ -24,8 +24,11 @@ rejects them.
 ## Build
 
 Install rustup and a system linker. Cargo picks up the Rust version from
-[rust-toolchain.toml](rust-toolchain.toml). On Linux you'll need Wayland
-and a Vulkan driver to open a window.
+[rust-toolchain.toml](rust-toolchain.toml). On Linux you'll need a Vulkan driver. App windows use
+Wayland when available and fall back to X11. Set `QT_QPA_PLATFORM=xcb`
+to force X11. Panels and session locks still need Wayland. X11 accepts
+drops and supports dragging within a window. Dragging out to another
+window is still missing.
 
 ```sh
 cargo build --release --locked -p dux-qt-runtime

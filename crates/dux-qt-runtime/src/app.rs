@@ -7,7 +7,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use dux_rune::RunePlatform;
 use dux_scene::{AppEvent, Platform, StyleHints};
 use dux_services::cli::LaunchRequest;
 use dux_services::env::Env;
@@ -64,12 +63,13 @@ pub fn launch(request: LaunchRequest, env: &Env, mut app: crate::App) -> i32 {
         }
     }
     let offscreen = env.get("QT_QPA_PLATFORM").filter(|mode| matches!(*mode, "offscreen" | "headless"));
+    let make_platform = || dux_rune::application_platform(env.get("QT_QPA_PLATFORM"));
     let mut platform = None;
     let read = |text: &str| {
         // A window without text waits only for the graphics driver, so that begins here. Otherwise the library for the
         // fonts goes first: the setup takes about as long as that.
         if !crate::ahead::fonts(text) && offscreen.is_none() {
-            platform = Some(RunePlatform::new());
+            platform = Some(make_platform());
         }
     };
     let Some(launch) = Launch::prepare_with_source(&config_path, DateTime::now(), env, &logger, read) else {
@@ -107,7 +107,7 @@ pub fn launch(request: LaunchRequest, env: &Env, mut app: crate::App) -> i32 {
         desktop.hints.set(StyleHints { drag_distance: Some(dux_rune::DRAG_DISTANCE), ..hints });
         desktop
     } else {
-        platform.unwrap_or_else(RunePlatform::new)
+        platform.unwrap_or_else(make_platform)
     };
     platform.set_app_id(&launch.pragmas.app_id);
     let lock = launch.paths.create_lock();

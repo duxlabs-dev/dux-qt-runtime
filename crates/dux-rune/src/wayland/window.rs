@@ -35,7 +35,6 @@ use rune_wayland::xdg::{
 };
 use rune_wayland::{Connection, Dispatch, Proxy, QueueHandle};
 
-use super::access::Access;
 use super::activation;
 use super::blur::{self, Blur};
 use super::desktop::Heard;
@@ -47,6 +46,7 @@ use super::pace::{Grid, was_moving};
 use super::role::{self, Place, Role};
 use super::units;
 use super::{Later, RunePlatform};
+use crate::atspi::Access;
 use crate::gpu::{FORMAT, Gpu};
 use crate::render::Kept;
 
@@ -1654,7 +1654,7 @@ impl WlWindow {
             self.later(WindowEvent::Shown);
             if let Some(p) = self.platform.upgrade() {
                 p.presented.set(true);
-                p.sentinel.listen(&p.wake);
+                p.sentinel.listen(&p.wake.waker());
             }
         }
     }
@@ -1744,7 +1744,7 @@ impl WlWindow {
         let wants = on && self.mapped.get();
         if wants != self.access.borrow().is_some() {
             let Some(p) = self.platform.upgrade() else { return };
-            let made = wants.then(|| Access::new(&p.wake, self.handler.accessibility().unwrap_or_default()));
+            let made = wants.then(|| Access::new(&p.wake.waker(), self.handler.accessibility().unwrap_or_default()));
             *self.access.borrow_mut() = made;
             if !wants {
                 self.handler.accessibility_stopped();

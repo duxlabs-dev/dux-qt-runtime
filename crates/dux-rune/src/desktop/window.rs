@@ -1,4 +1,6 @@
 //! A window: its surface, when it draws, and its input.
+#[cfg(windows)]
+use dux_scene::DropEvent;
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -8,9 +10,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use dux_scene::{
-    AccessTree, CursorShape, DragSpec, DropEvent, Frame, ImeEvent, ImeState, InputEvent, KeyEvent, LayerSpec, Point,
-    PopupAnchor, Rect, ScrollPhase, Size, TouchPhase, Window, WindowEvent, WindowHandler, WindowRole, WindowSpec,
-    WindowState,
+    AccessTree, CursorShape, DragSpec, Frame, ImeEvent, ImeState, InputEvent, KeyEvent, LayerSpec, Point, PopupAnchor,
+    Rect, ScrollPhase, Size, TouchPhase, Window, WindowEvent, WindowHandler, WindowRole, WindowSpec, WindowState,
 };
 use rune_gpu as gpu;
 use rune_window::dpi::{LogicalPosition, LogicalSize, PhysicalSize};
@@ -18,16 +19,20 @@ use rune_window::event::{Ime, MouseScrollDelta, Touch, WindowEvent as RuneEvent}
 use rune_window::event_loop::ActiveEventLoop;
 use rune_window::keyboard::ModifiersState;
 use rune_window::monitor::MonitorHandle;
+#[cfg(windows)]
 use rune_window::platform::windows::{
-    HWND, MonitorHandleExtWindows, Win32Next, Win32ResizeModalHook, WindowAttributesExtWindows, WindowExtWindows,
+    HWND, Win32Next, Win32ResizeModalHook, WindowAttributesExtWindows, WindowExtWindows,
 };
 use rune_window::window::{Window as RuneWindow, WindowAttributes, WindowId, WindowLevel};
+#[cfg(windows)]
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_CLIPBOARDUPDATE, WM_DISPLAYCHANGE, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_EXITMENULOOP, WM_EXITSIZEMOVE,
     WM_SETTINGCHANGE,
 };
 
-use super::{Later, RunePlatform, Units, ffi, geometry, keys, screen_id};
+#[cfg(windows)]
+use super::system::{clip, ffi};
+use super::{Later, RunePlatform, Units, geometry, keys, screen_id};
 use crate::budget::REFRESH;
 use crate::gpu::FORMAT;
 use crate::headless::layer_geometry;
@@ -35,6 +40,10 @@ use crate::native_window::{self, FRAMELESS, NO_FOCUS, STAYS_ON_TOP, first_size};
 use crate::popup;
 use crate::render::{Kept, Region};
 use crate::zoom::zoom;
+#[cfg(target_os = "linux")]
+use dux_scene::Platform;
+#[cfg(target_os = "linux")]
+use rune_window::platform::x11::{WindowAttributesExtX11, WindowExtX11, WindowType};
 
 /// `Qt.WindowType_Mask`, and the types in it that the taskbar leaves out: tools, tooltips and popups.
 const TYPE: u32 = 0xff;
@@ -71,13 +80,22 @@ pub(crate) struct Win {
     id: u64,
     platform: Weak<RunePlatform>,
     pub handler: Rc<dyn WindowHandler>,
+    #[cfg(target_os = "linux")]
+    access: RefCell<Option<crate::atspi::Access>>,
+    #[cfg(target_os = "linux")]
+    drops: super::system::Drops,
+    #[cfg(target_os = "linux")]
+    local: super::system::Local,
     surface: RefCell<Option<Surface>>,
     /// When it has been [`STILL`] since the last frame.
     rests: Cell<Option<Instant>>,
+    #[cfg(windows)]
     /// Hears of drags over the window, for as long as it is there.
     target: RefCell<Option<ffi::Target>>,
+    #[cfg(windows)]
     /// What the last of them asked, and the `Qt.DropAction` it got.
     over: Cell<((i32, i32), u32, u32)>,
+    #[cfg(windows)]
     action: Cell<u32>,
     /// Dropped after the surface, on close.
     window: RefCell<Option<Arc<RuneWindow>>>,
@@ -100,6 +118,9 @@ pub(crate) struct Win {
     shown: Cell<bool>,
     scale: Cell<f64>,
     size: Cell<Size>,
+    /// Configure requests before MapWindow can be ignored by the window manager.
+    #[cfg(target_os = "linux")]
+    before_map: Cell<Option<PhysicalSize<u32>>>,
     state: Cell<WindowState>,
     screen: Cell<Option<u64>>,
     pointer: Cell<Point>,
@@ -140,7 +161,15 @@ impl Win {
                 };
                 (Some(popup), Some(parent))
             }
+            #[cfg(target_os = "linux")]
+            WindowRole::Layer(_) | WindowRole::Lock { .. } => {
+                // A shell without its panels or lock must fail startup, even when QML handles the error.
+                p.exit(1);
+                return Err("layer surfaces and session locks require Wayland".into());
+            }
+            #[cfg(windows)]
             WindowRole::Layer(_) => (None, None),
+            #[cfg(windows)]
             WindowRole::Lock { .. } => return Err("Windows has no lock windows".into()),
         };
         let size = first_size(spec);
@@ -155,12 +184,24 @@ impl Win {
             .with_title(spec.title.clone())
             .with_inner_size(points(size))
             .with_transparent(spec.transparent)
-            // Without its own bitmap the desktop shows through where the picture is clear.
-            .with_no_redirection_bitmap(spec.transparent)
             .with_decorations(spec.decorations && spec.flags & FRAMELESS == 0 && !apart)
-            .with_skip_taskbar(aside)
             .with_active(!quiet)
             .with_visible(false);
+        #[cfg(windows)]
+        {
+            a = a.with_no_redirection_bitmap(spec.transparent).with_skip_taskbar(aside);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let default = p.system.app_id.borrow();
+            let name = if spec.app_id.is_empty() { default.as_str() } else { spec.app_id.as_str() };
+            if !name.is_empty() {
+                a = a.with_name(name, name);
+            }
+            if popup.is_some() {
+                a = a.with_override_redirect(true).with_x11_window_type(vec![WindowType::PopupMenu]);
+            }
+        }
         if spec.min.w > 0.0 || spec.min.h > 0.0 {
             a = a.with_min_inner_size(points(spec.min));
         }
@@ -173,12 +214,33 @@ impl Win {
         if apart || spec.flags & STAYS_ON_TOP != 0 {
             a = a.with_window_level(WindowLevel::AlwaysOnTop);
         }
+        #[cfg(windows)]
         if let Some(owner) = owner.as_ref().and_then(|o| o.hwnd()) {
             a = a.with_owner_window(owner);
         }
         let window = Arc::new(l.create_window(a).map_err(|e| format!("no window: {e}"))?);
-        window.set_no_activate(quiet);
-        window.set_tool_window(aside);
+        #[cfg(windows)]
+        {
+            window.set_no_activate(quiet);
+            window.set_tool_window(aside);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            window.set_x11_dnd_feedback_managed(true);
+            window.set_x11_dnd_offer_interest(false, true);
+            if quiet
+                && popup.is_none()
+                && let Some(xid) = window.x11_window_id()
+            {
+                super::system::no_focus(xid).map_err(|e| format!("cannot set WM_HINTS: {e}"))?;
+            }
+            if aside {
+                window.set_x11_skip_taskbar(Some(true), None, true);
+            }
+            if let Some(parent) = owner.as_ref().and_then(|o| o.xid()) {
+                let _ = window.set_x11_transient_for(parent, false);
+            }
+        }
         let surface = make_surface(&p, &window, spec.transparent)?;
         let scale = window.scale_factor() * zoom();
         let monitor = window.current_monitor();
@@ -186,6 +248,12 @@ impl Win {
             id,
             platform,
             handler,
+            #[cfg(target_os = "linux")]
+            access: RefCell::default(),
+            #[cfg(target_os = "linux")]
+            drops: Default::default(),
+            #[cfg(target_os = "linux")]
+            local: Default::default(),
             surface: RefCell::new(Some(surface)),
             rests: Cell::default(),
             rune_id: window.id(),
@@ -201,6 +269,8 @@ impl Win {
             shown: Cell::new(false),
             scale: Cell::new(scale),
             size: Cell::new(to_logical(window.inner_size(), scale)),
+            #[cfg(target_os = "linux")]
+            before_map: Cell::default(),
             state: Cell::default(),
             screen: Cell::new(monitor.as_ref().map(screen_id)),
             pointer: Cell::default(),
@@ -210,15 +280,21 @@ impl Win {
             ime: RefCell::default(),
             marked: Cell::new(false),
             region: RefCell::default(),
+            #[cfg(windows)]
             target: RefCell::default(),
+            #[cfg(windows)]
             over: Cell::default(),
+            #[cfg(windows)]
             action: Cell::default(),
             window: RefCell::new(Some(window)),
         });
-        me.with(|w| w.set_win32_resize_modal_hook(Some(Rc::new(Watch(me.platform.clone())))));
-        if let Some(h) = me.hwnd() {
-            ffi::watch_clipboard(h);
-            me.take_drops(h, &p);
+        #[cfg(windows)]
+        {
+            me.with(|w| w.set_win32_resize_modal_hook(Some(Rc::new(Watch(me.platform.clone())))));
+            if let Some(h) = me.hwnd() {
+                ffi::watch_clipboard(h);
+                me.take_drops(h, &p);
+            }
         }
         me.center(spec, owner.as_deref(), l);
         me.to_edge();
@@ -228,14 +304,16 @@ impl Win {
         Ok(me)
     }
 
+    #[cfg(windows)]
     fn take_drops(self: &Rc<Self>, window: HWND, p: &RunePlatform) {
         let me = Rc::downgrade(self);
-        match ffi::Target::new(window, super::clip::knows, move |what| me.upgrade().map_or(0, |w| w.asked(what))) {
+        match ffi::Target::new(window, clip::knows, move |what| me.upgrade().map_or(0, |w| w.asked(what))) {
             Ok(t) => *self.target.borrow_mut() = Some(t),
             Err(e) => p.complain(&format!("windows take no drags: {e}")),
         }
     }
 
+    #[cfg(windows)]
     /// Handlers are never called from here, so an answer counts from the next question on, which Windows asks many
     /// times a second.
     fn asked(self: &Rc<Self>, what: ffi::Over) -> u32 {
@@ -253,7 +331,7 @@ impl Win {
             ffi::Over::Enter { at, formats, actions } => {
                 self.action.set(0);
                 self.over.set((at, actions, 0));
-                later(DropEvent::Enter { pos: place(at), formats: super::clip::mimes(formats), actions });
+                later(DropEvent::Enter { pos: place(at), formats: clip::mimes(formats), actions });
                 return 0;
             }
             // With other keys the answer may be another.
@@ -263,7 +341,7 @@ impl Win {
                 }
             }
             ffi::Over::Drop { at, actions, data } if action & actions != 0 => {
-                let (pos, data) = (place(at), super::clip::data(data));
+                let (pos, data) = (place(at), clip::data(data));
                 later(DropEvent::Drop { pos, data, action: action & actions });
             }
             ffi::Over::Leave | ffi::Over::Drop { .. } => later(DropEvent::Leave),
@@ -271,9 +349,38 @@ impl Win {
         action
     }
 
+    #[cfg(windows)]
     pub fn dropped(&self, e: DropEvent) {
         self.handler.input(InputEvent::Drop(e));
         self.action.set(self.handler.drop_action());
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn hear_access(&self, p: &RunePlatform, on: bool) {
+        let wants = on && self.shown.get();
+        if wants != self.access.borrow().is_some() {
+            let tree =
+                wants.then(|| crate::atspi::Access::new(&p.waker(), self.handler.accessibility().unwrap_or_default()));
+            *self.access.borrow_mut() = tree;
+            if !wants {
+                self.handler.accessibility_stopped();
+            }
+        }
+        if let Some(tree) = &*self.access.borrow() {
+            tree.set_focused(p.system.active.get() == Some(self.id));
+            tree.hear(&self.with(RuneWindow::title).unwrap_or_default()).into_iter().for_each(|e| self.later(e));
+        }
+    }
+    #[cfg(target_os = "linux")]
+    pub fn hear_x11(&self) -> bool {
+        self.with(|w| {
+            let changed = w.take_wm_state_changed() && self.shown.get();
+            if changed {
+                self.check_state();
+            }
+            self.drops.hear(w, self) || changed
+        })
+        .unwrap_or(false)
     }
 
     pub fn rune_id(&self) -> WindowId {
@@ -285,10 +392,15 @@ impl Win {
         w.map(|w| f(&w))
     }
 
+    #[cfg(windows)]
     pub fn hwnd(&self) -> Option<HWND> {
         self.with(|w| w.win32_hwnd()).flatten()
     }
 
+    #[cfg(target_os = "linux")]
+    pub fn xid(&self) -> Option<u32> {
+        self.with(|w| w.x11_window_id()).flatten()
+    }
     /// The window that has the keyboard while a chain of popups that ends here holds it.
     fn host(&self) -> Option<Rc<Self>> {
         let mut at = self.popup.as_ref()?.parent.upgrade()?;
@@ -315,6 +427,7 @@ impl Win {
         .flatten()
     }
 
+    #[cfg(windows)]
     /// The pixel of the desktop where a point of the content is.
     pub fn on_desktop(&self, at: Point) -> Option<(i32, i32)> {
         let (content, k) = (self.content()?, self.scale());
@@ -322,6 +435,22 @@ impl Win {
     }
 
     /// Moves the window so that its content starts at this pixel.
+    #[cfg(target_os = "linux")]
+    fn move_content(&self, to: Point) {
+        self.with(|w| {
+            let offset = w
+                .outer_position()
+                .ok()
+                .zip(w.inner_position().ok())
+                .map(|(o, i)| (o.x - i.x, o.y - i.y))
+                .unwrap_or_default();
+            w.set_outer_position(rune_window::dpi::PhysicalPosition::new(
+                to.x.round() as i32 + offset.0,
+                to.y.round() as i32 + offset.1,
+            ))
+        });
+    }
+    #[cfg(windows)]
     fn move_content(&self, to: Point) {
         let Some((h, content)) = self.hwnd().zip(self.content()) else { return };
         if let Some(f) = ffi::frame(h) {
@@ -334,10 +463,15 @@ impl Win {
         if self.popup.is_some() {
             return;
         }
+        // Let the X11 window manager place unrelated windows unless a screen was requested.
+        #[cfg(target_os = "linux")]
+        if parent.is_none() && spec.screen.is_none() {
+            return;
+        }
         let within = parent.and_then(Self::content).or_else(|| {
             let asked = spec.screen.and_then(|id| l.available_monitors().find(|m| screen_id(m) == id));
             let m = asked.or_else(|| l.primary_monitor())?;
-            ffi::work_area(m.hmonitor()).or_else(|| Some(geometry(&m)))
+            Some(super::system::available(&m))
         });
         let middle = |at: f64, room: f64, size: f64| at + ((room - 1.0) / 2.0).floor() - ((size - 1.0) / 2.0).floor();
         if let Some((r, size)) = within.zip(self.content()) {
@@ -350,14 +484,24 @@ impl Win {
         let edge = self.edge.as_ref()?;
         let m = self.with(|w| w.current_monitor()).flatten()?;
         let units = Units::of(&m);
-        let area = units.rect(ffi::work_area(m.hmonitor()).unwrap_or_else(|| geometry(&m)));
+        let area = units.rect(super::system::available(&m));
         self.put(&units, layer_geometry(&edge.layer.borrow(), area, edge.wanted.get()))
     }
 
     fn put(&self, units: &Units, r: Rect) -> Option<()> {
         let at = units.pixel(Point::new(r.x.round(), r.y.round()));
         let (w, h) = ((r.w * units.scale).round().max(1.0), (r.h * units.scale).round().max(1.0));
+        #[cfg(windows)]
         ffi::set_frame(self.hwnd()?, Rect::new(at.x, at.y, w, h));
+        #[cfg(target_os = "linux")]
+        self.with(|window| {
+            window.set_outer_position(rune_window::dpi::PhysicalPosition::new(at.x as i32, at.y as i32));
+            let size = PhysicalSize::new(w as u32, h as u32);
+            if !self.shown.get() {
+                self.before_map.set(Some(size));
+            }
+            let _ = window.request_inner_size(size);
+        })?;
         Some(())
     }
 
@@ -367,7 +511,7 @@ impl Win {
         let parent = popup.parent.upgrade()?;
         let m = parent.with(|w| w.current_monitor()).flatten()?;
         let units = Units::of(&m);
-        let screen = units.rect(ffi::work_area(m.hmonitor()).unwrap_or_else(|| geometry(&m)));
+        let screen = units.rect(super::system::available(&m));
         self.put(&units, popup::place(&popup.anchor.get(), parent.position()?, popup.wanted.get(), screen))
     }
 
@@ -397,26 +541,45 @@ impl Win {
         });
     }
 
-    /// The first frame is drawn ahead of the window's appearance, so that it doesn't flash empty.
+    /// X11 needs a mapped surface for presentation. On Windows the first frame can precede the show.
     pub fn show_now(&self) {
         if !self.asked.get() || self.window.borrow().is_none() || self.shown.get() {
             return;
         }
         // What was asked for since it was made is there, but its event waits. The first frame can't.
-        if let Some(now) = self.with(|w| w.inner_size()) {
+        #[cfg(target_os = "linux")]
+        self.place();
+        #[cfg(target_os = "linux")]
+        let pending = self.before_map.take();
+        #[cfg(windows)]
+        let pending = None;
+        if let Some(now) = pending.or_else(|| self.with(RuneWindow::inner_size)) {
             self.resized(now);
         }
         if !self.asked.get() {
             return;
         }
         self.shown.set(true);
+        #[cfg(windows)]
         self.place();
+        #[cfg(target_os = "linux")]
+        self.with(|w| {
+            w.set_visible(true);
+            if let Some(size) = pending {
+                let _ = w.request_inner_size(size);
+            }
+        });
         self.wanted.set(true);
         self.draw(true);
         if !self.shown.get() {
             return;
         }
+        #[cfg(windows)]
         self.with(|w| w.set_visible(true));
+        #[cfg(target_os = "linux")]
+        if let Some(p) = self.platform.upgrade() {
+            p.system.sentinel.listen(&p.waker());
+        }
         self.handler.event(WindowEvent::Shown);
         if !self.shown.get() {
             return;
@@ -433,6 +596,13 @@ impl Win {
 
     /// Lets go of what a shown window holds.
     fn withdraw(&self) {
+        #[cfg(target_os = "linux")]
+        if let Some(p) = self.platform.upgrade() {
+            p.focus(self.id, false);
+            if p.system.inside.get() == Some(self.rune_id) {
+                p.system.inside.set(None);
+            }
+        }
         self.with(|w| w.set_visible(false));
         if let Some(p) = self.platform.upgrade()
             && p.ungrab(self)
@@ -449,7 +619,7 @@ impl Win {
         self.drawn.get().filter(|_| self.shown.get()).map(|seen| crate::budget::Grid { seen, refresh })
     }
 
-    /// Asks Windows for a turn to draw while a frame is wanted. A picture usually waits for the one before it to show,
+    /// Asks for a turn to draw while a frame is wanted. A picture usually waits for the one before it to show,
     /// but not where nobody can see the window, or when the driver doesn't wait. That mustn't go round without end.
     pub fn pace(&self) {
         if !(self.wanted.get() || self.repaint.get()) || !self.shown.get() || self.is_minimized() {
@@ -461,12 +631,17 @@ impl Win {
         if self.due.get().is_some() {
             return;
         }
-        // The loop of a menu looks at a message before it takes it, and a request to draw without a region is gone then.
-        let held_up = self.platform.upgrade().is_some_and(|p| p.ticks.borrow().is_some());
-        match self.hwnd().filter(|_| held_up) {
-            Some(h) => ffi::invalidate(h),
-            None => _ = self.with(|w| w.request_redraw()),
+        #[cfg(windows)]
+        {
+            // The loop of a menu looks at a message before it takes it, and a request to draw without a region is gone then.
+            let held_up = self.platform.upgrade().is_some_and(|p| p.system.ticks.borrow().is_some());
+            match self.hwnd().filter(|_| held_up) {
+                Some(h) => ffi::invalidate(h),
+                None => _ = self.with(|w| w.request_redraw()),
+            }
         }
+        #[cfg(target_os = "linux")]
+        self.with(|w| w.request_redraw());
     }
 
     /// When it wants to draw, if that isn't yet.
@@ -551,6 +726,8 @@ impl Win {
             s.kept.show();
             self.with(|w| w.pre_present_notify());
             target.present();
+            #[cfg(target_os = "linux")]
+            self.with(WindowExtX11::ack_sync_request);
             self.rests.set(Some(Instant::now() + STILL));
             if painter.restless() {
                 self.repaint.set(true);
@@ -589,6 +766,7 @@ impl Win {
         None
     }
 
+    #[cfg(windows)]
     /// Repaints the last frame at the next refresh if it shows the external texture.
     pub fn external_changed(&self, id: u64) {
         if self.external.borrow().contains(&id) {
@@ -615,6 +793,7 @@ impl Win {
         if self.size.replace(size) != size {
             self.handler.event(WindowEvent::Resized(size));
         }
+        #[cfg(windows)]
         self.apply_region();
         if self.shown.get() {
             self.wanted.set(true);
@@ -661,9 +840,15 @@ impl Win {
                 self.pace();
             }
             RuneEvent::Resized(to) => self.resized(to),
+            #[cfg(target_os = "linux")]
+            RuneEvent::Occluded(_) if self.shown.get() => self.check_state(),
             RuneEvent::ScaleFactorChanged { scale_factor, .. } => {
                 let scale = scale_factor * zoom();
                 if self.scale.replace(scale) != scale {
+                    #[cfg(target_os = "linux")]
+                    if self.region.borrow().is_some() {
+                        self.apply_region();
+                    }
                     self.handler.event(WindowEvent::ScaleChanged(scale));
                     self.request_frame();
                 }
@@ -676,10 +861,19 @@ impl Win {
                     self.check_screen();
                 }
             }
-            // They never have the keyboard for Windows.
+            // The popup's host keeps the keyboard.
             RuneEvent::Focused(_) if self.popup.is_some() => {}
             RuneEvent::Focused(on) => {
+                #[cfg(target_os = "linux")]
+                if let Some(p) = self.platform.upgrade() {
+                    p.focus(self.id, on);
+                }
+
                 if !on {
+                    #[cfg(target_os = "linux")]
+                    if let Some(end) = self.local.button(&*self.handler, false, None) {
+                        self.later(end);
+                    }
                     self.held.set(ModifiersState::empty());
                     if let Some(p) = self.platform.upgrade() {
                         p.dismiss(None);
@@ -689,10 +883,20 @@ impl Win {
                 self.check_state();
             }
             RuneEvent::CloseRequested => self.handler.event(WindowEvent::CloseRequested),
-            RuneEvent::ModifiersChanged(m) => self.held.set(m.state()),
+            RuneEvent::ModifiersChanged(m) => {
+                self.held.set(m.state());
+                #[cfg(target_os = "linux")]
+                if let Some(p) = self.platform.upgrade() {
+                    p.system.modifiers.set(keys::modifiers(m.state()));
+                }
+            }
             RuneEvent::CursorMoved { position, .. } => {
                 let pos = Point::new(position.x / self.scale.get(), position.y / self.scale.get());
                 self.pointer.set(pos);
+                #[cfg(target_os = "linux")]
+                if self.local.motion(&*self.handler, pos) {
+                    return;
+                }
                 self.handler.input(InputEvent::PointerMove { pos, modifiers, time_ms });
             }
             RuneEvent::CursorLeft { .. } => {
@@ -706,6 +910,14 @@ impl Win {
                     return;
                 }
                 let button = keys::button(button);
+                #[cfg(target_os = "linux")]
+                if button == dux_scene::Button::LEFT {
+                    let inside = self.platform.upgrade().is_some_and(|p| p.system.inside.get() == Some(self.rune_id));
+                    if let Some(end) = self.local.button(&*self.handler, state.is_pressed(), inside.then_some(pos)) {
+                        self.later(end);
+                        return;
+                    }
+                }
                 self.handler.input(if state.is_pressed() {
                     InputEvent::PointerPress { pos, button, modifiers, time_ms }
                 } else {
@@ -723,6 +935,14 @@ impl Win {
             RuneEvent::Touch(touch) => self.touched(&touch, time_ms),
             RuneEvent::KeyboardInput { event, is_synthetic: false, .. } => {
                 let (key, text, modifiers) = keys::key(&event, self.held.get());
+                #[cfg(target_os = "linux")]
+                if event.state.is_pressed()
+                    && key == 0x0100_0000
+                    && let Some(end) = self.local.button(&*self.handler, false, None)
+                {
+                    self.later(end);
+                    return;
+                }
                 self.keys_to().input(InputEvent::Key(KeyEvent {
                     pressed: event.state.is_pressed(),
                     key,
@@ -758,7 +978,17 @@ impl Win {
         self.handler.input(InputEvent::TouchFrame);
     }
 
-    /// Tells Windows where the window takes input. Pixels of the frame count from its corner.
+    #[cfg(target_os = "linux")]
+    fn apply_region(&self) {
+        let k = self.scale();
+        let rects = self.region.borrow().as_ref().map(|r| {
+            r.iter()
+                .map(|a| ((a.x * k) as i16, (a.y * k) as i16, (a.w * k).ceil() as u16, (a.h * k).ceil() as u16))
+                .collect::<Vec<_>>()
+        });
+        self.with(|w| w.set_x11_input_shape_rects(rects.as_deref()));
+    }
+    #[cfg(windows)]
     fn apply_region(&self) {
         let region = self.region.borrow();
         let Some((h, k)) = self.hwnd().zip(Some(self.scale.get())) else { return };
@@ -814,7 +1044,12 @@ impl Window for Win {
     fn close(&self) {
         self.asked.set(false);
         self.due.set(None);
-        *self.target.borrow_mut() = None;
+        #[cfg(target_os = "linux")]
+        self.access.take();
+        #[cfg(windows)]
+        {
+            *self.target.borrow_mut() = None;
+        }
         // Ahead of hiding: it waits for its last picture to show, which a hidden window's may never do.
         *self.surface.borrow_mut() = None;
         if self.shown.replace(false) {
@@ -851,6 +1086,11 @@ impl Window for Win {
             self.to_edge();
             return;
         }
+        #[cfg(target_os = "linux")]
+        if !self.shown.get() {
+            self.before_map.set(Some(LogicalSize::new(size.w.max(1.), size.h.max(1.)).to_physical(self.scale())));
+            return;
+        }
         self.with(|w| w.request_inner_size(points(size)));
     }
 
@@ -872,11 +1112,20 @@ impl Window for Win {
         let monitors: Vec<_> = self.with(|w| w.available_monitors().collect()).unwrap_or_default();
         let on = monitors.iter().map(|m| (Units::of(m), geometry(m))).find(|(u, r)| u.rect(*r).contains(to));
         let Some(at) = on.map(|(u, _)| u).or_else(|| self.units()).map(|u| u.pixel(to)) else { return };
-        let Some((f, content)) = self.hwnd().and_then(ffi::frame).zip(self.content()) else { return };
+        #[cfg(windows)]
+        let frame = self.hwnd().and_then(ffi::frame);
+        #[cfg(target_os = "linux")]
+        let frame = self
+            .with(|w| {
+                let (pos, size) = (w.outer_position().ok()?, w.outer_size());
+                Some(Rect::new(pos.x.into(), pos.y.into(), size.width.into(), size.height.into()))
+            })
+            .flatten();
+        let Some((f, content)) = frame.zip(self.content()) else { return };
         let bar = content.y - f.y;
         let mut to = Point::new(f.x + at.x - content.x, f.y + at.y - content.y);
         if bar > 0.0 {
-            let free: Vec<_> = monitors.iter().filter_map(|m| ffi::work_area(m.hmonitor())).collect();
+            let free: Vec<_> = monitors.iter().map(super::system::available).collect();
             to = popup::reachable(Rect::new(to.x, to.y, f.w, f.h), bar, &free);
         }
         self.move_content(Point::new(to.x + content.x - f.x, to.y + bar));
@@ -884,10 +1133,21 @@ impl Window for Win {
 
     fn set_title(&self, title: &str) {
         self.with(|w| w.set_title(title));
+        #[cfg(target_os = "linux")]
+        if let Some(a) = &*self.access.borrow() {
+            a.update(title);
+        }
     }
 
     fn set_state(&self, state: WindowState) {
-        self.with(|w| native_window::set_state(w, state));
+        self.with(|w| {
+            native_window::set_state(w, state);
+            #[cfg(target_os = "linux")]
+            if state != WindowState::Minimized && self.shown.get() && w.is_minimized() == Some(true) {
+                // Rune sends WM_CHANGE_STATE for iconifying only. Ask the WM to restore the window.
+                w.activate_x11_startup([1, 0, 0, 0, 0], &[]);
+            }
+        });
     }
 
     fn set_cursor(&self, cursor: CursorShape) {
@@ -897,6 +1157,11 @@ impl Window for Win {
     fn activate(&self) {
         self.with(|w| {
             if w.is_minimized() == Some(true) {
+                #[cfg(target_os = "linux")]
+                if w.activate_x11_startup([1, 0, 0, 0, 0], &[]) {
+                    return;
+                }
+                #[cfg(windows)]
                 w.set_minimized(false);
             }
             w.focus_window();
@@ -952,10 +1217,17 @@ impl Window for Win {
         }
     }
 
-    // Nobody asks for it yet.
-    fn set_accessibility(&self, _: Rc<AccessTree>) {}
+    fn set_accessibility(&self, _tree: Rc<AccessTree>) {
+        #[cfg(target_os = "linux")]
+        if let Some(a) = &*self.access.borrow() {
+            a.set(_tree, &self.with(RuneWindow::title).unwrap_or_default());
+        }
+    }
 
     fn start_drag(&self, drag: DragSpec) {
+        #[cfg(target_os = "linux")]
+        let started = self.local.start(drag);
+        #[cfg(windows)]
         let started = self.platform.upgrade().is_some_and(|p| p.window(self.id).is_some_and(|me| p.drag(&me, drag)));
         if !started {
             self.later(WindowEvent::DragFinished(0));
@@ -967,9 +1239,11 @@ impl Window for Win {
     }
 }
 
+#[cfg(windows)]
 /// Hears of what Rune's events leave out.
 struct Watch(Weak<RunePlatform>);
 
+#[cfg(windows)]
 impl Win32ResizeModalHook for Watch {
     fn around_message(&self, _: HWND, msg: u32, _: usize, _: isize, next: &mut Win32Next<'_>) -> isize {
         use dux_scene::AppEvent::{HintsChanged, ScreensChanged};
@@ -994,8 +1268,23 @@ impl Win32ResizeModalHook for Watch {
 
 fn make_surface(platform: &Rc<RunePlatform>, window: &Arc<RuneWindow>, transparent: bool) -> Result<Surface, String> {
     let size = window.inner_size();
-    let raw = platform.draw.with(|painter| {
-        painter.gpu.instance.create_surface(window.clone()).map_err(|e| format!("no surface: {e}"))
+    let (raw, alpha_mode) = platform.draw.with(|painter| {
+        let raw = painter.gpu.instance.create_surface(window.clone()).map_err(|e| format!("no surface: {e}"))?;
+        #[cfg(target_os = "linux")]
+        if !painter.gpu.adapter.is_surface_supported(&raw) {
+            return Err("Vulkan cannot present to this X11 display".to_owned());
+        }
+        use gpu::CompositeAlphaMode::{Opaque, PreMultiplied};
+        let alpha = if transparent { PreMultiplied } else { Opaque };
+        #[cfg(target_os = "linux")]
+        let alpha = if transparent {
+            // On X11 many drivers leave compositing to the window's visual.
+            let modes = raw.get_capabilities(&painter.gpu.adapter).alpha_modes;
+            [PreMultiplied, gpu::CompositeAlphaMode::Inherit].into_iter().find(|m| modes.contains(m)).unwrap_or(Opaque)
+        } else {
+            alpha
+        };
+        Ok::<_, String>((raw, alpha))
     })??;
     let config = gpu::SurfaceConfiguration {
         usage: gpu::TextureUsages::RENDER_ATTACHMENT,
@@ -1006,7 +1295,7 @@ fn make_surface(platform: &Rc<RunePlatform>, window: &Arc<RuneWindow>, transpare
         present_mode: gpu::PresentMode::Fifo,
         // Two images, as each frame waits for the one before.
         desired_maximum_frame_latency: 1,
-        alpha_mode: if transparent { gpu::CompositeAlphaMode::PreMultiplied } else { gpu::CompositeAlphaMode::Opaque },
+        alpha_mode,
         view_formats: Vec::new(),
     };
     Ok(Surface { raw, config, configured: false, kept: Kept::default(), made: platform.draw.times_lost() })

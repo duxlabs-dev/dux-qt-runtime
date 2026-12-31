@@ -18,7 +18,8 @@ surfaces = ["native", "dux-native/surfaces"]
 # Tells `tests/soak` what is alive. Linux only.
 census = ["dux-engine/census"]
 delegate-profile = ["dep:stats_alloc", "dux-quick/delegate-profile", "dux-rune/delegate-profile"]
-default = ["pdf", "multimedia"]
+default = ["pdf", "multimedia", "x11"]
+x11 = ["dux-rune/x11"]
 pdf = ["dep:dux-pdf"]
 multimedia = ["dep:dux-multimedia"]
 

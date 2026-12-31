@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use dux_rune::RunePlatform;
+use dux_rune::application_platform;
 use dux_scene::*;
 
 use super::spec::plain;
@@ -13,12 +13,14 @@ pub const QUIT: i32 = 7;
 
 /// Quits or panics in the first frame.
 pub fn run(panics: bool) -> i32 {
-    let platform = RunePlatform::new();
+    let platform = application_platform(Some("wayland;xcb"));
+    #[cfg(target_os = "linux")]
+    assert_eq!(platform.plugin_name(), "xcb");
     platform.clone().run(Box::new(Brief { platform, panics }))
 }
 
 struct Brief {
-    platform: Rc<RunePlatform>,
+    platform: Rc<dyn Platform>,
     panics: bool,
 }
 
@@ -38,7 +40,7 @@ impl App for Brief {
 }
 
 struct Ends {
-    platform: Rc<RunePlatform>,
+    platform: Rc<dyn Platform>,
     panics: bool,
 }
 

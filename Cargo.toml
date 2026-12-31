@@ -86,6 +86,8 @@ rune-unicode = { git = "https://github.com/anomalyco/rune", rev = "95b60a2342461
 rune-wayland = { git = "https://github.com/anomalyco/rune", rev = "95b60a23424614f93198503bffa669eb1bf9720c", default-features = false, features = ["kde-blur"] }
 rune-wgsl-gpu = { git = "https://github.com/anomalyco/rune", rev = "95b60a23424614f93198503bffa669eb1bf9720c" }
 rune-window = { git = "https://github.com/anomalyco/rune", rev = "95b60a23424614f93198503bffa669eb1bf9720c", default-features = false }
+rune-transfer = { git = "https://github.com/anomalyco/rune", rev = "95b60a23424614f93198503bffa669eb1bf9720c", default-features = false }
+rune-x11 = { git = "https://github.com/anomalyco/rune", rev = "95b60a23424614f93198503bffa669eb1bf9720c", default-features = false }
 bytemuck = { version = "1", default-features = false, features = ["derive"] }
 libloading = "0.8"
 scoped-tls = "1"

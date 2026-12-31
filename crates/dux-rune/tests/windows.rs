@@ -1,10 +1,10 @@
 //! Opens windows from inside callbacks, and on Windows uses one as a person would. It needs the main thread and shows
 //! windows on the screen, so it runs only with `DUX_TEST_WINDOWS=1`.
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", windows, all(target_os = "linux", feature = "x11")))]
 #[path = "common/callbacks.rs"]
 mod callbacks;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", windows, all(target_os = "linux", feature = "x11")))]
 #[path = "common/ends.rs"]
 mod ends;
 #[cfg(windows)]
@@ -12,19 +12,19 @@ mod ends;
 mod hands;
 #[path = "common/listed.rs"]
 mod listed;
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", windows, all(target_os = "linux", feature = "x11")))]
 #[path = "common/spec.rs"]
 mod spec;
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", windows, all(target_os = "linux", feature = "x11"))))]
 fn main() {
     if listed::listed("windows") {
         return;
     }
-    println!("skipped: for macOS and Windows; tests/wayland.rs is for Linux");
+    println!("skipped: requires macOS, Windows or the x11 feature");
 }
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", windows, all(target_os = "linux", feature = "x11")))]
 fn main() {
     if listed::listed("windows") {
         return;
@@ -50,7 +50,10 @@ fn main() {
     // In processes of their own, as each has only one loop. AppKit isn't done with its start by then.
     let ends = [("quit", ends::QUIT), ("panic", 101)].map(|(how, wanted)| {
         let test = std::env::current_exe().expect("this test");
-        let ended = std::process::Command::new(test).env(END, how).status().expect("another of it").code();
+        let mut child = std::process::Command::new(test);
+        #[cfg(target_os = "linux")]
+        child.env_remove("WAYLAND_SOCKET").env("WAYLAND_DISPLAY", "/dev/null/no-compositor");
+        let ended = child.env(END, how).status().expect("another of it").code();
         println!("a {how} in the first frame: {}", if ended == Some(wanted) { "ok" } else { "FAILED" });
         ended == Some(wanted)
     });
@@ -58,5 +61,5 @@ fn main() {
 }
 
 /// Has the test end in the first frame instead: `quit` or `panic`.
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", windows, all(target_os = "linux", feature = "x11")))]
 const END: &str = "DUX_TEST_END";

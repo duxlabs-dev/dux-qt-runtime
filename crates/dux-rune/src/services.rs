@@ -11,11 +11,8 @@ use dux_services::env::Env;
 use dux_services::log::Logger;
 use dux_services::portal::{Choose, FileRequest, Portal, PortalEvent};
 use dux_services::status_item::{MenuNode, Picture, StatusItem, StatusItemEvent, StatusItemSpec};
-use rune_wayland::xdg::foreign::zv2::client::zxdg_exported_v2::{self, ZxdgExportedV2};
-use rune_wayland::{Connection, Dispatch, QueueHandle};
 
-use super::link::State;
-use super::{Later, RunePlatform, activation, role};
+pub(crate) use rune_wayland::xdg::foreign::zv2::client::zxdg_exported_v2::ZxdgExportedV2;
 
 type Chosen = Box<dyn FnOnce(Option<Vec<PathBuf>>)>;
 
@@ -37,9 +34,16 @@ pub(crate) struct Services {
     next: Cell<u64>,
 }
 
-impl RunePlatform {
+pub(crate) trait Linux: dux_scene::Platform {
+    fn services(&self) -> &Services;
+    fn app_event(&self, e: AppEvent);
+    fn call(&self, f: Box<dyn FnOnce()>);
+    fn dialog_parent(&self, id: u64, parent: Option<u64>) -> (String, Option<ZxdgExportedV2>);
+    fn give_token(&self, _token: String) {}
+    fn warn(&self, what: &str);
+
     fn logger(&self) -> &Logger {
-        self.services.logger.get_or_init(|| {
+        self.services().logger.get_or_init(|| {
             let logger = Logger::new(&Env::current(), Default::default());
             logger.end_files();
             logger
@@ -47,19 +51,19 @@ impl RunePlatform {
     }
 
     fn portal(&self) -> &Portal {
-        self.services.portal.get_or_init(|| Portal::new(&Env::current(), self.logger(), self.wake.waker()))
+        self.services().portal.get_or_init(|| Portal::new(&Env::current(), self.logger(), self.waker()))
     }
 
     /// Unknown until the portal answers. The first call starts the watch.
-    pub(super) fn dark(&self) -> Option<bool> {
-        if !self.services.watched.replace(true) {
+    fn dark(&self) -> Option<bool> {
+        if !self.services().watched.replace(true) {
             self.portal().watch_dark();
         }
-        self.services.dark.get()
+        self.services().dark.get()
     }
 
-    pub(super) fn set_tray(&self, id: u64, icon: Option<TrayIcon>) {
-        let mut trays = self.services.trays.borrow_mut();
+    fn set_tray(&self, id: u64, icon: Option<TrayIcon>) {
+        let mut trays = self.services().trays.borrow_mut();
         let Some(icon) = icon else {
             trays.remove(&id);
             return;
@@ -74,15 +78,16 @@ impl RunePlatform {
         if let Some(shown) = trays.get(&id) {
             return shown.set(spec);
         }
-        trays.insert(id, StatusItem::new(spec, &Env::current(), self.logger(), self.wake.waker()));
+        trays.insert(id, StatusItem::new(spec, &Env::current(), self.logger(), self.waker()));
     }
 
-    pub(super) fn open_dialog(&self, mut spec: FileDialog, done: Chosen) {
+    fn open_dialog(&self, mut spec: FileDialog, done: Chosen) {
         // The portal starts with the first.
         let first = spec.filter.min(spec.filters.len());
         spec.filters.rotate_left(first);
-        let id = self.services.next.get();
-        self.services.next.set(id + 1);
+        let id = self.services().next.get();
+        self.services().next.set(id + 1);
+        let (parent, exported) = self.dialog_parent(id, spec.parent.map(|w| w.id()));
         let request = FileRequest {
             choose: match spec.kind {
                 FileDialogKind::Open => Choose::File,
@@ -91,53 +96,45 @@ impl RunePlatform {
                 FileDialogKind::Folder => Choose::Folder,
             },
             title: spec.title,
-            parent: String::new(),
+            parent,
             folder: spec.folder,
             name: spec.name,
             filters: spec.filters,
         };
-        // Only toplevels can be exported: anything else is a protocol error.
-        let toplevel = |w| role::chain(w).find(|w| w.top(|_| ()).is_some());
-        let given = spec.parent.and_then(|w| self.window(w.id())).and_then(toplevel);
-        let window = given.or_else(|| self.typed_into().and_then(toplevel));
-        let exported = self
-            .link()
-            .zip(window.and_then(|w| w.surface()))
-            .and_then(|(link, surface)| Some(link.exporter.as_ref()?.export_toplevel(&surface, &link.qh, id)));
         let waiting = if exported.is_some() {
             Some(request)
         } else {
             self.portal().choose_files(id, request);
             None
         };
-        self.services.dialogs.borrow_mut().insert(id, Dialog { done, waiting, exported });
+        self.services().dialogs.borrow_mut().insert(id, Dialog { done, waiting, exported });
     }
 
     fn dialog_exported(&self, id: u64, handle: &str) {
-        let waiting = self.services.dialogs.borrow_mut().get_mut(&id).and_then(|d| d.waiting.take());
+        let waiting = self.services().dialogs.borrow_mut().get_mut(&id).and_then(|d| d.waiting.take());
         if let Some(request) = waiting {
             self.portal().choose_files(id, FileRequest { parent: format!("wayland:{handle}"), ..request });
         }
     }
 
     /// Passes on what the services said since the last time.
-    pub(super) fn hear_services(&self) {
-        for event in self.services.portal.get().into_iter().flat_map(Portal::drain) {
+    fn hear_services(&self) {
+        for event in self.services().portal.get().into_iter().flat_map(Portal::drain) {
             match event {
-                PortalEvent::Dark(dark) if self.services.dark.replace(dark) != dark => {
+                PortalEvent::Dark(dark) if self.services().dark.replace(dark) != dark => {
                     self.app_event(AppEvent::ColorSchemeChanged);
                 }
                 PortalEvent::Dark(_) => {}
                 PortalEvent::Files(id, files) => {
-                    let Some(dialog) = self.services.dialogs.borrow_mut().remove(&id) else { continue };
+                    let Some(dialog) = self.services().dialogs.borrow_mut().remove(&id) else { continue };
                     if let Some(e) = dialog.exported {
                         e.destroy();
                     }
-                    self.later(Later::Call(Box::new(move || (dialog.done)(files))));
+                    self.call(Box::new(move || (dialog.done)(files)));
                 }
             }
         }
-        for (&id, icon) in &*self.services.trays.borrow() {
+        for (&id, icon) in &*self.services().trays.borrow() {
             for event in icon.drain() {
                 let event = match event {
                     StatusItemEvent::Activated => TrayEvent::Activated,
@@ -148,7 +145,7 @@ impl RunePlatform {
                         continue;
                     }
                     StatusItemEvent::ActivationToken(token) => {
-                        self.tokens.give(token);
+                        self.give_token(token);
                         continue;
                     }
                 };
@@ -158,54 +155,29 @@ impl RunePlatform {
     }
 
     /// As Qt, with the program that the desktop has for it.
-    pub(super) fn open_link(&self, url: &str) -> bool {
+    fn open_link(&self, url: &str) -> bool {
         const OPENER: &str = "xdg-open";
         let path = std::env::var_os("PATH").unwrap_or_default();
         let Some(program) = std::env::split_paths(&path).map(|d| d.join(OPENER)).find(|p| p.is_file()) else {
-            self.complain(&format!("can't open links without {OPENER}"));
+            self.warn(&format!("can't open links without {OPENER}"));
             return false;
         };
         let mut command = Command::new(program);
         command.arg(encoded(url)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
-        activation::token(
-            self,
-            Box::new(move |token| {
-                match token {
-                    Some(token) => command.env("XDG_ACTIVATION_TOKEN", token),
-                    // Ours was for us.
-                    None => command.env_remove("XDG_ACTIVATION_TOKEN"),
-                };
-                // Somebody has to wait for it, or it stays around as a zombie.
-                std::thread::spawn(move || {
-                    if let Err(e) = command.status() {
-                        eprintln!("dux-rune: can't open a link with {OPENER}: {e}");
-                    }
-                });
-            }),
-        );
+        self.activation_token(Box::new(move |token| {
+            match token {
+                Some(token) => command.env("XDG_ACTIVATION_TOKEN", token),
+                // Ours was for us.
+                None => command.env_remove("XDG_ACTIVATION_TOKEN"),
+            };
+            // Somebody has to wait for it, or it stays around as a zombie.
+            std::thread::spawn(move || {
+                if let Err(e) = command.status() {
+                    eprintln!("dux-rune: can't open a link with {OPENER}: {e}");
+                }
+            });
+        }));
         true
-    }
-
-    pub(super) fn ring(&self) {
-        let surface = self.typed_into().and_then(|w| w.surface());
-        if let Some(bell) = self.link().as_ref().and_then(|l| l.bell.as_ref()) {
-            bell.ring(surface.as_ref());
-        }
-    }
-}
-
-impl Dispatch<ZxdgExportedV2, u64> for State {
-    fn event(
-        state: &mut Self,
-        _: &ZxdgExportedV2,
-        event: zxdg_exported_v2::Event,
-        dialog: &u64,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let zxdg_exported_v2::Event::Handle { handle } = event {
-            state.platform.dialog_exported(*dialog, &handle);
-        }
     }
 }
 

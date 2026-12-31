@@ -1,7 +1,9 @@
 # Linux installation
 
 Run these commands from the repository root with rustup and a system linker
-installed. To run a graphical config you'll need Wayland and a Vulkan driver.
+installed. Graphical configs need a Vulkan driver and either Wayland or X11.
+For X11, install libxcb and libxkbcommon-x11. Layer surfaces and session
+locks require Wayland.
 
 ## CLI
 
