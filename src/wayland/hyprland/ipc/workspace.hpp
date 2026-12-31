@@ -35,6 +35,8 @@ public:
 		case Normal: return "Normal";
 		case Special: return "Special";
 		}
+
+		return {};
 	}
 };
 
