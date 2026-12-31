@@ -81,6 +81,12 @@ pub fn register_with_style(e: &dux_engine::Engine, style: Style) {
     // name wins even when the Controls import appears later in the document.
     e.module("QtQuick.Controls").unwrap().indirect.set(true);
     style::documents(e, style);
+    e.register_embedded(
+        "QtQuick.Controls.FluentWinUI3",
+        "TextField",
+        "qrc:/controls/FluentWinUI3/TextField.qml",
+        include_str!("../qml/FluentWinUI3/TextField.qml"),
+    );
     for uri in [Style::Basic.uri(), "QtQuick.Controls"] {
         if uri == "QtQuick.Controls" && style != Style::Basic {
             continue;

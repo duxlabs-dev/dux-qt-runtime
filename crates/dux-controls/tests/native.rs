@@ -517,6 +517,15 @@ fn icon_binding_copies_fields_and_tracks_changes() {
 }
 
 #[test]
+fn fluent_field_overrides_the_implicit_style() {
+    let e = engine("import QtQuick.Controls.FluentWinUI3\nimport QtQuick.Controls\nTextField { text: 'abc' }");
+    let field = make(&e);
+    let metric = |name| field.get_named(name).unwrap().number();
+    assert_eq!((metric("implicitWidth"), metric("implicitHeight")), (160., 30.));
+    assert_eq!((metric("leftPadding"), metric("topPadding")), (12., 5.));
+}
+
+#[test]
 fn explicit_types_precede_the_implicit_controls_style() {
     // Qt 6.12.1 resolves the indirect style after direct imports, in either order.
     for (imports, expected) in [
