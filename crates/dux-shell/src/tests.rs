@@ -17,11 +17,14 @@ pub(super) fn qml(text: &str) -> Obj {
     reload(&o, None);
     o
 }
+pub(super) fn source(text: &str) -> Source {
+    Source(format!("import QtQuick\nimport Quickshell\n{text}"))
+}
 fn make(text: &str) -> Obj {
     make_with(text, None)
 }
 fn make_with(text: &str, desktop: Option<LazyEntries>) -> Obj {
-    let e = Engine::new(Source(format!("import QtQuick\nimport Quickshell\n{text}")));
+    let e = Engine::new(source(text));
     dux_quick::register(&e);
     register(&e);
     e.provide(Rc::new(ShellConfig {

@@ -539,11 +539,11 @@ ShellRoot {
     for (from, names) in (0..).step_by(200).zip(names.chunks(200)) {
         let answer = ask(&["icons", &from.to_string()], names.len());
         for (name, theirs) in names.iter().zip(answer.split('\n')) {
-            let ours = index.file(name).unwrap_or("");
+            let ours = index.file(name).unwrap_or_default();
             found += usize::from(!ours.is_empty());
             // A file reached by two paths of the same rank is a tie, which the C++ side leaves to the file system.
             let real = |path: &str| std::fs::canonicalize(path).ok();
-            assert!(ours == theirs || real(ours) == real(theirs), "{name}: {ours} is not {theirs}");
+            assert!(ours == theirs || real(&ours) == real(theirs), "{name}: {ours} is not {theirs}");
         }
     }
     assert!(found > 100, "only {found} icons are installed");

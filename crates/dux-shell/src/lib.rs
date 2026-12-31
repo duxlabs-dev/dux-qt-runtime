@@ -365,7 +365,10 @@ fn path(o: &Obj, s: Slot, a: &[Value]) -> Result<Value, Error> {
 }
 fn icon_file(o: &Obj, name: &str) -> String {
     desktop::follow_for_icons(o.engine());
-    config(o).icons.as_ref().and_then(|i| i.borrow_mut().file(name).map(str::to_owned)).unwrap_or_default()
+    // A binding that only asks for a file would keep the answer from before the index.
+    o.get(global::INDEX);
+    o.engine().track(o, global::INDEX);
+    config(o).icons.as_ref().and_then(|i| i.borrow_mut().file(name)).unwrap_or_default()
 }
 fn coeff(a: &[Value]) -> Result<Value, Error> {
     let [k, d, m, t] = std::array::from_fn(|i| arg(a, i).number());
@@ -417,7 +420,6 @@ impl Native for Global {
             let i = i.borrow();
             o.set_quiet(THEME, i.theme());
             o.set_quiet(REV, i.theme_revision());
-            o.set_quiet(INDEX, i.revision())
         }
         icon::install(o.engine(), &c.env, &o.string(THEME), c.platform.as_deref());
         if let Some(p) = &c.platform {
@@ -471,6 +473,19 @@ impl Native for Global {
         }
         if c.icons.is_some() {
             o.engine().on_poll(poll_icons)
+        }
+    }
+    fn complete(&self, o: &Obj) {
+        // Most programs that set a theme never ask for its files, so the first reader or handler starts the index. Not
+        // before this, as completion makes all that is delayed.
+        if let Some(i) = &config(o).icons {
+            let (weak, i) = (o.downgrade(), i.clone());
+            o.delay(global::INDEX, move || {
+                i.borrow_mut().watch();
+                if let Some(o) = weak.upgrade() {
+                    o.set_quiet(global::INDEX, i.borrow().revision())
+                }
+            });
         }
     }
     fn changed(&self, o: &Obj, s: Slot, _: &Value) {

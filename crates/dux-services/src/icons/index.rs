@@ -1,9 +1,13 @@
 //! The best file for each icon name of the theme, its parents, hicolor and the loose directories. Scanned on another
-//! thread, so that lookups never touch the disk.
+//! thread, so that lookups never touch the disk, and kept in the cache for the next start.
 //!
 //! Ported from src/core/icontheme.cpp of dux-qt-runtime (LGPL-3.0-only).
 
-use std::collections::{HashMap, VecDeque};
+mod kept;
+mod table;
+mod walk;
+
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,6 +22,9 @@ use crate::log::{Category, Level, Logger};
 use crate::qt::path::to_string;
 use crate::qt::text::quote;
 use crate::service::{EventSender, channel};
+
+use table::{Extension, Table};
+use walk::{Root, Walk};
 
 const ICON_THEME: Category = Category::new("quickshell.icontheme", Level::Warning);
 
@@ -38,13 +45,9 @@ const PREFERRED_RASTER_SIZE: i64 = 384;
 const LARGEST_RANKED_SIZE: i64 = 16_384;
 /// Bounds size times scale.
 const LARGEST_SEGMENT_NUMBER: i64 = 65_536;
-/// Directories that link to each other are reachable by a factorial number of paths.
-const MAX_WALKS_PER_LINK_TARGET: u32 = 32;
 const RESCAN_DELAY: Duration = Duration::from_secs(2);
 /// Application directories can change every few seconds without any icon changing.
 const UNCHANGED_RESCAN_DELAY: Duration = Duration::from_secs(30);
-
-type Files = HashMap<Box<str>, Box<str>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -61,7 +64,7 @@ enum Message {
     Theme(String, u64),
     ApplicationsChanged,
     /// A scan has ended, with nothing if it was cancelled.
-    Scanned(u64, Option<Files>),
+    Scanned(u64, Option<Table>),
 }
 
 /// The icon theme and the index of its files, as of the last [`drain`](Self::drain).
@@ -69,19 +72,24 @@ pub struct IconThemeIndex {
     env: Env,
     logger: Logger,
     waker: Waker,
+    build: &'static str,
+    trim: fn(),
     system_theme: String,
     /// Hides the system's.
     own_theme: String,
     theme_revision: i32,
+    /// Somebody set the theme, so there is to be an index once [`watched`](Self::watch).
+    set: bool,
+    watched: bool,
     worker: Option<Worker>,
-    files: Arc<Files>,
+    files: Arc<Table>,
     revision: i32,
     events: VecDeque<Event>,
 }
 
 struct Worker {
     messages: Mailbox<Message>,
-    scans: Receiver<(u64, Arc<Files>)>,
+    scans: Receiver<(u64, Arc<Table>)>,
     theme: String,
     /// Counts the changes of the theme. A scan of an older one stops.
     current: Arc<AtomicU64>,
@@ -94,21 +102,38 @@ impl Drop for Worker {
 }
 
 impl IconThemeIndex {
-    /// Nothing is scanned before the first [`file`](Self::file) or [`set_theme`](Self::set_theme). `system_theme` is
-    /// the theme of the desktop.
+    /// Nothing is scanned before the first [`file`](Self::file), or the first [`set_theme`](Self::set_theme) and
+    /// [`watch`](Self::watch). `system_theme` is the theme of the desktop.
     pub fn start(env: &Env, system_theme: &str, logger: &Logger, waker: Waker) -> Self {
         Self {
             env: env.clone(),
             logger: logger.clone(),
             waker,
+            build: "",
+            trim: || {},
             system_theme: system_theme.into(),
             own_theme: String::new(),
             theme_revision: 0,
+            set: false,
+            watched: false,
             worker: None,
             files: Arc::default(),
             revision: 0,
             events: VecDeque::new(),
         }
+    }
+
+    /// Names the build of the program. It doesn't use what another one kept, as that may prefer other files.
+    pub fn of_build(mut self, build: &'static str) -> Self {
+        self.build = build;
+        self
+    }
+
+    /// Runs this on the thread of a scan that walked directories, once it is done. The allocator would keep the memory
+    /// that a walk used: 10 MB with Papirus-Dark.
+    pub fn trim_with(mut self, trim: fn()) -> Self {
+        self.trim = trim;
+        self
     }
 
     pub fn theme(&self) -> &str {
@@ -130,21 +155,37 @@ impl IconThemeIndex {
         let previous = self.theme().to_owned();
         theme.clone_into(&mut self.own_theme);
         self.announce(&previous);
-        self.index();
+        self.set = true;
+        if self.watched || self.worker.is_some() {
+            self.index();
+        }
+    }
+
+    /// Somebody reads [`revision`](Self::revision). Until then nobody can tell that a theme that was set has no index.
+    pub fn watch(&mut self) {
+        self.watched = true;
+        if self.set && self.worker.is_none() {
+            self.index();
+        }
     }
 
     /// The best file of an icon. Starts the index on first use, and finds nothing until its scan is done.
-    pub fn file(&mut self, icon: &str) -> Option<&str> {
+    pub fn file(&mut self, icon: &str) -> Option<String> {
         if self.worker.is_none() {
             self.index();
         }
-        self.files.get(icon).map(AsRef::as_ref)
+        self.files.path(icon)
     }
 
     /// Installing an application usually installs its icons, so call this when the desktop entries change.
-    pub fn applications_changed(&self) {
+    pub fn applications_changed(&mut self) {
+        // Its events also tell of new icons those who only set the theme.
+        let first = self.set && self.worker.is_none();
+        if first {
+            self.index();
+        }
         // The first index is still scanning when the desktop entries first load.
-        if self.revision != 0
+        if (first || self.revision != 0)
             && let Some(worker) = &self.worker
         {
             _ = worker.messages.send(Message::ApplicationsChanged);
@@ -191,9 +232,12 @@ impl IconThemeIndex {
         let (results, scans) = channel(self.waker.clone());
         let current = Arc::new(AtomicU64::new(0));
         let (env, logger, latest) = (self.env.clone(), self.logger.clone(), current.clone());
+        let (build, trim) = (self.build, self.trim);
         let started = self.env.io().mailbox(move |messages, own| Scans {
             env,
             logger,
+            build,
+            trim,
             latest,
             messages,
             own,
@@ -219,13 +263,15 @@ impl IconThemeIndex {
 struct Scans {
     env: Env,
     logger: Logger,
+    build: &'static str,
+    trim: fn(),
     latest: Arc<AtomicU64>,
     messages: Receiver<Message>,
     own: WeakMailbox<Message>,
-    results: EventSender<(u64, Arc<Files>)>,
+    results: EventSender<(u64, Arc<Table>)>,
     theme: String,
     number: u64,
-    last: Option<Arc<Files>>,
+    last: Option<Arc<Table>>,
     unchanged_until: Instant,
     due: Option<Instant>,
     scanning: bool,
@@ -269,9 +315,17 @@ impl Scans {
         let theme = self.theme.clone();
         log!(self.logger, ICON_THEME, Debug, "Scanning icon theme {}", quote(&theme));
         let (env, latest, number, own) = (self.env.clone(), self.latest.clone(), self.number, self.own.clone());
+        let (logger, build, trim) = (self.logger.clone(), self.build, self.trim);
         let scan = move || {
-            let files = scan_theme(&env, &theme, &|| latest.load(Ordering::Acquire) != number);
-            own.send(Message::Scanned(number, files));
+            let cancelled = || latest.load(Ordering::Acquire) != number;
+            let done = |files| _ = own.send(Message::Scanned(number, files));
+            let scanned = scan_theme(&env, build, &theme, &cancelled, done);
+            if let Err(error) = scanned.saved {
+                log!(logger, ICON_THEME, Debug, "The index of {} is not kept: {error}", quote(&theme));
+            }
+            if scanned.walked {
+                trim();
+            }
         };
         match std::thread::Builder::new().name("icon-index".into()).spawn(scan) {
             Ok(_) => self.scanning = true,
@@ -279,7 +333,7 @@ impl Scans {
         }
     }
 
-    fn found(&mut self, files: Files) {
+    fn found(&mut self, files: Table) {
         if self.last.as_deref() == Some(&files) {
             self.unchanged_until = Instant::now() + UNCHANGED_RESCAN_DELAY;
             return;
@@ -298,18 +352,68 @@ struct ScanDirs {
     loose: Vec<String>,
 }
 
-/// Nothing if it was cancelled.
-fn scan_theme(env: &Env, theme: &str, cancelled: &dyn Fn() -> bool) -> Option<Files> {
+struct Scanned {
+    /// Whether any directory was, which takes many small allocations.
+    walked: bool,
+    /// Whether what was found could be kept.
+    saved: std::io::Result<()>,
+}
+
+/// Walks those directories that something has changed in since they were last. `done` gets the files before they are
+/// kept, as a disk can be slow, and nothing if the scan was cancelled.
+fn scan_theme(
+    env: &Env,
+    build: &str,
+    theme: &str,
+    cancelled: &dyn Fn() -> bool,
+    done: impl FnOnce(Option<Table>),
+) -> Scanned {
     let dirs = ScanDirs::new(env, theme);
-    let mut scan =
-        Scan { dirs: &dirs, cancelled, found: HashMap::new(), ancestors: Vec::new(), link_walks: HashMap::new() };
-    for (roots, recursive) in [(&dirs.search, true), (&dirs.loose, false)] {
-        for root in roots {
-            scan.link_walks.clear();
-            scan.directory(root, root.len(), recursive, false);
-        }
+    let roots: Vec<(&str, bool)> = dirs.roots().collect();
+    let (cache, key) = (env.app_cache(), kept::Key { build, roots: &roots });
+    let (kept, dependencies) = kept::read(&cache, &key);
+    let mut walk = Walk::new(&dirs, cancelled, dependencies);
+    let (mut walked, mut news) = (false, false);
+    let mut found = Vec::new();
+    for (&(root, recursive), kept) in roots.iter().zip(kept) {
+        found.push(kept.unwrap_or_else(|| {
+            let root = walk.root(root, recursive);
+            walked = true;
+            news |= root.certain;
+            root
+        }));
     }
-    (!cancelled()).then(|| scan.found.into_iter().map(|(name, (_, path))| (name, path)).collect())
+    if cancelled() {
+        done(None);
+        return Scanned { walked, saved: Ok(()) };
+    }
+    done(Some(merge(&dirs, &found)));
+    let saved = if news { kept::write(&cache, &key, &found, &walk.dependencies) } else { Ok(()) };
+    Scanned { walked, saved }
+}
+
+/// The best file of all roots for each name, the first one of those that tie.
+fn merge(dirs: &ScanDirs, found: &[Root]) -> Table {
+    let tables: Vec<_> = dirs.roots().zip(found).map(|((root, _), found)| (root, &found.files)).collect();
+    let scores: Vec<Vec<DirectoryScores>> = tables
+        .iter()
+        .map(|(root, table)| table.parts().0.iter().map(|dir| DirectoryScores::new(dirs, dir, root)).collect())
+        .collect();
+    let mut all: Vec<(&str, usize, usize)> = Vec::with_capacity(tables.iter().map(|(_, table)| table.len()).sum());
+    for (number, (_, table)) in tables.iter().enumerate() {
+        all.extend((0..table.len()).map(|at| (table.name(at), number, at)));
+    }
+    all.sort_by_key(|&(name, ..)| name);
+    let score = |&&(name, number, at): &&(&str, usize, usize)| {
+        let file = tables[number].1.file(at).1;
+        scores[number][file.dir as usize].of(name, file.extension)
+    };
+    Table::new(all.chunk_by(|a, b| a.0 == b.0).map(|same| {
+        let best = same.iter().reduce(|best, next| if score(&next) > score(&best) { next } else { best });
+        let &(name, number, at) = best.unwrap();
+        let (dir, file) = tables[number].1.file(at);
+        (name, (number, file.dir), dir, file.extension)
+    }))
 }
 
 fn inherited_themes(index: &Path) -> Vec<String> {
@@ -333,6 +437,12 @@ impl ScanDirs {
             push_new(&mut loose, format!("{dir}/pixmaps"));
         }
         Self { search: theme_dirs(theme, &bases), loose }
+    }
+
+    /// In the order of their scan, and whether the directories in them are part of it.
+    fn roots(&self) -> impl Iterator<Item = (&str, bool)> {
+        let search = self.search.iter().map(|dir| (&**dir, true));
+        search.chain(self.loose.iter().map(|dir| (&**dir, false)))
     }
 
     /// The position of the scan directory that holds a directory.
@@ -402,28 +512,43 @@ struct DirectoryScores {
     preferred_png: bool,
 }
 
-/// Application icons win over other contexts, then earlier themes, then preferred PNGs, then scalable and large sizes.
-/// `folder` is the part of the directory below its root.
-fn directory_scores(chain_score: i64, folder: &str) -> DirectoryScores {
-    let contexts = ["/places/", "/devices/", "/mimetypes/", "/status/", "/actions/"];
-    let score = chain_score
-        + match () {
-            () if folder.contains("/apps/") => APPLICATION_SCORE,
-            () if folder.contains("/categories/") => CATEGORY_SCORE,
-            () if contexts.iter().any(|c| folder.contains(c)) => CONTEXT_SCORE,
-            () => 0,
+impl DirectoryScores {
+    /// Of a directory below a root, with a slash at its end. Application icons win over other contexts, then earlier
+    /// themes, then preferred PNGs, then scalable and large sizes.
+    fn new(dirs: &ScanDirs, directory: &str, root: &str) -> Self {
+        let count = dirs.search.len() + dirs.loose.len();
+        let chain_score = (count - dirs.chain_index(directory)).min(99) as i64 * CHAIN_SCORE;
+        let folder = &directory[root.len()..];
+        let contexts = ["/places/", "/devices/", "/mimetypes/", "/status/", "/actions/"];
+        let score = chain_score
+            + match () {
+                () if folder.contains("/apps/") => APPLICATION_SCORE,
+                () if folder.contains("/categories/") => CATEGORY_SCORE,
+                () if contexts.iter().any(|c| folder.contains(c)) => CONTEXT_SCORE,
+                () => 0,
+            };
+        if folder.contains("/scalable/") {
+            let score = score + SCALABLE_SCORE;
+            return Self { raster: score, vector: score, preferred_png: false };
+        }
+        let Some((size, scale)) = folder.split('/').find_map(segment_size) else {
+            return Self { raster: score, vector: score, preferred_png: false };
         };
-    if folder.contains("/scalable/") {
-        let score = score + SCALABLE_SCORE;
-        return DirectoryScores { raster: score, vector: score, preferred_png: false };
+        Self {
+            raster: score + size_score(size * scale),
+            vector: score + size_score(size),
+            preferred_png: size * scale >= PREFERRED_RASTER_SIZE && !folder.contains("/symbolic/"),
+        }
     }
-    let Some((size, scale)) = folder.split('/').find_map(segment_size) else {
-        return DirectoryScores { raster: score, vector: score, preferred_png: false };
-    };
-    DirectoryScores {
-        raster: score + size_score(size * scale),
-        vector: score + size_score(size),
-        preferred_png: size * scale >= PREFERRED_RASTER_SIZE && !folder.contains("/symbolic/"),
+
+    fn of(&self, name: &str, extension: Extension) -> i64 {
+        match extension {
+            // Wins ties: some callers only read plain SVG.
+            Extension::Svg => self.vector + SVG_SCORE + PLAIN_SVG_SCORE,
+            Extension::Svgz => self.vector + SVG_SCORE,
+            Extension::Png if self.preferred_png && !is_symbolic(name) => self.raster + PREFERRED_PNG_SCORE,
+            Extension::Png | Extension::Xpm => self.raster,
+        }
     }
 }
 
@@ -431,95 +556,5 @@ fn is_symbolic(name: &str) -> bool {
     ["-symbolic", "-symbolic-rtl", "-symbolic-ltr", ".symbolic"].iter().any(|end| name.ends_with(end))
 }
 
-/// Walks directories much like `find -L` does: links are followed, so a directory is scanned under the paths that
-/// reach it, up to a limit, and one that contains itself is skipped.
-struct Scan<'a> {
-    dirs: &'a ScanDirs,
-    cancelled: &'a dyn Fn() -> bool,
-    /// The score and path of the best file for each name.
-    found: HashMap<Box<str>, (i64, Box<str>)>,
-    ancestors: Vec<PathBuf>,
-    link_walks: HashMap<PathBuf, u32>,
-}
-
-impl Scan<'_> {
-    fn directory(&mut self, path: &str, root_end: usize, recursive: bool, linked: bool) {
-        if (self.cancelled)() {
-            return;
-        }
-        let Ok(canonical) = Path::new(path).canonicalize() else { return };
-        if self.ancestors.contains(&canonical) {
-            return;
-        }
-        if linked {
-            let walks = self.link_walks.entry(canonical.clone()).or_default();
-            *walks += 1;
-            if *walks > MAX_WALKS_PER_LINK_TARGET {
-                return;
-            }
-        }
-        self.ancestors.push(canonical);
-
-        let count = self.dirs.search.len() + self.dirs.loose.len();
-        let directory = format!("{path}/");
-        let chain = (count - self.dirs.chain_index(&directory)).min(99) as i64 * CHAIN_SCORE;
-        let scores = directory_scores(chain, &directory[root_end..]);
-
-        let mut entries = Vec::new();
-        let mut has_dirs = false;
-        for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
-            let Ok(name) = entry.file_name().into_string() else { continue };
-            let Ok(kind) = entry.file_type() else { continue };
-            let linked = kind.is_symlink();
-            let kind = if linked {
-                let Ok(meta) = std::fs::metadata(entry.path()) else { continue };
-                meta.file_type()
-            } else {
-                kind
-            };
-            if kind.is_dir() && recursive {
-                has_dirs = true;
-                entries.push((name, Some(linked)));
-            } else if kind.is_file() {
-                entries.push((name, None));
-            }
-        }
-        // Only sibling directories and loose PNG/XPM pairs can tie. Within a
-        // theme directory the file extensions always have distinct scores.
-        if has_dirs || !recursive {
-            entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        }
-        for (name, subdir) in entries {
-            if let Some(linked) = subdir {
-                self.directory(&format!("{directory}{name}"), root_end, recursive, linked);
-            } else {
-                self.add_file(&directory, &name, scores, recursive);
-            }
-        }
-        self.ancestors.pop();
-    }
-
-    fn add_file(&mut self, directory: &str, file: &str, scores: DirectoryScores, themed: bool) {
-        let Some((name, extension)) = file.rsplit_once('.').filter(|(name, _)| !name.is_empty()) else { return };
-        if !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-')) {
-            return;
-        }
-        let score = match extension {
-            // Wins ties: some callers only read plain SVG.
-            "svg" => scores.vector + SVG_SCORE + PLAIN_SVG_SCORE,
-            "svgz" => scores.vector + SVG_SCORE,
-            "png" if scores.preferred_png && !is_symbolic(name) => scores.raster + PREFERRED_PNG_SCORE,
-            "png" => scores.raster,
-            "xpm" if !themed => scores.raster,
-            _ => return,
-        };
-        let path = || [directory, file].concat().into_boxed_str();
-        match self.found.get_mut(name) {
-            Some(best) if score > best.0 => *best = (score, path()),
-            Some(_) => {}
-            None => {
-                self.found.insert(name.into(), (score, path()));
-            }
-        }
-    }
-}
+#[cfg(all(test, unix))]
+mod tests;

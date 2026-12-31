@@ -119,7 +119,9 @@ pub fn launch(request: LaunchRequest, env: &Env, mut app: crate::App) -> i32 {
     if cfg!(target_os = "linux") && theme.is_empty() {
         theme = "Adwaita";
     }
-    let icons = IconThemeIndex::start(&launch.env, theme, &logger, wake.clone());
+    let icons = IconThemeIndex::start(&launch.env, theme, &logger, wake.clone()).of_build(env!("DUX_BUILD"));
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    let icons = icons.trim_with(crate::heap::trim);
     let watch = Watch::new(launch.env.io(), wake.clone(), &logger);
     // Reading them takes a while, and many configs never ask.
     let ahead = Arc::new(Ahead::new(&launch.env, &logger, wake.clone(), hands));

@@ -120,7 +120,7 @@ fn ranks_files() {
     assert_eq!(setup.scanned(&mut index), [Event::RevisionChanged]);
     for (icon, files, best) in cases {
         let expected = Path::new(&setup.path(&format!("{theme}{}", files[best]))).canonicalize().unwrap();
-        assert_eq!(index.file(icon).map(Path::new), Some(&*expected), "{icon}");
+        assert_eq!(index.file(icon).as_deref().map(Path::new), Some(&*expected), "{icon}");
     }
     assert_eq!(index.file("not a name"), None);
     assert_eq!(index.file("themed"), None);
@@ -138,19 +138,19 @@ fn follows_the_theme() {
 
     index.file("icon");
     setup.scanned(&mut index);
-    assert_eq!(index.file("icon").map(Path::new), Some(Path::new(&file("b"))));
+    assert_eq!(index.file("icon").as_deref().map(Path::new), Some(Path::new(&file("b"))));
 
     index.set_theme("a");
     let all = [Event::ThemeChanged, Event::ThemeRevisionChanged, Event::RevisionChanged];
     assert_eq!(setup.scanned(&mut index), all);
-    assert_eq!(index.file("icon").map(Path::new), Some(Path::new(&file("a"))));
+    assert_eq!(index.file("icon").as_deref().map(Path::new), Some(Path::new(&file("a"))));
     assert_eq!((index.theme_revision(), index.revision()), (1, 2));
 
     index.set_theme("a");
     assert_eq!(index.drain().count(), 0);
     index.set_theme("child");
     setup.scanned(&mut index);
-    assert_eq!(index.file("icon").map(Path::new), Some(Path::new(&file("b"))));
+    assert_eq!(index.file("icon").as_deref().map(Path::new), Some(Path::new(&file("b"))));
     index.set_theme("");
     assert_eq!(index.theme(), "b");
 
@@ -159,7 +159,7 @@ fn follows_the_theme() {
         index.set_theme(theme);
     }
     setup.scanned(&mut index);
-    assert_eq!(index.file("icon").map(Path::new), Some(Path::new(&file("a"))));
+    assert_eq!(index.file("icon").as_deref().map(Path::new), Some(Path::new(&file("a"))));
     assert!(!setup.wakes.wait(Duration::from_millis(200)) || index.drain().count() == 0);
 }
 
@@ -168,6 +168,7 @@ fn rescans_for_new_applications() {
     let setup = Setup::new();
     setup.dir.write("icons/a/apps/one.svg", "");
     let mut index = setup.index("a");
+    index.watch();
     index.set_theme("a");
     // Too early to matter: the first scan is still to come.
     index.applications_changed();
@@ -176,6 +177,18 @@ fn rescans_for_new_applications() {
     index.applications_changed();
     assert_eq!(setup.scanned(&mut index), [Event::RevisionChanged]);
     assert!(index.file("two").is_some());
+}
+
+/// Programs that only set the theme draw the icons of new applications, too.
+#[test]
+fn new_applications_are_told_to_those_who_only_set_the_theme() {
+    let setup = Setup::new();
+    let mut index = setup.index("");
+    index.set_theme("a");
+    setup.dir.write("icons/a/apps/new.svg", "");
+    index.applications_changed();
+    assert!(setup.scanned(&mut index).contains(&Event::RevisionChanged));
+    assert!(index.file("new").is_some());
 }
 
 /// Without a bound this scan takes hours.

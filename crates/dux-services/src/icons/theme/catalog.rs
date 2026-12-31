@@ -12,24 +12,29 @@ use std::sync::Arc;
 // Most icons in a theme come in the same few sets of sizes.
 pub(super) struct Catalog(Vec<(u64, Arc<[u32]>)>);
 
-fn hash(value: impl Hash) -> u64 {
+pub(in crate::icons) fn hash(value: impl Hash) -> u64 {
     let mut h = DefaultHasher::new();
     value.hash(&mut h);
     h.finish()
+}
+
+/// Differs once an entry of the directory was added, removed or renamed.
+pub(in crate::icons) fn stamp_of(m: &fs::Metadata) -> io::Result<u64> {
+    let mut h = DefaultHasher::new();
+    m.modified()?.hash(&mut h);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        (m.dev(), m.ino(), m.ctime(), m.ctime_nsec()).hash(&mut h);
+    }
+    Ok(h.finish())
 }
 
 fn stamp(dirs: &[PathBuf]) -> io::Result<u64> {
     let mut h = DefaultHasher::new();
     for dir in dirs {
         match fs::metadata(dir) {
-            Ok(m) => {
-                m.modified()?.hash(&mut h);
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::MetadataExt;
-                    (m.dev(), m.ino(), m.ctime(), m.ctime_nsec()).hash(&mut h);
-                }
-            }
+            Ok(m) => stamp_of(&m)?.hash(&mut h),
             Err(e) if e.kind() == io::ErrorKind::NotFound => 0u8.hash(&mut h),
             Err(e) => return Err(e),
         }

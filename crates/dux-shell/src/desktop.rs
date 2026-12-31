@@ -122,7 +122,7 @@ fn poll(e: &Engine) {
     if followers.seen.replace(true)
         && let Some(i) = &c.icons
     {
-        i.borrow().applications_changed()
+        i.borrow_mut().applications_changed()
     }
     if let Some(o) = followers.entries.borrow().as_ref().and_then(|o| o.upgrade()) {
         e.later(move || {

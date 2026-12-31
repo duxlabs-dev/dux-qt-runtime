@@ -1,6 +1,6 @@
 //! Icon lookup by name and size, after the icon theme specification and the way Qt applies it.
 
-mod catalog;
+pub(super) mod catalog;
 use catalog::Catalog;
 
 use std::collections::{BTreeMap, HashMap};

@@ -176,3 +176,38 @@ fn theme_available_before_file_index() {
     assert!(has(o.engine(), "row-other"));
     o.destroy();
 }
+
+/// A binding, or a handler alone, hears of the index of a theme that was only set.
+#[test]
+fn whoever_follows_the_index_hears_of_it() {
+    use dux_services::{icons::IconThemeIndex, log::Logger};
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("icons/Test/48")).unwrap();
+    std::fs::write(dir.path().join("icons/Test/48/row.svg"), "<svg/>").unwrap();
+    let root = dir.path().to_str().unwrap();
+    let env = Env::default().with("HOME", root).with("USERPROFILE", root).with("XDG_DATA_DIRS", root);
+    for follow in [
+        "property bool found: Quickshell.iconFile('row') !== ''",
+        "property bool found: Quickshell.iconIndexRevision > 0 && Quickshell.iconFile('row') !== ''",
+        "property bool found; property var c: Connections { target: Quickshell; \
+         function onIconIndexRevisionChanged() { found = Quickshell.iconFile('row') !== '' } }",
+    ] {
+        let set = "Component.onCompleted: Quickshell.iconTheme = 'Test'";
+        let e = Engine::new(super::tests::source(&format!("QtObject {{ {follow}\n{set} }}")));
+        dux_quick::register(&e);
+        super::register(&e);
+        let icons = IconThemeIndex::start(&env, "", &Logger::default(), dux_services::service::noop_waker());
+        let icons = Some(Rc::new(RefCell::new(icons)));
+        e.provide(Rc::new(super::ShellConfig { env: env.clone(), icons, ..Default::default() }));
+        e.on_warning(|e| panic!("{e}"));
+        let o = e.create("file:///tmp/Test.qml").unwrap_or_else(|es| panic!("{es:?}"));
+        let start = Instant::now();
+        while !o.get_named("found").unwrap().truthy() {
+            assert!(start.elapsed() < Duration::from_secs(10), "{follow}");
+            e.poll();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        o.destroy();
+    }
+}
