@@ -4,9 +4,12 @@ use dux_engine::{
     Atom, Making, WeakObj,
     atom::known,
     builtin,
+    js::Writes,
     model::{Change, Model, Watcher, Watchers},
     models::item_model::{self, ITEM_MODEL},
 };
+use rustc_hash::FxHashMap;
+use std::collections::VecDeque;
 pub fn register(e: &Engine) {
     e.register(
         "Quickshell",
@@ -65,42 +68,82 @@ class! {
         }
     }
 }
-/// Moves consume a contiguous range of the old suffix. The remaining
+const NONE: u32 = u32::MAX;
+/// Of a short list and a long one, so many pairs are worth an index.
+const MANY: usize = 200;
+/// The rows that are left of both lists, by hash. Moves consume a contiguous range of the old suffix. The remaining
 /// original indices are always sorted, even after inserts and moves.
 struct Candidates {
-    live: Vec<usize>,
+    live: VecDeque<u32>,
     old: Buckets,
     new: Buckets,
     start: usize,
+    /// Whether code wrote to JavaScript objects since.
+    writes: Writes,
 }
+/// Lists of the rows with the same hash, linked in order.
 struct Buckets {
-    hashes: Vec<u64>,
-    positions: std::collections::HashMap<u64, Vec<usize>>,
+    /// The number of each row's bucket. Equal hashes have the same one in both lists.
+    of: Vec<u32>,
+    first: Vec<Cell<u32>>,
+    next: Vec<Cell<u32>>,
+}
+impl Buckets {
+    fn new(of: Vec<u32>, count: usize) -> Self {
+        let first = vec![Cell::new(NONE); count];
+        let next = vec![Cell::new(NONE); of.len()];
+        for (row, bucket) in of.iter().enumerate().rev() {
+            next[row].set(first[*bucket as usize].replace(row as u32));
+        }
+        Self { of, first, next }
+    }
+    /// The first row of a bucket that matches. `place` says where a row is now. One that is nowhere never comes back,
+    /// so it is unlinked: many equal rows would be passed over again and again.
+    fn find(
+        &self,
+        bucket: u32,
+        place: impl Fn(u32) -> Option<usize>,
+        mut matches: impl FnMut(usize) -> bool,
+    ) -> Option<usize> {
+        let mut link = &self.first[bucket as usize];
+        loop {
+            let row = link.get();
+            if row == NONE {
+                return None;
+            }
+            let next = &self.next[row as usize];
+            match place(row) {
+                None => link.set(next.get()),
+                Some(at) if matches(at) => return Some(at),
+                Some(_) => link = next,
+            }
+        }
+    }
 }
 impl Candidates {
-    fn build(same: &Comparison, rows: &[Value], new: &[Value], start: usize) -> Option<Self> {
+    fn build(same: &Comparison, rows: &[Value], new: &[Value], start: usize, flat: bool) -> Option<Self> {
         let js = same.engine.js();
         let key = same.key.map(|k| k.str());
-        let index = |values: &[Value]| {
-            let mut hashes = Vec::with_capacity(values.len());
-            let mut positions = std::collections::HashMap::<_, Vec<_>>::with_capacity(values.len());
-            for (i, row) in values.iter().enumerate() {
-                let hash = js.row_fingerprint(row, key)?;
-                hashes.push(hash);
-                positions.entry(hash).or_default().push(i);
-            }
-            Some(Buckets { hashes, positions })
+        let writes = js.watch_writes();
+        let mut buckets = FxHashMap::<u64, u32>::with_capacity_and_hasher(rows.len(), Default::default());
+        let mut sort = |values: &[Value]| {
+            let bucket = |row| {
+                let more = buckets.len() as u32;
+                Some(*buckets.entry(js.row_fingerprint(row, key, flat)?).or_insert(more))
+            };
+            values.iter().map(bucket).collect::<Option<Vec<_>>>()
         };
-        Some(Self { old: index(rows)?, new: index(new)?, start, live: (0..rows.len()).collect() })
+        let (old, new) = (sort(rows)?, sort(new)?);
+        let count = buckets.len();
+        let live = (0..rows.len() as u32).collect();
+        Some(Self { live, old: Buckets::new(old, count), new: Buckets::new(new, count), start, writes })
     }
-    fn find(&self, i: usize, mut matches: impl FnMut(usize) -> bool) -> Option<usize> {
-        let bucket = self.old.positions.get(&self.new.hashes[i - self.start])?;
-        bucket.iter().filter_map(|j| self.live.binary_search(j).ok()).find(|&j| matches(j))
+    fn find(&self, i: usize, matches: impl FnMut(usize) -> bool) -> Option<usize> {
+        self.old.find(self.new.of[i - self.start], |row| self.live.binary_search(&row).ok(), matches)
     }
-    fn wanted(&self, j: usize, from: usize, mut matches: impl FnMut(usize) -> bool) -> bool {
-        let Some(bucket) = self.new.positions.get(&self.old.hashes[self.live[j]]) else { return false };
-        let first = bucket.partition_point(|&i| i + self.start < from);
-        bucket[first..].iter().any(|&i| matches(i + self.start))
+    fn wanted(&self, j: usize, from: usize, matches: impl FnMut(usize) -> bool) -> bool {
+        let place = |row| Some(row as usize + self.start).filter(|i| *i >= from);
+        self.new.find(self.old.of[self.live[j] as usize], place, matches).is_some()
     }
 }
 struct Rows {
@@ -120,11 +163,18 @@ impl Rows {
             _ => Rc::default(),
         }
     }
-    fn step(&self, o: &Obj, c: Change, f: impl FnOnce(&mut Vec<Value>)) {
+    /// Makes a change that `f` applies to the rows, and tells of it. What `f` takes out stays until all have heard.
+    fn step<T>(&self, o: &Obj, c: Change, f: impl FnOnce(&mut Vec<Value>) -> T) {
         item_model::before(o, &c);
-        let mut rows = self.now().as_ref().clone();
-        f(&mut rows);
-        o.set_quiet(script::VALUES, Value::from(rows));
+        // Taken out, the list is only copied for somebody who kept it. Nobody looks in between.
+        let Value::Array(mut rows) = o.get(script::VALUES) else { return };
+        o.set_quiet(script::VALUES, Value::Undefined);
+        let list = Rc::make_mut(&mut rows);
+        let _gone = f(list);
+        if list.len() < list.capacity() / 4 {
+            list.shrink_to(list.len() * 2);
+        }
+        o.set_quiet(script::VALUES, Value::Array(rows));
         item_model::after(o, &c);
         self.watchers.tell(&c);
     }
@@ -136,6 +186,10 @@ impl Rows {
         let mut candidates: Option<Candidates> = None;
         let mut attempted = false;
         loop {
+            // A handler can end the model.
+            if o.is_destroyed() {
+                return changed;
+            }
             let before = at;
             let rows = self.now();
             while from < new.len() && at < rows.len() && same.holds(&new[from], &rows[at]) {
@@ -143,25 +197,33 @@ impl Rows {
                 from += 1;
             }
 
-            if from == new.len() {
-                if at < rows.len() {
-                    self.step(o, Change::Remove { at, count: rows.len() - at }, |rows| rows.truncate(at));
+            let (left, more) = (rows.len() - at, new.len() - from);
+            if more == 0 {
+                drop(rows);
+                if left > 0 {
+                    self.step(o, Change::Remove { at, count: left }, |rows| rows.drain(at..).collect::<Vec<_>>());
                     changed = true;
                 }
                 break;
             }
             changed = true;
-            if at == rows.len() {
-                let more = &new[from..];
-                self.step(o, Change::Insert { at, count: more.len() }, |rows| rows.extend_from_slice(more));
+            if left == 0 {
+                drop(rows);
+                self.step(o, Change::Insert { at, count: more }, |rows| rows.extend_from_slice(&new[from..]));
                 break;
+            }
+            let few = left.min(more) <= 10;
+            // Handlers and views can edit keys on either side.
+            if candidates.as_ref().is_some_and(|c| c.writes.any()) {
+                candidates = None;
+                attempted = false;
             }
             if let Some(c) = &mut candidates {
                 c.live.drain(..at - before);
-            } else if !attempted && rows.len() - at > 10 && new.len() - from > 10 {
+            } else if !attempted && (!few || left * more > MANY) {
                 // A getter or host object makes even the order of comparisons observable.
                 attempted = true;
-                candidates = Candidates::build(&same, &rows[at..], &new[from..], from);
+                candidates = Candidates::build(&same, &rows[at..], &new[from..], from, few);
             }
             let find = |i: usize| {
                 let matches = |j: usize| same.holds(&rows[at + j], &new[i]);
@@ -178,63 +240,54 @@ impl Rows {
                     None => (from..new.len()).any(matches),
                 }
             };
-            // A row signal can edit keys on either side, even in a handler
-            // that disconnects itself. Check before delivery and only rebuild
-            // if another mismatch needs the index.
-            let observed = |before, after| candidates.is_some() && (o.is_heard(before) || o.is_heard(after));
-            use item_model::item_model as signals;
-            let discard = match find(from) {
+            match find(from) {
                 // Rows that go would only be moved around.
                 Some(_) if !wanted(at) => {
-                    let heard = observed(signals::ROWS_ABOUT_TO_BE_REMOVED, signals::ROWS_REMOVED);
                     let count = (at..rows.len()).take_while(|&j| !wanted(j)).count();
                     if let Some(c) = &mut candidates {
                         c.live.drain(..count);
                     }
-                    self.step(o, Change::Remove { at, count }, |rows| drop(rows.drain(at..at + count)));
-                    heard
+                    drop(rows);
+                    let take = |rows: &mut Vec<_>| rows.drain(at..at + count).collect::<Vec<_>>();
+                    self.step(o, Change::Remove { at, count }, take);
                 }
                 Some(old) => {
-                    let heard = observed(signals::ROWS_ABOUT_TO_BE_MOVED, signals::ROWS_MOVED);
                     let count = rows[old..].iter().zip(&new[from..]).take_while(|(a, b)| same.holds(a, b)).count();
                     if let Some(c) = &mut candidates {
                         c.live.drain(old - at..old - at + count);
                     }
-                    self.step(o, Change::Move { from: old, to: at, count }, |rows| {
-                        rows[at..old + count].rotate_right(count);
-                    });
+                    drop(rows);
+                    let turn = |rows: &mut Vec<_>| rows[at..old + count].rotate_right(count);
+                    self.step(o, Change::Move { from: old, to: at, count }, turn);
                     at += count;
                     from += count;
-                    heard
                 }
                 None => {
-                    let heard = observed(signals::ROWS_ABOUT_TO_BE_INSERTED, signals::ROWS_INSERTED);
                     let count = (from..new.len()).take_while(|&i| find(i).is_none()).count();
                     let more = &new[from..from + count];
-                    self.step(o, Change::Insert { at, count }, |rows| {
-                        rows.splice(at..at, more.iter().cloned());
-                    });
+                    drop(rows);
+                    let put = |rows: &mut Vec<_>| drop(rows.splice(at..at, more.iter().cloned()));
+                    self.step(o, Change::Insert { at, count }, put);
                     at += count;
                     from += count;
-                    heard
                 }
-            };
-            if discard {
-                candidates = None;
-                attempted = false;
             }
         }
         // Equal ones may still be other objects.
         let mut at = 0;
-        while at < new.len() {
+        while !o.is_destroyed() {
             let rows = self.now();
-            let count = rows[at..].iter().zip(&new[at..]).take_while(|(a, b)| !a.same(b)).count();
-            if count > 0 {
-                let c = Change::Data { at, count, roles: vec![known::MODEL_DATA] };
-                self.step(o, c, |rows| rows[at..at + count].clone_from_slice(&new[at..at + count]));
-                changed = true;
-            }
-            at += count.max(1);
+            let other = |&i: &usize| !rows[i].same(&new[i]);
+            let Some(first) = (at..new.len()).find(other) else { break };
+            let count = (first..new.len()).take_while(other).count();
+            drop(rows);
+            at = first + count;
+            let c = Change::Data { at: first, count, roles: vec![known::MODEL_DATA] };
+            self.step(o, c, |rows| {
+                let put = |(row, new): (&mut Value, &Value)| std::mem::replace(row, new.clone());
+                rows[first..at].iter_mut().zip(&new[first..at]).map(put).collect::<Vec<_>>()
+            });
+            changed = true;
         }
         changed
     }
@@ -292,6 +345,9 @@ impl Comparison {
         }
         let js = self.engine.js();
         let (Value::Js(x), Value::Js(y)) = (a, b) else { return false };
+        if let Some(same) = js.same_record(x, y) {
+            return same;
+        }
         if js.is_function(a) || js.is_function(b) || js.is_array(x) != js.is_array(y) {
             return false;
         }
@@ -302,9 +358,6 @@ impl Comparison {
         }
         if around.iter().any(|(p, q)| p.same(a) || q.same(b)) {
             return false;
-        }
-        if let Some(same) = js.same_record(x, y) {
-            return same;
         }
         let (xs, ys) = (js.own_properties(x), js.own_properties(y));
         if xs.len() != ys.len() {
@@ -723,6 +776,24 @@ fn disjoint_models_only_compare_a_linear_number_of_rows() {
         let n = COMPARISONS.get();
         assert_eq!(o.as_model().unwrap().count(), 80);
         assert!(n < 80 * 6, "{key:?} took {n} comparisons");
+        // A search that leaves a few.
+        let o = crate::tests::qml(
+            &r#"ScriptModel {
+            objectProp: "KEY"
+            Component.onCompleted: {
+                const rows = []
+                for (let i=0; i<1000; i++) rows.push({id:i, title:"title"})
+                values = rows
+            }
+            function few() { values = values.filter((r, i) => i % 200 === 199).map(r => Object.assign({}, r)) }
+        }"#
+            .replace("KEY", key),
+        );
+        COMPARISONS.set(0);
+        o.engine().invoke(&o, "few", &[]).unwrap().unwrap();
+        let n = COMPARISONS.get();
+        assert_eq!(o.as_model().unwrap().count(), 5);
+        assert!(n < 100, "{key:?} took {n} comparisons for a few");
     }
 }
 
@@ -776,4 +847,180 @@ fn a_move_handler_can_change_the_next_match() {
         }"#,
     );
     assert_eq!(&*o.get_named("trace").unwrap().text(), "2-2/0 12-12/1 ");
+    // What follows the model can too, where nothing hears the signal of that step.
+    let o = crate::tests::qml(
+        r#"import QtQml.Models
+        Item {
+            property string trace: ""
+            property var original: []
+            ScriptModel { id: records; objectProp: "id" }
+            SortFilterProxyModel {
+                model: records
+                onLayoutChanged: if (original.length) original[5].id = 99
+            }
+            Connections { target: records; function onRowsInserted(p,a,b) { trace += a + "-" + b + " " } }
+            Component.onCompleted: {
+                const rows = []
+                for (let i=0; i<=10; i++) rows.push({id:i})
+                records.values = rows
+                trace = ""
+                original = rows
+                records.values = [77,0,3,99,1,2,4,6,7,8,9,10].map(i => ({id:i}))
+            }
+        }"#,
+    );
+    assert_eq!(&*o.get_named("trace").unwrap().text(), "0-0 ");
+}
+
+/// What the steps are without an index, compared as Quickshell does.
+#[cfg(test)]
+fn plain_steps(rows: &mut Vec<(u32, u32)>, new: &[(u32, u32)]) -> Vec<Change> {
+    let mut steps = Vec::new();
+    let mut at = 0;
+    loop {
+        while at < new.len() && at < rows.len() && rows[at].0 == new[at].0 {
+            at += 1;
+        }
+        if at == new.len() {
+            if at < rows.len() {
+                steps.push(Change::Remove { at, count: rows.len() - at });
+                rows.truncate(at);
+            }
+            break;
+        }
+        if at == rows.len() {
+            steps.push(Change::Insert { at, count: new.len() - at });
+            rows.extend_from_slice(&new[at..]);
+            break;
+        }
+        let find = |i: usize| (at..rows.len()).find(|&j| rows[j].0 == new[i].0);
+        let wanted = |j: usize| new[at..].iter().any(|n| n.0 == rows[j].0);
+        match find(at) {
+            Some(_) if !wanted(at) => {
+                let count = (at..rows.len()).take_while(|&j| !wanted(j)).count();
+                steps.push(Change::Remove { at, count });
+                rows.drain(at..at + count);
+            }
+            Some(from) => {
+                let count = rows[from..].iter().zip(&new[at..]).take_while(|(a, b)| a.0 == b.0).count();
+                steps.push(Change::Move { from, to: at, count });
+                rows[at..from + count].rotate_right(count);
+                at += count;
+            }
+            None => {
+                let count = (at..new.len()).take_while(|&i| find(i).is_none()).count();
+                steps.push(Change::Insert { at, count });
+                rows.splice(at..at, new[at..at + count].iter().copied());
+                at += count;
+            }
+        }
+    }
+    let mut at = 0;
+    while at < new.len() {
+        let count = rows[at..].iter().zip(&new[at..]).take_while(|(a, b)| a != b).count();
+        if count > 0 {
+            steps.push(Change::Data { at, count, roles: vec![known::MODEL_DATA] });
+            rows[at..at + count].copy_from_slice(&new[at..at + count]);
+        }
+        at += count.max(1);
+    }
+    steps
+}
+
+#[test]
+fn random_updates_take_the_same_steps_as_without_an_index() {
+    let o =
+        crate::tests::qml("Item { ScriptModel { objectProp: 'id' } function make(id, n) { return {id: id, n: n} } }");
+    let m = o.owned_children()[0].clone();
+    let steps = Rc::new(RefCell::new(Vec::new()));
+    let seen = steps.clone();
+    let w: Watcher = Rc::new(move |c| seen.borrow_mut().push(c.clone()));
+    m.as_model().unwrap().watch(&w);
+    let mut seed = 7_u32;
+    let mut random = move |n: usize| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        (seed >> 16) as usize % n
+    };
+    let (mut now, mut serial) = (Vec::<(u32, u32)>::new(), 0);
+    let mut made = std::collections::HashMap::new();
+    for round in 0..400 {
+        let most = [6, 13, 40, 150][random(4)];
+        let (size, ids) = (random(most), [4, 60, 1000][random(3)]);
+        let mut new = now.clone();
+        match random(5) {
+            0 => new.retain(|_| random(3) > 0),
+            1 => new.reverse(),
+            2 => {
+                let every = 1 + random(new.len() + 1);
+                new = new.into_iter().step_by(every).collect();
+            }
+            3 => {
+                for _ in 0..random(8) {
+                    let from = random(new.len().max(1));
+                    let row = if new.is_empty() { (1, 0) } else { new.remove(from) };
+                    new.insert(random(new.len() + 1), row);
+                }
+            }
+            _ => new = (0..size).map(|_| (random(ids) as u32, 0)).collect(),
+        }
+        for row in &mut new {
+            if row.1 == 0 || random(4) == 0 {
+                serial += 1;
+                row.1 = serial;
+            }
+        }
+        let values: Vec<Value> = new
+            .iter()
+            .map(|&(id, n)| {
+                let make = || o.engine().invoke(&o, "make", &[id.into(), n.into()]).unwrap().unwrap();
+                made.entry(n).or_insert_with(make).clone()
+            })
+            .collect();
+        steps.borrow_mut().clear();
+        m.set(script::VALUES, values);
+        let mut rows = now;
+        assert_eq!(*steps.borrow(), plain_steps(&mut rows, &new), "round {round}");
+        now = new;
+    }
+}
+
+#[test]
+fn handlers_read_and_set_the_rows_in_the_middle_of_an_update() {
+    let run = |handler: &str, rows: &str, next: &str| {
+        let source = r#"Item {
+            id: root
+            property string trace: ""
+            property var old: []
+            ScriptModel { id: m; objectProp: "id" }
+            function told(what) {
+                trace += what + "=" + m.values.map(r => r.id).join("") + "/" + m.rowCount() + " "
+                HANDLER
+            }
+            Connections {
+                target: m
+                function onRowsAboutToBeMoved(p,a,b,q,to) { told("m" + a + b + to) }
+                function onRowsMoved(p,a,b,q,to) { told("M" + a + b + to) }
+                function onRowsAboutToBeInserted(p,a,b) { told("i" + a + b) }
+                function onRowsInserted(p,a,b) { told("I" + a + b) }
+                function onRowsAboutToBeRemoved(p,a,b) { told("r" + a + b) }
+                function onRowsRemoved(p,a,b) { told("R" + a + b) }
+                function onValuesChanged() { root.trace += "V" }
+            }
+            Component.onCompleted: {
+                old = ROWS.map(i => ({id:i}))
+                m.values = old
+                trace = ""
+                m.values = NEXT.map(i => ({id:i}))
+            }
+        }"#;
+        let o = crate::tests::qml(&source.replace("HANDLER", handler).replace("ROWS", rows).replace("NEXT", next));
+        o.get_named("trace").unwrap().text().to_string()
+    };
+    // Recorded while every step copied the rows and compared them without an index.
+    let (rows, next) = ("[1,2,3,4,5]", "[5,1,6,3]");
+    let steps = "m440=12345/5 M440=51234/5 i22=51234/5 I22=516234/6 r33=516234/6 R33=51634/5 r44=51634/5 R44=5163/4 V";
+    assert_eq!(run("", rows, next), steps);
+    // A list that is given meanwhile waits for its turn.
+    let again = "i00=5163/4 I00=25163/5 r11=25163/5 R11=2163/4 r23=2163/4 R23=21/2 V";
+    assert_eq!(run("if (what[0] === 'M') m.values = [old[1], old[0]]", rows, next), steps.replace("V", again));
 }

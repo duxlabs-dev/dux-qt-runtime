@@ -99,6 +99,25 @@ fn call_own<'a>(ctx: &mut HostCtx<'a>, o: &Obj, name: Atom, args: Args<'a>) -> J
 
 pub struct Js(Rc<Inner>);
 
+/// Sees writes to JavaScript objects for as long as it is kept, see [`Js::watch_writes`].
+pub struct Writes {
+    engine: Engine,
+    before: u64,
+}
+
+impl Writes {
+    pub fn any(&self) -> bool {
+        self.engine.js().with(|ctx| ctx.writes_seen()) != self.before
+    }
+}
+
+impl Drop for Writes {
+    fn drop(&mut self) {
+        // One that failed has nothing left to watch.
+        let _ = self.engine.js().session().1.with(|ctx| ctx.watch_writes(false));
+    }
+}
+
 struct Inner {
     engine: OnceCell<WeakEngine>,
     session: OnceCell<(SharedSession, SessionHandle)>,
@@ -1242,7 +1261,8 @@ impl Js {
 
     /// A necessary condition for matching ScriptModel rows. Never call a getter
     /// just to narrow the search. Nested objects are compared by the caller.
-    pub fn row_fingerprint(&self, row: &Value, key: Option<&str>) -> Option<u64> {
+    /// `flat` also refuses rows with anything inside, whose comparison may run code.
+    pub fn row_fingerprint(&self, row: &Value, key: Option<&str>, flat: bool) -> Option<u64> {
         use rustc_hash::FxHasher;
         use std::hash::{Hash, Hasher};
         fn number(n: f64) -> u64 {
@@ -1293,7 +1313,7 @@ impl Js {
                 name.hash(&mut h);
                 if let Some(value) = scalar(ctx, field) {
                     h.write_u64(value);
-                } else if !ctx.is_ordinary(field) && !ctx.is_array(field) {
+                } else if flat || !ctx.is_ordinary(field) && !ctx.is_array(field) {
                     return None;
                 }
                 // Property order doesn't affect structural equality.
@@ -1302,6 +1322,15 @@ impl Js {
             })?;
             Some(sum)
         })
+    }
+
+    /// Watches for writes to JavaScript objects, after which what [`Self::row_fingerprint`] said may be wrong.
+    pub fn watch_writes(&self) -> Writes {
+        let before = self.with(|ctx| {
+            ctx.watch_writes(true);
+            ctx.writes_seen()
+        });
+        Writes { engine: self.engine(), before }
     }
 
     /// Compare matching plain records without materializing fields where possible.

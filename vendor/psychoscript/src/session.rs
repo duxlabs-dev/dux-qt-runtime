@@ -1851,6 +1851,17 @@ impl<'a> HostCtx<'a> {
         Some(())
     }
 
+    /// Counts writes to objects from now on, or no longer: until it was told to stop as often as to start. For a host
+    /// that keeps something it worked out from objects while script may run.
+    pub fn watch_writes(&mut self, on: bool) {
+        self.vm.heap.watch(on)
+    }
+
+    /// How many were counted. New objects are written to too.
+    pub fn writes_seen(&self) -> u64 {
+        self.vm.heap.writes
+    }
+
     /// Compare the primitive fields of two records sharing a data-only shape.
     /// Stop at the first nested value, whose comparison may run user code.
     pub fn same_record(&self, a: Val<'a>, b: Val<'a>) -> Option<bool> {

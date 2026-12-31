@@ -9,6 +9,7 @@ Changes in this copy are listed here.
 ## Host records
 
 - `HostCtx::same_record` compares primitive fields in shared data shapes. `for_each_own_string` also visits hidden keys in the same pass, including array length. `record_fields` visits plain data fields without invoking accessors.
+- `HostCtx::watch_writes` counts writes to objects through the collector's barrier, for a host that keeps an index of records while script may run.
 
 ## Strings
 

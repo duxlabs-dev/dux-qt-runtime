@@ -634,7 +634,13 @@ pub struct Heap {
     /// How many objects `base` has.
     base_len: usize,
     len: usize,
+    /// Set through [`Heap::set_marking`].
     pub(crate) marking: bool,
+    /// Writes call [`Heap::barrier`]: while marking, and while the host watches.
+    guarded: bool,
+    /// How many times the host watches writes, and the writes seen meanwhile.
+    watching: u32,
+    pub(crate) writes: u64,
     /// The run has made a `WeakMap` or `WeakSet`: marking looks for the tables it reaches and the keys values wait for,
     /// and a run with none pays nothing for them.
     pub(crate) weak: bool,
@@ -937,6 +943,9 @@ impl Heap {
             base_len: 0,
             len: 0,
             marking: false,
+            guarded: false,
+            watching: 0,
+            writes: 0,
             weak: false,
             marks: Marks::default(),
         }
@@ -1303,10 +1312,27 @@ impl Heap {
         self.chunks[i >> HEAP_CHUNK_BITS][i & HEAP_CHUNK_MASK].contained
     }
 
+    fn set_marking(&mut self, on: bool) {
+        self.marking = on;
+        self.guarded = on || self.watching > 0;
+    }
+
+    /// Watches writes once more, or once less.
+    pub(crate) fn watch(&mut self, more: bool) {
+        self.watching = if more { self.watching + 1 } else { self.watching.saturating_sub(1) };
+        self.set_marking(self.marking);
+    }
+
     /// Traces object `i` as it is, before a write, unless it is black already.
     #[cold]
     #[inline(never)]
     fn barrier(&mut self, i: usize) {
+        if self.watching > 0 {
+            self.writes += 1;
+        }
+        if !self.marking {
+            return;
+        }
         let m = &mut self.marks;
         let Some(c) = m.color.get(i) else {
             return;
@@ -1437,7 +1463,7 @@ impl Index<usize> for Heap {
 impl IndexMut<usize> for Heap {
     #[cfg_attr(not(debug_assertions), inline(always))]
     fn index_mut(&mut self, i: usize) -> &mut Obj {
-        if self.marking {
+        if self.guarded {
             self.barrier(i);
         }
         self.slot_mut(i)
@@ -4273,7 +4299,7 @@ impl Vm {
         }
         self.refresh_code_root_cache();
         self.scope_values.clear();
-        self.heap.marking = true;
+        self.heap.set_marking(true);
         let base = self.snapshot_base.heap.min(self.heap.len());
         if self.heap.is_base_shared() {
             // Immutable shared base objects (`Base::Shared` / `Base::Boot`) cannot point to newly
@@ -4310,7 +4336,7 @@ impl Vm {
         }
         // `SweepWeak` follows, in the same phase, if marking reached weak tables. The values still parked wait for keys
         // marking did not reach: their entries go then. Each list holds plain values, so dropping it is a free.
-        self.heap.marking = false;
+        self.heap.set_marking(false);
         let Some(w) = self.gc.weak.as_deref_mut() else {
             return self.start_sweep();
         };

@@ -1039,6 +1039,7 @@ dependencies = [
  "kbvm",
  "memchr",
  "rune-dbus",
+ "rustc-hash 2.1.5",
  "rustix",
  "serde_json",
  "syntect",
