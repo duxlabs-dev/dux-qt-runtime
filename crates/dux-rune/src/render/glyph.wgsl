@@ -27,20 +27,20 @@ const NODE: u32 = 0xffffu;
 const STRETCHED: u32 = 0x80000000u;
 
 // `box`: a glyph's left top and size in the texture, with nothing around it.
-fn texel(from: texture_2d<f32>, p: vec2<i32>, box: vec4<i32>) -> vec4<f32> {
+fn texel(atlas: texture_2d<f32>, p: vec2<i32>, box: vec4<i32>) -> vec4<f32> {
     if any(p < vec2<i32>(0)) || any(p >= box.zw) { return vec4<f32>(0.0); }
-    return textureLoad(from, box.xy + p, 0);
+    return textureLoad(atlas, box.xy + p, 0);
 }
 
-fn stretched(from: texture_2d<f32>, dev: vec2<f32>, uv: vec2<i32>) -> vec4<f32> {
+fn stretched(atlas: texture_2d<f32>, dev: vec2<f32>, uv: vec2<i32>) -> vec4<f32> {
     let at = u32(uv.x & 0xffff) | (u32(uv.y) << 16u);
     let place = paints[at];
     let box = vec4<i32>(paints[at + 1u]);
     let p = (dev - place.xy) * place.z - 0.5;
     let f = fract(p);
     let i = vec2<i32>(floor(p));
-    let above = mix(texel(from, i, box), texel(from, i + vec2<i32>(1, 0), box), f.x);
-    let below = mix(texel(from, i + vec2<i32>(0, 1), box), texel(from, i + vec2<i32>(1, 1), box), f.x);
+    let above = mix(texel(atlas, i, box), texel(atlas, i + vec2<i32>(1, 0), box), f.x);
+    let below = mix(texel(atlas, i + vec2<i32>(0, 1), box), texel(atlas, i + vec2<i32>(1, 1), box), f.x);
     return mix(above, below, f.y);
 }
 

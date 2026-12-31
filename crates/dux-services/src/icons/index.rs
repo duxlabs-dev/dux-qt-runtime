@@ -44,7 +44,7 @@ const RESCAN_DELAY: Duration = Duration::from_secs(2);
 /// Application directories can change every few seconds without any icon changing.
 const UNCHANGED_RESCAN_DELAY: Duration = Duration::from_secs(30);
 
-type Files = HashMap<String, String>;
+type Files = HashMap<Box<str>, Box<str>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -138,7 +138,7 @@ impl IconThemeIndex {
         if self.worker.is_none() {
             self.index();
         }
-        self.files.get(icon).map(String::as_str)
+        self.files.get(icon).map(AsRef::as_ref)
     }
 
     /// Installing an application usually installs its icons, so call this when the desktop entries change.
@@ -437,7 +437,7 @@ struct Scan<'a> {
     dirs: &'a ScanDirs,
     cancelled: &'a dyn Fn() -> bool,
     /// The score and path of the best file for each name.
-    found: HashMap<String, (i64, String)>,
+    found: HashMap<Box<str>, (i64, Box<str>)>,
     ancestors: Vec<PathBuf>,
     link_walks: HashMap<PathBuf, u32>,
 }
@@ -465,20 +465,34 @@ impl Scan<'_> {
         let chain = (count - self.dirs.chain_index(&directory)).min(99) as i64 * CHAIN_SCORE;
         let scores = directory_scores(chain, &directory[root_end..]);
 
-        let entries = std::fs::read_dir(path).into_iter().flatten().flatten();
-        let mut entries: Vec<_> = entries.filter_map(|e| Some((e.file_name().into_string().ok()?, e))).collect();
-        // So that ties don't depend on the file system.
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
-        for (name, entry) in entries {
+        let mut entries = Vec::new();
+        let mut has_dirs = false;
+        for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
+            let Ok(name) = entry.file_name().into_string() else { continue };
             let Ok(kind) = entry.file_type() else { continue };
-            let (is_dir, is_file) = if kind.is_symlink() {
-                std::fs::metadata(entry.path()).map_or((false, false), |m| (m.is_dir(), m.is_file()))
+            let linked = kind.is_symlink();
+            let kind = if linked {
+                let Ok(meta) = std::fs::metadata(entry.path()) else { continue };
+                meta.file_type()
             } else {
-                (kind.is_dir(), kind.is_file())
+                kind
             };
-            if is_dir && recursive {
-                self.directory(&format!("{directory}{name}"), root_end, recursive, kind.is_symlink());
-            } else if is_file {
+            if kind.is_dir() && recursive {
+                has_dirs = true;
+                entries.push((name, Some(linked)));
+            } else if kind.is_file() {
+                entries.push((name, None));
+            }
+        }
+        // Only sibling directories and loose PNG/XPM pairs can tie. Within a
+        // theme directory the file extensions always have distinct scores.
+        if has_dirs || !recursive {
+            entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        }
+        for (name, subdir) in entries {
+            if let Some(linked) = subdir {
+                self.directory(&format!("{directory}{name}"), root_end, recursive, linked);
+            } else {
                 self.add_file(&directory, &name, scores, recursive);
             }
         }
@@ -499,8 +513,13 @@ impl Scan<'_> {
             "xpm" if !themed => scores.raster,
             _ => return,
         };
-        if self.found.get(name).is_none_or(|(best, _)| score > *best) {
-            self.found.insert(name.to_owned(), (score, format!("{directory}{file}")));
+        let path = || [directory, file].concat().into_boxed_str();
+        match self.found.get_mut(name) {
+            Some(best) if score > best.0 => *best = (score, path()),
+            Some(_) => {}
+            None => {
+                self.found.insert(name.into(), (score, path()));
+            }
         }
     }
 }

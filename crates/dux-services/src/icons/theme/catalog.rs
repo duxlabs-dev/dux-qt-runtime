@@ -2,12 +2,15 @@
 //! directory numbers. A collision costs a filesystem probe and can never
 //! substitute a different icon or select a path supplied by the cache.
 
+use std::collections::HashSet;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-pub(super) struct Catalog(Vec<(u64, usize)>);
+// Most icons in a theme come in the same few sets of sizes.
+pub(super) struct Catalog(Vec<(u64, Arc<[u32]>)>);
 
 fn hash(value: impl Hash) -> u64 {
     let mut h = DefaultHasher::new();
@@ -52,7 +55,7 @@ impl Catalog {
             for file in files {
                 let file = file?.file_name();
                 if let Some((name, "png" | "svg" | "xpm")) = file.to_str().and_then(|s| s.rsplit_once('.')) {
-                    entries.push((hash(name), i));
+                    entries.push((hash(name), u32::try_from(i).map_err(io::Error::other)?));
                 }
             }
         }
@@ -61,7 +64,7 @@ impl Catalog {
         if revision != hash((key, stamp(dirs)?)) {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        let result = Self(entries);
+        let result = Self::group(entries.into_iter(), dirs.len()).ok_or(io::ErrorKind::InvalidData)?;
         let _ = result.save(&path, revision);
         Ok(result)
     }
@@ -75,24 +78,48 @@ impl Catalog {
         if header != hash((revision, body)).to_le_bytes() || !body.len().is_multiple_of(12) {
             return None;
         }
-        let mut entries = Vec::with_capacity(body.len() / 12);
-        for pair in body.as_chunks::<12>().0 {
-            let name = u64::from_le_bytes(pair[..8].try_into().ok()?);
-            let index = u32::from_le_bytes(pair[8..].try_into().ok()?) as usize;
-            if index >= count {
+        let pairs = body.as_chunks::<12>().0.iter().map(|pair| {
+            let (name, index) = pair.split_at(8);
+            (u64::from_le_bytes(name.try_into().unwrap()), u32::from_le_bytes(index.try_into().unwrap()))
+        });
+        Self::group(pairs, count)
+    }
+
+    fn group(entries: impl Iterator<Item = (u64, u32)>, count: usize) -> Option<Self> {
+        let mut entries = entries.peekable();
+        let mut names = Vec::new();
+        let mut sets = HashSet::<Arc<[u32]>>::new();
+        let mut dirs = Vec::new();
+        while let Some(&(name, _)) = entries.peek() {
+            dirs.clear();
+            while let Some((_, index)) = entries.next_if(|&(key, _)| key == name) {
+                if index as usize >= count {
+                    return None;
+                }
+                dirs.push(index);
+            }
+            if !dirs.is_sorted() {
                 return None;
             }
-            entries.push((name, index));
+            let shared = sets.get(dirs.as_slice()).cloned().unwrap_or_else(|| {
+                let set = Arc::<[u32]>::from(dirs.as_slice());
+                sets.insert(set.clone());
+                set
+            });
+            names.push((name, shared));
         }
-        entries.is_sorted().then_some(Self(entries))
+        names.is_sorted_by_key(|p| p.0).then_some(Self(names))
     }
 
     fn save(&self, path: &Path, revision: u64) -> io::Result<()> {
-        let mut data: Vec<u8> = Vec::with_capacity(8 + self.0.len() * 12);
+        let count: usize = self.0.iter().map(|(_, dirs)| dirs.len()).sum();
+        let mut data = Vec::with_capacity(8 + count * 12);
         data.extend([0; 8]);
-        for &(name, i) in &self.0 {
-            data.extend(name.to_le_bytes());
-            data.extend(u32::try_from(i).map_err(io::Error::other)?.to_le_bytes());
+        for (name, dirs) in &self.0 {
+            for &i in dirs.iter() {
+                data.extend(name.to_le_bytes());
+                data.extend(i.to_le_bytes());
+            }
         }
         let header = hash((revision, &data[8..]));
         data[..8].copy_from_slice(&header.to_le_bytes());
@@ -102,7 +129,27 @@ impl Catalog {
 
     pub(super) fn candidates(&self, name: &str) -> impl Iterator<Item = usize> + '_ {
         let key = hash(name);
-        let start = self.0.partition_point(|&(k, _)| k < key);
-        self.0[start..].iter().take_while(move |&&(k, _)| k == key).map(|&(_, index)| index)
+        let dirs = self.0.binary_search_by_key(&key, |p| p.0).ok().map_or(&[][..], |i| &*self.0[i].1);
+        dirs.iter().map(|&i| i as usize)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_sizes_preserve_directory_order() {
+        let mut entries = [hash("a"), hash("b")].map(|key| [(key, 1), (key, 3)]).concat();
+        entries.sort_unstable();
+        let catalog = Catalog::group(entries.into_iter(), 4).unwrap();
+        assert!(Arc::ptr_eq(&catalog.0[0].1, &catalog.0[1].1));
+        for name in ["a", "b"] {
+            assert_eq!(catalog.candidates(name).collect::<Vec<_>>(), [1, 3]);
+        }
+        assert_eq!(catalog.candidates("missing").next(), None);
+        for bad in [[(1, 0), (1, 4)], [(1, 2), (1, 1)], [(2, 1), (1, 2)]] {
+            assert!(Catalog::group(bad.into_iter(), 4).is_none());
+        }
     }
 }

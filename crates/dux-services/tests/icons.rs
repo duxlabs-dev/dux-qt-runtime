@@ -56,7 +56,7 @@ impl Setup {
 fn ranks_files() {
     let theme = "icons/sizes/";
     // The name, its files, and which of them is the best.
-    let cases: [(&str, &[&str], usize); 25] = [
+    let cases: [(&str, &[&str], usize); 28] = [
         ("large", &["48x48/apps/large.png", "512x512/apps/large.png", "1024x1024/apps/large.png"], 1),
         ("below", &["48x48/apps/below.png", "256x256/apps/below.png", "128x128/apps/below.png"], 1),
         ("hicolor", &["64x64/apps/hicolor.png", "48x48@2/apps/hicolor.png"], 1),
@@ -103,6 +103,9 @@ fn ranks_files() {
         ("zero", &["48x48@0/apps/zero.png", "32x32/apps/zero.png"], 1),
         ("svg", &["scalable/apps/svg.svgz", "scalable/apps/svg.svg"], 1),
         ("loose", &["../../pixmaps/loose.xpm"], 0),
+        ("pair", &["../../pixmaps/pair.xpm", "../../pixmaps/pair.png"], 1),
+        ("siblings", &["scalable/z/siblings.svg", "scalable/a/siblings.svg"], 1),
+        ("nested", &["scalable/nested.svg", "scalable/a/nested.svg"], 1),
     ];
     let setup = Setup::new();
     std::fs::create_dir_all(setup.path(theme)).unwrap();
