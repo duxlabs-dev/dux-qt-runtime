@@ -105,6 +105,7 @@ fn check(name: &str, change: &dyn Fn(&Path), lose: bool) {
 
 #[test]
 fn a_picture_outlives_its_file() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let blue = [0, 0, 255, 255];
     for lose in [false, true] {
         check("deleted", &|p| std::fs::remove_file(p).unwrap(), lose);
@@ -289,4 +290,32 @@ fn a_frozen_source_draws_a_pattern_again_that_was_let_go() {
     // A canvas that wants it now loads it as at first.
     std::fs::write(file, SVG).unwrap();
     assert!(s.show(300.) == shown);
+}
+
+#[test]
+fn resizing_during_decode_releases_only_the_superseded_image() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let s = Stage::new("resize");
+    save(&s.dir.join("shown.png"), [255, 0, 0, 255]);
+    let file = s.dir.join("Preview.qml");
+    let qml = r#"import QtQuick
+Image {
+    property bool ready: status === Image.Ready
+    source: "shown.png"
+    sourceSize.width: 1600
+    Component.onCompleted: sourceSize.width = 1500
+}"#;
+    std::fs::write(&file, qml).unwrap();
+    let requests = Rc::new(Cell::new(0));
+    let count = requests.clone();
+    s.e.provided::<Host>().unwrap().on_large_let_go(move || count.set(count.get() + 1));
+    let image = s.e.create(&files::url_of(&file)).unwrap();
+    let start = Instant::now();
+    while requests.get() == 0 || !image.get_named("ready").unwrap().truthy() {
+        assert!(start.elapsed() < Duration::from_secs(20), "the two reads never finished");
+        s.e.poll();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(requests.get(), 1);
+    assert_eq!((s.forget(), s.forget()), (1600 * 800 * 4, 0));
 }

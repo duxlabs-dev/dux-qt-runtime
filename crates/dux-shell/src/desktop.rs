@@ -206,6 +206,12 @@ fn get(o: &Obj, a: &Arc<DesktopEntry>) -> Obj {
             Value::from(b)
         })
         .collect::<Vec<_>>();
+    let previous = v.get(ACTIONS);
     v.set(ACTIONS, actions);
+    if let Value::Array(old) = previous {
+        for action in old.iter().filter_map(Value::as_object) {
+            action.destroy_later();
+        }
+    }
     v
 }

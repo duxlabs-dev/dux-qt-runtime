@@ -61,6 +61,14 @@ pub(super) fn tray(o: &Obj, slot: Slot, base: IconSource, overlay: Option<IconSo
     let icons = o.engine().provided::<Arc<Icons>>().map(|i| (*i).clone());
     store(o, slot, Source::Tray(base, overlay, icons))
 }
+pub(super) fn clear(o: &Obj, slot: Slot) {
+    let Some(cleanup) = o.attached_if(&CLEANUP) else { return };
+    let Some(id) = cleanup.state::<Cleanup>().unwrap().0.borrow_mut().remove(&slot) else { return };
+    if let Some(pics) = o.engine().provided::<Arc<Pictures>>() {
+        pics.0.lock().unwrap().remove(&id);
+        forget(&url(&id));
+    }
+}
 fn store(o: &Obj, slot: Slot, source: Source) -> String {
     let e = o.engine();
     let pics = e.provided_or(|| {

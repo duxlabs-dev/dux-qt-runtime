@@ -248,6 +248,9 @@ mod linux {
         }
     }
     fn image(o: &Obj, v: api::NotificationImage) {
+        if !matches!(v, api::NotificationImage::Pixels(_)) {
+            pictures::clear(o, notification::IMAGE);
+        }
         let url = match v {
             api::NotificationImage::None => String::new(),
             api::NotificationImage::Url(s) => s,

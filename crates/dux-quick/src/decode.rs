@@ -209,11 +209,12 @@ pub fn forget(url: &str) {
     CACHE.lock().unwrap().entries.retain(|(k, _)| k.url != url)
 }
 
-/// Drops the SVGs of [`MUCH`] that only the cache has. Says how many bytes went.
+/// A resize or a closed window can supersede a large picture before the renderer
+/// uploads it. Its pixels would otherwise stay in the cache until eviction.
 pub fn forget_drawings() -> usize {
     let mut gone = 0;
     CACHE.lock().unwrap().entries.retain(|(_, i)| {
-        let goes = i.is_drawing() && Arc::strong_count(i) == 1;
+        let goes = i.from.is_some() && Arc::strong_count(i) == 1;
         gone += if goes { i.bytes() } else { 0 };
         !goes
     });

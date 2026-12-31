@@ -51,8 +51,8 @@ enum Message {
 
 /// The desktop entries as of the last [`drain`](Self::drain).
 pub struct DesktopEntries {
-    entries: Entries,
-    scans: Receiver<Entries>,
+    entries: Arc<Entries>,
+    scans: Receiver<Arc<Entries>>,
     /// Reads them for the first time.
     first: Option<JoinHandle<()>>,
     /// Nothing if changes can't be waited for.
@@ -65,7 +65,7 @@ impl DesktopEntries {
     pub fn start(env: &Env, logger: &Logger, waker: Waker) -> Self {
         let scanner = Scanner { paths: desktop_paths(env), locale: Locale::system(env), logger: logger.clone() };
         let (results, scans) = channel(waker);
-        let index = Arc::new(Mutex::new(Index { scanner, watches: Vec::new(), known: BTreeMap::new(), results }));
+        let index = Arc::new(Mutex::new(Index { scanner, watches: Vec::new(), known: Arc::default(), results }));
         let rescans = index.clone();
         let io = env.io().clone();
         let said = logger.clone();
@@ -90,7 +90,7 @@ impl DesktopEntries {
             scan_apart(move || lock(&index).scan(told.as_ref(), true))
         };
         let first = first.map_err(|_| lock(&index).scan(told.as_ref(), true)).ok();
-        Self { entries: Entries::default(), scans, first, messages }
+        Self { entries: Arc::default(), scans, first, messages }
     }
 
     /// Returns once the entries were read for the first time, for [`drain`](Self::drain) to find them.
@@ -153,8 +153,8 @@ impl DesktopEntries {
 struct Index {
     scanner: Scanner,
     watches: Vec<Watch>,
-    known: BTreeMap<String, Arc<DesktopEntry>>,
-    results: EventSender<Entries>,
+    known: Arc<Entries>,
+    results: EventSender<Arc<Entries>>,
 }
 
 impl Index {
@@ -163,12 +163,18 @@ impl Index {
         if let Some((io, messages)) = told {
             self.watches = monitor::watch(io, &self.scanner, messages);
         }
-        let found = self.scanner.scan();
+        let mut found = self.scanner.scan();
         // The system tells of some changes late or twice, and of files that were only touched.
-        if asked || found.by_id != self.known {
-            self.known.clone_from(&found.by_id);
-            self.results.send(found);
+        if !asked && found.by_id == self.known.by_id {
+            return;
         }
+        for (id, entry) in &mut found.by_id {
+            if let Some(old) = self.known.by_id.get(id).filter(|old| *old == entry) {
+                *entry = old.clone();
+            }
+        }
+        self.known = Arc::new(found);
+        self.results.send(self.known.clone());
     }
 }
 

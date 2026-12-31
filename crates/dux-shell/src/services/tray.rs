@@ -330,6 +330,7 @@ use linux::poll;
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
+    use crate::services::pictures;
     use dux_services::tray::{MenuIcon, TrayEvent, TrayIcon};
     pub(crate) fn poll(e: &Engine) {
         if let Some(s) = e.provided::<Tray>()
@@ -370,10 +371,13 @@ mod linux {
         let state = e.state::<Entry>().unwrap();
         let d = state.data.borrow().clone();
         state.children.replace(d.children);
+        if new_icon && !matches!(d.icon, MenuIcon::Png(_)) {
+            pictures::clear(e, entry::ICON);
+        }
         let icon = match d.icon {
             MenuIcon::Url(v) => v,
             MenuIcon::Png(_) if !new_icon => e.get(entry::ICON).text().to_string(),
-            MenuIcon::Png(p) => crate::services::pictures::png(e, entry::ICON, p),
+            MenuIcon::Png(p) => pictures::png(e, entry::ICON, p),
             MenuIcon::None => String::new(),
         };
         e.set_together(&[
@@ -389,10 +393,13 @@ mod linux {
     }
     fn publish(o: &Obj, new_icon: bool) {
         let d = o.state::<Item>().unwrap().data.borrow().clone();
+        if new_icon && !matches!(d.icon, TrayIcon::Drawn(..)) {
+            pictures::clear(o, item::ICON);
+        }
         let icon = match d.icon {
             TrayIcon::Url(url) => url,
             TrayIcon::Drawn(..) if !new_icon => o.get(item::ICON).text().to_string(),
-            TrayIcon::Drawn(base, overlay) => crate::services::pictures::tray(o, item::ICON, base, overlay),
+            TrayIcon::Drawn(base, overlay) => pictures::tray(o, item::ICON, base, overlay),
             _ => String::new(),
         };
         o.set_together(&[
@@ -491,6 +498,35 @@ mod linux {
                 }
             }
         }
+    }
+    #[test]
+    fn named_icons_release_the_previous_pixels() {
+        use dux_services::tray::IconSource;
+        use std::sync::Arc;
+
+        let root = crate::tests::qml("Scope {}");
+        let o = child(&root, &ITEM);
+        let state = o.state::<Item>().unwrap();
+        let pixels = Arc::new(vec![dux_services::quantizer::Image::default()]);
+        let weak = Arc::downgrade(&pixels);
+        state.data.borrow_mut().icon = TrayIcon::Drawn(IconSource::Pixmaps(pixels), None);
+        publish(&o, true);
+        let before = o.string(item::ICON);
+        publish(&o, false);
+        assert_eq!(o.string(item::ICON), before);
+        state.data.borrow_mut().icon = TrayIcon::Url("image://icon/mail".into());
+        publish(&o, true);
+        assert!(weak.upgrade().is_none());
+
+        let e = entry(&o, 1);
+        let state = e.state::<Entry>().unwrap();
+        let png = Arc::new(vec![1, 2, 3]);
+        let weak = Arc::downgrade(&png);
+        state.data.borrow_mut().icon = MenuIcon::Png(png);
+        publish_entry(&e, true);
+        state.data.borrow_mut().icon = MenuIcon::None;
+        publish_entry(&e, true);
+        assert!(weak.upgrade().is_none());
     }
     #[test]
     fn submenu_stays_open_until_the_last_view_leaves() {

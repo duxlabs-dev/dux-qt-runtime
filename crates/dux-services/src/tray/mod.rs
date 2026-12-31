@@ -295,18 +295,17 @@ fn pixmaps(value: &Value) -> Vec<Image> {
     value.as_array().map(|(_, items)| items.iter().filter_map(pixmap).collect()).unwrap_or_default()
 }
 
-/// Pixmaps are only read again when they change.
 #[derive(Default)]
 struct PixmapCache {
-    source: Option<Value>,
     pixmaps: Arc<Vec<Image>>,
 }
 
 impl PixmapCache {
-    fn update(&mut self, value: Option<&Value>) {
-        if self.source.as_ref() != value {
-            self.source = value.cloned();
-            self.pixmaps = Arc::new(value.map(pixmaps).unwrap_or_default());
+    fn update(&mut self, value: Option<Value>) {
+        let Some(value) = value else { return };
+        let images = pixmaps(&value);
+        if *self.pixmaps != images {
+            self.pixmaps = Arc::new(images);
         }
     }
 
@@ -456,9 +455,10 @@ impl Item {
     }
 
     fn read(&mut self) -> TrayItem {
-        self.icon.update(self.props.get("IconPixmap"));
-        self.overlay.update(self.props.get("OverlayIconPixmap"));
-        self.attention.update(self.props.get("AttentionIconPixmap"));
+        self.icon.update(self.props.take("IconPixmap"));
+        self.overlay.update(self.props.take("OverlayIconPixmap"));
+        self.attention.update(self.props.take("AttentionIconPixmap"));
+        let tooltip = self.props.take("ToolTip");
         let props = &self.props;
         let path = props.str("IconThemePath");
         let url = |name| Some(props.str(name)).filter(|name| !name.is_empty()).map(|name| icon_url(&name, &path, ""));
@@ -482,9 +482,11 @@ impl Item {
                 (None, None) => TrayIcon::None,
             }
         };
-        let tooltip = |index: usize| {
-            let fields = props.get("ToolTip").and_then(Value::as_struct);
-            fields.and_then(|fields| fields.get(index)?.as_str()).unwrap_or_default().to_owned()
+        let (title, description) = match tooltip.as_ref().and_then(Value::as_struct) {
+            Some([_, _, title, description]) => {
+                (title.as_str().unwrap_or_default(), description.as_str().unwrap_or_default())
+            }
+            _ => (self.known.tooltip_title.as_str(), self.known.tooltip_description.as_str()),
         };
         let category = props.get("Category").and_then(Value::as_str).and_then(Category::from_name);
         TrayItem {
@@ -493,8 +495,8 @@ impl Item {
             status,
             category: category.unwrap_or(Category::Hardware),
             icon,
-            tooltip_title: tooltip(2),
-            tooltip_description: tooltip(3),
+            tooltip_title: title.to_owned(),
+            tooltip_description: description.to_owned(),
             has_menu: self.menu_path().is_some(),
             only_menu: props.bool("ItemIsMenu"),
         }
@@ -664,6 +666,22 @@ mod tests {
         assert_eq!(draw(&green, Some(&red)), Some((4, 4, [255, 0, 0, 255])));
         assert_eq!(draw(&green, Some(&gone)), Some((4, 4, [0, 255, 0, 255])));
         assert_eq!(draw(&gone, Some(&green)), None);
+    }
+
+    #[test]
+    fn absent_updates_keep_pixmaps_and_empty_arrays_clear_them() {
+        let array = |items| Value::Array(rune_dbus::Signature::from_static("(iiay)"), items);
+        let icon = || array(vec![Value::Struct(vec![1.into(), 1.into(), vec![255u8, 1, 2, 3].into()])]);
+        let mut cache = PixmapCache::default();
+        cache.update(Some(icon()));
+        let pixels = Arc::downgrade(&cache.pixmaps);
+        cache.update(None);
+        assert!(cache.source().is_some());
+        cache.update(Some(icon()));
+        assert!(pixels.upgrade().is_some());
+        cache.update(Some(array(vec![])));
+        assert!(cache.source().is_none());
+        assert!(pixels.upgrade().is_none());
     }
 
     #[test]

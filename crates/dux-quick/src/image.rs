@@ -202,10 +202,19 @@ fn read_cached(o: &Obj, key: Request, apply: impl FnOnce(&Obj, ResultImage) + 's
     let read = Rc::new(Reading { key: key.clone(), recipients: RefCell::new(vec![recipient]) });
     pending.push(Rc::downgrade(&read));
     drop(pending);
+    let engine = o.engine().downgrade();
     let send = worker::reply_to_engine(o.engine(), move |result: ResultImage| {
         let read = Rc::into_inner(read).unwrap();
         for receive in read.recipients.into_inner() {
             receive(result.clone());
+        }
+        // A slow read may finish after the window has already settled.
+        if let Ok(img) = result
+            && img.lets_go()
+            && Arc::strong_count(&img) == 2
+            && let Some(host) = engine.upgrade().and_then(|e| e.provided::<host::Host>())
+        {
+            host.large_let_go();
         }
     });
     worker::submit(move || {
@@ -359,7 +368,7 @@ pub fn picture(o: &Obj, source: &str, size: Size, apply: impl FnOnce(&Obj, Resul
 
 /// Lets go of the pixels of large SVGs that no item shows any more, such as the pattern of a wallpaper: the canvas it was
 /// drawn into is gone, and the frozen [`ShaderEffectSource`](crate::texture) of that canvas only needs it for a new
-/// texture. Other pictures stay for the next popup. Says how many bytes went.
+/// texture. Also releases large images left in the cache before upload.
 pub fn forget_drawings(e: &Engine) -> usize {
     let frames = e.provided_or(Frames::default);
     let shown: Vec<_> = frames.entries.borrow().values().filter_map(Weak::upgrade).collect();

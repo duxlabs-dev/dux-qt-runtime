@@ -26,7 +26,10 @@ fn make_with(text: &str, desktop: Option<LazyEntries>) -> Obj {
     register(&e);
     e.provide(Rc::new(ShellConfig {
         shell_dir: "/tmp".into(),
-        env: Env::default().with("TEST", "yes"),
+        env: Env::default()
+            .with("TEST", "yes")
+            .with("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null")
+            .with("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/dev/null"),
         desktop,
         ..Default::default()
     }));
@@ -215,6 +218,8 @@ fn desktop_entries_are_there_when_asked_for() {
     let model = make(&format!(
         r#"Scope {{ {changes}
         property var model: DesktopEntries.applications
+        property var unchanged: model.values[0]
+        property var changed: DesktopEntries.byId("app07")
         property string all: DesktopEntries.applications.values.map(a => a.name).join()
         property string first
         Component.onCompleted: first = all
@@ -242,11 +247,21 @@ fn desktop_entries_are_there_when_asked_for() {
         assert_eq!(o.get_named("changes").unwrap().number(), 0.);
     }
 
+    let entry = |name| model.get_named(name).unwrap().as_object().unwrap();
+    let unchanged = entry("unchanged");
+    let changed = entry("changed");
+    let first_action = |app: &Obj| values(app, &app.get_named("actions").unwrap())[0].as_object().unwrap();
+    let kept = first_action(&unchanged);
+    let replaced = first_action(&changed);
     write("app07", "Other");
     write("app50", "New");
     until(&asked, || text(&asked, "name") == "Other");
     until(&model, || text(&model, "all").ends_with(",New"));
     assert!(text(&model, "all").contains(",Other,"));
+    model.engine().poll();
+    assert!(first_action(&unchanged) == kept);
+    assert!(replaced.is_destroyed());
+    assert_eq!(changed.owned_children().len(), 1);
     assert!(model.get_named("changes").unwrap().number() > 0.);
 
     // Who only listens is told once they were read.

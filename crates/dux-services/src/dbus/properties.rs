@@ -251,6 +251,10 @@ impl<S: State> Props<S> {
         self.values.get(name)?.as_ref()
     }
 
+    pub fn take(&mut self, name: &str) -> Option<Value> {
+        self.values.get_mut(name)?.take()
+    }
+
     /// Changes our copy, for signals that carry a value.
     pub fn put(&mut self, name: &'static str, value: Value) {
         self.values.insert(name, Some(value));
