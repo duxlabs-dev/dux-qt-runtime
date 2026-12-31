@@ -358,6 +358,7 @@ pub fn picture(o: &Obj, source: &str, size: Size, apply: impl FnOnce(&Obj, Resul
         preserve_aspect: false,
         provider: 0,
         in_full: false,
+        every_frame: false,
     };
     let taken = move |o: &Obj, result: ResultImage| {
         let pixels = result.and_then(|d| d.pixels(0).ok_or_else(|| decode::UNREADABLE.to_owned()));
@@ -514,6 +515,7 @@ impl State {
             preserve_aspect: o.is_class(&IMAGE) && matches!(o.num(image::MODE) as i32, 1 | 2),
             provider: 0,
             in_full: false,
+            every_frame: o.is_class(&ANIMATED),
         };
         if o.is_class(&IMAGE) {
             r.auto = o.flag(image::AUTO);
@@ -528,12 +530,12 @@ impl State {
             }
             match result {
                 Ok(img) => {
-                    let count = img.frames.len();
+                    let count = img.count;
                     let held = img.lets_go().then(|| o.engine().provided_or(Frames::default).get(&img, 0));
                     s.held.replace(held.flatten());
                     let_go(o, s.data.replace(Some(img)));
                     s.loops.set(0);
-                    if o.num(FRAME) as usize >= count {
+                    if o.is_class(&ANIMATED) && o.num(FRAME) as usize >= count {
                         o.set(FRAME, 0)
                     }
                     s.select(o);
@@ -590,7 +592,7 @@ impl State {
     }
     fn select(&self, o: &Obj) {
         let Some(data) = self.data.borrow().clone() else { return };
-        let Some(p) = data.frames.get(o.num(FRAME) as usize) else { return };
+        let Some(p) = data.frames.get(data.shown(o.num(FRAME) as usize)) else { return };
         let size = Size::new(p.width.into(), p.height.into());
         if o.is_class(&BORDER) {
             o.set(border::SIZE, Value::IntSize(size))
@@ -842,16 +844,17 @@ pub(crate) fn pixels_at(o: &Obj, scale: f64) -> Option<Rc<Pixels>> {
 /// The pixels of the frame an image shows.
 pub fn pixels(o: &Obj) -> Option<Arc<Pixels>> {
     let data = o.state::<State>()?.data.borrow().clone()?;
-    data.pixels(o.stored_num(FRAME) as usize)
+    data.pixels(data.shown(o.stored_num(FRAME) as usize))
 }
 pub fn texture(o: &Obj) -> Option<(TextureSource, Sampling)> {
     let s = o.state::<State>()?;
     let source = if s.external.get() {
         TextureSource::Pixels(s.external_pixels.borrow().clone()?)
     } else {
-        let index = o.stored_num(FRAME) as usize;
         let data = s.data.borrow();
-        TextureSource::Picture(o.engine().provided_or(Frames::default).get(data.as_ref()?, index)?)
+        let data = data.as_ref()?;
+        let index = data.shown(o.stored_num(FRAME) as usize);
+        TextureSource::Picture(o.engine().provided_or(Frames::default).get(data, index)?)
     };
     Some((
         source,
@@ -1118,6 +1121,31 @@ mod tests {
         let picture = |o: &Obj| state(o).data.borrow().clone().unwrap();
         assert!(Arc::ptr_eq(&picture(wallpaper), &picture(blur)));
         assert!(!Arc::ptr_eq(&picture(wallpaper), &picture(separate)));
+    }
+
+    #[test]
+    fn an_image_and_an_animation_of_one_file() {
+        let colors =
+            concat!("file://", env!("CARGO_MANIFEST_DIR"), "/../../tests/conformance/sprites/frames/colors.gif");
+        // Whichever comes first, the other doesn't take its picture from the cache.
+        for kinds in [["Image", "AnimatedImage"], ["AnimatedImage", "Image"]] {
+            decode::forget(colors);
+            let [first, second] = kinds;
+            let o = create(format!("import QtQuick\nItem {{ {first} {{}} {second} {{}} }}"));
+            for (i, kind) in item::children(&o).iter().zip(kinds) {
+                let animated = kind == "AnimatedImage";
+                if animated {
+                    i.set(animated::PLAY, false);
+                }
+                i.set(SOURCE, Value::Url(colors.into()));
+                settle(i);
+                i.set(FRAME, 2);
+                let drawn = texture(i).unwrap().0.read(|p| p.rgba.to_vec()).unwrap();
+                // The frames are red, blue and green. An Image stays at the first, as in Qt.
+                let brightest = (0..3).max_by_key(|c| drawn[*c]).unwrap();
+                assert_eq!(brightest, usize::from(animated), "{kind}, {first} first");
+            }
+        }
     }
 
     #[test]

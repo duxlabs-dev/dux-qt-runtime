@@ -29,7 +29,10 @@ impl Picture {
 }
 
 pub struct Decoded {
+    /// Of an animation, only the first unless the request was for every frame.
     pub frames: Vec<Picture>,
+    /// How many the file has.
+    pub count: usize,
     pub scale: f64,
     /// Whether another scale of the window needs other pixels.
     pub sized: bool,
@@ -75,6 +78,10 @@ impl Decoded {
     pub fn lets_go(&self) -> bool {
         self.from.is_some() && self.is_large()
     }
+    /// Which of `frames` to show for a `currentFrame`. An `Image` stays at the first, as in Qt.
+    pub fn shown(&self, frame: usize) -> usize {
+        frame.min(self.frames.len().saturating_sub(1))
+    }
     fn is_drawing(&self) -> bool {
         self.vectors && self.from.is_some() && !self.is_gone()
     }
@@ -103,7 +110,7 @@ impl Decoded {
         check(width, height)?;
         let frame =
             Picture { width, height, delay: Duration::ZERO, snapshot: Some(snapshot), pixels: Mutex::default() };
-        Ok(Self { frames: vec![frame], scale: 1., sized: false, vectors: false, from: None, outlined: None })
+        Ok(Self { frames: vec![frame], count: 1, scale: 1., sized: false, vectors: false, from: None, outlined: None })
     }
     pub fn still(p: Pixels, scale: f64) -> Result<Self, String> {
         check(p.width, p.height)?;
@@ -112,6 +119,7 @@ impl Decoded {
         }
         Ok(Self {
             frames: vec![Picture::new(p, Duration::ZERO)],
+            count: 1,
             scale,
             sized: false,
             vectors: false,
@@ -134,6 +142,8 @@ pub struct Request {
     pub provider: u64,
     /// The file's name is given in full, so that none is looked for that only adds what its format is.
     pub in_full: bool,
+    /// For an `AnimatedImage`. Everything else shows the first frame only.
+    pub every_frame: bool,
 }
 
 const LIMIT: usize = 64 << 20;
@@ -646,6 +656,7 @@ pub fn icon(bytes: &[u8], dir: Option<&Path>, width: u32, height: u32) -> Result
         clip: Default::default(),
         provider: 0,
         in_full: false,
+        every_frame: false,
     };
     raster(&r, still(reader().into_decoder().map_err(err)?, false)?, 1.)
 }
@@ -837,38 +848,83 @@ fn jpeg_preview(r: &Request, bytes: &[u8], scale: f64, turn: Orientation) -> Res
     Decoded::still(clip(r, resize(p, width, height))?, scale)
 }
 
+/// How many frames a GIF or an animated WebP has, by the lengths of its blocks alone. 0 for any other picture, also an
+/// animated PNG, which is a still one to Qt. A last frame that is cut off counts, as in Qt.
+fn count_frames(format: ImageFormat, bytes: &[u8]) -> usize {
+    let byte = |at: usize| bytes.get(at).copied();
+    let mut count = 0;
+    match format {
+        ImageFormat::Gif => {
+            let colors = |flags: u8| if flags & 0x80 == 0 { 0 } else { 6 << (flags & 7) };
+            let mut at = 13 + byte(10).map_or(0, colors);
+            loop {
+                at += match byte(at) {
+                    // An extension.
+                    Some(0x21) => 2,
+                    Some(0x2c) => {
+                        count += 1;
+                        11 + byte(at + 9).map_or(0, colors)
+                    }
+                    _ => break,
+                };
+                // Its data comes in parts, the last of which is empty.
+                while let Some(length) = byte(at) {
+                    at += 1 + usize::from(length);
+                    if length == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+        // Without the flag for an animation, its frames are left alone and the picture is a still one.
+        ImageFormat::WebP if bytes.get(12..16) == Some(b"VP8X") && byte(20).is_some_and(|flags| flags & 2 != 0) => {
+            let mut at = 12_usize;
+            while let Some([a, b, c, d, size @ ..]) = bytes.get(at..).and_then(|rest| rest.first_chunk::<8>()) {
+                count += usize::from([*a, *b, *c, *d] == *b"ANMF");
+                let size = u32::from_le_bytes(*size) as usize;
+                at = at.saturating_add(8 + size % 2).saturating_add(size);
+            }
+        }
+        _ => {}
+    }
+    count
+}
+
 pub fn decode(r: &Request, bytes: &[u8], scale: f64) -> Result<Decoded, String> {
     let Ok(format) = image::guess_format(bytes) else { return svg(r, bytes) };
+    // A short RIFF can otherwise appear to end normally at the last complete frame.
+    if format == ImageFormat::WebP
+        && let Some(size) = bytes.get(4..8).and_then(|b| b.try_into().ok())
+        && u32::from_le_bytes(size) as usize > bytes.len() - 8
+    {
+        return Err("incomplete WebP image".into());
+    }
     let cursor = Cursor::new(bytes);
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(IMAGE_BYTES as u64);
     // Iterating an animation allocates a canvas at the original size, before sourceSize is applied.
-    fn canvas<D: ImageDecoder>(mut decoder: D) -> Result<D, String> {
+    fn canvas<D: ImageDecoder>(mut decoder: D, limits: &image::Limits) -> Result<D, String> {
         let (w, h) = decoder.dimensions();
         check(w, h)?;
-        let mut limits = image::Limits::default();
-        limits.max_alloc = Some(IMAGE_BYTES as u64);
-        decoder.set_limits(limits).map_err(err)?;
+        decoder.set_limits(limits.clone()).map_err(err)?;
         Ok(decoder)
     }
     let frames = match format {
-        ImageFormat::Gif => Some(canvas(gif::GifDecoder::new(cursor).map_err(err)?)?.into_frames()),
+        _ if !r.every_frame => None,
+        ImageFormat::Gif => Some(canvas(gif::GifDecoder::new(cursor).map_err(err)?, &limits)?.into_frames()),
         ImageFormat::WebP => {
-            // A short RIFF can otherwise appear to end normally at the last complete frame.
-            if let Some(size) = bytes.get(4..8).and_then(|b| b.try_into().ok())
-                && u32::from_le_bytes(size) as usize > bytes.len() - 8
-            {
-                return Err("incomplete WebP image".into());
-            }
-            let d = canvas(webp::WebPDecoder::new(cursor).map_err(err)?)?;
+            let d = canvas(webp::WebPDecoder::new(cursor).map_err(err)?, &limits)?;
             d.has_animation().then(|| d.into_frames())
         }
         ImageFormat::Png => {
-            let d = canvas(png::PngDecoder::new(cursor).map_err(err)?)?;
+            let d = canvas(png::PngDecoder::new(cursor).map_err(err)?, &limits)?;
             if d.is_apng().map_err(err)? { Some(d.apng().map_err(err)?.into_frames()) } else { None }
         }
         _ => None,
     };
     if let Some(frames) = frames {
-        let mut out = Decoded { frames: Vec::new(), scale, sized: false, vectors: false, from: None, outlined: None };
+        let mut out =
+            Decoded { frames: Vec::new(), count: 0, scale, sized: false, vectors: false, from: None, outlined: None };
         let mut total = 0;
         for f in frames {
             let f = match f {
@@ -897,9 +953,16 @@ pub fn decode(r: &Request, bytes: &[u8], scale: f64) -> Result<Decoded, String> 
         if out.frames.is_empty() {
             return Err("empty animation".into());
         }
+        out.count = out.frames.len();
         return Ok(out);
     }
     let mut d = ImageReader::with_format(Cursor::new(bytes), format).into_decoder().map_err(err)?;
+    if format == ImageFormat::Gif {
+        // A frame that isn't as wide as the picture is decoded apart from it, and can be larger.
+        let (w, h) = d.dimensions();
+        limits.reserve_buffer(w, h, ColorType::Rgba8).map_err(err)?;
+        d.set_limits(limits).map_err(err)?;
+    }
     if format == ImageFormat::Jpeg && (r.size.w > 0. || r.size.h > 0.) {
         let (w, h) = d.dimensions();
         if check(w, h).is_err() {
@@ -908,7 +971,9 @@ pub fn decode(r: &Request, bytes: &[u8], scale: f64) -> Result<Decoded, String> 
             return jpeg_preview(r, bytes, scale, turn);
         }
     }
-    Decoded::still(raster(r, still(d, r.auto)?, scale)?, scale)
+    let count = count_frames(format, bytes);
+    let first = Decoded::still(raster(r, still(d, r.auto && count == 0)?, scale)?, scale)?;
+    Ok(Decoded { count: count.max(1), ..first })
 }
 
 #[cfg(test)]
@@ -1023,6 +1088,7 @@ mod tests {
             clip: Default::default(),
             provider: 0,
             in_full: false,
+            every_frame: true,
         }
     }
 
@@ -1043,6 +1109,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_image_takes_only_the_first_frame() {
+        let first = Request { every_frame: false, ..request() };
+        // One that is broken further on still shows, as in Qt.
+        let mut webp = include_bytes!("../../../tests/conformance/sprites/frames/colors.webp").to_vec();
+        let last = webp.windows(4).rposition(|w| w == b"ANMF").unwrap();
+        webp[last + 42..].fill(0xff);
+        assert_eq!(decode(&first, &webp, 1.).unwrap().count, 3);
+
+        // All frames of this one would be 400 MB.
+        let mut long = Vec::new();
+        let mut gif = gif::GifEncoder::new(&mut long);
+        for _ in 0..25 {
+            gif.encode_frame(image::Frame::new(image::RgbaImage::new(8, 8))).unwrap();
+        }
+        drop(gif);
+        long[6..10].copy_from_slice(&[2000_u16.to_le_bytes(); 2].concat());
+        let long = decode(&first, &long, 1.).unwrap();
+        assert_eq!((long.count, long.bytes()), (25, 2000 * 2000 * 4));
     }
 
     #[test]

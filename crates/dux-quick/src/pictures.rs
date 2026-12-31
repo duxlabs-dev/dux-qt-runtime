@@ -79,6 +79,7 @@ impl Pictures {
             preserve_aspect: false,
             provider: 0,
             in_full: true,
+            every_frame: false,
         };
         if !["http://", "https://", "image://"].iter().any(|s| r.url.starts_with(s)) {
             let found = found(file(r), &url);
