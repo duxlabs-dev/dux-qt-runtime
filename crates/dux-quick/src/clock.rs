@@ -10,7 +10,7 @@ use dux_engine::{Engine, WeakEngine};
 
 const FRAME: Duration = Duration::from_millis(16);
 /// How long windows may take for a frame before time moves on without them. Longer than a frame at 24 Hz.
-const STALLED: Duration = Duration::from_millis(48);
+pub(crate) const STALLED: Duration = Duration::from_millis(48);
 
 /// Follows the timeline.
 trait Listener {
@@ -402,9 +402,9 @@ mod tests {
         assert!(count <= 8, "{count}");
         assert_eq!(o.num(i::X), 10.);
         let steps = o.num(o.ty().slot(dux_engine::Atom::new("steps")).unwrap());
-        // A busy machine wakes late, and what was missed is caught up with.
+        // A busy machine wakes late. Steps it missed meanwhile are left out.
         let most = (begin.elapsed().as_secs_f64() * 10.).max(5.);
-        assert!((3. ..=most).contains(&steps), "{steps} of {most}");
+        assert!((1. ..=most).contains(&steps), "{steps} of {most}");
         o.destroy();
     }
 

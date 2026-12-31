@@ -68,8 +68,9 @@ struct Run {
 
 impl Playback {
     /// Whether it goes on. `done` may have started another run by then.
-    pub fn start(&self, e: &Engine, job: Job, done: impl FnOnce() + 'static) -> bool {
+    pub fn start(&self, e: &Engine, mut job: Job, done: impl FnOnce() + 'static) -> bool {
         self.stop();
+        job.is_whole = true;
         let now = clock::now(e);
         let run = Rc::new(Run {
             job,
@@ -174,7 +175,12 @@ impl Run {
         let last = self.last.get();
         let ms = now.saturating_duration_since(last).as_millis().min(u32::MAX as u128) as u32;
         self.last.set(last + Duration::from_millis(ms as u64));
-        if self.job.step(ms, finish, &self.cancelled).is_some() && !self.cancelled.replace(true) {
+        let frame = match finish {
+            true => Frame::Finish,
+            false if ms > clock::STALLED.as_millis() as u32 => Frame::Late,
+            false => Frame::InTime,
+        };
+        if self.job.step(ms, frame, &self.cancelled).is_some() && !self.cancelled.replace(true) {
             self.subscription.take();
             let done = self.done.take();
             if let Some(done) = done {
@@ -191,6 +197,28 @@ pub(crate) struct Job {
     loops: Cell<i32>,
     repeat: i32,
     reverse: bool,
+    /// Ended in an earlier frame of this loop.
+    passed: Cell<bool>,
+    /// The whole of what plays, not a part of it.
+    is_whole: bool,
+}
+/// What holds for a whole frame, however little of it is left for a job.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Frame {
+    InTime,
+    /// Longer than frames get while they come. Only then are loops left out.
+    Late,
+    /// Ends everything now.
+    Finish,
+}
+/// Why a job starts over.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Again {
+    Seek,
+    /// The next loop of all that plays.
+    Loop,
+    /// The next loop of a group in it. A Transition plays its animations as one group.
+    InnerLoop,
 }
 /// When something other than what is seen changes next.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -243,7 +271,16 @@ pub(super) fn ease(e: &Easing, t: f64) -> f64 {
 
 impl Job {
     fn new(kind: Kind, repeat: i32) -> Self {
-        Self { kind, elapsed: Cell::new(0), done: Cell::new(false), loops: Cell::new(repeat), repeat, reverse: false }
+        Self {
+            kind,
+            elapsed: Cell::new(0),
+            done: Cell::new(repeat == 0),
+            loops: Cell::new(repeat),
+            repeat,
+            reverse: false,
+            passed: Cell::new(false),
+            is_whole: false,
+        }
     }
     pub fn parallel(jobs: Vec<Job>) -> Self {
         Self::new(Kind::Parallel(jobs), 1)
@@ -332,14 +369,26 @@ impl Job {
         Self { reverse, ..Self::new(kind, loops) }
     }
     pub fn duration(&self) -> u32 {
-        let d = match &self.kind {
+        // An endless one counts once, and one without loops not at all.
+        self.loop_duration().saturating_mul(self.repeat.max(-1).unsigned_abs())
+    }
+    fn loop_duration(&self) -> u32 {
+        match &self.kind {
             Kind::Sequence(jobs) => jobs.iter().map(Self::duration).fold(0, u32::saturating_add),
             Kind::Parallel(jobs) => jobs.iter().map(Self::duration).max().unwrap_or(0),
             Kind::Tracks(_, d, _) | Kind::Pause(d) => *d,
             Kind::Path(run) => run.duration,
             _ => 0,
-        };
-        d.saturating_mul(self.repeat.max(1) as u32)
+        }
+    }
+    /// Whether when it ends depends on how it moves.
+    fn is_physical(&self) -> bool {
+        self.repeat != 0
+            && match &self.kind {
+                Kind::Sequence(jobs) | Kind::Parallel(jobs) => jobs.iter().any(Self::is_physical),
+                Kind::Tracks(tracks, _, _) => tracks.iter().any(Track::is_physical),
+                _ => false,
+            }
     }
     fn next(&self) -> Next {
         if self.done.get() {
@@ -367,21 +416,33 @@ impl Job {
     }
     /// Whether it does more than move things.
     fn acts(&self) -> bool {
-        match &self.kind {
-            Kind::Sequence(jobs) | Kind::Parallel(jobs) => jobs.iter().any(Self::acts),
-            Kind::Script(..) | Kind::Parent(..) => true,
-            Kind::Tracks(tracks, d, _) => *d == 0 && !tracks.iter().any(Track::is_physical),
-            Kind::Pause(_) | Kind::Path(_) => false,
-        }
+        self.repeat != 0
+            && match &self.kind {
+                Kind::Sequence(jobs) | Kind::Parallel(jobs) => jobs.iter().any(Self::acts),
+                Kind::Script(..) | Kind::Parent(..) => true,
+                Kind::Tracks(tracks, d, _) => *d == 0 && !tracks.iter().any(Track::is_physical),
+                Kind::Pause(_) | Kind::Path(_) => false,
+            }
     }
-    fn rewind(&self, new_loop: bool) {
-        let completed = self.done.replace(false);
+    /// An implicit `from` is read anew in the next loop of all that plays, except by what ended in the very frame that
+    /// loop began in and by an animation with loops of its own, wherever it is. The loop of an inner group goes from
+    /// where its first did. All as in Qt.
+    fn rewind(&self, why: Again, is_stale: bool) {
+        let (completed, passed) = (self.done.replace(self.repeat == 0), self.passed.replace(false));
+        let is_stale = is_stale
+            || match why {
+                Again::Seek => completed,
+                Again::Loop => passed,
+                Again::InnerLoop => false,
+            };
         self.elapsed.set(0);
         self.loops.set(self.repeat);
         match &self.kind {
-            Kind::Sequence(jobs) | Kind::Parallel(jobs) => jobs.iter().for_each(|j| j.rewind(new_loop)),
-            Kind::Tracks(tracks, _, _) if new_loop || completed => {
-                for t in tracks.iter().filter(|t| t.implicit) {
+            Kind::Sequence(jobs) | Kind::Parallel(jobs) => jobs.iter().for_each(|j| j.rewind(why, is_stale)),
+            Kind::Tracks(tracks, _, _) => {
+                let is_new_loop = why != Again::Seek;
+                let is_stale = is_stale && (self.repeat == 1 || !is_new_loop);
+                for t in tracks.iter().filter(|t| t.implicit && (is_stale || is_new_loop && t.is_physical())) {
                     t.from.take();
                 }
             }
@@ -389,13 +450,31 @@ impl Job {
         }
     }
     pub fn seek(&self, t: u32) {
-        self.rewind(false);
-        self.step(t, false, &Cell::new(false));
+        self.rewind(Again::Seek, false);
+        self.step(t, Frame::Late, &Cell::new(false));
     }
-    // Return the unused part of this frame. A long frame can cross several
-    // boundaries and must still run every intervening ScriptAction in order.
-    fn step(&self, mut ms: u32, finish: bool, cancelled: &Cell<bool>) -> Option<u32> {
-        if self.done.get() || self.loops.get() == 0 {
+    /// Leaves out `loops` whole ones of those to come, but never the last. Says how many it were.
+    fn skip(&self, loops: u32) -> u32 {
+        let left = self.loops.get();
+        if left < 0 {
+            return loops;
+        }
+        let loops = loops.min((left - 1).max(0) as u32);
+        self.loops.set(left - loops as i32);
+        loops
+    }
+    /// The part of `end` that is left without the loops it goes past.
+    #[cold]
+    fn skip_to(&self, end: u32, duration: u32) -> u32 {
+        end.checked_div(duration).map_or(end, |loops| end - self.skip(loops) * duration)
+    }
+    /// Returns the unused part of this frame. One can cross several boundaries and runs every ScriptAction on its way in
+    /// order. Of an animation that missed whole loops, a late one runs, as Qt does, the rest of the loop it was in and
+    /// then the one it is in by now, or the last. Making up for each would take the longer the later it is.
+    fn step(&self, mut ms: u32, frame: Frame, cancelled: &Cell<bool>) -> Option<u32> {
+        let finish = frame == Frame::Finish;
+        if self.done.get() {
+            self.passed.set(true);
             return Some(ms);
         }
         loop {
@@ -406,14 +485,14 @@ impl Job {
                 Kind::Sequence(children) => {
                     let mut left = ms;
                     for c in children {
-                        left = c.step(left, finish, cancelled)?;
+                        left = c.step(left, frame, cancelled)?;
                     }
                     left
                 }
                 Kind::Parallel(children) => {
                     let mut left = Some(ms);
                     for c in children {
-                        let rest = c.step(ms, finish, cancelled);
+                        let rest = c.step(ms, frame, cancelled);
                         left = left.zip(rest).map(|(a, b)| a.min(b));
                     }
                     left?
@@ -435,7 +514,10 @@ impl Job {
                     ms
                 }
                 Kind::Path(run) => {
-                    let end = self.elapsed.get().saturating_add(ms);
+                    let mut end = self.elapsed.get().saturating_add(ms);
+                    if end >= run.duration && !finish {
+                        end = self.skip_to(end, run.duration);
+                    }
                     self.elapsed.set(end);
                     run.sample(if finish { run.duration } else { end.min(run.duration) });
                     if !finish && end < run.duration {
@@ -444,7 +526,11 @@ impl Job {
                     end.saturating_sub(run.duration)
                 }
                 Kind::Tracks(_, d, _) | Kind::Pause(d) => {
-                    let end = self.elapsed.get().saturating_add(ms);
+                    let mut end = self.elapsed.get().saturating_add(ms);
+                    // What only moves is just where it is by now, whichever ends of loops it came by.
+                    if end >= *d && !finish {
+                        end = self.skip_to(end, *d);
+                    }
                     let first = self.elapsed.get() == 0;
                     self.elapsed.set(end);
                     let mut done = finish || end >= *d;
@@ -477,13 +563,23 @@ impl Job {
                 }
             };
             let loops = self.loops.get();
-            if finish || loops == 1 || (left == ms && loops < 0) {
+            // What takes no time has a single loop, in Qt too. A spring at its target takes none either, but a script may
+            // set the value back and have the next loop move it.
+            if finish || loops == 1 || (left == ms && !self.is_physical()) {
                 self.done.set(true);
                 return Some(left);
             }
-            self.rewind(true);
+            self.rewind(if self.is_whole { Again::Loop } else { Again::InnerLoop }, false);
             self.loops.set(if loops < 0 { loops } else { loops - 1 });
-            ms = left;
+            // The next frame begins the next loop, or all of those that take no time would run in this one.
+            if left == 0 && self.is_physical() {
+                return None;
+            }
+            ms = if frame == Frame::Late && !self.is_physical() {
+                self.skip_to(left, self.loop_duration())
+            } else {
+                left
+            };
         }
     }
 }
@@ -806,5 +902,83 @@ fn interpolate(a: &Value, b: &Value, t: f64, r: motion::Rotation) -> Value {
         (Value::Vec3(a), Value::Vec3(b)) => Value::Vec3(vector(*a, *b, t)),
         (Value::Vec4(a), Value::Vec4(b)) => Value::Vec4(vector(*a, *b, t)),
         _ => a.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::create;
+
+    /// At its target a spring takes no time. Its loops must neither all run at once, which would never end, nor stop.
+    #[test]
+    fn an_endless_spring_at_its_target_goes_on() {
+        let frozen = clock::Frozen::new();
+        let o = create(
+            "import QtQuick
+            Item {
+                id: root
+                x: 100
+                property int runs
+                SequentialAnimation {
+                    running: true; loops: Animation.Infinite
+                    SmoothedAnimation { target: root; property: 'x'; to: 100; duration: 30; velocity: -1 }
+                    ScriptAction { script: ++root.runs }
+                }
+            }",
+        );
+        for frame in 1..=5 {
+            clock::tick(o.engine(), frozen.0 + Duration::from_millis(16 * frame));
+        }
+        assert_eq!(o.get_named("runs").unwrap().number(), 6.);
+        o.destroy();
+    }
+
+    /// Loops are left out after a stall, not on a slow display or after a missed frame.
+    #[test]
+    fn scripts_run_for_every_loop_at_30_hz() {
+        let frozen = clock::Frozen::new();
+        let o = create(
+            "import QtQuick
+            Item {
+                property int runs
+                SequentialAnimation {
+                    running: true; loops: Animation.Infinite
+                    PauseAnimation { duration: 10 }
+                    ScriptAction { script: ++runs }
+                }
+            }",
+        );
+        for ms in [33, 66, 99] {
+            clock::tick(o.engine(), frozen.0 + Duration::from_millis(ms));
+        }
+        assert_eq!(o.get_named("runs").unwrap().number(), 9.);
+        o.destroy();
+    }
+
+    /// A script that takes longer than its loop, as on a slow machine, must not make the next frame later still.
+    #[test]
+    fn slow_scripts_keep_their_distance() {
+        let frozen = clock::Frozen::new();
+        let o = create(
+            "import QtQuick
+            Item {
+                property int runs
+                SequentialAnimation {
+                    running: true; loops: Animation.Infinite
+                    PauseAnimation { duration: 50 }
+                    ScriptAction { script: ++runs }
+                }
+            }",
+        );
+        let runs = || o.get_named("runs").unwrap().number() as u64;
+        let mut at = 0;
+        for _ in 0..100 {
+            let before = runs();
+            clock::tick(o.engine(), frozen.0 + Duration::from_millis(at));
+            let took = 55 * (runs() - before);
+            assert!(took <= 110, "{took}");
+            at += took.max(16);
+        }
     }
 }

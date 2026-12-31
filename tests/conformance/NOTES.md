@@ -454,6 +454,25 @@ Not seen, only in the order of signals or in numbers:
 - [spring_samples](animation/spring_samples.qml) records the first three
   change notifications. [smoothedanimation](animation/smoothedanimation.qml)
   covers endpoints because intermediate values varied between runs.
+- After a stall of several loops an animation runs the rest of the loop it was in, then the one it is in by now, or the
+  last one if it is over. The loops between are left out with their scripts and handlers, and it goes on where the clock
+  says ([missed_loops](animation/missed_loops.qml)). A single NumberAnimation or PathAnimation doesn't even set the end
+  of a loop it passes. What takes no time has one loop, whatever `loops` says ([zero_loops](animation/zero_loops.qml)),
+  and a child with `loops: 0` takes none ([loops_none](animation/loops_none.qml)).
+- An implicit `from` is read anew in the next loop of the whole animation, but not by what ends in the frame that loop
+  begins in or has loops of its own, however deep it is, and not in the loops of an inner group or in a Transition
+  ([loops_from](animation/loops_from.qml)).
+- Differs: a stall is a frame of more than 48 ms here. In a shorter one the scripts of every loop run. Qt does that as
+  long as nothing but pauses runs ([sequential_loops](animation/sequential_loops.qml)), and else runs two a frame at most.
+- Differs: an animation that a stall kept from ever starting begins at the current value here. Qt begins at 0.
+- Differs: Qt starts a loop with an Animator in it one or two frames after the last.
+- Each loop of a SpringAnimation at its target runs the scripts after it ([loops_none](animation/loops_none.qml)), here
+  one loop a frame, in Qt every second or third. Differs: with a SmoothedAnimation Qt runs the scripts of all but the
+  first and last loop twice, and an endless one with a `from` moves only once. A group with a spring of `loops: 0` stands
+  still forever in Qt.
+- The busy bars of Fusion and Material and all BusyIndicators rest while they or an item they are in is hidden. Differs:
+  in a hidden Window they go on as long as another window of the engine is shown. Of these only the bar of Fusion does so
+  in Qt.
 - Another state that is asked for while one is being applied is refused with a warning
   ([state_write_refused](animation/state_write_refused.qml)). For an item's own `state` it names the item and its place,
   where Qt says `<Unknown File>`. An item without `states` takes it here, and Qt refuses that too.

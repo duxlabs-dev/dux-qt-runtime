@@ -18,7 +18,7 @@ T.Control {
             color: "#0066cc"
         }
         RotationAnimation on rotation {
-            running: root.running
+            running: root.running && root.visible
             from: 0
             to: 360
             duration: 850

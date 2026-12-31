@@ -463,6 +463,36 @@ fn basic_scroll_bars_paint_only_while_they_show() {
 }
 
 #[test]
+fn a_busy_bar_rests_while_it_is_hidden() {
+    let bar = ("ProgressBar { indeterminate: true }", "indeterminate");
+    let ring = ("BusyIndicator {}", "running");
+    for (style, (control, on)) in [("Fusion", bar), ("Material", bar), ("Basic", ring)] {
+        let source =
+            format!("import QtQuick\nimport QtQuick.Controls.{style}\nItem {{ Item {{ visible: false; {control} }} }}");
+        let e = engine(source.leak());
+        let o = make(&e);
+        let parent = item::children(&o)[0].clone();
+        let busy = item::children(&parent)[0].clone();
+        let on = busy.ty().slot(Atom::new(on)).unwrap();
+        let mut moves = vec![dux_quick::clock::active(&e)];
+        for (of, slot, value) in [
+            (&parent, i::VISIBLE, true),
+            (&parent, i::VISIBLE, false),
+            (&parent, i::VISIBLE, true),
+            (&busy, i::VISIBLE, false),
+            (&busy, i::VISIBLE, true),
+            (&busy, on, false),
+        ] {
+            of.set(slot, value);
+            moves.push(dux_quick::clock::active(&e));
+        }
+        assert_eq!(moves, [false, true, false, true, false, true, false], "{style} {control}");
+        o.destroy();
+        e.shut_down();
+    }
+}
+
+#[test]
 fn fusion_field_top_shadow() {
     let e = engine(
         r#"import QtQuick

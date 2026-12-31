@@ -29,6 +29,8 @@ pub fn start(path: &Path) -> Option<Clock> {
     let relative = path.strip_prefix(crate::root()).ok()?.to_str()?;
     match relative {
         "animation/animation_loops.qml"
+        | "animation/loops_from.qml"
+        | "animation/sequential_loops.qml"
         | "animation/spring_samples.qml"
         | "controls/material_scroll_bar_fades.qml"
         | "controls/popup_focus_taken_back.qml"

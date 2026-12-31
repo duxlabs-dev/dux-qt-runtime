@@ -29,7 +29,7 @@ T.ProgressBar {
                 GradientStop { position: 1; color: progress.palette.highlight }
             }
             NumberAnimation on x {
-                running: progress.indeterminate
+                running: progress.indeterminate && progress.visible
                 from: -bar.width
                 to: progress.availableWidth
                 duration: 1300

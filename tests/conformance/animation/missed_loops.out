@@ -1,0 +1,13 @@
+action: 2 1
+animation of a path: moves
+bare: moves
+behavior: end a b a b
+endless: b a
+few: end stopped finished
+finite: b a b finished
+inner value: end o moves
+nested: j i j o i j i
+not over: b a
+parallel: c a b
+run to end: b stopped finished
+timer: 1

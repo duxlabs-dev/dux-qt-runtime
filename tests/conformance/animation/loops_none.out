@@ -1,0 +1,6 @@
+endless: a b a
+finite: a b a b finished
+parallel: b b finished
+number: 5 5 finished
+at target: 100 100 100 100
+to target: 100 100 100 100

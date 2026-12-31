@@ -22,7 +22,7 @@ T.ProgressBar {
             x: progress.mirrored ? parent.width - width : 0
             color: progress.Material.accent
             NumberAnimation on x {
-                running: progress.indeterminate
+                running: progress.indeterminate && progress.visible
                 from: -bar.width
                 to: progress.availableWidth
                 easing.type: Easing.InOutQuad
