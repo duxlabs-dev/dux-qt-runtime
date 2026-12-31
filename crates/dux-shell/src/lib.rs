@@ -15,6 +15,7 @@ use std::{
 };
 mod clock;
 mod icon;
+mod kirigami;
 pub use icon::has as has_icon;
 mod panel;
 mod region;
@@ -110,6 +111,7 @@ pub fn register(e: &Engine) {
     window::register(e);
     panel::register(e);
     widgets::register(e);
+    kirigami::register(e);
     ipc::register(e);
     socket::register(e);
     polkit::register(e);

@@ -37,6 +37,7 @@ pub fn install(e: &Engine, env: &Env, theme: &str, platform: Option<&dyn Platfor
         });
     }
     add_image_provider(e, "icon", Arc::new(Provider(icons.clone())));
+    add_image_provider(e, "kirigami", icons.clone());
     e.provide(Rc::new(icons));
     e.provide(Rc::new(Available::default()));
 }
