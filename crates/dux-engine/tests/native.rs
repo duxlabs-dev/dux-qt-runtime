@@ -481,6 +481,23 @@ fn sloppy_script_writes_still_obey_qml_properties() {
 }
 
 #[test]
+fn child_supplies_a_required_default_property() {
+    let unit = compile(
+        URL,
+        r#"import QtQml
+        QtObject {
+            component Wrapper: QtObject { required default property QtObject content }
+            property Wrapper box: Wrapper { QtObject { objectName: "child" } }
+            property string name: box.content.objectName
+        }"#,
+    )
+    .unwrap();
+    let e = engine(unit, true);
+    let o = e.create(URL).unwrap();
+    assert_eq!(&*o.get_named("name").unwrap().text(), "child");
+}
+
+#[test]
 fn implicit_and_explicit_components_keep_their_scope_and_status() {
     let unit = compile(
         URL,

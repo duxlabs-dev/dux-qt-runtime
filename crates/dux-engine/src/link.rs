@@ -604,11 +604,21 @@ impl Doc {
     }
 
     /// Only what the object did not set itself is asked of whoever makes one.
-    fn missing(&self, t: &Type, o: &unit::Object<Word>) -> Vec<Slot> {
+    fn missing(&self, t: &Type, o: &unit::Object<Word>, default: Option<Slot>) -> Vec<Slot> {
         if t.required.is_empty() {
             return Vec::new();
         }
-        let set: Vec<Atom> = o.bindings.iter().map(|b| self.name_of(b.name)).collect();
+        let set: Vec<Atom> = o
+            .bindings
+            .iter()
+            .filter_map(|b| {
+                if b.name.is_empty() && matches!(b.value, Bound::Object(_)) {
+                    Some(t.props[default?].name)
+                } else {
+                    Some(self.name_of(b.name))
+                }
+            })
+            .collect();
         t.required.iter().copied().filter(|s| !set.contains(&t.props[*s].name)).collect()
     }
 
@@ -1064,7 +1074,7 @@ impl Doc {
             }
         }
         if !t.required.is_empty() {
-            t.required = self.missing(&t, &self.object(i)?);
+            t.required = self.missing(&t, &self.object(i)?, t.base.as_ref().and_then(|b| b.default));
         }
         Ok(Rc::new(t))
     }
@@ -1485,7 +1495,7 @@ impl Doc {
                 Some((ty.slot(self.name_of(p.name))?, alias.iter().map(|part| self.name_of(*part)).collect(), p.pos))
             })
             .collect();
-        let required = self.missing(&ty, o);
+        let required = self.missing(&ty, o, default);
         let scoped = !o.methods.is_empty() || uses_code(&o.bindings);
         Ok(Some(Plan {
             noted: Cell::default(),
