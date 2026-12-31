@@ -2,8 +2,9 @@
 use super::*;
 use child::{Child, Event};
 use std::borrow::Cow;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
+use std::time::{Duration, Instant};
 
 pub fn register(e: &Engine) {
     e.register(
@@ -95,8 +96,8 @@ impl Native for Collected {
     }
 }
 impl Collected {
-    fn set(&self, o: &Obj, data: &[u8]) {
-        self.data.replace(data.into());
+    fn set(&self, o: &Obj, data: Rc<[u8]>) {
+        self.data.replace(data);
         self.text.take();
         // Also when it is the same.
         o.announce(collector::DATA);
@@ -116,44 +117,95 @@ impl Native for Split {
 }
 /// Gives `incoming` to the parser `p`, for which `kept` holds what it can't use yet.
 pub fn feed(p: &Obj, kept: &RefCell<Vec<u8>>, incoming: &[u8]) {
-    let mut bytes = kept.take();
-    if let Some(all) = p.state::<Collected>() {
-        bytes.extend_from_slice(incoming);
-        if !p.flag(collector::WAIT) {
-            all.set(p, &bytes);
-        }
-        kept.replace(bytes);
-        return;
+    if p.state::<Collected>().is_some() {
+        return collect(p, kept, incoming);
     }
-    let mark = p.string(split::MARK);
+    let mut records = Records::new(p, kept.take(), incoming.to_vec());
     let mut parts = Vec::new();
-    if mark.is_empty() {
-        parts.extend(Some(bytes).filter(|b| !b.is_empty()));
-        parts.push(incoming.to_vec());
-    } else {
-        if p.state::<Split>().is_some_and(|s| s.is_new.take()) {
-            let all = std::mem::take(&mut bytes);
-            cut(mark.as_bytes(), &mut bytes, &all, &mut parts);
-        }
-        cut(mark.as_bytes(), &mut bytes, incoming, &mut parts);
-        kept.replace(bytes);
+    while let Some(part) = records.next() {
+        parts.push(part.to_vec());
     }
+    kept.replace(records.rest());
     for part in parts {
-        p.emit(parser::READ, &[Value::str(text_of(&part))]);
+        read(p, &part);
     }
 }
-/// Quickshell doesn't look for a marker right behind another: `a\n\nb\n` is `a` and `\nb`.
-fn cut(mark: &[u8], kept: &mut Vec<u8>, incoming: &[u8], parts: &mut Vec<Vec<u8>>) {
-    // Only a marker spanning the join can start in what was kept.
-    let mut from = kept.len().saturating_sub(mark.len() - 1);
-    kept.extend_from_slice(incoming);
-    let mut start = 0;
-    while let Some(i) = kept.get(from..).and_then(|rest| find(rest, mark)) {
-        parts.push(kept[start..from + i].to_vec());
-        start = from + i + mark.len();
-        from = start + 1;
+fn read(p: &Obj, part: &[u8]) {
+    p.emit(parser::READ, &[Value::str(text_of(part))]);
+}
+fn collect(p: &Obj, kept: &RefCell<Vec<u8>>, incoming: &[u8]) {
+    kept.borrow_mut().extend_from_slice(incoming);
+    if let Some(all) = p.state::<Collected>()
+        && !p.flag(collector::WAIT)
+    {
+        // A handler may put another parser in its place, which empties `kept`.
+        let data = kept.borrow()[..].into();
+        all.set(p, data);
     }
-    kept.drain(..start);
+}
+/// What was read at once behind what was kept, on its way to a parser one record at a time. The marker is the one at
+/// the time it was read.
+struct Records {
+    mark: Rc<str>,
+    bytes: Vec<u8>,
+    /// Of the next record.
+    start: usize,
+    /// Where to look for its end.
+    from: usize,
+    /// How much was kept, if that has yet to be searched for a new marker by itself.
+    kept: Option<usize>,
+    is_done: bool,
+}
+impl Records {
+    fn new(p: &Obj, mut kept: Vec<u8>, incoming: Vec<u8>) -> Self {
+        let mark = p.string(split::MARK);
+        let count = kept.len();
+        let bytes = if kept.is_empty() {
+            incoming
+        } else {
+            kept.extend_from_slice(&incoming);
+            kept
+        };
+        // Without a marker, what was kept is a record of its own.
+        let is_apart = mark.is_empty() || p.state::<Split>().is_some_and(|s| s.is_new.take());
+        let mut all = Self { mark, bytes, start: 0, from: 0, kept: is_apart.then_some(count), is_done: false };
+        if !is_apart {
+            all.join(count);
+        }
+        all
+    }
+    /// Only a marker spanning the join can start in what was kept.
+    fn join(&mut self, kept: usize) {
+        self.from = self.start + (kept - self.start).saturating_sub(self.mark.len() - 1);
+    }
+    /// Quickshell doesn't look for a marker right behind another: `a\n\nb\n` is `a` and `\nb`.
+    fn next(&mut self) -> Option<&[u8]> {
+        while !self.is_done {
+            let start = self.start;
+            let end = self.kept.unwrap_or(self.bytes.len());
+            if self.mark.is_empty() {
+                self.is_done = self.kept.take().is_none();
+                self.start = end;
+                if self.is_done || end > 0 {
+                    return Some(&self.bytes[start..end]);
+                }
+            } else if let Some(i) = self.bytes.get(self.from..end).and_then(|b| find(b, self.mark.as_bytes())) {
+                let end = self.from + i;
+                self.start = end + self.mark.len();
+                self.from = self.start + 1;
+                return Some(&self.bytes[start..end]);
+            } else if let Some(kept) = self.kept.take() {
+                self.join(kept);
+            } else {
+                self.is_done = true;
+            }
+        }
+        None
+    }
+    /// What has yet to end, once there is no next one.
+    fn rest(mut self) -> Vec<u8> {
+        if self.start == 0 { self.bytes } else { self.bytes.split_off(self.start) }
+    }
 }
 fn find(bytes: &[u8], mark: &[u8]) -> Option<usize> {
     match mark {
@@ -166,11 +218,11 @@ fn end(p: &Obj, kept: &RefCell<Vec<u8>>) {
     let rest = kept.take();
     if let Some(all) = p.state::<Collected>() {
         if p.flag(collector::WAIT) {
-            all.set(p, &rest);
+            all.set(p, rest.into());
         }
         p.emit(collector::FINISHED, &[]);
     } else if !rest.is_empty() {
-        p.emit(parser::READ, &[Value::str(text_of(&rest))]);
+        read(p, &rest);
     }
 }
 class! {
@@ -215,7 +267,25 @@ struct Process {
     child: RefCell<Option<Rc<Child>>>,
     dir: RefCell<Rc<str>>,
     out: [Output; 2],
+    unread: RefCell<Unread>,
+    /// There is something to take from the child.
+    has_more: Cell<bool>,
+    /// It has ended so, and is to say so once all it wrote was read.
+    ended: Cell<Option<Option<ExitStatus>>>,
+    is_reading: Cell<bool>,
+    /// A later turn goes on with it.
+    goes_on: Cell<bool>,
 }
+/// What was taken from the child: first all of its output, then all of its errors.
+#[derive(Default)]
+struct Unread {
+    streams: [Vec<u8>; 2],
+    /// Of the stream that is being read, with the parser it had when that began.
+    records: Option<(usize, Obj, Records)>,
+}
+/// How long the output of one process may keep the events and frames waiting. A handler that takes longer still does, and
+/// so does a collector, which gets all of it at once.
+const LONGEST_READ: Duration = Duration::from_millis(4);
 #[derive(Default)]
 struct Output {
     kept: RefCell<Vec<u8>>,
@@ -510,6 +580,7 @@ impl Native for Process {
     }
     fn leaving(&self, _: &Obj) {
         self.child.take();
+        self.unread.take();
     }
 }
 const TERMINATE: i32 = 15;
@@ -537,20 +608,103 @@ impl Process {
             Err(e) => o.warn(&e.to_string()),
         }
     }
+    /// Has the parsers read what there is, for a while in this turn of the event loop and the rest in the next ones.
     fn receive(&self, o: &Obj) {
-        let Some(child) = self.child.borrow().clone() else { return };
-        for ((slot, out), data) in [OUT, ERR].into_iter().zip(&self.out).zip(child.take()) {
-            if !data.is_empty()
-                && !out.is_closed.get()
-                && let Some(p) = o.obj(slot)
-            {
-                feed(&p, &out.kept, &data);
+        // A handler can run the event loop.
+        if self.goes_on.get() || self.is_reading.replace(true) {
+            return;
+        }
+        let end = Instant::now() + LONGEST_READ;
+        let mut unread = self.unread.take();
+        let mut is_late = false;
+        while !is_late && !o.is_ending() && self.read_next(o, &mut unread) {
+            is_late = Instant::now() >= end;
+        }
+        self.is_reading.set(false);
+        if o.is_ending() {
+            return;
+        }
+        if is_late {
+            self.unread.replace(unread);
+            self.goes_on.set(true);
+            // A timer, as the loop may take several turns for what is put off before it looks at the input. One that
+            // is set before the timers of this turn would still run in it.
+            let w = o.downgrade();
+            o.engine().after_turn(move || {
+                if let Some(o) = w.upgrade() {
+                    o.engine().after(Duration::ZERO, move || go_on(&w));
+                }
+            });
+        } else if let Some(status) = self.ended.take() {
+            self.finish(o, status);
+        }
+    }
+    /// Takes one step: a record, or what comes before the first of a stream. False if there is nothing left.
+    fn read_next(&self, o: &Obj, unread: &mut Unread) -> bool {
+        // A parser that is replaced still gets the records of this stream, but nobody the rest.
+        if let Some((_, parser, records)) = &mut unread.records
+            && let Some(record) = records.next()
+        {
+            read(parser, record);
+            return true;
+        }
+        if let Some((i, _, records)) = unread.records.take()
+            && !self.out[i].is_closed.get()
+        {
+            self.out[i].kept.replace(records.rest());
+        }
+        if let Some(i) = unread.streams.iter().position(|s| !s.is_empty()) {
+            let data = std::mem::take(&mut unread.streams[i]);
+            let out = &self.out[i];
+            if let Some(p) = o.obj([OUT, ERR][i]).filter(|_| !out.is_closed.get()) {
+                if p.state::<Collected>().is_some() {
+                    collect(&p, &out.kept, &data);
+                } else {
+                    let records = Records::new(&p, out.kept.take(), data);
+                    unread.records = Some((i, p, records));
+                }
+            }
+            return true;
+        }
+        let child = self.child.borrow().clone().filter(|_| self.has_more.take());
+        child.map(|c| unread.streams = c.take()).is_some()
+    }
+    fn finish(&self, o: &Obj, status: Option<ExitStatus>) {
+        self.child.take();
+        for (slot, out) in [OUT, ERR].into_iter().zip(&self.out) {
+            if let Some(parser) = o.obj(slot) {
+                end(&parser, &out.kept);
+            }
+            out.kept.take();
+            if o.is_ending() {
+                return;
             }
         }
+        let (code, crashed) = outcome(status);
+        o.emit(EXITED, &[code.into(), i32::from(crashed).into()]);
+        for slot in [RUNNING, PID] {
+            if o.is_ending() {
+                return;
+            }
+            o.announce(slot);
+        }
+        if o.is_ending() {
+            return;
+        }
+        // `running` may have been set again before it had ended.
+        self.start(o);
+    }
+}
+fn go_on(o: &dux_engine::WeakObj) {
+    if let Some(o) = o.upgrade().filter(|o| !o.is_ending())
+        && let Some(p) = o.state::<Process>()
+    {
+        p.goes_on.set(false);
+        p.receive(&o);
     }
 }
 fn happened(o: &Obj, event: Event) {
-    let Some(p) = o.state::<Process>() else { return };
+    let Some(p) = o.state::<Process>().filter(|_| !o.is_ending()) else { return };
     match event {
         Event::Started => {
             o.announce(PID);
@@ -566,27 +720,19 @@ fn happened(o: &Obj, event: Event) {
             p.child.take();
             o.announce(RUNNING);
         }
-        Event::Output => p.receive(o),
-        Event::Ended(status) => {
+        Event::Output => {
+            p.has_more.set(true);
             p.receive(o);
-            p.child.take();
-            for (slot, out) in [OUT, ERR].into_iter().zip(&p.out) {
-                if let Some(parser) = o.obj(slot) {
-                    end(&parser, &out.kept);
-                }
-                out.kept.take();
-            }
-            let (code, crashed) = outcome(status);
-            o.emit(EXITED, &[code.into(), i32::from(crashed).into()]);
-            o.announce(RUNNING);
-            o.announce(PID);
-            // `running` may have been set again before it had ended.
-            p.start(o);
+        }
+        Event::Ended(status) => {
+            p.has_more.set(true);
+            p.ended.set(Some(status));
+            p.receive(o);
         }
     }
 }
 /// The exit code, or the signal that ended it.
-fn outcome(status: Option<std::process::ExitStatus>) -> (i32, bool) {
+fn outcome(status: Option<ExitStatus>) -> (i32, bool) {
     let Some(status) = status else { return (-1, true) };
     if let Some(code) = status.code() {
         return (code, false);

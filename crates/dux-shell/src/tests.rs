@@ -314,6 +314,139 @@ fn files() {
     assert_eq!(v["nested"]["count"], 7);
     until(&o, || o.get_named("changes").unwrap().number() > 0.);
 }
+/// The counts are those of Quickshell on Qt 6.12.
+#[test]
+fn adapter_updates_follow_the_objects_in_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    std::fs::write(&path, "{}").unwrap();
+    let o = qml(&r#"import QtQuick
+import Quickshell.Io
+FileView {
+    id: view
+    path: "PATH"; blockLoading: true; blockWrites: true
+    property int updates: 0
+    property string log: ""
+    onAdapterUpdated: updates++
+    component Rec: JsonObject { property int x; property JsonObject deep; property var any; property list<JsonObject> more }
+    property Component rec: Component { Rec {} }
+    JsonAdapter {
+        id: a
+        property int p
+        property var any
+        property JsonObject o: Rec {}
+        property JsonObject twin
+        property list<JsonObject> l: [Rec {}, Rec {}]
+    }
+    function step(name, f) { updates = 0; f(); log += name + updates + " " }
+    function run() {
+        const [r, s, t, u, v, w] = [1, 2, 3, 4, 5, 6].map(x => rec.createObject(view, { x }))
+        const first = a.o
+        step("plain", () => a.p = 5)
+        step("same", () => a.p = 5)
+        step("nested", () => a.o.x = 5)
+        step("put", () => a.o.deep = r)
+        step("within", () => r.x++)
+        step("null", () => a.o.deep = null)
+        step("back", () => a.o.deep = r)
+        step("within", () => r.x++)
+        step("var", () => a.any = s)
+        step("within", () => s.x++)
+        step("plain", () => a.any = 4)
+        step("object", () => a.any = s)
+        step("within", () => s.x++)
+        step("twin", () => a.twin = a.o)
+        step("within", () => a.twin.x++)
+        step("one", () => a.twin = null)
+        step("within", () => a.o.x++)
+        step("cycle", () => { u.deep = v; v.deep = u; a.twin = u })
+        step("within", () => { u.x++; v.x++ })
+        step("push", () => a.l.push(w))
+        step("within", () => w.x++)
+        step("at", () => a.l[0] = t)
+        step("within", () => t.x++)
+        step("list", () => a.l = [r, s])
+        step("within", () => { r.x++; s.x++ })
+        step("replaced", () => a.o = t)
+        step("within", () => t.x++)
+        step("old", () => first.x++)
+    }
+}"#
+    .replace("PATH", &in_qml(&path)));
+    until(&o, || o.get_named("loaded").unwrap().truthy());
+    o.engine().invoke(&o, "run", &[]).unwrap().unwrap();
+    assert_eq!(
+        o.get_named("log").unwrap().text().trim(),
+        "plain1 same0 nested1 put1 within1 null1 back1 within1 var1 within1 plain1 object1 within1 twin1 within1 one1 \
+         within1 cycle1 within2 push1 within1 at1 within1 list1 within2 replaced1 within1 old1"
+    );
+}
+/// As in Quickshell on Qt 6.12, but for one signal where that has one per item that comes or goes.
+#[test]
+fn lists_that_a_load_filled_are_heard() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let write = |text: &str| std::fs::write(&path, text).unwrap();
+    write(r#"{"l":[{"x":1},{"x":2}]}"#);
+    let o = qml(&r#"import QtQuick
+import Quickshell.Io
+FileView {
+    id: view
+    path: "PATH"; blockLoading: true; blockWrites: true
+    property int updates: 0
+    property int changes: 0
+    property bool writes: false
+    property string log: ""
+    onAdapterUpdated: { updates++; if (writes) writeAdapter() }
+    component Rec: JsonObject { property int x }
+    property Component rec: Component { Rec {} }
+    JsonAdapter { id: a; property list<Rec> l; property int p; onLChanged: view.changes++ }
+    function step(name, f) {
+        updates = changes = 0
+        f()
+        log += name + changes + updates + " "
+    }
+    function load() {
+        step("load", () => { reload(); waitForJob() })
+        return a.l.map(o => o.x).join()
+    }
+    function change() {
+        log = ""
+        const [r, q] = [rec.createObject(view), rec.createObject(view)]
+        step("made", () => a.l[1].x++)
+        step("put", () => a.l[0] = r)
+        step("within", () => r.x++)
+        step("push", () => a.l.push(q))
+        step("within", () => q.x++)
+        step("plain", () => a.p++)
+        writes = true
+        step("within", () => r.x = 50)
+        writes = false
+        return log
+    }
+}"#
+    .replace("PATH", &in_qml(&path)));
+    until(&o, || o.get_named("loaded").unwrap().truthy());
+    let call = |name: &str| o.engine().invoke(&o, name, &[]).unwrap().unwrap().text().to_string();
+    let load = |text: &str| {
+        write(text);
+        o.set(o.ty().slot(dux_engine::Atom::new("log")).unwrap(), "");
+        let items = call("load");
+        format!("{}{items}", o.get_named("log").unwrap().text())
+    };
+    // First with what the first load made, then with what a later one took over.
+    for _ in 0..2 {
+        assert_eq!(call("change"), "made01 put11 within01 push11 within01 plain01 within01 ");
+        let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["l"][0]["x"], 50);
+        assert_eq!(load(r#"{"l":[{"x":1},{"x":2},{"x":3}]}"#), "load00 1,2,3");
+        assert_eq!(load(r#"{"l":[{"x":7},{"x":8},{"x":9},{"x":10}]}"#), "load10 7,8,9,10");
+        assert_eq!(load(r#"{"l":[]}"#), "load10 ");
+        assert_eq!(load(r#"{"l":[]}"#), "load00 ");
+        assert_eq!(load(r#"{"l":[{"x":1},{"x":2}]}"#), "load10 1,2");
+        assert_eq!(load(r#"{"l":[{"x":3},{"x":4}]}"#), "load00 3,4");
+    }
+}
 #[test]
 fn shared_directory_watch_survives_one_view_leaving() {
     let dir = tempfile::tempdir().unwrap();
@@ -467,6 +600,177 @@ fn process_io() {
     until(&o, || o.get_named("code").unwrap().number() == 4.);
     assert_eq!(&*o.get_named("output").unwrap().text(), "yes:hello:absent");
     assert_eq!(&*o.get_named("lines").unwrap().text(), "[one][two]");
+}
+#[cfg(unix)]
+const SLOW_READER: &str = r#"import QtQuick
+import Quickshell.Io
+Process {
+    id: process
+    property int count: 0
+    property string log: ""
+    function slowly(line) {
+        count++
+        log += line + " "
+        for (const start = Date.now(); Date.now() < start + 3;) {}
+    }
+    running: true
+    stdout: SplitParser { onRead: line => process.slowly(line) }
+    stderr: SplitParser { onRead: line => process.slowly("e" + line) }
+    onExited: code => log += "exited" + code + " "
+"#;
+#[cfg(unix)]
+fn numbers(prefix: &str, n: usize) -> String {
+    (1..=n).map(|i| format!("{prefix}{i} ")).collect()
+}
+#[cfg(unix)]
+#[test]
+fn a_program_that_writes_a_lot_leaves_time_for_the_rest() {
+    let o = qml(&format!(
+        r#"{SLOW_READER}
+    command: ["sh", "-c", "seq 1 60; seq 1 20 >&2; printf tail; exit 3"]
+}}"#
+    ));
+    let count = || o.get_named("count").unwrap().number();
+    let log = || o.get_named("log").unwrap().text().to_string();
+    let most = Cell::new(0f64);
+    let before = Cell::new(0.);
+    until(&o, || {
+        most.set(most.get().max(count() - before.replace(count())));
+        log().contains("exited")
+    });
+    // Each takes 3 of the 4 ms that there are in a turn of the loop.
+    assert!(most.get() <= 3., "{} at once", most.get());
+    let log = log();
+    let (out, err): (Vec<_>, Vec<_>) =
+        log.split_inclusive(' ').partition(|l| !l.starts_with('e') || l.starts_with("ex"));
+    // The end of a stream without a marker comes last.
+    assert_eq!(out.concat(), numbers("", 60) + "tail exited3 ");
+    assert_eq!(err.concat(), numbers("e", 20));
+}
+#[cfg(unix)]
+#[test]
+fn a_process_starts_again_after_the_output_that_waits() {
+    let o = qml(&format!(
+        r#"{SLOW_READER}
+    command: ["seq", "1", "20"]
+    onCountChanged: if (count === 5) {{ running = false; running = true }}
+}}"#
+    ));
+    let log = || o.get_named("log").unwrap().text().to_string();
+    until(&o, || log().matches("exited").count() == 2);
+    let once = numbers("", 20) + "exited0 ";
+    assert_eq!(log(), once.repeat(2));
+}
+/// Until all that a program wrote is there and its end is known, which its process hears in one turn of the loop then.
+#[cfg(unix)]
+fn let_it_end(process: &Obj) {
+    let pid = rustix::process::Pid::from_raw(process.get_named("processId").unwrap().number() as i32).unwrap();
+    while rustix::process::test_kill_process(pid).is_ok() {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+#[cfg(unix)]
+#[test]
+fn lines_do_not_depend_on_the_size_of_the_output() {
+    let read = |script: &str, marker: &str, handler: &str| {
+        let o = qml(&format!(
+            r#"import QtQuick
+import Quickshell.Io
+Process {{
+    id: process
+    property string log: ""
+    property bool done: false
+    command: ["sh", "-c", "x() {{ head -c $1 /dev/zero | tr '\\0' x; }}; {script}"]
+    running: true
+    stdout: SplitParser {{
+        id: parser
+        splitMarker: "{marker}"
+        onRead: line => {{ process.log += line.replace(/x+/, x => x.length) + "|"; {handler} }}
+    }}
+    onExited: done = true
+}}"#
+        ));
+        let_it_end(&o);
+        until(&o, || o.get_named("done").unwrap().truthy());
+        o.get_named("log").unwrap().text().to_string()
+    };
+    // As Quickshell reads them, which doesn't see a marker right behind another.
+    for size in [10, 65_534, 65_535, 65_536] {
+        assert_eq!(read(&format!("x {size}; printf '\\\\n\\\\nb\\\\n'"), "\\n", ""), format!("{size}|\nb|"));
+        assert_eq!(read(&format!("x {size}; printf ::::b::"), "::", ""), format!("{size}|::b|"));
+    }
+    // A handler changes the marker for what is read later.
+    let script = "printf a:; x 65534; printf 'é:b:c'";
+    assert_eq!(read(script, ":", r#"if (line === "a") parser.splitMarker = """#), "a|65534é|b|c|");
+}
+#[cfg(unix)]
+#[test]
+fn a_replaced_parser_reads_all_of_its_lines_and_the_next_one_none() {
+    let o = qml(&format!(
+        r#"{SLOW_READER}
+    command: ["sh", "-c", "seq 1 20; printf rest"]
+    property var other: SplitParser {{ onRead: line => process.log += "other " + line + " " }}
+    onCountChanged: if (count === 5) stdout = other
+}}"#
+    ));
+    let_it_end(&o);
+    let log = || o.get_named("log").unwrap().text().to_string();
+    until(&o, || log().contains("exited"));
+    assert_eq!(log(), numbers("", 20) + "exited0 ");
+}
+/// Each time it is to run again once it has ended.
+#[cfg(unix)]
+#[test]
+fn a_process_unloaded_by_a_handler_does_nothing_more() {
+    for (last, expected) in [("2", "1 2 "), ("collected", "1 2 3 collected "), ("exited", "1 2 3 collected exited ")] {
+        let o = qml(&format!(
+            r#"import QtQuick
+import Quickshell.Io
+Scope {{
+    id: root
+    property string log: ""
+    property var process: loader.item
+    function add(what) {{
+        log += what + " "
+        if (what === "1") {{ process.running = false; process.running = true }}
+        if (what === "{last}") loader.active = false
+    }}
+    property var lines: SplitParser {{ onRead: line => root.add(line) }}
+    property var all: StdioCollector {{ onStreamFinished: root.add("collected") }}
+    Loader {{
+        id: loader
+        sourceComponent: Process {{ command: ["seq", "1", "3"]; running: true; stdout: root.lines; stderr: root.all }}
+    }}
+    Connections {{ target: loader.item; function onExited() {{ root.add("exited") }} }}
+}}"#
+        ));
+        let process = o.get_named("process").unwrap().as_object().unwrap();
+        let_it_end(&process);
+        // It goes at the next turn.
+        while o.get_named("process").unwrap().as_object().is_some() {
+            o.engine().poll();
+        }
+        assert_eq!(&*o.get_named("log").unwrap().text(), expected);
+        assert_eq!(process.get_named("running").unwrap().truthy(), last == "2", "started again");
+    }
+}
+/// What it got before goes with it.
+#[cfg(unix)]
+#[test]
+fn a_collector_replaced_by_its_own_handler_leaves_nothing_to_the_next() {
+    let o = qml(r#"import Quickshell.Io
+Process {
+    id: process
+    property string log: ""
+    property bool done: false
+    property var next: SplitParser { onRead: part => process.log += part }
+    command: ["echo", "some"]
+    running: true
+    stdout: StdioCollector { waitForEnd: false; onDataChanged: { process.log += "live "; process.stdout = process.next } }
+    onExited: done = true
+}"#);
+    until(&o, || o.get_named("done").unwrap().truthy());
+    assert_eq!(&*o.get_named("log").unwrap().text(), "live ");
 }
 #[cfg(unix)]
 #[test]

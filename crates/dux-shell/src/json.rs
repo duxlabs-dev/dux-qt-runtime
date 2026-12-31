@@ -1,7 +1,7 @@
 // Ported from dux-qt-runtime (LGPL-3.0-only).
 use super::*;
 use dux_engine::{
-    Making, Recipe, SigId, Ty,
+    Making, Recipe, SigId, Ty, WeakObj,
     types::{ObjTy, PropTy},
 };
 use serde_json::Value as Json;
@@ -23,53 +23,80 @@ class! {
 class! {
     pub(super) OBJECT "JsonObject", mod object {
         qt: "qs::io::JsonObject";
+        state: |_| Rc::new(Heard::default());
     }
 }
 #[derive(Default)]
 struct Adapter {
     loading: Cell<bool>,
-    connections: RefCell<Vec<(dux_engine::WeakObj, u64)>>,
+    listens: Cell<bool>,
 }
 impl Native for Adapter {
     fn complete(&self, o: &Obj) {
-        self.listen(o)
+        self.start(o)
     }
 }
 impl Adapter {
-    fn listen(&self, o: &Obj) {
-        for (w, id) in self.connections.take() {
-            w.disconnect(id);
+    fn start(&self, o: &Obj) {
+        if !self.listens.replace(true) {
+            // They end with it.
+            listen(o, o);
         }
-        self.connect(o, o, &mut std::collections::HashSet::new())
     }
-    fn connect(&self, root: &Obj, o: &Obj, seen: &mut std::collections::HashSet<u64>) {
-        if !seen.insert(o.id()) {
-            return;
-        }
-        for i in o.ty().declared() {
-            let w = root.downgrade();
-            let id = o.on(SigId::changed(i), move |_, _| {
-                if let Some(root) = w.upgrade() {
-                    let state = root.state::<Adapter>().unwrap();
-                    if !state.loading.get() {
-                        state.listen(&root);
-                        root.emit(base::UPDATE, &[])
-                    }
+}
+/// The adapters that hear of an object's changes, with their connections to it. As in Quickshell, one hears of them as
+/// long as both exist, wherever the object is.
+#[derive(Default)]
+struct Heard(RefCell<Vec<(WeakObj, Vec<u64>)>>);
+impl Native for Heard {}
+/// Has `root` hear of the changes in `o`. Each one looks only at what the property holds now: a full walk for every
+/// change of a large config takes far longer than the change.
+fn listen(root: &Obj, o: &Obj) -> Vec<u64> {
+    let connect = |slot| {
+        let w = root.downgrade();
+        o.on(SigId::changed(slot), move |o, _| {
+            if let Some(root) = w.upgrade() {
+                listen_within(&root, &o.get(slot));
+                if !root.state::<Adapter>().unwrap().loading.get() {
+                    root.emit(base::UPDATE, &[])
                 }
-            });
-            self.connections.borrow_mut().push((o.downgrade(), id));
-            match o.get(i) {
-                Value::Object(c) if c.is_class(&OBJECT) => self.connect(root, &c, seen),
-                Value::List(l) => {
-                    for c in l.to_vec() {
-                        if c.is_class(&OBJECT) {
-                            self.connect(root, &c, seen)
-                        }
-                    }
-                }
-                _ => {}
             }
+        })
+    };
+    let ids = o.ty().declared().map(connect).collect();
+    o.ty().declared().for_each(|slot| listen_within(root, &o.get(slot)));
+    ids
+}
+fn listen_within(root: &Obj, v: &Value) {
+    match v {
+        Value::Object(c) => listen_once(root, c),
+        Value::List(l) => l.to_vec().iter().for_each(|c| listen_once(root, c)),
+        _ => {}
+    }
+}
+fn listen_once(root: &Obj, o: &Obj) {
+    let Some(Heard(all)) = o.state().filter(|_| o.is_class(&OBJECT)) else { return };
+    if all.borrow().iter().any(|(a, _)| a.is(root)) {
+        return;
+    }
+    // Those of adapters that are gone would run at each change.
+    let mut gone = Vec::new();
+    all.borrow_mut().retain_mut(|(a, ids)| {
+        let is_there = a.upgrade().is_some();
+        if !is_there {
+            gone.append(ids);
         }
+        is_there
+    });
+    if !gone.is_empty() {
+        gone.sort_unstable();
+        o.disconnect_where(|_, id, _| gone.binary_search(&id).is_ok());
+    }
+    // It may hold itself.
+    all.borrow_mut().push((root.downgrade(), Vec::new()));
+    let ids = listen(root, o);
+    if let Some(own) = all.borrow_mut().iter_mut().find(|(a, _)| a.is(root)) {
+        own.1 = ids;
     }
 }
 pub fn encode(o: &Obj, v: Value, depth: u32) -> Json {
@@ -114,7 +141,7 @@ pub fn load(o: &Obj, data: &[u8]) {
             a.loading.set(true);
             apply(o, &v);
             a.loading.set(false);
-            a.listen(o)
+            a.start(o)
         }
         _ => o.warn("Expected a JSON object"),
     }
@@ -157,8 +184,8 @@ pub fn apply(o: &Obj, json: &Json) {
                     apply(&c, v);
                     items.push(c)
                 }
-                o.set(s, Value::List(ObjList::detached(items)));
-                Ok(())
+                // Into the list that is there: a detached one would tell nobody of its changes.
+                o.write(s, Value::List(ObjList::detached(items)))
             }
             (PropTy::Object(t), Json::Object(_)) => create(o, t).and_then(|c| {
                 apply(&c, v);

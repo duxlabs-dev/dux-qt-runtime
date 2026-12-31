@@ -167,6 +167,10 @@ fn run(mut cmd: Command, shared: &Shared, woken: UnixStream, tell: impl Fn(Event
         let pipes = [child.stdout.take().map(OwnedFd::from), child.stderr.take().map(OwnedFd::from)];
         // An error leaves only its end to wait for.
         _ = attend(shared, woken, pid, pipes, child.stdin.take(), &tell);
+        // Its output may be read for a while yet, and nobody takes what is written to it by then.
+        let mut io = lock(&shared.io);
+        (io.input, io.input_ends) = (Vec::new(), true);
+        drop(io);
         // Reaped with the lock held: nobody signals the number once it is free.
         _ = waitid(WaitId::Pid(pid), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT);
         phase = lock(&shared.phase);
