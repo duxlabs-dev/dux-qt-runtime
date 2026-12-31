@@ -765,3 +765,241 @@ fn hyprland_is_connected_to_again() {
         wait(&id.to_string(), id as u32);
     }
 }
+
+/// One whose requests the test answers itself, in its own time.
+struct SlowHyprland {
+    env: Env,
+    requests: UnixListener,
+    events: UnixListener,
+    _dir: TempDir,
+}
+
+/// Like Hyprland since 0.57, this has nothing to do with somebody who has hung up, whatever they sent before.
+#[track_caller]
+fn read_request(listener: &UnixListener, expected: &str) -> UnixStream {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    let mut stream = None;
+    until(expected, || {
+        stream = listener.accept().ok();
+        stream.is_some()
+    });
+    let (mut stream, _) = stream.unwrap();
+    let mut polled = [PollFd::new(&stream, PollFlags::IN)];
+    poll(&mut polled, Some(&Timespec { tv_sec: 10, tv_nsec: 0 })).unwrap();
+    assert_eq!(polled[0].revents(), PollFlags::IN, "{expected}");
+    let mut request = vec![0; 1024];
+    let length = stream.read(&mut request).unwrap();
+    assert_eq!(std::str::from_utf8(&request[..length]).unwrap(), expected);
+    stream
+}
+
+/// The queries of a first load, after the status.
+const LOAD: [&str; 4] = ["j/monitors", "j/workspaces", "j/clients", "j/activewindow"];
+
+impl SlowHyprland {
+    fn new() -> Self {
+        let dir = TempDir::new();
+        let sockets = dir.path().join("hypr").join(SIGNATURE);
+        std::fs::create_dir_all(&sockets).unwrap();
+        let env = Env::default()
+            .with("XDG_RUNTIME_DIR", dir.path().to_str().unwrap())
+            .with("HYPRLAND_INSTANCE_SIGNATURE", SIGNATURE);
+        let listen = |name| {
+            let listener = UnixListener::bind(sockets.join(name)).unwrap();
+            listener.set_nonblocking(true).unwrap();
+            listener
+        };
+        Self { env, requests: listen(".socket.sock"), events: listen(".socket2.sock"), _dir: dir }
+    }
+
+    fn start(&self) -> HyprlandShell {
+        let hyprland = Hyprland::start(&self.env, &logger().0, noop_waker());
+        HyprlandShell { hyprland, copy: HyprlandCopy::default() }
+    }
+
+    /// The next request, which must be this one. It is answered on the stream, and once that is dropped.
+    #[track_caller]
+    fn asked(&self, expected: &str) -> UnixStream {
+        read_request(&self.requests, expected)
+    }
+
+    #[track_caller]
+    fn answer(&self, request: &str, answer: &Value) {
+        self.asked(request).write_all(answer.to_string().as_bytes()).unwrap();
+    }
+
+    /// The connection that events go to.
+    #[track_caller]
+    fn connected(&self) -> UnixStream {
+        let mut stream = None;
+        until("events are listened to", || {
+            stream = self.events.accept().ok();
+            stream.is_some()
+        });
+        stream.unwrap().0
+    }
+
+    fn load(&self, desktop: &[Value; 4]) -> UnixStream {
+        self.answer("j/status", &json!({}));
+        let events = self.connected();
+        LOAD.iter().zip(desktop).for_each(|(request, answer)| self.answer(request, answer));
+        events
+    }
+}
+
+/// Two windows on two workspaces, as answers to [`LOAD`].
+fn small_desktop() -> [Value; 4] {
+    let version = HyprlandVersion { addresses: false };
+    let one = version.client("0xa1", (1, "1"), "One");
+    let space = |id: i32| version.workspace(id, &id.to_string(), (0, "DP-1"), false);
+    [
+        json!([version.monitor(0, "DP-1", (1, "1"), (0, ""), true)]),
+        json!([space(1), space(2)]),
+        json!([one, version.client("0xb2", (2, "2"), "Two")]),
+        one,
+    ]
+}
+
+/// The workspace that has the focus, and the windows.
+fn windows(copy: &HyprlandCopy) -> String {
+    let workspace = |key| name_of(&copy.workspaces, key, |workspace| workspace.name.clone());
+    let mut windows: Vec<_> = copy.toplevels.iter().map(|(_, window)| window).collect();
+    windows.sort_by_key(|window| window.address);
+    let window = |w: &HyprlandToplevel| {
+        let active = if w.activated { "*" } else { "" };
+        format!(" {:x}{active}:{}:{}", w.address, workspace(w.workspace), w.title)
+    };
+    workspace(copy.status.focused_workspace) + &windows.into_iter().map(window).collect::<String>()
+}
+
+#[test]
+fn hyprland_that_is_slow_holds_up_nothing_else() {
+    let hyprland = SlowHyprland::new();
+    let mut shell = hyprland.start();
+    let status = hyprland.asked("j/status");
+    assert!(goes_on(&hyprland.env), "the status");
+    drop(status);
+    for (request, answer) in LOAD.iter().zip(small_desktop()) {
+        let mut stream = hyprland.asked(request);
+        assert!(goes_on(&hyprland.env), "{request}");
+        // Nobody sees half of a desktop.
+        assert_eq!(windows(shell.update()), "null", "{request}");
+        stream.write_all(answer.to_string().as_bytes()).unwrap();
+    }
+    until("it is loaded", || windows(shell.update()) == "1 a1*:1:One b2:2:Two");
+    shell.hyprland.dispatch("workspace 2");
+    let _dispatch = hyprland.asked("dispatch workspace 2");
+    assert!(goes_on(&hyprland.env), "a dispatcher");
+}
+
+/// Whatever is being asked when a window closes, opens, moves, gets the focus or another title.
+#[test]
+fn hyprland_answers_never_undo_later_events() {
+    let events = "closewindow>>a1\nopenwindow>>c3,2,foot,Three\nmovewindowv2>>b2,1,1\nwindowtitlev2>>b2,Renamed\n\
+        activewindowv2>>b2\ncreateworkspacev2>>3,3\nworkspacev2>>3,3\n";
+    for during in LOAD {
+        let hyprland = SlowHyprland::new();
+        let mut shell = hyprland.start();
+        hyprland.answer("j/status", &json!({}));
+        let mut socket = hyprland.connected();
+        for (request, answer) in LOAD.iter().zip(small_desktop()) {
+            let mut stream = hyprland.asked(request);
+            if *request == during {
+                socket.write_all(events.as_bytes()).unwrap();
+                // Time to read them before the answer, which is older.
+                assert!(goes_on(&hyprland.env));
+            }
+            stream.write_all(answer.to_string().as_bytes()).unwrap();
+        }
+        until(during, || windows(shell.update()) == "3 b2*:1:Renamed c3:2:Three");
+    }
+}
+
+/// What is asked for in the meantime is asked once, but never before a dispatcher that was there first, which may
+/// change it.
+#[test]
+fn hyprland_is_asked_in_order() {
+    let hyprland = SlowHyprland::new();
+    let desktop = small_desktop();
+    let mut shell = hyprland.start();
+    let _events = hyprland.load(&desktop);
+    until("it is loaded", || windows(shell.update()) == "1 a1*:1:One b2:2:Two");
+
+    shell.hyprland.dispatch("first");
+    let first = hyprland.asked("dispatch first");
+    // Each of them has its place in the queue before the next.
+    shell.hyprland.refresh_workspaces();
+    assert!(goes_on(&hyprland.env));
+    shell.hyprland.dispatch("second");
+    for _ in 0..2 {
+        shell.hyprland.refresh_toplevels();
+        assert!(goes_on(&hyprland.env));
+    }
+    shell.hyprland.dispatch("third");
+    drop(first);
+    hyprland.answer("j/workspaces", &desktop[1]);
+    drop(hyprland.asked("dispatch second"));
+    hyprland.answer("j/clients", &json!([desktop[3]]));
+    drop(hyprland.asked("dispatch third"));
+    until("the windows that are left", || windows(shell.update()) == "1 a1*:1:One");
+}
+
+/// One that is cut off in the middle says nothing, but the others still count, and so does an event that waited.
+#[test]
+fn hyprland_answers_may_be_broken_or_huge() {
+    let version = HyprlandVersion { addresses: false };
+    let hyprland = SlowHyprland::new();
+    let desktop = small_desktop();
+    let mut shell = hyprland.start();
+    let mut events = hyprland.load(&desktop);
+    until("it is loaded", || windows(shell.update()) == "1 a1*:1:One b2:2:Two");
+    events.write_all(b"configreloaded>>\n").unwrap();
+    hyprland.answer("j/monitors", &desktop[0]);
+    let mut workspaces = hyprland.asked("j/workspaces");
+    events.write_all(b"windowtitlev2>>b2,Renamed\n").unwrap();
+    assert!(goes_on(&hyprland.env));
+    workspaces.write_all(b"[{").unwrap();
+    drop(workspaces);
+    let mut now = desktop[2].clone();
+    now[0]["title"] = "Another".into();
+    hyprland.answer("j/clients", &now);
+    until("what could be read, and the event", || windows(shell.update()) == "1 a1*:1:Another b2:2:Renamed");
+
+    let title = "a long title ".repeat(400);
+    let many = (1000..1500).map(|id| version.client(&format!("{id:x}"), (1, "1"), &format!("{title}{id}")));
+    let many = Value::from_iter(many).to_string();
+    // More than is read at once.
+    assert!(many.len() > 2 << 20);
+    shell.hyprland.refresh_toplevels();
+    let mut stream = hyprland.asked("j/clients");
+    many.as_bytes().chunks(9999).for_each(|piece| stream.write_all(piece).unwrap());
+    drop(stream);
+    until("all windows", || {
+        let windows = &shell.update().toplevels;
+        windows.len() == 500 && windows.iter().all(|(_, w)| w.title == format!("{title}{}", w.address))
+    });
+}
+
+/// As when the config is loaded again, even if Hyprland is behind and has yet to say how it is told. It must not be hung
+/// up on before it has read that.
+#[test]
+fn hyprland_is_still_told_what_to_do_when_the_service_ends() {
+    let dir = TempDir::new();
+    let sockets = dir.path().join("hypr").join(SIGNATURE);
+    std::fs::create_dir_all(&sockets).unwrap();
+    let (listener, _waiting) = crowded(&sockets.join(".socket.sock"));
+    let env = Env::default()
+        .with("XDG_RUNTIME_DIR", dir.path().to_str().unwrap())
+        .with("HYPRLAND_INSTANCE_SIGNATURE", SIGNATURE);
+    let hyprland = Hyprland::start(&env, &logger().0, noop_waker());
+    hyprland.dispatch("first");
+    hyprland.activate_workspace("2");
+    assert!(goes_on(&env));
+    drop(hyprland);
+    assert!(goes_on(&env));
+    listener.accept().unwrap();
+    listener.set_nonblocking(true).unwrap();
+    read_request(&listener, "j/status").write_all(b"{\"configProvider\": \"lua\"}").unwrap();
+    drop(read_request(&listener, "dispatch first"));
+    drop(read_request(&listener, "dispatch hl.dsp.focus({ workspace = \"2\" })"));
+}

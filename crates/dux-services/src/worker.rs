@@ -57,11 +57,39 @@ pub(crate) fn start<S: 'static>(
     init: impl FnOnce(&Io, &Tasks<S>) -> S + Send + 'static,
     settle: impl Fn(&mut S) + Send + 'static,
 ) -> Option<Worker<S>> {
+    start_as(io, logger, category, init, settle, |service| service)
+}
+
+/// A state that waits for something itself as well. Its `run` tells whether it still does.
+pub(crate) trait Waits: Source {
+    /// The owner is gone. The service only ends once there is nothing left to wait for. This may be called again until
+    /// then.
+    fn leave(&mut self);
+}
+
+/// The same for a state that also waits for something itself, and settles whatever it does.
+pub(crate) fn start_waiting<S: Waits + 'static>(
+    io: &Io,
+    logger: &Logger,
+    category: &Category,
+    init: impl FnOnce(&Io, &Tasks<S>) -> S + Send + 'static,
+) -> Option<Worker<S>> {
+    start_as(io, logger, category, init, |_| {}, Waiting)
+}
+
+fn start_as<S: 'static, F: Fn(&mut S) + Send + 'static, T: Source + 'static>(
+    io: &Io,
+    logger: &Logger,
+    category: &Category,
+    init: impl FnOnce(&Io, &Tasks<S>) -> S + Send + 'static,
+    settle: F,
+    source: fn(Service<S, F>) -> T,
+) -> Option<Worker<S>> {
     let own = io.clone();
     let started = io.mailbox(move |tasks, weak| {
         let mut state = init(&own, &Tasks(weak));
         settle(&mut state);
-        Service { state, tasks, settle }
+        source(Service { state, tasks, settle })
     });
     if let Err(error) = &started {
         log!(logger, category, Critical, "Could not start: {error}");
@@ -87,6 +115,30 @@ impl<S, F: Fn(&mut S)> Source for Service<S, F> {
                 Err(TryRecvError::Disconnected) => return false,
             }
         }
+    }
+}
+
+struct Waiting<S, F>(Service<S, F>);
+
+impl<S: Waits, F: Fn(&mut S)> Source for Waiting<S, F> {
+    fn descriptor(&self) -> Option<BorrowedFd<'_>> {
+        self.0.state.descriptor()
+    }
+
+    fn writes(&self) -> bool {
+        self.0.state.writes()
+    }
+
+    fn due(&self) -> Option<Instant> {
+        self.0.state.due()
+    }
+
+    fn run(&mut self, ready: bool) -> bool {
+        let is_owned = self.0.run(false);
+        if !is_owned {
+            self.0.state.leave();
+        }
+        self.0.state.run(ready) || is_owned
     }
 }
 
