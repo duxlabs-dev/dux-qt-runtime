@@ -324,6 +324,10 @@ impl dux_scene::App for App {
         if let Some(code) = self.setup.quit.take() {
             self.end(code);
         }
+        // The answers and a reload ran code after the turn, and not every platform calls `idle` before it sleeps.
+        if let Some(generation) = &self.generation {
+            generation.engine.js().forget_texts();
+        }
     }
 
     fn settled(&self) -> bool {

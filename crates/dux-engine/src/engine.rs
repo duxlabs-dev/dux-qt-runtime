@@ -1483,6 +1483,8 @@ impl Engine {
         for f in callbacks.drain(..) {
             f();
         }
+        // These and what warned of a lost promise may have run code, and the loop may sleep now.
+        self.js().forget_texts();
         if callbacks.capacity() > 0 && self.0.after_turn.borrow().is_empty() {
             self.0.after_turn.replace(callbacks);
         }

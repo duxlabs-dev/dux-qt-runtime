@@ -1108,6 +1108,181 @@ fn long_texts_cross_to_the_vm_and_back_unchanged() {
     assert!(compiled.last().unwrap().contains("mine"));
 }
 
+/// Counted by what the VM holds once code has kept every text it read.
+#[test]
+fn a_long_text_goes_to_the_vm_once_a_turn() {
+    let unit = compile(
+        URL,
+        r#"import QtQml
+        QtObject {
+            id: root
+            property string text
+            property string a: 1 + text
+            property string b: 2 + text
+            property string c: 3 + text
+            property string d: 4 + text
+            property string e: 5 + text
+            property var any: text
+            property var kept: []
+            signal told(string text)
+            onTold: text => kept.push(text)
+            function give(): string { return text }
+            function take(text: string) { kept.push(text) }
+            function byName() { for (let i = 0; i < 50; ++i) kept.push(text) }
+            function byObject() { for (let i = 0; i < 50; ++i) kept.push(root.text) }
+            function byVar() { for (let i = 0; i < 50; ++i) kept.push(any) }
+            function byResult() { for (let i = 0; i < 50; ++i) kept.push(give()) }
+            function byArgument() { for (let i = 0; i < 50; ++i) take(text) }
+            function bySignal() { for (let i = 0; i < 50; ++i) told(text) }
+            function byTurns() { for (let i = 0; i < 10; ++i) kept.push(a, b, c, d, e) }
+            function forget() { kept = [] }
+            function length() { return kept.reduce((n, t) => n + t.length, 0) }
+        }"#,
+    )
+    .unwrap();
+    // The second is not ASCII.
+    for text in ["the quick brown fox ".repeat(1000), "größer und kürzer ".repeat(1000)] {
+        for native in [true, false] {
+            let e = engine(unit.clone(), native);
+            let o = e.create(URL).unwrap();
+            o.set(o.ty().slot(Atom::new("text")).unwrap(), text.as_str());
+            let call = |name: &str| e.invoke(&o, name, &[]).unwrap().unwrap();
+            let letters = text.encode_utf16().count();
+            for name in ["byName", "byObject", "byVar", "byResult", "byArgument", "bySignal", "byTurns"] {
+                let texts = if name == "byTurns" { 5 } else { 1 };
+                call("forget");
+                e.poll();
+                e.js().collect_garbage();
+                let before = e.js().heap_bytes();
+                call(name);
+                e.js().collect_garbage();
+                let copies = e.js().heap_bytes().saturating_sub(before) / (2 * letters);
+                assert_eq!(call("length").number(), (50 * (letters + texts / 5)) as f64, "{name}");
+                assert!(copies <= texts, "{name}, native code: {native}: {copies} copies");
+            }
+            o.destroy();
+            e.shut_down();
+        }
+    }
+}
+
+#[test]
+fn a_long_text_that_code_adds_to_stays_the_same_for_others() {
+    let unit = compile(
+        URL,
+        r#"import QtQml
+        QtObject {
+            id: root
+            property string text
+            property string other
+            property var any
+            function same(a, b) { return a === b ? "" : "wrong " }
+            function run(old) {
+                let r = "", t = text
+                t += ""; t += "x"; t += "y"
+                r += same(text, old) + same(root.text, old) + same(t, old + "xy")
+                let u = ""; u += root.text; u += "x"; u += 1
+                r += same(text, old) + same(root.text, old) + same(u, old + "x1")
+                // One that grows is given away in between.
+                let v = ""
+                for (let i = 0; i < 3; ++i) {
+                    v += old; other = v; any = v
+                    const now = other
+                    v += "x"
+                    r += same(other, now) + same(any, now) + same(v, now + "x") + same(root.other + "x", v)
+                }
+                // It changes while it is read.
+                let read = []
+                for (let i = 0; i < 40; ++i) { read.push(text); text += i % 10 }
+                for (let i = 0; i < 40; ++i) r += same(read[i].length, old.length + i) + same(read[i].slice(0, old.length), old)
+                text = old
+                return r + same(text, old)
+            }
+        }"#,
+    )
+    .unwrap();
+    for native in [true, false] {
+        let e = engine(unit.clone(), native);
+        let o = e.create(URL).unwrap();
+        for text in ["0123456789abcdef".repeat(40), "größer ж ".repeat(60), "0123456789\u{10ffff}".repeat(40)] {
+            o.set(o.ty().slot(Atom::new("text")).unwrap(), text.as_str());
+            for _ in 0..2 {
+                assert_eq!(&*e.invoke(&o, "run", &[text.as_str().into()]).unwrap().unwrap().text(), "");
+            }
+            assert_eq!(&*o.get_named("text").unwrap().text(), text);
+            e.poll();
+        }
+        o.destroy();
+        e.shut_down();
+    }
+}
+
+#[test]
+fn no_long_text_is_held_between_turns() {
+    let unit = compile(
+        URL,
+        "import QtQml
+        QtObject { property string text; function read() { return text.length + text.lastIndexOf('x') } }",
+    )
+    .unwrap();
+    for native in [true, false] {
+        let e = engine(unit.clone(), native);
+        let o = e.create(URL).unwrap();
+        let read = |e: &Engine, o: &dux_engine::Obj| {
+            let text: std::rc::Rc<str> = "0123456789abcdef".repeat(40).into();
+            o.set(o.ty().slot(Atom::new("text")).unwrap(), text.clone());
+            e.invoke(o, "read", &[]).unwrap().unwrap();
+            o.set(o.ty().slot(Atom::new("text")).unwrap(), "");
+            std::rc::Rc::downgrade(&text)
+        };
+        let held = read(&e, &o);
+        assert!(held.upgrade().is_some());
+        e.poll();
+        assert!(held.upgrade().is_none());
+        // The last calls of a turn come after its garbage is collected.
+        let late = std::rc::Rc::new(std::cell::OnceCell::new());
+        let (inner, target, told) = (e.clone(), o.clone(), late.clone());
+        e.after_turn(move || told.set(read(&inner, &target)).unwrap());
+        e.poll();
+        assert!(late.get().unwrap().upgrade().is_none());
+        o.destroy();
+        e.shut_down();
+    }
+}
+
+/// A property can't hold one, so what comes back isn't the string that went in.
+#[test]
+fn half_a_surrogate_pair_in_a_long_text_is_replaced_in_the_property_only() {
+    let source = r#"import QtQml
+        QtObject {
+            property string text
+            function run(rest) {
+                let r = ""
+                for (const half of ["\ud800", "\udc00"])
+                    for (const mine of [half + rest, rest + half, rest + half + rest]) {
+                        const at = mine.indexOf(half)
+                        for (let i = 0; i < 4; ++i) {
+                            text = mine
+                            if (text === mine || text.length !== mine.length) r += "kept "
+                            if (text.charCodeAt(at) !== 0xfffd || text !== mine.replace(half, "\ufffd")) r += "not replaced "
+                            if (mine.charCodeAt(at) !== half.charCodeAt(0)) r += "changed "
+                        }
+                    }
+                return r
+            }
+        }"#;
+    let unit = compile(URL, source).unwrap();
+    for native in [true, false] {
+        let e = engine(unit.clone(), native);
+        let o = e.create(URL).unwrap();
+        for rest in ["0123456789abcdef".repeat(40), "größer ж ".repeat(4000)] {
+            assert_eq!(&*e.invoke(&o, "run", &[rest.into()]).unwrap().unwrap().text(), "", "native code: {native}");
+        }
+        o.destroy();
+        e.shut_down();
+    }
+}
+
 #[test]
 fn month_cell_arrays_keep_holes_getters_and_explicit_undefined_distinct() {
     let unit = compile(

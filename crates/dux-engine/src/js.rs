@@ -1,5 +1,6 @@
 //! The bridge to JavaScript: engine values as JavaScript sees them, and calls both ways.
 
+use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::hash_map::Entry;
 use std::rc::{Rc, Weak};
@@ -660,6 +661,8 @@ impl Js {
 
     /// Even after collection the globals and host handles can keep objects, and thus the engine, alive.
     pub(crate) fn shut_down(&self) {
+        // Before the session is entered for the last time, which is when it lets go of their strings.
+        self.0.texts.clear();
         if self.0.session.get().is_some() {
             self.with(|ctx| ctx.forget_waiting());
         }
@@ -739,8 +742,8 @@ impl Js {
 
     /// Between two turns of the event loop: reports promises nobody handled, and collects a little.
     pub(crate) fn turn(&self) {
-        let Some((session, _)) = self.0.session.get() else { return };
         self.0.texts.clear();
+        let Some((session, _)) = self.0.session.get() else { return };
         let lost = session.with_session(|s| {
             s.gc_step();
             s.take_unhandled_rejections()
@@ -748,6 +751,11 @@ impl Js {
         for m in lost.unwrap_or_default() {
             self.engine().warn(&Error::new(m));
         }
+    }
+
+    /// Lets go of the long texts that code read, for whoever runs code after a turn.
+    pub fn forget_texts(&self) {
+        self.0.texts.clear();
     }
 
     /// Whether reactions to promises wait for the event loop.
@@ -767,6 +775,8 @@ impl Js {
     /// Collects garbage in small steps for as long as `more` holds, if that is worth it. Says whether anything is left
     /// to do. Who calls this once has to go on: code then leaves its garbage to it.
     pub fn collect_while(&self, more: impl Fn() -> bool) -> bool {
+        // The loop may sleep after this, and code ran since the last turn.
+        self.0.texts.clear();
         let collect = |s: &mut LiveSession| loop {
             let go = more();
             let left = s.gc_while_idle(go);
@@ -916,7 +926,7 @@ impl Js {
                 Value::String(s) => {
                     let s = s.clone();
                     drop(v);
-                    ctx.string(&s)
+                    self.string(ctx, &s)
                 }
                 Value::Object(x) => {
                     let x = x.clone();
@@ -930,13 +940,34 @@ impl Js {
         Some(x)
     }
 
+    /// A long text that code goes on reading in this turn is the same string again: what a call leaves behind stays until
+    /// it ends.
+    #[inline]
+    fn string<'a>(&self, ctx: &mut HostCtx<'a>, s: &Rc<str>) -> Val<'a> {
+        if s.len() < texts::LONG { ctx.string(s) } else { self.long_string(ctx, s, false) }
+    }
+
+    #[inline(never)]
+    fn long_string<'a>(&self, ctx: &mut HostCtx<'a>, s: &Rc<str>, comes_again: bool) -> Val<'a> {
+        if let Some(v) = self.0.texts.js(ctx, s) {
+            return v;
+        }
+        let v = ctx.string(s);
+        if (comes_again || self.0.texts.is_worth_keeping(s))
+            && let Some(r) = self.keep(ctx, v)
+        {
+            self.0.texts.pair(s, r);
+        }
+        v
+    }
+
     fn to_js_from<'a>(&self, ctx: &mut HostCtx<'a>, v: &Value, from: Option<(&Obj, Slot)>) -> Val<'a> {
         match v {
             Value::Undefined => Val::undefined(),
             Value::Null => Val::null(),
             Value::Bool(b) => Val::bool(*b),
             Value::Number(n) => Val::num(*n),
-            Value::String(s) => ctx.string(s),
+            Value::String(s) => self.string(ctx, s),
             Value::Object(o) => self.wrap_object(ctx, o),
             Value::List(l) => {
                 let h = self.0.lists.add(l.clone());
@@ -1105,8 +1136,8 @@ impl Js {
             if let Some(known) = self.0.texts.of_js(ctx, v, s.len()) {
                 return Value::String(known);
             }
-            // Beyond ASCII a string of the VM can hold what a text can't.
-            let (text, same) = (Rc::from(&*s), s.is_ascii());
+            // A string of the VM can hold what a text can't, which is replaced in a copy.
+            let (text, same) = (Rc::from(&*s), matches!(s, Cow::Borrowed(_)));
             if same && let Some(r) = self.keep(ctx, v) {
                 self.0.texts.pair(&text, r);
             }
@@ -1545,20 +1576,13 @@ impl Js {
         })
     }
 
-    /// `to_js` for an operation compiled code leaves to the VM.
+    /// `to_js` for an operation compiled code leaves to the VM. It hands a text over once to find a method and again to
+    /// call it.
     fn operand<'a>(&self, ctx: &mut HostCtx<'a>, v: &Value) -> Val<'a> {
-        let Value::String(s) = v else { return self.to_js(ctx, v) };
-        if s.len() < texts::LONG {
-            return ctx.string(s);
+        match v {
+            Value::String(s) if s.len() >= texts::LONG => self.long_string(ctx, s, true),
+            _ => self.to_js(ctx, v),
         }
-        if let Some(v) = self.0.texts.js(ctx, s) {
-            return v;
-        }
-        let v = ctx.string(s);
-        if let Some(r) = self.keep(ctx, v) {
-            self.0.texts.pair(s, r);
-        }
-        v
     }
 
     /// Whether a text is ASCII, looked through once for a long one.
