@@ -119,7 +119,8 @@ impl Native for Document {
 }
 
 pub(crate) fn document_of(o: &Obj) -> Option<Obj> {
-    o.has_group(text_edit::TEXT_DOCUMENT).then(|| o.group(text_edit::TEXT_DOCUMENT))?
+    // TextInput can store an unrelated QML property at the same slot.
+    (o.is_class(&TEXT_EDIT) && o.has_group(text_edit::TEXT_DOCUMENT)).then(|| o.group(text_edit::TEXT_DOCUMENT))?
 }
 
 /// A `TextEdit` is made: its file is read, though a text it was given stays.
@@ -539,4 +540,10 @@ fn step(o: &Obj, at: usize, op: u32) -> Option<usize> {
 
 pub(crate) fn register(e: &Engine) {
     e.register("QtQuick", &[], &[("TextDocument", &TEXT_DOCUMENT), ("TextSelection", &TEXT_SELECTION)]);
+}
+
+#[test]
+fn a_text_input_object_property_is_not_a_document() {
+    let input = crate::fixture::create("import QtQuick\nTextInput { property Item keyCatcher: Item {} }");
+    assert!(document_of(&input).is_none());
 }
