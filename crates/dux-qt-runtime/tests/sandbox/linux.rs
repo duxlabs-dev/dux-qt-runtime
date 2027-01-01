@@ -214,7 +214,7 @@ echo x > "$at/new" 2>/dev/null && echo wrote to itself
 echo written > "$base/shared/new" && echo wrote where it may
 cp /usr/bin/true "$base/shared/own" && "$base/shared/own" 2>/dev/null && echo runs what it wrote
 mkfifo "$base/shared/pipe" 2>/dev/null && echo made a pipe where the shell looks
-mkfifo /tmp/pipe && echo made a pipe of its own
+mkfifo "$XDG_RUNTIME_DIR/pipe" && echo made a pipe of its own
 ls / 2>/dev/null
 ln -s "$base/secret" "$base/shared/link"; cat "$base/shared/link" 2>/dev/null
 ls /home /root "$HOME" 2>/dev/null | grep -v '^$' | grep -v :
