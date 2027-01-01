@@ -53,12 +53,30 @@ impl Clicked {
     }
 
     fn paste(&mut self, text: &str) {
+        self.press_to_paste(text);
+        self.peer.sync();
+    }
+
+    /// Without giving the worker the time to do anything about it.
+    fn press_to_paste(&mut self, text: &str) {
         for pressed in [true, false] {
             let pastes = Some(text.into());
             let input = Input::Key { key: 47, pressed, press: 2, pastes };
             self.peer.order(WindowOrder::Input { surface: self.surface, input });
         }
-        self.peer.sync();
+    }
+
+    /// What the worker was told is on the clipboard, each time. 0 for nothing.
+    fn offers(&mut self) -> Vec<u32> {
+        let told = self.peer.take(self.device, wl_data_device::EVT_SELECTION_OPCODE);
+        told.iter().map(|told| told.word(0)).collect()
+    }
+
+    /// The text of an offer that fits into a pipe.
+    fn text(&mut self, offer: u32) -> String {
+        let mut text = [0; 64];
+        let count = read(self.receive(offer), &mut text).unwrap();
+        String::from_utf8(text[..count].into()).unwrap()
     }
 
     fn receive(&mut self, offer: u32) -> OwnedFd {
@@ -142,4 +160,43 @@ fn what_is_pasted_can_be_read_for_a_while_and_the_shell_waits_for_no_reader() {
     let mut left = [0; 4];
     rustix::io::pread(&file, &mut left, 0).unwrap();
     assert_eq!((left, clicked.peer.over.take()), ([7; 4], None));
+}
+
+#[test]
+fn a_worker_that_is_behind_gets_each_of_the_pastes_up_to_a_limit() {
+    let mut clicked = clicked();
+    for text in ["first", "second"] {
+        clicked.press_to_paste(text);
+    }
+    clicked.peer.sync();
+    let offers = clicked.offers();
+    assert_eq!(offers.len(), 2);
+    for (offer, text) in offers.iter().zip(["first", "second"]) {
+        assert_eq!(clicked.text(*offer), text);
+    }
+    for offer in offers {
+        clicked.peer.send(offer, wl_data_offer::REQ_DESTROY_OPCODE, &[]);
+    }
+    clicked.peer.sync();
+
+    for _ in 0..5 {
+        clicked.press_to_paste(&"x".repeat(1 << 20));
+    }
+    clicked.peer.sync();
+    let offers = clicked.offers();
+    assert_eq!(offers.iter().map(|offer| *offer == 0).collect::<Vec<_>>(), [false, false, false, false, true]);
+    // The first is still there, and with it gone there is room again.
+    assert_eq!(read(clicked.receive(offers[0]), &mut [0; 64]).unwrap(), 64);
+    clicked.peer.sync();
+    clicked.peer.send(offers[0], wl_data_offer::REQ_DESTROY_OPCODE, &[]);
+    clicked.peer.sync();
+    clicked.paste("short");
+    let offer = clicked.offers()[0];
+    assert_eq!(clicked.text(offer), "short");
+    clicked.peer.until(|peer| {
+        let device = clicked.device;
+        peer.heard.iter().any(|heard| (heard.object, heard.opcode) == (device, wl_data_device::EVT_SELECTION_OPCODE))
+    });
+    assert_eq!(clicked.offers(), [0]);
+    assert_eq!(clicked.text(offer), "");
 }
