@@ -12,6 +12,7 @@ use rune_wayland::__bindings::all::{
 use super::objects::Object;
 use super::region::{Region, around, near};
 use super::shm::{Change, Copies};
+use super::xdg::Role;
 use super::{Call, Deadline, Done, Fault, Server, fresh, limits, time};
 use crate::window::{Area, Content, Frame, Key, Memory, WindowEvent};
 
@@ -23,6 +24,7 @@ pub struct Surface {
     version: u32,
     /// The user interface knows it.
     pub told: bool,
+    pub role: Option<Role>,
     /// The output it is on.
     pub output: Option<u32>,
     viewport: bool,
@@ -91,6 +93,12 @@ struct Picture {
     damage: Option<Option<Area>>,
 }
 
+impl Surface {
+    pub fn has_picture(&self) -> bool {
+        self.picture.is_some()
+    }
+}
+
 /// In 120ths, as a fractional scale travels.
 pub fn preferred(scale: f64) -> u32 {
     let scale = if scale.is_finite() { scale.clamp(0.5, 8.0) } else { 1.0 };
@@ -110,6 +118,7 @@ impl Server {
                     id,
                     version: call.version,
                     told: false,
+                    role: None,
                     output: None,
                     viewport: false,
                     fractional: None,
@@ -214,6 +223,10 @@ impl Server {
     }
 
     fn surface_gone(&mut self, key: Key) {
+        if let Some(role) = self.surfaces.get(&key).and_then(|surface| surface.role) {
+            self.window_gone(role);
+        }
+        self.seat.lose(key);
         let Some(surface) = self.surfaces.remove(&key) else { return };
         for id in surface.callbacks.iter().map(|(_, id)| *id).chain(surface.pending.callbacks) {
             self.forget(id);
@@ -225,6 +238,9 @@ impl Server {
 
     fn commit(&mut self, key: Key) -> Done {
         self.count(1)?;
+        let attached = self.surfaces.get(&key).and_then(|surface| surface.pending.buffer).flatten();
+        self.before_commit(key, attached.is_some_and(|buffer| self.buffers.contains_key(&buffer)))?;
+        let live = self.is_live(key);
         let Some(surface) = self.surfaces.get_mut(&key) else { return Ok(()) };
         let scale = surface.pending.scale;
         let pending = std::mem::replace(&mut surface.pending, Pending { scale, ..Pending::default() });
@@ -249,16 +265,15 @@ impl Server {
             match buffer {
                 Some((buffer, picture)) => {
                     surface.buffer_size = picture.size;
-                    let damage = (!pending.damage_all).then_some(pending.damage);
-                    let change = self.copy(key, &picture, damage)?;
+                    if live {
+                        let damage = (!pending.damage_all).then_some(pending.damage);
+                        let change = self.copy(key, &picture, damage)?;
+                        self.picture_changed(key, change);
+                    }
                     // The copy is the shell's, so the worker can have its buffer back right away.
                     self.release(buffer);
-                    self.picture_changed(key, change);
                 }
-                None => {
-                    surface.picture = None;
-                    surface.copies.clear();
-                }
+                None => self.clear(key),
             }
         }
 
@@ -267,10 +282,16 @@ impl Server {
         let own = ((width + scale - 1) / scale, (height + scale - 1) / scale);
         let size = if surface.attached { surface.destination.unwrap_or(own) } else { (0, 0) };
         surface.state = State { commit, size, input: surface.input.clone() };
-        if changed || requested {
-            self.tell_content(key);
+        self.after_commit(key)?;
+        if changed || requested { self.show(key) } else { Ok(()) }
+    }
+
+    /// Nothing of a surface is to be shown.
+    pub(super) fn clear(&mut self, key: Key) {
+        if let Some(surface) = self.surfaces.get_mut(&key) {
+            surface.picture = None;
+            surface.copies.clear();
         }
-        Ok(())
     }
 
     fn picture_changed(&mut self, key: Key, change: Change) {
@@ -400,7 +421,7 @@ impl Server {
         }
     }
 
-    pub(super) fn set_scale(&mut self, key: Key, scale: f64) -> Done {
+    pub(super) fn set_scale(&mut self, key: Key, scale: f64) {
         let scale = preferred(scale);
         if let Some(surface) = self.surfaces.get_mut(&key)
             && surface.preferred != scale
@@ -408,7 +429,6 @@ impl Server {
             surface.preferred = scale;
             self.send_scale(key);
         }
-        Ok(())
     }
 
     fn send_scale(&mut self, key: Key) {

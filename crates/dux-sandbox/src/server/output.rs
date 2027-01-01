@@ -55,6 +55,7 @@ impl Server {
                 self.offer(registry, *name, OUTPUT_VERSION, Object::Output(*name));
             }
         }
+        self.close_lost_layers();
     }
 
     pub(super) fn output_bound(&mut self, id: u32, version: u32, name: u32) {

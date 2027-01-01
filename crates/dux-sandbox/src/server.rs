@@ -1,14 +1,17 @@
 //! The Wayland server a worker's windows are on. Each worker has one of its own, on the host's thread.
 
+mod layer;
 pub mod limits;
 mod objects;
 mod output;
 mod region;
+mod seat;
 mod shm;
 mod surface;
 #[cfg(test)]
 mod tests;
 mod wire;
+mod xdg;
 
 use std::collections::BTreeMap;
 use std::io;
@@ -20,13 +23,16 @@ use std::time::{Duration, Instant};
 use rune_wayland::__bindings::ArgType;
 use rune_wayland::__bindings::all::{wl_callback, wl_display, wl_fixes, wl_registry};
 
+use self::layer::LayerWindow;
 use self::objects::{Entry, Object, Objects};
 use self::output::Output;
+use self::seat::Seat;
 use self::shm::{Held, Pool};
 use self::surface::Surface;
 use self::wire::{Arg, Broken, Input, Output as Unsent, Request};
+use self::xdg::{Popup, Toplevel, Window};
 use crate::reactor::{Interest, Key, Scope, Timer, Watched, What};
-use crate::window::{self, Gpu, Keyboard, Screen, WindowEvent, WindowOrder};
+use crate::window::{self, Gpu, Keyboard, Placement, Screen, WindowEvent, WindowOrder};
 
 /// What a worker gets done before others have their turn.
 const REQUESTS: usize = 128;
@@ -193,6 +199,13 @@ pub struct Server {
     surfaces: BTreeMap<window::Key, Surface>,
     pools: BTreeMap<window::Key, Pool>,
     buffers: BTreeMap<window::Key, shm::Buffer>,
+    positioners: BTreeMap<window::Key, Placement>,
+    windows: BTreeMap<window::Key, Window>,
+    toplevels: BTreeMap<window::Key, Toplevel>,
+    popups: BTreeMap<window::Key, Popup>,
+    layers: BTreeMap<window::Key, LayerWindow>,
+    windows_hidden: bool,
+    seat: Seat,
     outputs: Vec<Output>,
     /// The name the next screen gets.
     next_output: u32,
@@ -226,6 +239,13 @@ impl Server {
             surfaces: BTreeMap::new(),
             pools: BTreeMap::new(),
             buffers: BTreeMap::new(),
+            positioners: BTreeMap::new(),
+            windows: BTreeMap::new(),
+            toplevels: BTreeMap::new(),
+            popups: BTreeMap::new(),
+            layers: BTreeMap::new(),
+            windows_hidden: settings.windows_hidden,
+            seat: Seat::default(),
             outputs: Vec::new(),
             next_output: objects::OUTPUTS,
             layer_surfaces: settings.layer_surfaces,
@@ -233,6 +253,7 @@ impl Server {
             scale: surface::preferred(settings.scale),
         };
         server.offer_screens(settings.screens);
+        server.keyboard_changed(settings.keyboard);
         Ok(server)
     }
 
@@ -258,11 +279,16 @@ impl Server {
     }
 
     pub fn order(&mut self, order: WindowOrder, events: &mut Vec<ServerEvent>) -> Result<(), Disconnected> {
-        let done = match order {
+        let mut done = Ok(());
+        match order {
+            WindowOrder::Resize { window, size } => self.resize(window, size),
+            WindowOrder::Activated { window, activated } => self.activate(window, activated),
+            WindowOrder::LayerSize { window, size } => self.resize_layer(window, size),
+            WindowOrder::Close { window } => self.close(window),
             WindowOrder::Scale { surface, scale } => self.set_scale(surface, scale),
-            WindowOrder::Entered { surface, screen } => self.enter(surface, screen.as_deref()),
-            _ => Ok(()),
-        };
+            WindowOrder::Entered { surface, screen } => done = self.enter(surface, screen.as_deref()),
+            WindowOrder::Input { surface, input } => self.input(surface, input),
+        }
         // Sent in a turn of its own, together with what else is ordered before that.
         self.soon();
         self.tell(done, events)
@@ -275,7 +301,9 @@ impl Server {
         self.tell(done, &mut Vec::new())
     }
 
-    pub fn set_keyboard(&mut self, _keyboard: Option<Keyboard>) -> Result<(), Disconnected> {
+    pub fn set_keyboard(&mut self, keyboard: Option<Keyboard>) -> Result<(), Disconnected> {
+        self.soon();
+        self.keyboard_changed(keyboard);
         Ok(())
     }
 
@@ -286,8 +314,10 @@ impl Server {
     }
 
     /// Dismisses its popups and closes none of its windows.
-    pub fn set_windows_hidden(&mut self, _hidden: bool, _events: &mut Vec<ServerEvent>) -> Result<(), Disconnected> {
-        Ok(())
+    pub fn set_windows_hidden(&mut self, hidden: bool, events: &mut Vec<ServerEvent>) -> Result<(), Disconnected> {
+        self.soon();
+        self.hide_windows(hidden);
+        self.tell(Ok(()), events)
     }
 
     /// Asks for a turn.
@@ -440,8 +470,19 @@ impl Server {
             Object::Viewport(key) => self.viewport(key, call)?,
             Object::Scales => self.scales(call)?,
             Object::Scale(key) => self.scale_gone(key),
+            Object::Seat => self.seat(call)?,
+            Object::Pointer => self.pointer(call)?,
+            Object::Cursors => self.cursors(call)?,
+            Object::Cursor => self.cursor(call)?,
+            Object::Windows => self.windows(call)?,
+            Object::Positioner(key) => self.positioner(key, call)?,
+            Object::Window(key) => self.window(key, call)?,
+            Object::Toplevel(key) => self.toplevel(key, call)?,
+            Object::Popup(key) => self.popup(key, call)?,
+            Object::Layers => self.layers(call)?,
+            Object::Layer(key) => self.layer(key, call)?,
             // Nothing but releasing them.
-            Object::Output(_) | Object::Callback => {}
+            Object::Output(_) | Object::Callback | Object::Keyboard => {}
             _ => {}
         }
         if message.is_destructor {
@@ -495,7 +536,7 @@ impl Server {
     fn globals(&self) -> Vec<(u32, u32, Object)> {
         let always = (1..).zip(objects::ALWAYS).map(|(name, (version, object))| (name, version, object));
         let outputs = self.outputs.iter().map(|output| (output.name, objects::OUTPUT_VERSION, output.object()));
-        always.chain(outputs).collect()
+        always.chain(self.layer_surfaces.then_some(objects::LAYERS)).chain(outputs).collect()
     }
 
     fn bind(&mut self, call: &mut Call) -> Done {
@@ -513,6 +554,7 @@ impl Server {
         self.create(id, object, version)?;
         match object {
             Object::Shm => self.shm_bound(id),
+            Object::Seat => self.seat_bound(id, version),
             Object::Output(name) => self.output_bound(id, version, name),
             _ => {}
         }
