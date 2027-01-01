@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# What workers start as. The library has its own copy of it, from build.rs; this one is for clippy.
+[[bin]]
+name = "dux-qt-worker"
+path = "program/main.rs"
+test = false
+
 [target.'cfg(target_os = "linux")'.dependencies]
 kbvm = { workspace = true }
 libc = "0.2"
