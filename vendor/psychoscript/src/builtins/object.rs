@@ -636,7 +636,7 @@ fn object_has_own(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
                     || vm
                         .atoms
                         .index(k)
-                        .is_some_and(|i| (i as usize) < vm.atoms.sref(s).len16())
+                        .is_some_and(|i| (i as usize) < vm.atoms.len16(s))
             }
             _ => false,
         }))
@@ -767,7 +767,7 @@ fn define_properties(vm: &mut Vm, id: Id, props: &Value) -> Res {
         Value::Str(s) => {
             // ToObject: a string's indexes are its only own enumerable properties.
             let s = *s;
-            let n = vm.atoms.sref(s).len16();
+            let n = vm.atoms.len16(s);
             let mut out = Vec::new();
             for i in 0..n {
                 crate::builtins::budget_point_rooted(vm, i, 255, |vm| {
@@ -777,7 +777,7 @@ fn define_properties(vm: &mut Vm, id: Id, props: &Value) -> Res {
                         vm.stack.push(crate::value::Slot::pack(Value::Str(s)));
                     }
                 })?;
-                let c = match vm.atoms.sref(s).code_unit(i) {
+                let c = match vm.atoms.code_unit(s, i) {
                     Some(c) => vm.char_str_checked(c)?,
                     None => Value::Undef,
                 };
@@ -850,7 +850,7 @@ fn primitive_slot(vm: &mut Vm, v: &Value, key: Atom) -> Option<crate::accessors:
     use crate::accessors::{OwnSlot, SlotValue};
     let Value::Str(s) = v else { return None };
     let s = *s;
-    let n = vm.atoms.sref(s).len16();
+    let n = vm.atoms.len16(s);
     if key == vm.names.length {
         return Some(OwnSlot {
             value: SlotValue::Data(Value::Num(n as f64)),
@@ -863,7 +863,7 @@ fn primitive_slot(vm: &mut Vm, v: &Value, key: Atom) -> Option<crate::accessors:
     if i >= n {
         return None;
     }
-    let c = match vm.atoms.sref(s).code_unit(i) {
+    let c = match vm.atoms.code_unit(s, i) {
         Some(c) => vm.char_str(c),
         None => Value::Undef,
     };
@@ -879,7 +879,7 @@ fn primitive_keys(vm: &mut Vm, v: &Value) -> Result<Vec<Atom>, Value> {
     let Value::Str(s) = v else {
         return Ok(Vec::new());
     };
-    let n = vm.atoms.sref(*s).len16();
+    let n = vm.atoms.len16(*s);
     let mut out = Vec::with_capacity(n + 1);
     for i in 0..n {
         crate::builtins::budget_point_rooted(vm, i, 255, |vm| {

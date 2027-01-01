@@ -185,7 +185,7 @@ impl Vm {
                 self.read_other(ic, id, key)
             }
             None if o.is_str() && key == self.names.length => {
-                Some(Slot::index(self.atoms.sref(o.payload()).len16()))
+                Some(Slot::index(self.atoms.len16(o.payload())))
             }
             None => None,
         }

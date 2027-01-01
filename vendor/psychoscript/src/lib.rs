@@ -106,6 +106,7 @@ mod time;
 pub mod time;
 mod value;
 mod vm;
+mod wide;
 
 pub use value::{shortest_digits, to_int32};
 pub use vm::js_pow;

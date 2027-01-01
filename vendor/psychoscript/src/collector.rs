@@ -1990,8 +1990,12 @@ impl Strings {
                 } else {
                     1
                 };
+                let ascii = self.bufs[d].is_ascii();
                 self.release(d);
                 self.forget_key(i as StrId);
+                if !ascii {
+                    self.wide.forget_own(i as StrId);
+                }
                 self.gc.free.push(i as StrId);
                 1 + work
             }
@@ -2179,6 +2183,7 @@ impl Strings {
                 continue;
             }
             self.grow[g] = String::new();
+            self.wide.forget_shared(g);
             self.gc.retired[g] = false;
             self.gc.grow_free.push(g);
         }
@@ -3279,6 +3284,7 @@ impl Vm {
                             *work += 1;
                         } else {
                             a.grow[g] = String::new();
+                            a.wide.forget_shared(g);
                             gc.retired[g] = false;
                             gc.grow_free.push(g);
                             *work += 1 + FREE_WORK;

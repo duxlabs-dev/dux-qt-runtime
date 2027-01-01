@@ -5,11 +5,12 @@ use super::{arg, regexp, to_index};
 use crate::HostString;
 use crate::object::*;
 use crate::ops::{Hint, MAX_STRING_LEN};
-use crate::strings::{StrId, StrRef};
+use crate::strings::{StrId, StrRef, Strings};
 use crate::value::{
     Id, Slot, Value, is_js_whitespace, num_to_fixed, num_to_string, to_integer, to_uint32,
 };
 use crate::vm::{Res, Vm};
+use crate::wide::{find_units, len16};
 
 pub(crate) fn original_method(vm: &Vm, name: &str) -> bool {
     let expected: crate::vm::NativeFn = match name {
@@ -325,7 +326,7 @@ fn raw_parts(vm: &mut Vm, args: &[Value]) -> Result<Vec<Value>, Value> {
     // Like other array-likes, a string raw reads its code units.
     let raw = match raw {
         Value::Str(s) => {
-            let n = vm.atoms.sref(s).len16();
+            let n = vm.atoms.len16(s);
             let mut units = Vec::with_capacity(n);
             for i in 0..n {
                 super::budget_point_rooted(vm, i, 255, |vm| {
@@ -334,7 +335,7 @@ fn raw_parts(vm: &mut Vm, args: &[Value]) -> Result<Vec<Value>, Value> {
                         vm.stack.push(Slot::pack(v));
                     }
                 })?;
-                let v = match vm.atoms.sref(s).code_unit(i) {
+                let v = match vm.atoms.code_unit(s, i) {
                     Some(c) => vm.char_str_checked(c)?,
                     None => Value::Undef,
                 };
@@ -402,7 +403,7 @@ fn s_char_at(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
         let c = if i < 0.0 {
             None
         } else {
-            vm.atoms.sref(s).code_unit(i as usize)
+            vm.atoms.code_unit(s, i as usize)
         };
         Ok(match c {
             Some(c) => vm.char_str(c),
@@ -419,8 +420,7 @@ fn s_char_code_at(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
         }
         Ok(Value::Num(
             vm.atoms
-                .sref(s)
-                .code_unit(i as usize)
+                .code_unit(s, i as usize)
                 .map(|c| c as f64)
                 .unwrap_or(f64::NAN),
         ))
@@ -430,14 +430,15 @@ fn s_char_code_at(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 fn s_code_point_at(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     simple(vm, callee, this, args, &[Hint::Number], |vm, _, s, args| {
         let i = pos_arg(vm, "codePointAt", args, 0)?;
-        let units = vm.atoms.sref(s).utf16();
-        if i < 0.0 || i as usize >= units.len() {
+        if i < 0.0 {
             return Ok(Value::Undef);
         }
         let i = i as usize;
-        let a = units[i];
+        let Some(a) = vm.atoms.code_unit(s, i) else {
+            return Ok(Value::Undef);
+        };
         if (0xd800..0xdc00).contains(&a)
-            && let Some(&b) = units.get(i + 1)
+            && let Some(b) = vm.atoms.code_unit(s, i + 1)
             && (0xdc00..0xe000).contains(&b)
         {
             return Ok(Value::Num(
@@ -450,7 +451,7 @@ fn s_code_point_at(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res 
 
 fn s_at(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     simple(vm, callee, this, args, &[Hint::Number], |vm, _, s, args| {
-        let len = vm.atoms.sref(s).len16() as f64;
+        let len = vm.atoms.len16(s) as f64;
         let mut i = pos_arg(vm, "at", args, 0)?;
         if i < 0.0 {
             i += len;
@@ -458,7 +459,7 @@ fn s_at(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
         if i < 0.0 || i >= len {
             return Ok(Value::Undef);
         }
-        Ok(match vm.atoms.sref(s).code_unit(i as usize) {
+        Ok(match vm.atoms.code_unit(s, i as usize) {
             Some(c) => vm.char_str(c),
             None => Value::Undef,
         })
@@ -472,38 +473,55 @@ fn find_text(hay: &str, needle: &str) -> Option<usize> {
     memchr::memmem::find(hay.as_bytes(), needle.as_bytes())
 }
 
+/// A string with its id, by which the table keeps the code units of a long one.
+type Named<'a> = (StrId, StrRef<'a>);
+
 /// Finds `needle` in `hay` at or after code unit `from`, in code units.
-fn find16(hay: StrRef, needle: StrRef, from: usize) -> Option<usize> {
-    if hay.ascii && needle.ascii {
-        if from > hay.s.len() {
+fn find16(
+    atoms: &Strings,
+    (hay, h): Named,
+    (needle, n): Named,
+    from: usize,
+) -> Option<usize> {
+    if h.ascii {
+        if from > h.s.len() || !n.ascii {
             return None;
         }
-        return find_text(&hay.s[from..], needle.s).map(|i| i + from);
+        return find_text(&h.s[from..], n.s).map(|i| i + from);
     }
-    let h = hay.utf16();
-    let n = needle.utf16();
-    if n.is_empty() {
-        return if from <= h.len() { Some(from) } else { None };
+    if from == 0 && both_utf8(h, n) {
+        return find_text(h.s, n.s).map(|i| len16(&h.s[..i]));
     }
-    if n.len() > h.len() {
-        return None;
-    }
-    (from..=h.len() - n.len()).find(|&i| h[i..i + n.len()] == n[..])
+    let units = atoms.units16(hay);
+    find_units(units.get(from..)?, &atoms.units16(needle)).map(|i| i + from)
 }
 
-fn rfind16(hay: StrRef, needle: StrRef, from: usize) -> Option<usize> {
-    if hay.ascii && needle.ascii {
-        if needle.s.is_empty() {
-            return Some(from.min(hay.s.len()));
+/// Whether neither is a carrier. One is in the other in UTF-8 exactly where it is in UTF-16 then.
+fn both_utf8(a: StrRef, b: StrRef) -> bool {
+    a.units.is_none() && b.units.is_none()
+}
+
+fn rfind16(
+    atoms: &Strings,
+    (hay, h): Named,
+    (needle, n): Named,
+    from: usize,
+) -> Option<usize> {
+    if h.ascii {
+        if n.s.is_empty() {
+            return Some(from.min(h.s.len()));
         }
-        if needle.s.len() > hay.s.len() {
+        if n.s.len() > h.s.len() || !n.ascii {
             return None;
         }
-        let end = from.saturating_add(needle.s.len()).min(hay.s.len());
-        return memchr::memmem::rfind(&hay.s.as_bytes()[..end], needle.s.as_bytes());
+        let end = from.saturating_add(n.s.len()).min(h.s.len());
+        return memchr::memmem::rfind(&h.s.as_bytes()[..end], n.s.as_bytes());
     }
-    let h = hay.utf16();
-    let n = needle.utf16();
+    if from == usize::MAX && both_utf8(h, n) {
+        return memchr::memmem::rfind(h.s.as_bytes(), n.s.as_bytes()).map(|i| len16(&h.s[..i]));
+    }
+    let h = atoms.units16(hay);
+    let n = atoms.units16(needle);
     if n.len() > h.len() {
         return None;
     }
@@ -513,12 +531,12 @@ fn rfind16(hay: StrRef, needle: StrRef, from: usize) -> Option<usize> {
 
 fn s_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     if let (Value::Str(s), [Value::Str(n)]) = (this, args) {
-        let (s, n) = (vm.atoms.sref(s), vm.atoms.sref(*n));
+        let (s, n) = (vm.atoms.named(s), vm.atoms.named(*n));
         // Qt finds nothing in nothing, not even that.
-        if s.s.is_empty() && vm.live.is_some() {
+        if s.1.s.is_empty() && vm.live.is_some() {
             return Ok(Value::Num(-1.0));
         }
-        return Ok(look_for(FastMath::StrIndexOf, s, n).get());
+        return Ok(look_for(FastMath::StrIndexOf, &vm.atoms, s, n).get());
     }
     simple(
         vm,
@@ -528,12 +546,12 @@ fn s_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
         &[Hint::String, Hint::Number],
         |vm, _, s, args| {
             let n = arg_str(vm, "indexOf", args, 0)?;
-            let len = vm.atoms.sref(s).len16() as f64;
+            let len = vm.atoms.len16(s) as f64;
             let from = pos_arg(vm, "indexOf", args, 1)?.clamp(0.0, len) as usize;
             if len == 0.0 && vm.live.is_some() {
                 return Ok(Value::Num(-1.0));
             }
-            let r = find16(vm.atoms.sref(s), vm.atoms.sref(n), from);
+            let r = find16(&vm.atoms, vm.atoms.named(s), vm.atoms.named(n), from);
             Ok(Value::Num(r.map_or(-1.0, |i| i as f64)))
         },
     )
@@ -541,7 +559,7 @@ fn s_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 
 fn s_last_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     if let (Value::Str(s), [Value::Str(n)]) = (this, args) {
-        let r = rfind16(vm.atoms.sref(s), vm.atoms.sref(*n), usize::MAX);
+        let r = rfind16(&vm.atoms, vm.atoms.named(s), vm.atoms.named(*n), usize::MAX);
         return Ok(Value::Num(r.map_or(-1.0, |i| i as f64)));
     }
     simple(
@@ -561,21 +579,22 @@ fn s_last_index_of(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res 
             } else {
                 to_integer(pos).max(0.0) as usize
             };
-            let r = rfind16(vm.atoms.sref(s), vm.atoms.sref(n), from);
+            let r = rfind16(&vm.atoms, vm.atoms.named(s), vm.atoms.named(n), from);
             Ok(Value::Num(r.map_or(-1.0, |i| i as f64)))
         },
     )
 }
 
 /// `startsWith`, `endsWith`, `includes` and `indexOf` of two strings.
-pub(crate) fn look_for(fast: FastMath, s: StrRef, n: StrRef) -> Slot {
+pub(crate) fn look_for(fast: FastMath, atoms: &Strings, s: Named, n: Named) -> Slot {
+    let (a, b) = (s.1, n.1);
     match fast {
-        FastMath::StrStartsWith if s.ascii && n.ascii => Slot::bool(s.s.starts_with(n.s)),
-        FastMath::StrStartsWith => Slot::bool(s.utf16().starts_with(&n.utf16())),
-        FastMath::StrEndsWith if s.ascii && n.ascii => Slot::bool(s.s.ends_with(n.s)),
-        FastMath::StrEndsWith => Slot::bool(s.utf16().ends_with(&n.utf16())),
-        FastMath::StrIncludes => Slot::bool(find16(s, n, 0).is_some()),
-        _ => Slot::num(find16(s, n, 0).map_or(-1.0, |i| i as f64)),
+        FastMath::StrStartsWith if both_utf8(a, b) => Slot::bool(a.s.starts_with(b.s)),
+        FastMath::StrStartsWith => Slot::bool(atoms.units16(s.0).starts_with(&atoms.units16(n.0))),
+        FastMath::StrEndsWith if both_utf8(a, b) => Slot::bool(a.s.ends_with(b.s)),
+        FastMath::StrEndsWith => Slot::bool(atoms.units16(s.0).ends_with(&atoms.units16(n.0))),
+        FastMath::StrIncludes => Slot::bool(find16(atoms, s, n, 0).is_some()),
+        _ => Slot::num(find16(atoms, s, n, 0).map_or(-1.0, |i| i as f64)),
     }
 }
 
@@ -591,39 +610,39 @@ fn reject_regexp(vm: &mut Vm, args: &[Value], name: &str) -> Result<(), Value> {
 
 fn s_includes(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     if let (Value::Str(s), [Value::Str(n)]) = (this, args) {
-        let (s, n) = (vm.atoms.sref(s), vm.atoms.sref(*n));
-        return Ok(look_for(FastMath::StrIncludes, s, n).get());
+        let (s, n) = (vm.atoms.named(s), vm.atoms.named(*n));
+        return Ok(look_for(FastMath::StrIncludes, &vm.atoms, s, n).get());
     }
     simple(vm, callee, this, args, &[], |vm, c, s, args| {
         reject_regexp(vm, args, "includes")?;
         let listed = &args[..args.len().min(2)];
         let args = c.converted(vm, &[Hint::String, Hint::Number], listed, false)?;
         let n = arg_str(vm, "includes", &args, 0)?;
-        let len = vm.atoms.sref(s).len16() as f64;
+        let len = vm.atoms.len16(s) as f64;
         let from = pos_arg(vm, "includes", &args, 1)?.clamp(0.0, len) as usize;
         Ok(Value::Bool(
-            find16(vm.atoms.sref(s), vm.atoms.sref(n), from).is_some(),
+            find16(&vm.atoms, vm.atoms.named(s), vm.atoms.named(n), from).is_some(),
         ))
     })
 }
 
 fn s_starts_with(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     if let (Value::Str(s), [Value::Str(n)]) = (this, args) {
-        let (s, n) = (vm.atoms.sref(s), vm.atoms.sref(*n));
-        return Ok(look_for(FastMath::StrStartsWith, s, n).get());
+        let (s, n) = (vm.atoms.named(s), vm.atoms.named(*n));
+        return Ok(look_for(FastMath::StrStartsWith, &vm.atoms, s, n).get());
     }
     simple(vm, callee, this, args, &[], |vm, c, s, args| {
         reject_regexp(vm, args, "startsWith")?;
         let listed = &args[..args.len().min(2)];
         let args = c.converted(vm, &[Hint::String, Hint::Number], listed, false)?;
         let n = arg_str(vm, "startsWith", &args, 0)?;
-        let len = vm.atoms.sref(s).len16() as f64;
+        let len = vm.atoms.len16(s) as f64;
         let from = pos_arg(vm, "startsWith", &args, 1)?.clamp(0.0, len) as usize;
-        let (h, n) = (vm.atoms.sref(s), vm.atoms.sref(n));
-        if h.ascii && n.ascii {
-            return Ok(Value::Bool(h.s[from..].starts_with(n.s)));
+        let (h, t) = (vm.atoms.sref(s), vm.atoms.sref(n));
+        if h.ascii && t.ascii {
+            return Ok(Value::Bool(h.s[from..].starts_with(t.s)));
         }
-        let (h, n) = (h.utf16(), n.utf16());
+        let (h, n) = (vm.atoms.units16(s), vm.atoms.units16(n));
         Ok(Value::Bool(
             h.len() >= from + n.len() && h[from..from + n.len()] == n[..],
         ))
@@ -632,24 +651,24 @@ fn s_starts_with(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 
 fn s_ends_with(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     if let (Value::Str(s), [Value::Str(n)]) = (this, args) {
-        let (s, n) = (vm.atoms.sref(s), vm.atoms.sref(*n));
-        return Ok(look_for(FastMath::StrEndsWith, s, n).get());
+        let (s, n) = (vm.atoms.named(s), vm.atoms.named(*n));
+        return Ok(look_for(FastMath::StrEndsWith, &vm.atoms, s, n).get());
     }
     simple(vm, callee, this, args, &[], |vm, c, s, args| {
         reject_regexp(vm, args, "endsWith")?;
         let listed = &args[..args.len().min(2)];
         let args = c.converted(vm, &[Hint::String, Hint::Number], listed, false)?;
         let n = arg_str(vm, "endsWith", &args, 0)?;
-        let len = vm.atoms.sref(s).len16();
+        let len = vm.atoms.len16(s);
         let end = match data_arg(vm, "endsWith", &args, 1)? {
             Value::Undef => len,
             v => to_integer(vm.number_of(&v)?).clamp(0.0, len as f64) as usize,
         };
-        let (h, n) = (vm.atoms.sref(s), vm.atoms.sref(n));
-        if h.ascii && n.ascii {
-            return Ok(Value::Bool(h.s[..end].ends_with(n.s)));
+        let (h, t) = (vm.atoms.sref(s), vm.atoms.sref(n));
+        if h.ascii && t.ascii {
+            return Ok(Value::Bool(h.s[..end].ends_with(t.s)));
         }
-        let (h, n) = (h.utf16(), n.utf16());
+        let (h, n) = (vm.atoms.units16(s), vm.atoms.units16(n));
         Ok(Value::Bool(
             end >= n.len() && h[end - n.len()..end] == n[..],
         ))
@@ -708,7 +727,7 @@ fn slice_str(vm: &mut Vm, s: StrId, start: usize, end: usize, len: usize) -> Res
     if vm.atoms.is_ascii(s) {
         return subslice_str(vm, s, lo, hi, true);
     }
-    let out = vm.atoms.sref(s).slice16(lo, hi);
+    let out = vm.atoms.slice16(s, lo, hi);
     Ok(Value::Str(vm.string_id_checked(out)?))
 }
 
@@ -720,7 +739,7 @@ fn s_slice(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
         args,
         &[Hint::Number, Hint::Number],
         |vm, _, s, args| {
-            let len = vm.atoms.sref(s).len16();
+            let len = vm.atoms.len16(s);
             let start = data_arg(vm, "slice", args, 0)?;
             let start = to_index(vm, &start, len, 0)?;
             let end = data_arg(vm, "slice", args, 1)?;
@@ -738,7 +757,7 @@ fn s_substring(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
         args,
         &[Hint::Number, Hint::Number],
         |vm, _, s, args| {
-            let len = vm.atoms.sref(s).len16();
+            let len = vm.atoms.len16(s);
             let len_f = len as f64;
             let a = pos_arg(vm, "substring", args, 0)?.clamp(0.0, len_f) as usize;
             let b = match data_arg(vm, "substring", args, 1)? {
@@ -758,7 +777,7 @@ fn s_substr(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
         args,
         &[Hint::Number, Hint::Number],
         |vm, _, s, args| {
-            let len = vm.atoms.sref(s).len16();
+            let len = vm.atoms.len16(s);
             let start = data_arg(vm, "substr", args, 0)?;
             let start = to_index(vm, &start, len, 0)?;
             let count = match data_arg(vm, "substr", args, 1)? {
@@ -885,7 +904,7 @@ fn pad(vm: &mut Vm, callee: Id, this: Value, args: &[Value], at_start: bool) -> 
                     vm.text(f).to_owned()
                 }
             };
-            let len = vm.atoms.sref(s).len16();
+            let len = vm.atoms.len16(s);
             if target <= len as f64 || fill.is_empty() {
                 return Ok(Value::Str(s));
             }

@@ -1605,6 +1605,13 @@ impl LiveSession {
     pub fn gc_step(&mut self) {
         self.vm_mut().drain_releases();
         self.vm_mut().gc_step_bounded();
+        self.forget_units();
+    }
+
+    /// Lets go of the code units kept of long texts that were read by position. For the end of whatever ran a program: one
+    /// that goes on reading a text after it makes them once more, which is one walk over it.
+    pub fn forget_units(&mut self) {
+        self.vm_mut().atoms.forget_units();
     }
 
     /// For a host with nothing else to do: runs one step of a GC cycle that is running or worth it, if `go`, and says
@@ -1615,7 +1622,10 @@ impl LiveSession {
         if go {
             vm.drain_releases();
         }
-        vm.gc_while_idle(go)
+        let more = vm.gc_while_idle(go);
+        // The host may have run a program after the turn's step.
+        self.forget_units();
+        more
     }
 
     /// Makes one more cycle worth it for [`gc_while_idle`](Self::gc_while_idle), however little was made since the last.
@@ -1625,6 +1635,7 @@ impl LiveSession {
 
     /// Gives back most of what long tables have left to grow. For a host that is going to be still.
     pub fn tighten(&mut self) {
+        self.forget_units();
         self.vm_mut().tighten();
     }
 
@@ -1642,6 +1653,7 @@ impl LiveSession {
         vm.drain_releases();
         vm.gc_collect_full();
         vm.reclaim_dead_shapes();
+        self.forget_units();
     }
 
     /// Reclaims idle memory down to full-collection floors (heap chunks, auxiliary arenas, VM
@@ -1658,6 +1670,7 @@ impl LiveSession {
         vm.drain_releases();
         vm.gc_trim_idle();
         vm.reclaim_dead_shapes();
+        self.forget_units();
     }
 
     /// Merges a precompiled [`CompiledModule`] into this session and executes it synchronously.

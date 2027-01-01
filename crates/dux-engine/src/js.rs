@@ -681,7 +681,7 @@ impl Js {
     /// Even after collection the globals and host handles can keep objects, and thus the engine, alive.
     pub(crate) fn shut_down(&self) {
         // Before the session is entered for the last time, which is when it lets go of their strings.
-        self.0.texts.clear();
+        self.forget_texts();
         if self.0.session.get().is_some() {
             self.with(|ctx| ctx.forget_waiting());
         }
@@ -772,9 +772,14 @@ impl Js {
         }
     }
 
-    /// Lets go of the long texts that code read, for whoever runs code after a turn.
+    /// Lets go of the long texts that code read, for whoever runs code after a turn, and of what the session keeps to
+    /// read them by position.
     pub fn forget_texts(&self) {
         self.0.texts.clear();
+        if let Some((s, _)) = self.0.session.get() {
+            // Only a session that runs code now refuses, and whoever runs it lets go of them later.
+            _ = s.with_session(LiveSession::forget_units);
+        }
     }
 
     /// Whether reactions to promises wait for the event loop.
@@ -795,7 +800,7 @@ impl Js {
     /// to do. Who calls this once has to go on: code then leaves its garbage to it.
     pub fn collect_while(&self, more: impl Fn() -> bool) -> bool {
         // The loop may sleep after this, and code ran since the last turn.
-        self.0.texts.clear();
+        self.forget_texts();
         let collect = |s: &mut LiveSession| loop {
             let go = more();
             let left = s.gc_while_idle(go);

@@ -3743,7 +3743,7 @@ impl Vm {
                     Some(x) if x >= i32::MAX as f64 && x < usize::MAX as f64 => Some(x as usize),
                     Some(_) => None,
                 };
-                let unit = i.and_then(|i| self.atoms.sref(this.payload()).code_unit(i));
+                let unit = i.and_then(|i| self.atoms.code_unit(this.payload(), i));
                 Some(Slot::num(unit.map_or(f64::NAN, f64::from)))
             }
             FastMath::StrStartsWith
@@ -3752,15 +3752,15 @@ impl Vm {
             | FastMath::StrIndexOf
                 if argc == 1 && this.is_str() && a.is_str() =>
             {
-                let (s, n) = (self.atoms.sref(this.payload()), self.atoms.sref(a.payload()));
-                if matches!(fast, FastMath::StrIndexOf) && s.s.is_empty() && self.live.is_some() {
+                let (s, n) = (self.atoms.named(this.payload()), self.atoms.named(a.payload()));
+                if matches!(fast, FastMath::StrIndexOf) && s.1.s.is_empty() && self.live.is_some() {
                     return Some(Slot::num(-1.));
                 }
-                Some(crate::builtins::string::look_for(fast, s, n))
+                Some(crate::builtins::string::look_for(fast, &self.atoms, s, n))
             }
             FastMath::StrCharAt if argc == 1 && this.is_str() && a.is_num() => {
                 let i = fast_index(a.f())?;
-                let c = self.atoms.sref(this.payload()).code_unit(i)?;
+                let c = self.atoms.code_unit(this.payload(), i)?;
                 Some(Slot::pack(self.char_str(c)))
             }
             // What is in that case already stays as it is.
@@ -6751,7 +6751,7 @@ impl Vm {
                                 }
                             } else if os.is_str() {
                                 self.stack[n - 1] =
-                                    Slot::index(self.atoms.sref(os.payload()).len16());
+                                    Slot::index(self.atoms.len16(os.payload()));
                                 continue;
                             }
                         }
@@ -6779,7 +6779,7 @@ impl Vm {
                                 }
                             } else if os.is_str() {
                                 self.stack
-                                    .push(Slot::index(self.atoms.sref(os.payload()).len16()));
+                                    .push(Slot::index(self.atoms.len16(os.payload())));
                                 continue;
                             }
                         }

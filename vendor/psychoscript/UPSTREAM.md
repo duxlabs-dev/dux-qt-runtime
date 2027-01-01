@@ -305,6 +305,10 @@ Changes in this copy are listed here.
   (`clone_shaped`, `assigns_data`).
 - `Strings::keys` remembers the atoms of the last strings that were looked up as keys. The collector takes a string out
   when it frees it.
+- The code units of a long text beyond ASCII are made once reads by position have walked as far as that takes, and kept
+  until the turn of the event loop is over (`src/wide.rs`), so a loop over one doesn't walk it again for every character.
+  `indexOf` and its like look in the UTF-8 where both texts have one, and a search with a regular expression no longer
+  copies its text.
 - `HostCtx::keep_scope_values` lets a host say that what it answered for a name of a scope holds until other host code
   runs.
 - Patterns of characters and classes in a row are matched in ASCII text by `src/builtins/regexp_simple.rs`. `replace`

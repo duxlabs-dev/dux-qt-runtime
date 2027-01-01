@@ -23,6 +23,7 @@ use hashbrown::HashTable;
 use rustc_hash::FxBuildHasher;
 
 use crate::value::{Slot, index_of_key};
+use crate::wide::{LazyWide, Place, Units, WIDE_MIN, byte_of, len16};
 
 pub type StrId = u32;
 /// An interned property key.
@@ -302,7 +303,7 @@ pub fn has_mark(s: &str) -> bool {
     }
     let b = s.as_bytes();
     let mut from = 0;
-    while let Some(i) = b[from..].iter().position(|c| *c == 0xF4) {
+    while let Some(i) = memchr::memchr(0xF4, &b[from..]) {
         if b.get(from + i..from + i + 4) == Some(&MARK_UTF8[..]) {
             return true;
         }
@@ -646,6 +647,7 @@ pub struct Strings {
     /// The atoms of strings used as keys lately, by the string's id: such a string is hashed once. Emptied when an atom
     /// is freed, and an entry goes with its string.
     pub(crate) keys: Option<Box<[(StrId, Atom); KEYS]>>,
+    pub(crate) wide: LazyWide,
 }
 
 /// How many strings have their atom remembered. Records read from JSON each have a string of their own for a value.
@@ -686,6 +688,7 @@ impl Strings {
             gc_limit: crate::collector::first_limit(),
             gc: Default::default(),
             keys: None,
+            wide: LazyWide::default(),
         };
         for name in [
             "Symbol(Symbol.iterator)",
@@ -733,6 +736,7 @@ impl Strings {
             gc_limit,
             gc: Default::default(),
             keys: None,
+            wide: LazyWide::default(),
         }
     }
 
@@ -1028,6 +1032,19 @@ impl Strings {
         }
         self.grow.push(s);
         self.grow.len() - 1
+    }
+
+    /// Where the text of `id` is, for one that is no carrier.
+    pub(crate) fn place(&self, id: StrId) -> Place {
+        match &self.buf(id).repr {
+            StrRepr::Grow { grow, off, .. } => Place::Shared(*grow, *off),
+            StrRepr::Static { .. } | StrRepr::Inline { .. } | StrRepr::Owned { .. } => Place::Own(id),
+        }
+    }
+
+    /// Gives back the code units kept of texts read by position. They are made again if that goes on.
+    pub(crate) fn forget_units(&mut self) {
+        self.wide.clear();
     }
 
     #[inline]
@@ -1470,6 +1487,84 @@ impl Strings {
                 }
             }
         }
+    }
+
+    #[inline]
+    pub(crate) fn named(&self, id: StrId) -> (StrId, StrRef<'_>) {
+        (id, self.sref(id))
+    }
+
+    /// Whether a text beyond ASCII keeps its code units once they are asked for.
+    #[inline]
+    fn is_long(r: StrRef) -> bool {
+        !r.ascii && r.units.is_none() && r.s.len() >= WIDE_MIN
+    }
+
+    /// `StrRef::len16`, for a program that may ask again.
+    #[inline]
+    pub(crate) fn len16(&self, id: StrId) -> usize {
+        let r = self.sref(id);
+        if r.ascii { r.s.len() } else { self.wide_len(id) }
+    }
+
+    #[inline(never)]
+    fn wide_len(&self, id: StrId) -> usize {
+        let r = self.sref(id);
+        if Self::is_long(r) { self.wide.len(self.place(id), r.s) } else { r.len16() }
+    }
+
+    /// `StrRef::code_unit`, for a program that may ask for others.
+    #[inline]
+    pub(crate) fn code_unit(&self, id: StrId, i: usize) -> Option<u16> {
+        let r = self.sref(id);
+        if r.ascii { r.code_unit(i) } else { self.wide_unit(id, i) }
+    }
+
+    #[inline(never)]
+    fn wide_unit(&self, id: StrId, i: usize) -> Option<u16> {
+        let r = self.sref(id);
+        if r.units.is_none() {
+            // No text has more units than bytes.
+            if i >= r.s.len() {
+                return None;
+            }
+            // The first ones are not far.
+            if i >= WIDE_MIN {
+                return self.wide.unit(self.place(id), r.s, i);
+            }
+        }
+        r.code_unit(i)
+    }
+
+    /// All code units, without a copy where they are kept or are the string's own.
+    pub(crate) fn units16(&self, id: StrId) -> Units<'_> {
+        let r = self.sref(id);
+        match r.units {
+            Some(u) => Units::Lent(u),
+            None if Self::is_long(r) => Units::Kept(self.wide.units(self.place(id), r.s)),
+            None => Units::Made(r.utf16()),
+        }
+    }
+
+    /// `StrRef::slice16`, for a program that may ask for others.
+    pub(crate) fn slice16(&self, id: StrId, start: usize, end: usize) -> String {
+        let r = self.sref(id);
+        if let Some(units) = r.units {
+            return from_units(units.get(start..end.min(units.len())).unwrap_or_default());
+        }
+        if !Self::is_long(r) {
+            return r.slice16(start, end);
+        }
+        let len = self.wide_len(id);
+        let end = end.min(len);
+        // What `rest = rest.slice(n)` leaves, or the start of a long text, is copied without its units.
+        let byte = |i| if i == len { Some(r.s.len()) } else { byte_of(r.s, i) };
+        if start <= end
+            && let (Some(from), Some(to)) = (byte(start), byte(end))
+        {
+            return r.s[from..to].to_owned();
+        }
+        from_units(self.units16(id).get(start..end).unwrap_or_default())
     }
 
     /// Symbol descriptions may repeat. Keep these atoms out of the string interner.
@@ -2073,7 +2168,7 @@ impl<'a> StrRef<'a> {
         match self.units {
             Some(u) => u.len(),
             None if self.ascii => self.s.len(),
-            None => self.s.encode_utf16().count(),
+            None => len16(self.s),
         }
     }
 

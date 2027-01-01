@@ -643,7 +643,8 @@ fn atoms_bytes(atoms: &Strings, seen_shared: &mut HashSet<usize>) -> usize {
         .saturating_add(atoms.map.allocation_size())
         .saturating_add(vec_bytes(&atoms.atom_str))
         .saturating_add(vec_bytes(&atoms.atom_index))
-        .saturating_add(atoms.keys.as_deref().map_or(0, size_of_val));
+        .saturating_add(atoms.keys.as_deref().map_or(0, size_of_val))
+        .saturating_add(atoms.wide.heap_bytes());
 
     for buf in &atoms.bufs {
         bytes = bytes.saturating_add(buf.owned_heap_bytes());

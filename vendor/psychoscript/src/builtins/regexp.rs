@@ -4,7 +4,7 @@
 //! UTF-8, where byte offsets are code-unit offsets; other text is matched as UTF-16, so offsets, `lastIndex` and
 //! non-unicode patterns see code units exactly as JavaScript does.
 
-use std::borrow::{Borrow, Cow};
+use std::borrow::Borrow;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::Arc;
@@ -20,6 +20,7 @@ use crate::ops::MAX_STRING_LEN;
 use crate::strings::StrId;
 use crate::value::{Id, Slot, Value, to_integer};
 use crate::vm::{Res, Vm};
+use crate::wide::Units;
 
 /// Maximum entries retained in a VM's compiled RegExp cache before clearing.
 const REGEXP_CACHE_LIMIT: usize = 64;
@@ -700,32 +701,42 @@ pub fn clone_regexp(vm: &mut Vm, id: Id) -> Value {
 
 // ---------- matching ----------
 
-/// A string prepared for matching: ASCII text as is, anything else as UTF-16 code units.
-pub struct Subject<'a> {
-    pub text: Cow<'a, str>,
-    pub units: Option<Vec<u16>>,
+/// A string that is matched while the VM does other things too. It has to live for as long.
+struct Held {
+    s: StrId,
+    ascii: bool,
+    /// Of a text beyond ASCII that has none of its own.
+    units: Option<Units<'static>>,
 }
 
-impl Subject<'static> {
-    pub fn new(vm: &Vm, s: StrId) -> Self {
-        let Subject { text, units } = Subject::of(vm, s);
-        Subject {
-            text: Cow::Owned(text.into_owned()),
-            units,
-        }
+impl Held {
+    fn new(vm: &Vm, s: StrId) -> Self {
+        let ascii = vm.atoms.is_ascii(s);
+        let units = match (!ascii).then(|| vm.atoms.units16(s)) {
+            None | Some(Units::Lent(_)) => None,
+            Some(Units::Made(u)) => Some(Units::Made(u)),
+            Some(Units::Kept(u)) => Some(Units::Kept(u)),
+        };
+        Held { s, ascii, units }
     }
-}
 
-impl<'a> Subject<'a> {
     /// The same for as long as nothing else needs the VM.
-    fn of(vm: &'a Vm, s: StrId) -> Self {
-        let r = vm.atoms.sref(s);
+    fn on<'a>(&'a self, vm: &'a Vm) -> Subject<'a> {
+        let text = vm.atoms.sref(self.s);
         Subject {
-            text: Cow::Borrowed(r.s),
-            units: if r.ascii { None } else { Some(r.utf16()) },
+            text: text.s,
+            units: self.units.as_deref().or(text.units),
         }
     }
+}
 
+/// A string prepared for matching: ASCII text as is, anything else as UTF-16 code units.
+struct Subject<'a> {
+    text: &'a str,
+    units: Option<&'a [u16]>,
+}
+
+impl Subject<'_> {
     pub fn len(&self) -> usize {
         match &self.units {
             Some(u) => u.len(),
@@ -769,7 +780,7 @@ fn find(
         return Ok(None);
     }
     match &subject.units {
-        None => re.find_from(&subject.text, start).next_within(limit),
+        None => re.find_from(subject.text, start).next_within(limit),
         Some(units) if unicode => re.find_from_utf16(units, start).next_within(limit),
         Some(units) => re.find_from_ucs2(units, start).next_within(limit),
     }
@@ -855,8 +866,8 @@ impl CompiledRegExp {
 }
 
 /// RegExpBuiltinExec: one match honoring and updating `lastIndex`.
-fn exec_raw(vm: &mut Vm, id: Id, subject: &Subject) -> Result<Option<Found>, Value> {
-    let (m, keeps_index) = in_time(vm, |vm, limit| data(vm, id).exec(subject, limit))?;
+fn exec_raw(vm: &mut Vm, id: Id, subject: &Held) -> Result<Option<Found>, Value> {
+    let (m, keeps_index) = in_time(vm, |vm, limit| data(vm, id).exec(&subject.on(vm), limit))?;
     if keeps_index {
         data_mut(vm, id).last_index = m.as_ref().map_or(0.0, |m| m.end as f64);
     }
@@ -882,19 +893,18 @@ impl RegExpData {
 }
 
 /// The text of `s` at `at`, which `subject` was made of.
-fn piece(vm: &mut Vm, s: StrId, subject: &Subject, at: Range<usize>) -> Result<Value, Value> {
-    match subject.units {
-        None => super::string::subslice_str(vm, s, at.start, at.end, true),
-        Some(_) => Ok(Value::Str(
-            vm.string_id_checked(subject.slice(at.start, at.end))?,
-        )),
+fn piece(vm: &mut Vm, s: StrId, subject: &Held, at: Range<usize>) -> Result<Value, Value> {
+    if subject.ascii {
+        return super::string::subslice_str(vm, s, at.start, at.end, true);
     }
+    let text = subject.on(vm).slice(at.start, at.end);
+    Ok(Value::Str(vm.string_id_checked(text)?))
 }
 
 fn opt_piece(
     vm: &mut Vm,
     s: StrId,
-    subject: &Subject,
+    subject: &Held,
     at: &Option<Range<usize>>,
 ) -> Result<Value, Value> {
     match at {
@@ -907,7 +917,7 @@ fn opt_piece(
 fn groups_object(
     vm: &mut Vm,
     s: StrId,
-    subject: &Subject,
+    subject: &Held,
     named: &[(String, Option<Range<usize>>)],
 ) -> Result<Value, Value> {
     let id = vm.alloc(Obj::new(None, Kind::Ordinary));
@@ -922,7 +932,7 @@ fn groups_object(
 /// The array `exec` returns: the match and captures, with `index`, `input`, `groups` and, under `d`, `indices`.
 fn match_array(
     vm: &mut Vm,
-    subject: &Subject,
+    subject: &Held,
     input: StrId,
     m: &Found,
     indices: bool,
@@ -977,7 +987,7 @@ fn match_array(
 }
 
 fn exec_value(vm: &mut Vm, id: Id, s: StrId) -> Res {
-    let subject = Subject::new(vm, s);
+    let subject = Held::new(vm, s);
     let indices = data(vm, id).has('d');
     match exec_raw(vm, id, &subject)? {
         Some(m) => match_array(vm, &subject, s, &m, indices),
@@ -1112,8 +1122,15 @@ fn re_exec(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
 fn re_test(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     let id = this_regexp(vm, &this, "test")?;
     let s = subject_str(vm, arg(args, 0))?;
-    let (m, keeps_index) =
-        in_time(vm, |vm, limit| data(vm, id).exec(&Subject::of(vm, s), limit))?;
+    let (m, keeps_index) = in_time(vm, |vm, limit| {
+        let text = vm.atoms.sref(s);
+        let units = (!text.ascii).then(|| vm.atoms.units16(s));
+        let subject = Subject {
+            text: text.s,
+            units: units.as_deref(),
+        };
+        data(vm, id).exec(&subject, limit)
+    })?;
     if keeps_index {
         data_mut(vm, id).last_index = m.as_ref().map_or(0.0, |m| m.end as f64);
     }
@@ -1171,7 +1188,7 @@ pub fn string_match(vm: &mut Vm, s: StrId, pat: &Value) -> Res {
     if !data(vm, id).global() {
         return exec_value(vm, id, s);
     }
-    let subject = Subject::new(vm, s);
+    let subject = Held::new(vm, s);
     let unicode = data(vm, id).full_unicode();
     data_mut(vm, id).last_index = 0.0;
     let mut out = Vec::new();
@@ -1189,7 +1206,7 @@ pub fn string_match(vm: &mut Vm, s: StrId, pat: &Value) -> Res {
         }
         out.push(piece(vm, s, &subject, m.start..m.end)?);
         if m.start == m.end {
-            let next = subject.advance(m.end, unicode);
+            let next = subject.on(vm).advance(m.end, unicode);
             data_mut(vm, id).last_index = next as f64;
         }
     }
@@ -1221,7 +1238,7 @@ pub fn string_match_all(vm: &mut Vm, s: StrId, pat: &Value) -> Res {
     let copy = clone_regexp(vm, id);
     let cid = copy.as_obj().unwrap_or(id);
     data_mut(vm, cid).last_index = last;
-    let subject = Subject::new(vm, s);
+    let subject = Held::new(vm, s);
     let unicode = data(vm, cid).full_unicode();
     let indices = data(vm, cid).has('d');
     let mut out = Vec::new();
@@ -1242,7 +1259,7 @@ pub fn string_match_all(vm: &mut Vm, s: StrId, pat: &Value) -> Res {
             meter.debt += 3 * crate::heap::PROPERTY_BYTES;
         }
         if m.start == m.end {
-            let next = subject.advance(m.end, unicode);
+            let next = subject.on(vm).advance(m.end, unicode);
             data_mut(vm, cid).last_index = next as f64;
         }
     }
@@ -1268,10 +1285,10 @@ pub fn string_match_all(vm: &mut Vm, s: StrId, pat: &Value) -> Res {
 
 pub fn string_search(vm: &mut Vm, s: StrId, pat: &Value) -> Res {
     let id = pattern_arg(vm, pat, "search", "")?;
-    let subject = Subject::new(vm, s);
+    let subject = Held::new(vm, s);
     let r = data(vm, id);
     let (sticky, unicode) = (r.sticky(), r.full_unicode());
-    let m = in_time(vm, |vm, limit| data(vm, id).compiled.find(unicode, &subject, 0, limit))?;
+    let m = in_time(vm, |vm, limit| data(vm, id).compiled.find(unicode, &subject.on(vm), 0, limit))?;
     Ok(Value::Num(match m {
         Some(m) if !sticky || m.start == 0 => m.start as f64,
         _ => -1.0,
@@ -1279,7 +1296,7 @@ pub fn string_search(vm: &mut Vm, s: StrId, pat: &Value) -> Res {
 }
 
 /// GetSubstitution: expands `$$`, `$&`, `` $` ``, `$'`, `$n`, `$nn` and `$<name>` in a replacement template.
-pub fn substitute(
+fn substitute(
     template: &str,
     subject: &Subject,
     start: usize,
@@ -1371,7 +1388,7 @@ pub fn substitute(
     out
 }
 
-fn collect_matches(vm: &mut Vm, id: Id, subject: &Subject, all: bool) -> Result<Vec<Found>, Value> {
+fn collect_matches(vm: &mut Vm, id: Id, subject: &Held, all: bool) -> Result<Vec<Found>, Value> {
     let unicode = data(vm, id).full_unicode();
     let global = data(vm, id).global();
     if global {
@@ -1388,7 +1405,7 @@ fn collect_matches(vm: &mut Vm, id: Id, subject: &Subject, all: bool) -> Result<
             break;
         }
         if start == end {
-            let next = subject.advance(end, unicode);
+            let next = subject.on(vm).advance(end, unicode);
             data_mut(vm, id).last_index = next as f64;
         }
     }
@@ -1575,7 +1592,7 @@ pub fn string_replace(
         }
         Some(vm.text(t).to_owned())
     };
-    let subject = Subject::new(vm, s);
+    let subject = Held::new(vm, s);
     let found = collect_matches(vm, re, &subject, true)?;
     // With a callback, the reference finds the matches, then hands them to its prelude's `replaceWith`.
     if callable {
@@ -1610,12 +1627,14 @@ pub fn string_replace(
             }
             last = f.end;
         }
-        calls.push(piece(vm, s, &subject, last..subject.len())?);
+        let end = subject.on(vm).len();
+        calls.push(piece(vm, s, &subject, last..end)?);
         return super::string::enter_replace_with(vm, *rep, argc, &calls, true);
     }
     let mut out = String::new();
     let mut last = 0;
     for f in &found {
+        let subject = subject.on(vm);
         out.push_str(&subject.slice(last, f.start));
         if let Some(t) = &template {
             let text = |r: &Option<Range<usize>>| {
@@ -1640,7 +1659,8 @@ pub fn string_replace(
         }
         last = f.end;
     }
-    out.push_str(&subject.slice(last, subject.len()));
+    let rest = subject.on(vm);
+    out.push_str(&rest.slice(last, rest.len()));
     if callable {
         vm.bytecode_builtin();
     }
@@ -1653,7 +1673,7 @@ pub fn string_split(vm: &mut Vm, s: StrId, re: Id, limit: Value) -> Res {
         Value::Undef => u32::MAX,
         v => crate::value::to_uint32(vm.number_of(&v)?),
     } as usize;
-    let subject = Subject::new(vm, s);
+    let subject = Held::new(vm, s);
     let r = data(vm, re);
     let unicode = r.full_unicode();
     let compiled = Arc::clone(&r.compiled);
@@ -1661,9 +1681,9 @@ pub fn string_split(vm: &mut Vm, s: StrId, re: Id, limit: Value) -> Res {
     if lim == 0 {
         return Ok(vm.new_array(out));
     }
-    let size = subject.len();
+    let size = subject.on(vm).len();
     if size == 0 {
-        let m = in_time(vm, |_, limit| compiled.find(unicode, &subject, 0, limit))?;
+        let m = in_time(vm, |vm, limit| compiled.find(unicode, &subject.on(vm), 0, limit))?;
         if m.is_some_and(|m| m.start == 0) {
             return Ok(vm.new_array(out));
         }
@@ -1680,7 +1700,7 @@ pub fn string_split(vm: &mut Vm, s: StrId, re: Id, limit: Value) -> Res {
             }
         })?;
         iter += 1;
-        let found = in_time(vm, |_, limit| compiled.find(unicode, &subject, q, limit))?;
+        let found = in_time(vm, |vm, limit| compiled.find(unicode, &subject.on(vm), q, limit))?;
         let Some(m) = found else {
             break;
         };
@@ -1690,7 +1710,7 @@ pub fn string_split(vm: &mut Vm, s: StrId, re: Id, limit: Value) -> Res {
         q = m.start;
         let e = m.end.min(size);
         if e == p {
-            q = subject.advance(q, unicode);
+            q = subject.on(vm).advance(q, unicode);
             continue;
         }
         out.push(piece(vm, s, &subject, p..q)?);

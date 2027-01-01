@@ -113,10 +113,10 @@ impl Vm {
             Value::Str(s) => {
                 let s = *s;
                 if key == self.names.length {
-                    return Ok(Value::Num(self.atoms.sref(s).len16() as f64));
+                    return Ok(Value::Num(self.atoms.len16(s) as f64));
                 }
                 if let Some(i) = self.atoms.index(key) {
-                    return Ok(match self.atoms.sref(s).code_unit(i as usize) {
+                    return Ok(match self.atoms.code_unit(s, i as usize) {
                         Some(c) => self.char_str(c),
                         None => Value::Undef,
                     });
@@ -629,7 +629,7 @@ impl Vm {
             (Value::Str(s), Value::Num(n)) => {
                 let i = *n as usize;
                 if i as f64 == *n {
-                    return Ok(match self.atoms.sref(*s).code_unit(i) {
+                    return Ok(match self.atoms.code_unit(*s, i) {
                         Some(c) => self.char_str(c),
                         None => Value::Undef,
                     });
@@ -2706,7 +2706,7 @@ impl Vm {
                     .collect())
             }
             Value::Str(s) => {
-                let n = self.atoms.sref(*s).len16();
+                let n = self.atoms.len16(*s);
                 let mut out = Vec::with_capacity(n);
                 for i in 0..n {
                     crate::builtins::budget_point_rooted(self, i, 255, |vm| {
