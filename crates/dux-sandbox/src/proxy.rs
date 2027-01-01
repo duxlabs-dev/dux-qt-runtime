@@ -37,6 +37,8 @@ const MAX_REQUEST: usize = 4096;
 /// Read at once, and no more before the other side has taken it.
 const CHUNK: usize = 64 << 10;
 const SETUP_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long one address is waited for before the next is tried as well.
+const ADDRESS_TIMEOUT: Duration = Duration::from_secs(3);
 /// A joined connection that carries nothing for this long is closed.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 /// Threads that look up names, for all workers of this process.
@@ -215,7 +217,20 @@ fn look_up(host: &str) -> Found {
     // Every address has to be a public one: a name that also points inside is not trusted to be reached at its outside
     // address.
     let all_public = found.iter().all(|at| is_public_address(at.ip()) && !is_nearby_address(at.ip(), &own));
-    if all_public { Ok(found) } else { Err(FORBIDDEN) }
+    if all_public { Ok(in_turns(found)) } else { Err(FORBIDDEN) }
+}
+
+/// IPv4 and IPv6 by turns, so that one of them not working here doesn't use up the time.
+fn in_turns(mut addresses: VecDeque<SocketAddr>) -> VecDeque<SocketAddr> {
+    let first = addresses.front().is_some_and(SocketAddr::is_ipv4);
+    let mut counts = [0; 2];
+    addresses.make_contiguous().sort_by_cached_key(|address| {
+        let is_other = address.is_ipv4() != first;
+        let count = &mut counts[usize::from(is_other)];
+        *count += 1;
+        (*count, is_other)
+    });
+    addresses
 }
 
 /// Names that wait to be looked up, and those that were. The system has no way to do that without waiting, so there is a
@@ -379,12 +394,24 @@ struct Connection {
     state: State,
     /// When it has taken too long to get somewhere, or carried nothing for too long.
     deadline: Timer,
+    /// When it has to be joined.
+    setup_ends: Instant,
 }
 
 enum State {
-    Asking { worker: Watched<OwnedFd>, request: Vec<u8> },
-    LookingUp { worker: Watched<OwnedFd> },
-    Connecting { worker: Watched<OwnedFd>, remote: Watched<OwnedFd>, others: VecDeque<SocketAddr> },
+    Asking {
+        worker: Watched<OwnedFd>,
+        request: Vec<u8>,
+    },
+    LookingUp {
+        worker: Watched<OwnedFd>,
+    },
+    /// The first of these that answers is the one.
+    Connecting {
+        worker: Watched<OwnedFd>,
+        remotes: Vec<Watched<OwnedFd>>,
+        others: VecDeque<SocketAddr>,
+    },
     Joined(Joint),
     Over,
 }
@@ -487,9 +514,10 @@ impl Proxy {
         rustix::io::ioctl_fionbio(&ours, true)?;
         let worker = self.scope.watch(ours, Interest::READ)?;
         let mut deadline = self.scope.timer();
-        deadline.set(Some(Instant::now() + SETUP_TIMEOUT));
+        let setup_ends = Instant::now() + SETUP_TIMEOUT;
+        deadline.set(Some(setup_ends));
         let state = State::Asking { worker, request: Vec::new() };
-        Ok((Connection { number: self.last + 1, state, deadline }, theirs))
+        Ok((Connection { number: self.last + 1, state, deadline, setup_ends }, theirs))
     }
 }
 
@@ -510,7 +538,9 @@ impl Connection {
         self.deadline.key() == key
             || match &self.state {
                 State::Asking { worker, .. } | State::LookingUp { worker } => worker.key() == key,
-                State::Connecting { worker, remote, .. } => [worker.key(), remote.key()].contains(&key),
+                State::Connecting { worker, remotes, .. } => {
+                    worker.key() == key || remotes.iter().any(|remote| remote.key() == key)
+                }
                 State::Joined(joint) => joint.has(key),
                 State::Over => false,
             }
@@ -528,17 +558,25 @@ impl Connection {
 
     /// With the host that is to be looked up, if it comes to that.
     fn happened(&mut self, scope: &Scope, hosts: &[String], key: Key, what: What) -> Option<String> {
-        if key == self.deadline.key() {
-            self.state = State::Over;
-            return None;
-        }
+        let is_late = key == self.deadline.key();
         match std::mem::replace(&mut self.state, State::Over) {
+            State::Connecting { worker, remotes, others } if is_late && Instant::now() < self.setup_ends => {
+                self.connect(scope, worker, remotes, others)
+            }
+            state if is_late => {
+                self.state = state;
+                self.refuse(BAD_GATEWAY);
+            }
             State::Asking { worker, request } => return self.read_request(worker, request, hosts),
-            State::Connecting { worker, remote, others } if remote.key() == key => {
-                // Said once, with the first that happens to it.
-                match sockopt::socket_error(&*remote) {
-                    Ok(Ok(())) => self.join(worker, remote),
-                    _ => self.connect(scope, worker, others),
+            State::Connecting { worker, mut remotes, others } => {
+                // Otherwise the worker has closed its end.
+                if let Some(at) = remotes.iter().position(|remote| remote.key() == key) {
+                    let remote = remotes.swap_remove(at);
+                    // Said once, with the first that happens to it.
+                    match sockopt::socket_error(&*remote) {
+                        Ok(Ok(())) => self.join(worker, remote),
+                        _ => self.connect(scope, worker, remotes, others),
+                    }
                 }
             }
             State::Joined(mut joint) => {
@@ -591,7 +629,7 @@ impl Connection {
     fn looked_up(&mut self, scope: &Scope, found: Result<VecDeque<SocketAddr>, &'static str>) {
         match (std::mem::replace(&mut self.state, State::Over), found) {
             // The addresses that were checked, not the name looked up a second time.
-            (State::LookingUp { worker }, Ok(addresses)) => self.connect(scope, worker, addresses),
+            (State::LookingUp { worker }, Ok(addresses)) => self.connect(scope, worker, Vec::new(), addresses),
             (state, Err(status)) => {
                 self.state = state;
                 self.refuse(status);
@@ -600,16 +638,29 @@ impl Connection {
         }
     }
 
-    /// Joins the worker to what is at the first of these addresses that answers. They were checked.
-    fn connect(&mut self, scope: &Scope, worker: Watched<OwnedFd>, mut others: VecDeque<SocketAddr>) {
-        while let Some(address) = others.pop_front() {
+    /// Tries the next of these addresses, besides those that haven't answered yet. They were checked.
+    fn connect(
+        &mut self,
+        scope: &Scope,
+        worker: Watched<OwnedFd>,
+        mut remotes: Vec<Watched<OwnedFd>>,
+        mut others: VecDeque<SocketAddr>,
+    ) {
+        while (remotes.is_empty() || files_left())
+            && let Some(address) = others.pop_front()
+        {
             if let Ok(remote) = begin(scope, address) {
-                self.state = State::Connecting { worker, remote, others };
-                return;
+                remotes.push(remote);
+                break;
             }
         }
-        self.state = State::LookingUp { worker };
-        self.refuse(BAD_GATEWAY);
+        if remotes.is_empty() {
+            self.state = State::LookingUp { worker };
+            return self.refuse(BAD_GATEWAY);
+        }
+        let next = Instant::now() + ADDRESS_TIMEOUT;
+        self.deadline.set(Some(if others.is_empty() { self.setup_ends } else { next.min(self.setup_ends) }));
+        self.state = State::Connecting { worker, remotes, others };
     }
 
     fn join(&mut self, worker: Watched<OwnedFd>, remote: Watched<OwnedFd>) {
@@ -933,6 +984,14 @@ mod tests {
         files.next().map(UnixStream::from)
     }
 
+    /// An address that refuses, for as long as the socket is kept.
+    fn nobody() -> (OwnedFd, SocketAddr) {
+        let socket = rustix::net::socket(AddressFamily::INET, SocketType::STREAM, None).unwrap();
+        rustix::net::bind(&socket, &SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let at = rustix::net::getsockname(&socket).unwrap().try_into().unwrap();
+        (socket, at)
+    }
+
     /// Everything up to the end of the connection.
     fn read_all(mut from: impl Read) -> Vec<u8> {
         let mut all = Vec::new();
@@ -1095,7 +1154,7 @@ mod tests {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let (sent, asked) = (vec![b'x'; 3 << 20], vec![b'y'; 2 << 20]);
         // The first has nobody at it, so the next is tried.
-        let nobody = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let (_kept, nobody) = nobody();
         let addresses = VecDeque::from([nobody, server.local_addr().unwrap()]);
         let mut socket = setting.ask().unwrap();
         setting.found(addresses);
@@ -1122,6 +1181,67 @@ mod tests {
         let socket = setting.ask().unwrap();
         setting.found(VecDeque::from([nobody]));
         assert!(setting.during(|| read_all(&socket)).starts_with(b"HTTP/1.1 502 "));
+    }
+
+    /// Somebody who doesn't answer, like a network that drops what is sent to it, for as long as what waits isn't taken.
+    fn silent() -> (TcpListener, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        rustix::net::listen(&listener, 0).unwrap();
+        let waiting = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        (listener, waiting)
+    }
+
+    #[test]
+    fn an_address_that_does_not_answer_leaves_time_for_the_others() {
+        let mut setting = setting(&[]);
+        let (silent, _waiting) = silent();
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = |listener: &TcpListener| listener.local_addr().unwrap();
+        let answer = |setting: &mut Setting, socket: &mut UnixStream| {
+            socket.set_read_timeout(Some(Duration::from_secs(15))).unwrap();
+            setting.during(|| {
+                let mut head = [0; 12];
+                socket.read_exact(&mut head).map(|()| String::from_utf8_lossy(&head).into_owned()).unwrap_or_default()
+            })
+        };
+        let mut socket = setting.ask().unwrap();
+        setting.found([at(&silent), at(&server)].into());
+        assert_eq!(answer(&mut setting, &mut socket), "HTTP/1.1 200");
+
+        // One that is only slow is still waited for once the others have failed.
+        setting.proxy.connections.clear();
+        let (_kept, nobody) = nobody();
+        let mut socket = setting.ask().unwrap();
+        setting.found([at(&silent), nobody].into());
+        let late = setting.proxy.connections[0].deadline.key();
+        setting.proxy.happened(late, What::Due);
+        silent.accept().unwrap();
+        assert_eq!(answer(&mut setting, &mut socket), "HTTP/1.1 200");
+    }
+
+    #[test]
+    fn a_worker_hears_of_a_host_that_does_not_answer() {
+        let mut setting = setting(&[]);
+        let (silent, _waiting) = silent();
+        let socket = setting.ask().unwrap();
+        setting.found([silent.local_addr().unwrap()].into());
+        let connection = &mut setting.proxy.connections[0];
+        connection.setup_ends = Instant::now();
+        let late = connection.deadline.key();
+        setting.proxy.happened(late, What::Due);
+        assert!(setting.proxy.connections.is_empty());
+        assert!(read_all(&socket).starts_with(b"HTTP/1.1 502 "));
+    }
+
+    #[test]
+    fn both_kinds_of_addresses_are_tried_by_turns() {
+        let at = |text: &str| text.parse::<SocketAddr>().unwrap();
+        let [a, b] = ["[2001:db8::1]:443", "[2001:db8::2]:443"].map(at);
+        let [c, d] = ["192.0.2.1:443", "192.0.2.2:443"].map(at);
+        for found in [[a, b, c, d], [a, c, d, b]] {
+            assert_eq!(in_turns(found.into()), [a, c, b, d]);
+        }
+        assert_eq!(in_turns([c, a, b, d].into()), [c, a, d, b]);
     }
 
     #[test]
