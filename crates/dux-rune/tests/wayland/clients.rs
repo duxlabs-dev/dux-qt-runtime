@@ -39,6 +39,8 @@ pub const CASES: &[Case] = &[
 const SIZE: (u32, u32) = (16, 8);
 const RED: [f64; 4] = [1.0, 0.0, 0.0, 1.0];
 const BLUE: [f64; 4] = [0.0, 0.0, 1.0, 1.0];
+/// What lies between two bytes is rounded as the GPU likes.
+const HALF: f64 = 128.0 / 255.0;
 
 type Told = Log<ClientTold>;
 
@@ -260,12 +262,12 @@ fn shows_the_gpu_memory_of_another_process(name: &str) {
         vec![
             a.open(&v, "one"),
             shown(&v),
-            a.act("half red", |t, a| a.memory(1, picture(t, [1.0, 0.0, 0.0, 0.5]))),
+            a.act("half red", |t, a| a.memory(1, picture(t, [1.0, 0.0, 0.0, HALF]))),
             a.tells("it was shown", &[1]),
             a.act("it draws", |t, a| assert_eq!(a.looks(t), [[128, 0, 0, 128]; 2])),
             // What it has in place of alpha says nothing.
             a.act("without alpha", |t, a| {
-                a.memory(2, (DRM_FORMAT_XRGB8888, picture(t, [0.0, 0.0, 1.0, 0.5]).1));
+                a.memory(2, (DRM_FORMAT_XRGB8888, picture(t, [0.0, 0.0, 1.0, HALF]).1));
             }),
             a.tells("it was shown", &[1, 2]),
             a.act("it covers what is behind", |t, a| assert_eq!(a.looks(t), [[0, 0, 128, 255]; 2])),
