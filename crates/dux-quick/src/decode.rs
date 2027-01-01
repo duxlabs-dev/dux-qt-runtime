@@ -802,6 +802,70 @@ pub fn resize(p: Pixels, width: u32, height: u32) -> Pixels {
 fn err(e: image::ImageError) -> String {
     e.to_string()
 }
+type Jpeg<'a> = zune_jpeg::JpegDecoder<zune_jpeg::zune_core::bytestream::ZCursor<&'a [u8]>>;
+
+/// None for one that has to be decoded as a whole: the lines of a progressive one come after all of its data.
+fn jpeg_by_lines(bytes: &[u8]) -> Option<Jpeg<'_>> {
+    use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+    // As the `image` crate has it.
+    let options = DecoderOptions::default()
+        .set_strict_mode(false)
+        .set_max_width(usize::MAX)
+        .set_max_height(usize::MAX)
+        .jpeg_set_out_colorspace(ColorSpace::RGB);
+    let mut decoder = Jpeg::new_with_options(ZCursor::new(bytes), options);
+    decoder.decode_headers().ok()?;
+    decoder.buffers_all_coefficients().is_some_and(|all| !all).then_some(decoder)
+}
+/// Decodes some lines at a time and shrinks each as it comes, so that the whole photo is never in memory. The result is
+/// that of [`resize`], but a photo that is turned afterwards can differ by 1 in single values. None if the file is cut
+/// off or broken.
+fn shrunk(mut decoder: Jpeg<'_>, width: u32, height: u32) -> Option<Picture8> {
+    use zune_jpeg::ScanlineReadStatus::RowsProcessed;
+    let (w, h) = decoder.dimensions()?;
+    let (across, down) = (shares(w as u32, width), shares(h as u32, height));
+    let row = w * 3;
+    // With fewer, `zune-jpeg` copies those of a 4:2:0 photo once more.
+    let mut lines = vec![0; row * 18];
+    let mut decoder = decoder.scanline_output();
+    let mut rgba = Buffer::zeroed(width as usize * height as usize * 4);
+    let mut rows = down.iter().zip(rgba.chunks_exact_mut(width as usize * 4)).peekable();
+    // The rows that the current line is a part of, and sums to use again.
+    let (mut open, mut spare) = (VecDeque::new(), Vec::new());
+    let mut y = 0;
+    while y < h {
+        let RowsProcessed { rows: count @ 1.. } = decoder.read_scanlines(&mut lines, row).ok()? else { return None };
+        for line in lines.chunks_exact(row).take(count) {
+            while let Some(((top, shares), out)) = rows.next_if(|((top, _), _)| *top == y) {
+                let mut sums: Vec<f32> = spare.pop().unwrap_or_default();
+                sums.clear();
+                sums.resize(row, 0.);
+                open.push_back((*top, shares, out, sums));
+            }
+            for (top, shares, _, sums) in &mut open {
+                let share = shares[y - *top];
+                for (sum, v) in sums.iter_mut().zip(line) {
+                    *sum += f32::from(*v) * share;
+                }
+            }
+            y += 1;
+            while let Some((_, _, out, sums)) = open.pop_front_if(|(top, shares, ..)| *top + shares.len() == y) {
+                for ((left, shares), out) in across.iter().zip(out.as_chunks_mut::<4>().0) {
+                    let mut sum = [0f32; 3];
+                    for (v, share) in sums[left * 3..].as_chunks::<3>().0.iter().zip(shares) {
+                        for c in 0..3 {
+                            sum[c] += v[c] * share;
+                        }
+                    }
+                    let [r, g, b] = sum.map(|v| v.clamp(0., 255.).round() as u8);
+                    *out = [r, g, b, 255];
+                }
+                spare.push(sums);
+            }
+        }
+    }
+    Picture8::from_raw(width, height, rgba)
+}
 // A JPEG can be larger than the canvas budget and still fit at sourceSize.
 // Decode fewer samples per block. Progressive scans would still store the
 // coefficients of the entire original, so keep the old limit for those.
@@ -970,6 +1034,26 @@ pub fn decode(r: &Request, bytes: &[u8], scale: f64) -> Result<Decoded, String> 
             drop(d);
             return jpeg_preview(r, bytes, scale, turn);
         }
+        use Orientation as O;
+        let turn = if r.auto { d.orientation().map_err(err)? } else { O::NoTransforms };
+        let swapped = matches!(turn, O::Rotate90 | O::Rotate270 | O::Rotate90FlipH | O::Rotate270FlipH);
+        let orient = |(w, h)| if swapped { (h, w) } else { (w, h) };
+        let (w, h) = orient((w, h));
+        let to = dimensions(r, f64::from(w) / scale, f64::from(h) / scale, scale, false)?;
+        if to.0 < w
+            && to.1 < h
+            && let Some(decoder) = jpeg_by_lines(bytes)
+        {
+            // It has a copy of the file.
+            drop(d);
+            let (width, height) = orient(to);
+            if let Some(img) = shrunk(decoder, width, height) {
+                let (width, height) = to;
+                let rgba = turned(img, turn)?.into_raw();
+                return Decoded::still(clip(r, Pixels { width, height, rgba })?, scale);
+            }
+            d = ImageReader::with_format(Cursor::new(bytes), format).into_decoder().map_err(err)?;
+        }
     }
     let count = count_frames(format, bytes);
     let first = Decoded::still(raster(r, still(d, r.auto && count == 0)?, scale)?, scale)?;
@@ -1055,6 +1139,30 @@ mod tests {
         }
         let webp = include_bytes!("../../../tests/conformance/sprites/frames/colors.webp");
         assert!(decode(&r, &webp[..webp.len() * 3 / 4], 1.).is_err());
+    }
+
+    #[test]
+    fn a_jpeg_shrinks_to_the_same_picture_in_any_state() {
+        use image::ImageEncoder as _;
+        let photo = image::RgbImage::from_fn(161, 90, |x, y| image::Rgb([(x * y) as u8, x as u8, (y * 7) as u8]));
+        // To be turned by a quarter.
+        let exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+        let mut bytes = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut bytes);
+        encoder.set_exif_metadata(exif.to_vec()).unwrap();
+        encoder.encode_image(&photo).unwrap();
+        for file in [&bytes[..], &bytes[..bytes.len() / 2]] {
+            for auto in [false, true] {
+                let whole = decode(&Request { auto, ..request() }, file, 1.).unwrap().pixels(0).unwrap();
+                let small = Request { auto, size: Size::new(40., 40.), preserve_aspect: true, ..request() };
+                let small = decode(&small, file, 1.).unwrap().pixels(0).unwrap();
+                let size = if auto { (40, 72) } else { (72, 40) };
+                assert_eq!((small.width, small.height), size);
+                let resized = resize(Arc::into_inner(whole).unwrap(), size.0, size.1);
+                let most = small.rgba.iter().zip(&resized.rgba[..]).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+                assert!(most <= u8::from(auto), "turned: {auto}, {} bytes, {most}", file.len());
+            }
+        }
     }
 
     #[test]

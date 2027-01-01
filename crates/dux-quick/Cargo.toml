@@ -18,6 +18,8 @@ dux-scene.workspace = true
 smallvec.workspace = true
 image = { version = "0.25", default-features = false, features = ["png","jpeg","webp","gif","ico","bmp","pnm"] }
 jpeg-decoder = { version = "0.3.2", default-features = false }
+# The copy that `image` decodes JPEGs with: both move together.
+zune-jpeg = "0.5.19"
 flate2 = "1"
 resvg = { version = "0.47", default-features = false, features = ["raster-images"] }
 kurbo = "0.13"
