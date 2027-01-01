@@ -126,6 +126,17 @@ fn a_worker_copies_only_when_the_user_did_something_and_only_so_much() {
 }
 
 #[test]
+fn what_the_worker_copied_is_not_pasted_once_the_user_copied_something_else() {
+    let mut clicked = clicked();
+    let source = clicked.copy(clicked.serial);
+    drop(clicked.peer.files.pop());
+    std::thread::sleep(Duration::from_millis(2100));
+    // That isn't text.
+    clicked.paste("");
+    assert_eq!(clicked.peer.take(source, wl_data_source::EVT_CANCELLED_OPCODE).len(), 1);
+}
+
+#[test]
 fn what_is_pasted_can_be_read_for_a_while_and_the_shell_waits_for_no_reader() {
     let mut clicked = clicked();
     let text = "x".repeat(500_000);
@@ -177,6 +188,19 @@ fn a_worker_that_is_behind_gets_each_of_the_pastes_up_to_a_limit() {
     for offer in offers {
         clicked.peer.send(offer, wl_data_offer::REQ_DESTROY_OPCODE, &[]);
     }
+    clicked.peer.sync();
+
+    // Each of its two devices is offered the same text, which goes with the last of both.
+    let (seat, transfers) = (clicked.peer.bind("wl_seat", 9), clicked.transfers);
+    let other = clicked.peer.make(transfers, wl_data_device_manager::REQ_GET_DATA_DEVICE_OPCODE, &[U(seat)]);
+    clicked.peer.sync();
+    clicked.paste("for both");
+    let first = clicked.offers()[0];
+    let second = clicked.peer.take(other, wl_data_device::EVT_SELECTION_OPCODE)[0].word(0);
+    clicked.peer.send(first, wl_data_offer::REQ_DESTROY_OPCODE, &[]);
+    assert_eq!(clicked.text(second), "for both");
+    clicked.peer.send(second, wl_data_offer::REQ_DESTROY_OPCODE, &[]);
+    clicked.peer.send(other, wl_data_device::REQ_RELEASE_OPCODE, &[]);
     clicked.peer.sync();
 
     for _ in 0..5 {

@@ -296,7 +296,7 @@ pub enum Input {
         key: u32,
         pressed: bool,
         press: u64,
-        /// The user pastes with it, and this is the text on the clipboard.
+        /// The user pastes with it, and this is the text on the clipboard, empty if there is none.
         pastes: Option<Arc<str>>,
     },
 }

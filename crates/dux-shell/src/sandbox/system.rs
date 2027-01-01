@@ -29,8 +29,8 @@ pub struct Sandbox {
     context: RefCell<Map<String, Json>>,
     pid: Cell<u32>,
     session: RefCell<Option<Rc<Session>>>,
-    /// How often it was started or stopped.
-    turn: Cell<u64>,
+    /// The end of a worker is being told. Another starts only after that.
+    stops: Cell<bool>,
     /// The items that look for its windows.
     viewers: RefCell<Vec<WeakObj>>,
     hears: Cell<bool>,
@@ -79,7 +79,7 @@ impl Native for Sandbox {
                 match value.truthy() {
                     _ if !self.is_complete.get() => {}
                     true => start(o),
-                    false => stop(o, ""),
+                    false => stop(o, "", None),
                 }
                 None
             }
@@ -176,7 +176,7 @@ fn launch_request(o: &Obj, may_have_layers: bool) -> LaunchRequest {
 
 fn start(o: &Obj) {
     let Some(sandbox) = state(o) else { return };
-    if sandbox.session.borrow().is_some() {
+    if sandbox.stops.get() || sandbox.session.borrow().is_some() {
         return;
     }
     let e = o.engine();
@@ -199,6 +199,10 @@ fn start(o: &Obj) {
         ipc_targets: o.flag(own::TARGETS),
         reserved_targets: strings(o, own::RESERVED),
     };
+    // Reading the lists can have run anything.
+    if !sandbox.wanted.get() || sandbox.session.borrow().is_some() || o.is_ending() {
+        return;
+    }
     let has_gpu = start.gpu.is_some();
     let id = e.next_id();
     let to = events::target(o);
@@ -217,17 +221,18 @@ fn start(o: &Obj) {
     };
     let s = Session::new(o, id, hub, may_have_layers, o.obj(own::MARK));
     s.input.starts_with(keyboard);
-    sandbox.session.replace(Some(s));
-    let turn = next_turn(sandbox);
+    sandbox.session.replace(Some(s.clone()));
     hear(o, sandbox);
     let mut changed = Vec::new();
     replace(o, own::GPU_ACTIVE, has_gpu, &mut changed);
     replace(o, own::ERROR, "", &mut changed);
     announce(o, &changed);
-    tell_session(o, sandbox, turn);
+    // Who hears of it can have stopped it, and that was told then.
+    let is_there = || !s.has_ended() && !o.is_ending();
+    tell_session(o, &is_there);
 }
 
-/// Each of them may start or stop a worker, so all is as it is to be before the first is told, and nothing is set after.
+/// Each of them may stop a worker, so all is as it is to be before the first is told, and nothing is set after.
 fn replace(o: &Obj, slot: Slot, value: impl Into<Value>, changed: &mut Vec<Slot>) {
     let value = value.into();
     if !o.stored_value(slot).same(&value) {
@@ -261,33 +266,27 @@ fn hear(o: &Obj, sandbox: &Sandbox) {
     });
 }
 
-/// The worker is another one from here on, or gone.
-fn next_turn(sandbox: &Sandbox) -> u64 {
-    sandbox.turn.set(sandbox.turn.get() + 1);
-    sandbox.turn.get()
-}
-/// Tells of it, until someone who hears of it starts or stops a worker. That has told of the new one.
-fn tell_session(o: &Obj, sandbox: &Sandbox, turn: u64) {
-    let is_last = || sandbox.turn.get() == turn && !o.is_ending();
+fn tell_session(o: &Obj, is_so: &dyn Fn() -> bool) {
     for viewer in viewers(o) {
-        if is_last() {
+        if is_so() {
             surface::rebind(&viewer)
         }
     }
-    if is_last() {
+    if is_so() {
         o.emit(own::SESSION, &[])
     }
-    if is_last() {
+    if is_so() {
         o.announce(own::RUNNING)
     }
 }
 
 /// `error` is empty for a worker that is stopped or has ended well.
-fn stop(o: &Obj, error: &str) {
+/// `code` is there for one that ended by itself.
+fn stop(o: &Obj, error: &str, code: Option<i32>) {
     let Some(sandbox) = state(o) else { return };
     let Some(s) = sandbox.session.take() else { return };
-    let turn = next_turn(sandbox);
     sandbox.wanted.set(false);
+    sandbox.stops.set(true);
     ipc::remove_remote(o);
     let mut changed = Vec::new();
     if sandbox.pid.replace(0) != 0 {
@@ -302,7 +301,7 @@ fn stop(o: &Obj, error: &str) {
     let requests: Vec<_> = s.requests.take().iter().filter_map(|(_, request)| there(request)).collect();
     requests.iter().for_each(|request| request.set_quiet(request::PENDING, false));
 
-    // From here on something may start it again.
+    // From here on something may want it to run again.
     s.end(o);
     for request in requests.iter().filter(|request| !request.is_ending()) {
         request.announce(request::PENDING);
@@ -312,7 +311,14 @@ fn stop(o: &Obj, error: &str) {
         o.warn(&format!("Sandboxed worker stopped: {error}"));
     }
     announce(o, &changed);
-    tell_session(o, sandbox, turn);
+    tell_session(o, &|| !o.is_ending());
+    if let Some(code) = code.filter(|_| !o.is_ending()) {
+        o.emit(own::EXITED, &[code.into()])
+    }
+    sandbox.stops.set(false);
+    if sandbox.wanted.get() && !o.is_ending() {
+        start(o)
+    }
 }
 
 /// Takes what the worker did. It is the one with this number, or nothing of it counts any more.
@@ -379,10 +385,7 @@ fn happened(o: &Obj, s: &Rc<Session>, event: Event) {
         Event::Copied(text) => o.emit(own::COPIED, &[text.into()]),
         Event::Window(event) => s.happened(o, event),
         Event::Ended { code, error } => {
-            stop(o, &error);
-            if !o.is_ending() {
-                o.emit(own::EXITED, &[code.into()])
-            }
+            stop(o, &error, Some(code));
         }
     }
 }

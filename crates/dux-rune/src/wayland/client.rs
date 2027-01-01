@@ -158,7 +158,7 @@ impl ClientSurface for Place {
     fn show(&self, frame: Option<ClientFrame>) {
         let Some(p) = self.platform.upgrade() else { return };
         // What is there is there again before this goes on from it.
-        p.clients.settle(&p);
+        p.clients.restore(&p);
         let Some(frame) = frame else {
             let before = self.shown.take();
             self.set(&p, None);
@@ -369,17 +369,23 @@ impl Clients {
         }
     }
 
-    /// Sees to it that a GPU has all pictures that came in place of a lost one, or later than they did, and no more of
-    /// them than are needed. To call each time around the loop.
+    /// Sees to it that no more pictures are kept than are needed. To call each time around the loop.
     pub fn settle(&self, p: &RunePlatform) {
+        self.restore(p);
+        if !self.all.borrow().is_empty() {
+            let windows = p.windows();
+            _ = p.draw.with(|painter| painter.forget_unseen(|id| windows.iter().any(|w| w.shows_external(id))));
+        }
+    }
+
+    /// Sees to it that a GPU has all pictures that came in place of a lost one, or later than they did.
+    fn restore(&self, p: &RunePlatform) {
         self.forget_gone(p);
         // Whether it was lost shows only once it is used.
         if self.all.borrow().is_empty() || p.draw.with(|_| ()).is_err() {
             return;
         }
         if self.settled.get() == p.draw.times_lost() && !self.lacks.get() {
-            let windows = p.windows();
-            _ = p.draw.with(|painter| painter.forget_unseen(|id| windows.iter().any(|w| w.shows_external(id))));
             return;
         }
         self.settled.set(p.draw.times_lost());

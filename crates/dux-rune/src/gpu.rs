@@ -100,45 +100,67 @@ pub(crate) fn finish(device: &gpu::Device, within: Duration) -> Result<(), Strin
 
 /// What waits for a GPU, and whether there is a thread that waits for it.
 #[cfg(target_os = "linux")]
-static LEAVING: Mutex<(Vec<(gpu::Device, Box<dyn Send>)>, bool)> = Mutex::new((Vec::new(), false));
+struct Leaving {
+    all: Vec<(gpu::Device, Box<dyn Send>)>,
+    runs: bool,
+}
+#[cfg(target_os = "linux")]
+static LEAVING: Mutex<Leaving> = Mutex::new(Leaving { all: Vec::new(), runs: false });
 /// That thread ends.
 #[cfg(target_os = "linux")]
 static ALL_LEFT: Condvar = Condvar::new();
+
+#[cfg(target_os = "linux")]
+impl Leaving {
+    fn lock() -> std::sync::MutexGuard<'static, Self> {
+        LEAVING.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Without a thread all waits for the next that is to leave, or for [`wait_for_leaving`].
+    fn run(&mut self) {
+        if !self.runs && !self.all.is_empty() {
+            self.runs = std::thread::Builder::new().name("gpu-done".into()).spawn(Self::let_go).is_ok();
+        }
+    }
+
+    fn let_go() {
+        loop {
+            let mut leaving = Self::lock();
+            let now = std::mem::take(&mut leaving.all);
+            leaving.runs = !now.is_empty();
+            drop(leaving);
+            if now.is_empty() {
+                return ALL_LEFT.notify_all();
+            }
+            for (device, what) in now {
+                // However long it takes: until then it may read from that.
+                _ = device.poll(gpu::PollType::Wait { submission_index: None, timeout: None });
+                drop(what);
+            }
+        }
+    }
+}
 
 /// Drops `what` once the GPU is done with all it was given so far, or is lost. One thread does that for all, for as long
 /// as there are any.
 #[cfg(target_os = "linux")]
 pub(crate) fn drop_when_done(device: &gpu::Device, what: impl Send + 'static) {
-    let all = || LEAVING.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut leaving = all();
-    leaving.0.push((device.clone(), Box::new(what)));
-    if !leaving.1 {
-        let wait = move || {
-            loop {
-                let mut leaving = all();
-                let now = std::mem::take(&mut leaving.0);
-                leaving.1 = !now.is_empty();
-                drop(leaving);
-                if now.is_empty() {
-                    return ALL_LEFT.notify_all();
-                }
-                for (device, what) in now {
-                    // However long it takes: until then it may read from that.
-                    _ = device.poll(gpu::PollType::Wait { submission_index: None, timeout: None });
-                    drop(what);
-                }
-            }
-        };
-        // Without a thread it waits for the next one.
-        leaving.1 = std::thread::Builder::new().name("gpu-done".into()).spawn(wait).is_ok();
-    }
+    let mut leaving = Leaving::lock();
+    leaving.all.push((device.clone(), Box::new(what)));
+    leaving.run();
 }
 
 /// Waits for all that [`drop_when_done`] was given. Only for where the process ends.
 #[cfg(target_os = "linux")]
 pub(crate) fn wait_for_leaving() {
-    let leaving = LEAVING.lock().unwrap_or_else(PoisonError::into_inner);
-    _ = ALL_LEFT.wait_timeout_while(leaving, Duration::from_secs(2), |(_, runs)| *runs);
+    let mut leaving = Leaving::lock();
+    leaving.run();
+    let waits = |leaving: &mut Leaving| leaving.runs;
+    let (leaving, _) =
+        ALL_LEFT.wait_timeout_while(leaving, Duration::from_secs(2), waits).unwrap_or_else(PoisonError::into_inner);
+    if leaving.runs || !leaving.all.is_empty() {
+        eprintln!("dux-rune: the GPU doesn't finish, and the process ends without it");
+    }
 }
 
 #[cfg(all(test, target_os = "linux"))]

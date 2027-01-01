@@ -256,13 +256,13 @@ impl Server {
         if devices.is_empty() || own {
             return Ok(());
         }
-        if text.is_empty() || text.len() > PASTE || self.clipboard.held() + text.len() > HELD {
-            // Or it would paste the one before again.
-            self.offer_nothing();
-            return Ok(());
-        }
+        // Or without a text it would paste what it copied, or the one before, again.
         if let Some((source, _)) = self.clipboard.source.take() {
             self.cancel(source);
+        }
+        if text.is_empty() || text.len() > PASTE || self.clipboard.held() + text.len() > HELD {
+            self.offer_nothing();
+            return Ok(());
         }
         let number = self.clipboard.paste.wrapping_add(1);
         self.clipboard.paste = number;
@@ -286,13 +286,16 @@ impl Server {
     /// The worker had its time to ask for them.
     pub(super) fn forget_old_pastes(&mut self) {
         let now = Instant::now();
-        let pasted = &mut self.clipboard.pasted;
-        pasted.retain(|pasted| pasted.until > now);
-        let next = pasted.front().map(|pasted| pasted.until - now);
-        self.set_deadline(Deadline::Pasted, next);
-        if next.is_none() {
+        self.clipboard.pasted.retain(|pasted| pasted.until > now);
+        self.wait_for_old_pastes();
+        if self.clipboard.pasted.is_empty() {
             self.offer_nothing();
         }
+    }
+
+    fn wait_for_old_pastes(&mut self) {
+        let next = self.clipboard.pasted.front().map(|pasted| pasted.until.saturating_duration_since(Instant::now()));
+        self.set_deadline(Deadline::Pasted, next);
     }
 
     /// The worker can't have what the user pasted any more.
@@ -311,9 +314,10 @@ impl Server {
     }
 
     pub(super) fn data_offer(&mut self, paste: u32, call: &mut Call) -> Done {
-        if call.opcode == wl_data_offer::REQ_DESTROY_OPCODE && self.objects.all(Object::Offer(paste)).len() <= 1 {
+        if call.opcode == wl_data_offer::REQ_DESTROY_OPCODE && self.objects.made(Object::Offer(paste)) <= 1 {
             // Nothing is left to ask for it with.
             self.clipboard.pasted.retain(|pasted| pasted.number != paste);
+            self.wait_for_old_pastes();
         }
         if call.opcode != wl_data_offer::REQ_RECEIVE_OPCODE {
             return Ok(());

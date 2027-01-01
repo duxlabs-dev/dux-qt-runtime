@@ -8,7 +8,7 @@ A Qt-less runtime built with Rune and Psychoscript that can run Quickshell/QtQui
 
 ### Dependencies
 
-Install rustup and a system linker. On Linux you'll need a Vulkan driver and Wayland or X11. Panels and session locks need Wayland. Run the commands below from the repo root.
+Install rustup and a system linker. On Linux you'll need a Vulkan driver and Wayland or X11. Panels and session locks need Wayland, and [sandboxed workers](docs/SANDBOX.md) need bubblewrap. Run the commands below from the repo root.
 
 ### Shared library for Dux apps
 

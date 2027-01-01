@@ -111,7 +111,9 @@ impl Session {
                 None => return,
                 Some(Waiting::Order(order)) => self.order(order),
                 Some(Waiting::Paste { surface, key, press, text, .. }) => {
-                    let input = Input::Key { key, pressed: true, press, pastes: text.flatten() };
+                    // Without a text it pastes nothing, and not the one before.
+                    let pastes = Some(text.flatten().unwrap_or_default());
+                    let input = Input::Key { key, pressed: true, press, pastes };
                     self.order_window(WindowOrder::Input { surface, input });
                 }
             }
@@ -175,9 +177,7 @@ impl Session {
         self.input.focus.set(None);
         // What it was about to paste is no longer its to have.
         for waiting in self.input.waiting.borrow_mut().iter_mut() {
-            if let Waiting::Paste { text, timer, _reads, .. } = waiting
-                && text.is_none()
-            {
+            if let Waiting::Paste { text, timer, _reads, .. } = waiting {
                 *text = Some(None);
                 *_reads = Box::new(());
                 e.cancel(*timer);

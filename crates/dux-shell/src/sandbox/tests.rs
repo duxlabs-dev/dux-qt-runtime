@@ -458,12 +458,52 @@ fn a_worker_that_starts_while_another_stops_has_its_own_state() {
     stage.windows(named(1, "main"));
     stage.does([call(1, "wait")]);
     stage.does([Event::Ended { code: 1, error: "it crashed".into() }]);
-    assert_eq!(stage.text("heard"), "false true ");
+    assert_eq!(stage.text("heard"), "false false true ");
     assert_eq!(stage.started.borrow().len(), 2);
     let state = ["running", "ready", "gpuActive", "processId", "error"].map(|n| stage.is(n));
     assert_eq!(state, ["true", "false", "true", "0", ""]);
     stage.does([Event::Started { pid: 78 }]);
     assert_eq!(stage.text("pids"), "77 0 78 ");
+}
+
+#[test]
+fn another_worker_starts_once_all_have_heard_of_the_end_of_the_last() {
+    let stage = Stage::new(
+        r#"Scope {
+            property string heard: ""
+            property bool watching: false
+            property bool runs: watching && sandbox.running
+            property Sandbox sandbox: Sandbox {
+                entry: "/app/shell.qml"; running: true
+                onReadyChanged: if (!ready) { watching = true; running = true }
+                onRunningChanged: heard += running + " "
+                onErrorChanged: heard += "(" + error + ") "
+                onExited: code => heard += code + " "
+            }
+        }"#,
+    );
+    stage.does([Event::Started { pid: 77 }, Event::Ready]);
+    set(&stage.root, "heard", "");
+    stage.does([Event::Ended { code: 1, error: "it crashed".into() }]);
+    assert_eq!(stage.started.borrow().len(), 2);
+    assert_eq!(stage.text("heard"), "(it crashed) false 1 () true ");
+    assert_eq!(stage.text("runs"), "true");
+}
+
+#[test]
+fn a_start_that_is_taken_back_while_its_settings_are_read_starts_nothing() {
+    let stage = Stage::new(
+        r#"Scope {
+            property Sandbox sandbox: Sandbox {
+                entry: "/app/shell.qml"
+                property bool changesItsMind: false
+                mounts: [{ get source() { if (changesItsMind) running = false; return "/data" }, target: "/data" }]
+            }
+        }"#,
+    );
+    set(&stage.sandbox, "changesItsMind", true);
+    set(&stage.sandbox, "running", true);
+    assert_eq!((stage.started.borrow().len(), stage.is("running")), (0, "false".to_string()));
 }
 
 #[test]
@@ -634,6 +674,24 @@ fn a_paste_key_waits_for_the_clipboard_and_what_follows_for_the_key() {
     let given = stage.given();
     assert_eq!(given.last(), Some(&Input::KeyboardLeave));
     assert!(!given.iter().any(pasted));
+
+    // Also if the text of a later key was there already.
+    set(&surface, "focus", true);
+    key(&glass, 'V', CONTROL);
+    key(&glass, 'V', CONTROL);
+    clipboard.0.borrow_mut().remove(1)(Some(b"secret".to_vec()));
+    stage.turn();
+    set(&surface, "focus", false);
+    assert!(!stage.given().iter().any(pasted));
+
+    // Of a clipboard without a text, the worker hears that it is empty.
+    set(&surface, "focus", true);
+    key(&glass, 'V', CONTROL);
+    let read = clipboard.0.borrow_mut().pop().unwrap();
+    read(None);
+    stage.turn();
+    let empty = |i: &Input| matches!(i, Input::Key { pastes: Some(text), .. } if text.is_empty());
+    assert!(stage.given().iter().any(empty));
 }
 
 #[test]
