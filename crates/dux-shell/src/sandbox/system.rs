@@ -213,7 +213,8 @@ fn start(o: &Obj) {
             o.warn(&format!("Could not start the sandboxed worker: {why}"));
             sandbox.wanted.set(false);
             o.set(own::ERROR, why);
-            if !o.is_ending() {
+            // Unless who heard of the error has it running by now.
+            if sandbox.session.borrow().is_none() && !o.is_ending() {
                 o.announce(own::RUNNING)
             }
             return;
