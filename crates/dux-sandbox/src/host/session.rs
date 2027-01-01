@@ -435,7 +435,8 @@ impl Session {
     pub fn orders(&mut self) {
         let (orders, over) = self.link.orders();
         if over {
-            return self.end(0, String::new());
+            // Told to nobody if the shell has let go of it.
+            return self.end(-1, "the sandbox doesn't keep up with the shell".into());
         }
         for order in orders {
             if self.over {

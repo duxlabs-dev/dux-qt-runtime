@@ -1,34 +1,49 @@
 //! The thread that looks after all workers, and how others reach it.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::outbox::Outbox;
 use super::session::{Parts, Session};
 use super::{Event, Order, Taken, Wake};
-use crate::reactor::{Listener, Owner, Reactor, Teller, What};
+use crate::reactor::{Listener, Owner, Reactor, Teller};
+use crate::window::{Input, WindowOrder};
 
-/// What other threads have to say to this one, by the number of the worker. 0 is for one that is new.
-#[derive(Default)]
+/// Orders nobody has done yet, which is never more than a few.
+const MAX_ORDERS: usize = 16 << 10;
+
+/// What other threads have to say to this one.
 struct Door {
     /// There is a thread, which looks for new workers before it ends.
     open: bool,
     /// From when it has started.
     teller: Option<Teller>,
     new: Vec<(Arc<Link>, Parts)>,
+    /// Workers that there are orders for, or that can go on.
+    told: BTreeSet<u32>,
     last: u32,
 }
 
-static DOOR: Mutex<Door> = Mutex::new(Door { open: false, teller: None, new: Vec::new(), last: 0 });
+static DOOR: Mutex<Door> =
+    Mutex::new(Door { open: false, teller: None, new: Vec::new(), told: BTreeSet::new(), last: 0 });
+
+impl Door {
+    fn close(&mut self) {
+        (self.open, self.teller) = (false, None);
+        self.told.clear();
+    }
+}
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn tell(worker: u32) {
-    if let Some(teller) = &lock(&DOOR).teller {
-        teller.tell(worker.into());
+    let mut door = lock(&DOOR);
+    door.told.insert(worker);
+    if let Some(teller) = &door.teller {
+        teller.tell();
     }
 }
 
@@ -47,11 +62,38 @@ struct Orders {
     over: bool,
 }
 
+impl Orders {
+    fn add(&mut self, order: Order) {
+        // Of these only the last counts.
+        match (self.list.back_mut(), &order) {
+            (Some(Order::Presented { surface, commit }), Order::Presented { surface: same, commit: newer })
+                if surface == same =>
+            {
+                *commit = *newer;
+                return;
+            }
+            (
+                Some(Order::Window(WindowOrder::Input { surface, input: input @ Input::PointerMove(..) })),
+                Order::Window(WindowOrder::Input { surface: same, input: newer @ Input::PointerMove(..) }),
+            ) if surface == same => {
+                *input = newer.clone();
+                return;
+            }
+            _ => {}
+        }
+        if self.list.len() < MAX_ORDERS {
+            self.list.push_back(order);
+        } else {
+            self.over = true;
+        }
+    }
+}
+
 impl Link {
     pub fn order(&self, order: Order) {
         let mut orders = lock(&self.orders);
-        orders.list.push_back(order);
-        let first = orders.list.len() == 1;
+        let first = orders.list.is_empty();
+        orders.add(order);
         drop(orders);
         if first {
             tell(self.number);
@@ -115,7 +157,7 @@ pub fn add(parts: Parts, wake: Wake) -> Result<Arc<Link>, String> {
     let link = Arc::new(Link { number: door.last, orders: Mutex::default(), outbox: Mutex::default(), wake });
     door.new.push((link.clone(), parts));
     if let Some(teller) = &door.teller {
-        teller.tell(0);
+        teller.tell();
     }
     Ok(link)
 }
@@ -131,7 +173,7 @@ fn run() {
     // Without a way to wait for anything there can be no workers.
     let Err(error) = result else { return };
     let mut door = lock(&DOOR);
-    (door.open, door.teller) = (false, None);
+    door.close();
     let new = std::mem::take(&mut door.new);
     drop(door);
     let error = format!("the sandbox stopped working: {error}");
@@ -151,33 +193,36 @@ fn look_after(
         let mut door = lock(&DOOR);
         let new = std::mem::take(&mut door.new);
         if new.is_empty() && sessions.is_empty() {
-            (door.open, door.teller) = (false, None);
+            door.close();
             return Ok(());
         }
+        let told = std::mem::take(&mut door.told);
         drop(door);
         for (link, parts) in new {
             let number = link.number;
             match catch_unwind(AssertUnwindSafe(|| Session::start(reactor, link.clone(), parts))) {
                 Ok(Ok(session)) => {
                     sessions.insert(number, session);
-                    // What was said before this thread could be told of it.
-                    turn(sessions, number, |session| session.orders());
                 }
                 Ok(Err(error)) => link.fail(error),
                 Err(_) => link.fail("an error in the sandbox".into()),
             }
         }
+        for number in told {
+            turn(sessions, number, Session::orders);
+        }
         if sessions.is_empty() {
             continue;
         }
         let happened = reactor.wait()?;
-        if happened.key != listener.key() {
-            turn(sessions, happened.owner.worker, |session| {
-                session.happened(happened.owner.part, happened.key, happened.what);
-            });
-        } else if let What::Told(number) = happened.what {
-            turn(sessions, u32::try_from(number).unwrap_or(0), |session| session.orders());
+        if happened.key == listener.key() {
+            // Before the lists are emptied, so that what is added from here on wakes this thread again.
+            listener.heard();
+            continue;
         }
+        turn(sessions, happened.owner.worker, |session| {
+            session.happened(happened.owner.part, happened.key, happened.what);
+        });
     }
 }
 

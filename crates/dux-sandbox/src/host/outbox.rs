@@ -152,7 +152,7 @@ mod tests {
     /// What comes out: the commits with the left edges of their damage, and -1 for a window that is mapped or not.
     fn taken(events: impl IntoIterator<Item = Event>) -> Vec<(i64, Option<Vec<i32>>)> {
         let mut outbox = Outbox::default();
-        outbox.push(Event::Window(WindowEvent::Toplevel { window: WINDOW, surface: SURFACE, floating: false }), 0);
+        outbox.push(Event::Window(WindowEvent::Toplevel { window: WINDOW, surface: SURFACE }), 0);
         events.into_iter().for_each(|event| drop(outbox.push(event, 0)));
         let taken = outbox.take().0.events.into_iter().skip(1);
         taken
