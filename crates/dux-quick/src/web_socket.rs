@@ -376,12 +376,14 @@ fn proxy(url: &Url) -> Option<ureq::Proxy> {
 
 fn connect(url: &Url, protocols: &str, proxy: Option<&ureq::Proxy>) -> Result<(WebSocket<Stream>, String), String> {
     let host = url.host_str().ok_or("Host not found")?;
-    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    // An IPv6 address has brackets in a URL and nowhere else.
+    let without_brackets = |host: &str| host.trim_start_matches('[').trim_end_matches(']').to_owned();
+    let bare = without_brackets(host);
     let port = url.port_or_known_default().unwrap_or(80);
     let mut last = "Host not found".to_owned();
     let mut found = None;
-    let first = proxy.map_or((bare, port), |proxy| (proxy.host(), proxy.port()));
-    for at in first.to_socket_addrs().map_err(|_| last.clone())? {
+    let (name, number) = proxy.map_or((bare.clone(), port), |proxy| (without_brackets(proxy.host()), proxy.port()));
+    for at in (&*name, number).to_socket_addrs().map_err(|_| last.clone())? {
         match TcpStream::connect_timeout(&at, PATIENCE) {
             Ok(s) => {
                 found = Some(s);
@@ -399,7 +401,7 @@ fn connect(url: &Url, protocols: &str, proxy: Option<&ureq::Proxy>) -> Result<(W
         pass_through(&tcp, proxy, &format!("{host}:{port}"))?;
     }
     let stream = if url.scheme() == "wss" {
-        let name = ServerName::try_from(bare.to_owned()).map_err(|e| e.to_string())?;
+        let name = ServerName::try_from(bare).map_err(|e| e.to_string())?;
         let connection = rustls::ClientConnection::new(tls()?, name).map_err(|e| e.to_string())?;
         Stream::Tls(Box::new(rustls::StreamOwned::new(connection, tcp)))
     } else {
@@ -803,7 +805,15 @@ fn without_a_thread_there_is_an_error() {
 
 #[test]
 fn a_proxy_carries_the_conversation_or_says_why_not() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    carry(TcpListener::bind("127.0.0.1:0").unwrap());
+    match TcpListener::bind("[::1]:0") {
+        Ok(listener) => carry(listener),
+        Err(error) => eprintln!("left out, without IPv6: {error}"),
+    }
+}
+
+#[cfg(test)]
+fn carry(listener: TcpListener) {
     let proxy = ureq::Proxy::new(&format!("http://me:word@{}", listener.local_addr().unwrap())).unwrap();
     let serving = thread::spawn(move || {
         let mut stream = listener.accept().unwrap().0;
