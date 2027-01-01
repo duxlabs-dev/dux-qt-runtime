@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+kbvm = { workspace = true }
 libc = "0.2"
 rune-wayland = { workspace = true }
 rustix = { version = "1", features = ["event", "fs", "net", "pipe", "process", "system", "thread", "time"] }
