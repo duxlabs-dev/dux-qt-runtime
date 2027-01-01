@@ -861,3 +861,32 @@ fn a_view_that_is_gone_leaves_its_chooser() {
     owner.destroy();
     e.shut_down();
 }
+
+struct StandsIn;
+impl Source for StandsIn {
+    fn unit(&self, url: &str) -> Result<Arc<Unit>, Vec<Error>> {
+        let text = match url {
+            "file:///here/Named.qml" => "import QtQml\nQtObject { property string name: 'stand-in' }",
+            _ => {
+                "import QtQml\nimport Mod\nimport Mod as M\nQtObject { property string all: [named.name, other.name, n].join()\nproperty var named: Named {}\nproperty var other: M.Named {}\nproperty int n: kept.objectName.length\nproperty var kept: Kept { objectName: 'abc' } }"
+            }
+        };
+        Ok(Arc::new(dux_qml::compile(url, text).unwrap()))
+    }
+    fn list(&self, folder: &str) -> Option<Vec<String>> {
+        (folder == "file:///here/").then(|| vec!["Named.qml".into()])
+    }
+    fn stand_ins(&self, uri: &str) -> Vec<String> {
+        if uri == "Mod" { vec!["file:///here/".into()] } else { Vec::new() }
+    }
+}
+
+#[test]
+fn a_stand_in_takes_the_place_of_a_native_type() {
+    let e = Engine::new(StandsIn);
+    e.register("Mod", &[], &[("Named", &NAMED), ("Kept", &TEST)]);
+    let o = e.create("file:///there/Case.qml").unwrap();
+    assert_eq!(&*o.get_named("all").unwrap().text(), "stand-in,stand-in,3");
+    o.destroy();
+    e.shut_down();
+}

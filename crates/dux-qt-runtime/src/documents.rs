@@ -632,6 +632,17 @@ fn names(dir: &Path) -> Vec<String> {
     all
 }
 
+/// The folders with what a worker has in the place of a module's types that need the user's session. Those of its
+/// inner modules, whose names start with `_`, are for the module itself.
+fn stand_ins(root: &Path, uri: &str) -> Vec<String> {
+    let module = root.join(uri.split('.').collect::<PathBuf>());
+    let inner = names(&module).into_iter().filter(|name| name.starts_with('_')).map(|name| module.join(name));
+    let mut folders: Vec<_> = inner.collect();
+    folders.push(module);
+    let types = folders.iter().map(|folder| folder.join("types")).filter(|types| types.join("qmldir").is_file());
+    types.map(|types| url_of(&types) + "/").collect()
+}
+
 /// How many read a config at once.
 pub fn threads() -> usize {
     // Many of them may start at once, and each counts for the memory.
@@ -1063,6 +1074,15 @@ impl Source for Documents {
     fn module(&self, uri: &str) -> Option<String> {
         self.shared.module(uri)
     }
+
+    fn stand_ins(&self, uri: &str) -> Vec<String> {
+        // The shell mounts them next to the worker's program.
+        if crate::sandboxed::is_worker() && uri.starts_with("Quickshell.") {
+            stand_ins(Path::new("/"), uri)
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1146,6 +1166,20 @@ mod tests {
             fs::write(path, text).unwrap();
         }
         dir
+    }
+
+    #[test]
+    fn a_module_has_the_stand_ins_of_its_inner_modules() {
+        let root = config(&[
+            ("Quickshell/Services/Mpris/types/qmldir", ""),
+            ("Quickshell/Wayland/_Idle/types/qmldir", ""),
+            ("Quickshell/Wayland/Other/types/qmldir", ""),
+        ]);
+        let of = |uri| stand_ins(&root, uri);
+        let at = |folder: &str| vec![format!("file://{}/Quickshell/{folder}/types/", root.display())];
+        assert_eq!(of("Quickshell.Services.Mpris"), at("Services/Mpris"));
+        assert_eq!(of("Quickshell.Wayland"), at("Wayland/_Idle"));
+        assert!(of("Quickshell").is_empty());
     }
 
     fn remember(docs: &Documents, place: &Path) {
