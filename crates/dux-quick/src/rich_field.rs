@@ -32,6 +32,8 @@ pub struct State {
     format: Cell<Format>,
     /// `text` as it was given, until the item is complete.
     raw: RefCell<Option<Rc<str>>>,
+    /// How often that was.
+    given: Cell<u32>,
     /// The one `text` was last written from.
     told: RefCell<Option<Rc<Document>>>,
     pictures: Pictures,
@@ -72,18 +74,38 @@ fn load(o: &Obj, format: Format, text: &str) {
     }
 }
 
-/// Another text from outside, in the format the item has.
-pub fn set_text(o: &Obj, text: &str) {
-    let format = match o.num(e::FORMAT) as i32 {
+/// Another text from outside, in the format the item has. `false` if it is outdated by now: a handler set another.
+pub fn set_text(o: &Obj, text: &str) -> bool {
+    if !o.is_complete() {
+        my(o).given.update(|n| n.wrapping_add(1));
+    }
+    give(o, text)
+}
+
+fn give(o: &Obj, text: &str) -> bool {
+    let format = || match o.num(e::FORMAT) as i32 {
         1 => Format::Html,
         3 => Format::Markdown,
         2 if styled::is_markup(text) => Format::Html,
         _ => Format::Plain,
     };
     if !o.is_complete() {
-        my(o).raw.replace(Some(text.into()));
+        // The bindings of the format and the font can wait for who reads them, and then handlers run. They read this
+        // text, and may set another.
+        let (my, s) = (my(o), state(o));
+        let (given, raw) = (my.given.get(), Rc::<str>::from(text));
+        my.raw.replace(Some(raw.clone()));
+        let known = s.text.replace(Some(raw.into()));
+        if format() != Format::Plain {
+            fonts::font(o, f::FONT);
+        }
+        if my.given.get() != given {
+            return false;
+        }
+        s.text.replace(known);
     }
-    load(o, format, text);
+    load(o, format(), text);
+    true
 }
 
 /// Reads the text again when `textFormat` is another.
@@ -97,7 +119,7 @@ pub fn set_format(o: &Obj) {
         // Reading it can have a font come that sets the text.
         let raw = my.raw.borrow().clone();
         let text = raw.unwrap_or_else(|| o.string(f::TEXT));
-        set_text(o, &text);
+        give(o, &text);
     }
     publish(o, false);
 }

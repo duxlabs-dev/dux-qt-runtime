@@ -448,7 +448,9 @@ fn set_text(o: &Obj, text: &str) {
         let text = text_input::taken(o, text);
         s.editor.borrow_mut().set_text(text);
     } else {
-        rich_field::set_text(o, text);
+        if !rich_field::set_text(o, text) {
+            return;
+        }
         // Until `renewed`: whoever listens hears of both, as in Qt.
         s.editor.borrow_mut().set_modified(true);
     }
