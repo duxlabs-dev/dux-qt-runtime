@@ -481,7 +481,7 @@ impl Server {
         let interface = object.interface();
         let invalid = |text| wrong(request.object, wl_display::Error::InvalidMethod, text);
         let message = interface.requests.get(usize::from(request.opcode));
-        let Some(message) = message.filter(|_| objects::since(interface, request.opcode) <= version) else {
+        let Some(message) = message.filter(|message| message.since <= version) else {
             return invalid("not a request the object has");
         };
         // The interface and version of what is bound are in the message, though not in the table.
