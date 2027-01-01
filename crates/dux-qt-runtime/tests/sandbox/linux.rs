@@ -212,7 +212,7 @@ cat "$base/secret" 2>/dev/null
 cat "$base/given" && echo
 echo x > "$at/new" 2>/dev/null && echo wrote to itself
 echo written > "$base/shared/new" && echo wrote where it may
-cp /usr/bin/true "$base/shared/own" && "$base/shared/own" 2>/dev/null && echo runs what it wrote
+printf '#!/bin/sh\necho runs what it wrote\n' > "$base/shared/own"; chmod +x "$base/shared/own"; "$base/shared/own" 2>/dev/null
 mkfifo "$base/shared/pipe" 2>/dev/null && echo made a pipe where the shell looks
 mkfifo "$XDG_RUNTIME_DIR/pipe" && echo made a pipe of its own
 ls / 2>/dev/null
