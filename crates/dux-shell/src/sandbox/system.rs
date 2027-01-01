@@ -180,8 +180,8 @@ fn start(o: &Obj) {
     if o.flag(own::LAYERS) && !may_have_layers {
         o.warn("layerSurfaces needs a Wayland session. The worker gets no windows.");
     }
-    let gpu =
-        (o.flag(own::GPU) && !o.flag(own::SOFTWARE)).then(|| platform.as_ref()?.client_buffers()?.gpu()).flatten();
+    let gpu = (o.flag(own::GPU) && !o.flag(own::SOFTWARE)).then(|| platform.as_ref()?.client_buffers()?.gpu());
+    let gpu = gpu.flatten().filter(|gpu| !launch::prefers_cpu(&gpu.node));
     let keyboard = input::keyboard(e);
     let start = Start {
         request: launch_request(o, may_have_layers),

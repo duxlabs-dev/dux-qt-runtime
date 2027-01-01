@@ -359,6 +359,7 @@ impl Program {
             // What ends the shell from a terminal isn't meant for it.
             command.process_group(0);
         }
+        spawn::end_with_us(&mut command);
         if !files.open.is_empty() {
             spawn::hand_over(&mut command, files.open);
         }
@@ -848,6 +849,23 @@ mod tests {
         let began = Instant::now();
         shell.processes.stop(4);
         assert!(shell.finish(4).2.timed_out && began.elapsed() < STOP_GRACE);
+    }
+
+    #[test]
+    fn a_program_ends_with_the_shell_however_that_ends() {
+        let started = std::thread::spawn(|| {
+            // Nothing is dropped when a process ends.
+            let mut shell = std::mem::ManuallyDrop::new(Shell::new());
+            shell.shell(1, "exec sleep 60");
+            shell.until(|shell| shell.pids.contains_key(&1));
+            shell.pids[&1]
+        });
+        let pid = started.join().unwrap();
+        let end = Instant::now() + Duration::from_secs(20);
+        while is_alive(pid) {
+            assert!(Instant::now() < end, "it still runs");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[test]

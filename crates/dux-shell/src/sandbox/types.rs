@@ -182,7 +182,8 @@ class! {
             // false for code that needs the stronger boundary more than the speed.
             //
             // Without a render node, or if the shell's renderer can't sample foreign buffers, the worker renders on the
-            // CPU whatever this is: see `gpuActive`.
+            // CPU whatever this is: see `gpuActive`. It also does with NVIDIA's driver, which only draws for who may set
+            // the modes of the screens, if Mesa's driver for the CPU is installed.
             GPU "gpu": Ty::Bool => Def::Bool(true);
             // If the running worker renders on the GPU.
             GPU_ACTIVE "gpuActive": Ty::Bool, flag::READONLY;
