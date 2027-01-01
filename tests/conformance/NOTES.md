@@ -496,6 +496,11 @@ Not seen, only in the order of signals or in numbers:
 - An animation with `loops: 0` that plays by itself does nothing and runs until it is stopped. In a group, a Behavior or
   a Transition it is over at once ([loops_none_whole](animation/loops_none_whole.qml)). Differs: a Behavior with a
   SmoothedAnimation or SpringAnimation of `loops: 0` stays `running` in Qt. None of them moves the value.
+- An AnimationController covers one loop of its animation, whatever `loops` says. A script runs when `progress` goes past
+  it, in either direction ([controller_scripts](animation/controller_scripts.qml)). Differs: here the scripts run after the
+  values are there, each once a step. On the way back what lies behind the new place keeps its value, where Qt puts it to
+  its `from`. Back from the end Qt begins anew and runs the scripts before `progress`, and here those behind it run. With
+  an endless animation inside a group Qt's controller does nothing, and here that one counts as one loop.
 - Busy bars and BusyIndicators rest while they, an item they are in or their window is hidden. A bar that is only clipped
   or scrolled away goes on. Differs: the bar of Fusion goes on in a hidden Window in Qt. Here those of Fusion and Material
   and all BusyIndicators go on in a PanelWindow, PopupWindow or FloatingWindow that was never shown, as long as another

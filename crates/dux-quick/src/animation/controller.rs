@@ -20,12 +20,17 @@ use self::controller::{ANIMATION, PROGRESS};
 #[derive(Default)]
 struct Controller {
     job: RefCell<Option<Rc<Job>>>,
+    /// The time the job was brought to.
+    at: Cell<u32>,
+    is_seeking: Cell<bool>,
+    again: Cell<bool>,
     timer: RefCell<Option<clock::Subscription>>,
 }
 fn reload(o: &Obj) {
     let c = o.state::<Controller>().unwrap();
     c.timer.take();
-    c.job.replace(o.obj(ANIMATION).map(|a| Rc::new(Job::build(&a, &mut [], None, false))));
+    c.job.replace(o.obj(ANIMATION).map(|a| Rc::new(Job::build(&a, &mut [], None, false).once())));
+    c.at.set(0);
     c.seek(o);
 }
 fn drive(o: &Obj, to: f64) {
@@ -51,11 +56,21 @@ fn drive(o: &Obj, to: f64) {
     c.timer.replace(Some(timer));
 }
 impl Controller {
+    /// A script or handler on the way can write `progress` again. That is taken up once this seek is over, but one that
+    /// writes another each time has to end somewhere. In Qt the stack is full then.
     fn seek(&self, o: &Obj) {
-        let job = self.job.borrow().clone();
-        if let Some(job) = job {
-            job.seek((job.duration() as f64 * o.num(PROGRESS)) as u32);
+        if self.is_seeking.replace(true) {
+            return self.again.set(true);
         }
+        for _ in 0..100 {
+            let Some(job) = self.job.borrow().clone() else { break };
+            let t = (job.duration() as f64 * o.num(PROGRESS)) as u32;
+            job.seek(self.at.replace(t), t);
+            if !self.again.take() {
+                break;
+            }
+        }
+        self.is_seeking.set(false);
     }
 }
 impl Native for Controller {

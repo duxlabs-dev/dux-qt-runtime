@@ -208,6 +208,8 @@ enum Frame {
     InTime,
     /// Longer than frames get while they come. Only then are loops left out.
     Late,
+    /// To a place on the way, for a controller. Scripts are only counted, and no loop with one is left out.
+    Seek,
     /// Ends everything now.
     Finish,
 }
@@ -231,7 +233,8 @@ enum Next {
 enum Kind {
     Parallel(Vec<Job>),
     Sequence(Vec<Job>),
-    Script(WeakObj, Option<crate::view_transition::Snapshot>),
+    /// And how often a seek went past it, now and the time before.
+    Script(WeakObj, Option<crate::view_transition::Snapshot>, Cell<(u32, u32)>),
     Parent(WeakObj, WeakObj),
     Tracks(Vec<Track>, u32, Rc<Easing>),
     Pause(u32),
@@ -357,9 +360,9 @@ impl Job {
                     .find(|c| c.target.is_class(&crate::states::STATE_SCRIPT) && c.to.as_str() == Some(&name))
             {
                 change.used = true;
-                Kind::Script(change.target.downgrade(), None)
+                Kind::Script(change.target.downgrade(), None, Cell::default())
             } else {
-                Kind::Script(o.downgrade(), crate::view_transition::Snapshot::capture(o))
+                Kind::Script(o.downgrade(), crate::view_transition::Snapshot::capture(o), Cell::default())
             }
         } else if o.is_class(&PAUSE) {
             Kind::Pause(o.num(pause::DURATION) as u32)
@@ -449,9 +452,56 @@ impl Job {
             _ => {}
         }
     }
-    pub fn seek(&self, t: u32) {
+    /// For an AnimationController. As in Qt it covers a single loop, whatever `loops` says. An endless animation in it
+    /// counts as one loop too, or it would have no end.
+    pub fn once(mut self) -> Self {
+        fn bound(job: &mut Job) {
+            if job.repeat < 0 {
+                job.repeat = 1;
+            }
+            if let Kind::Sequence(jobs) | Kind::Parallel(jobs) = &mut job.kind {
+                jobs.iter_mut().for_each(bound);
+            }
+        }
+        self.repeat = 1;
+        bound(&mut self);
         self.rewind(Again::Seek, false);
-        self.step(t, Frame::Late, &Cell::new(false));
+        self
+    }
+    /// The values come from the start each time. After them the scripts run that it goes past since the last seek, which
+    /// went to `from`, or those it goes back behind, the last first.
+    pub fn seek(&self, from: u32, t: u32) {
+        self.rewind(Again::Seek, false);
+        self.step(t, Frame::Seek, &Cell::new(false));
+        let mut passed = Vec::new();
+        self.passed(&mut passed);
+        if t < from {
+            passed.reverse();
+        }
+        passed.into_iter().for_each(Self::run_script);
+    }
+    fn passed<'a>(&'a self, all: &mut Vec<&'a Self>) {
+        match &self.kind {
+            Kind::Sequence(jobs) | Kind::Parallel(jobs) => jobs.iter().for_each(|j| j.passed(all)),
+            Kind::Script(_, _, passes) => {
+                let (now, before) = passes.get();
+                passes.set((0, now));
+                if now != before {
+                    all.push(self);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn run_script(&self) {
+        if let Kind::Script(o, view, _) = &self.kind
+            && let Some(o) = o.upgrade()
+        {
+            if let Some(view) = view {
+                view.apply(&o);
+            }
+            Script::run(&o);
+        }
     }
     /// Leaves out `loops` whole ones of those to come, but never the last. Says how many it were.
     fn skip(&self, loops: u32) -> u32 {
@@ -497,13 +547,12 @@ impl Job {
                     }
                     left?
                 }
-                Kind::Script(o, view) => {
+                Kind::Script(_, _, passes) => {
                     self.done.set(true);
-                    if let Some(o) = o.upgrade() {
-                        if let Some(view) = view {
-                            view.apply(&o);
-                        }
-                        Script::run(&o);
+                    if frame == Frame::Seek {
+                        passes.update(|(now, before)| (now + 1, before));
+                    } else {
+                        self.run_script();
                     }
                     ms
                 }
@@ -575,7 +624,7 @@ impl Job {
             if left == 0 && self.is_physical() {
                 return None;
             }
-            ms = if frame == Frame::Late && !self.is_physical() {
+            ms = if (frame == Frame::Late || frame == Frame::Seek && !self.acts()) && !self.is_physical() {
                 self.skip_to(left, self.loop_duration())
             } else {
                 left

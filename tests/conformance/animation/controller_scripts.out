@@ -1,0 +1,14 @@
+created: a
+leaf 0.5 to 0.5 v 50 ran none
+leaf 1 to 1 v 100 ran none
+sequence 0.2 to 0.2 v 60 ran none
+sequence 0.5 to 0.5 v 100 ran b
+sequence 0.9 to 0.9 v 100 ran c
+sequence 0.5 to 0.5 v 100 ran c
+sequence 0.2 to 0.2 v 60 ran b
+sequence 1 to 1 v 100 ran b c d
+inner 0.35 to 0.35 v 80 ran none
+inner 0.05 to 0.05 v 40 ran none
+inner 0.9 to 0.9 v 100 ran none
+inner 0.3 to 0.3 v 40 ran none
+jumping 0.75 to 0.25 v 50 ran none
