@@ -171,6 +171,7 @@ fn launch_request(o: &Obj, may_have_layers: bool) -> LaunchRequest {
         host_processes: o.flag(own::PROCESSES),
         host_programs: strings(o, own::PROGRAMS),
         layer_surfaces: may_have_layers,
+        offscreen: false,
     }
 }
 

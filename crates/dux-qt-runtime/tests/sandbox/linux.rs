@@ -17,6 +17,8 @@ use dux_sandbox::window::{Frame, Memory, WindowEvent};
 use dux_sandbox::worker::{Notice, Request, connection, next_call};
 use serde_json::{Value, json};
 
+/// Makes this program do what [`calls`] tries.
+const PROBE: &str = "--probe-calls";
 const LONG: Duration = Duration::from_secs(60);
 
 pub fn main() -> i32 {
@@ -24,7 +26,7 @@ pub fn main() -> i32 {
     if arguments.get(1).is_some_and(|argument| argument == WORKER_ARGUMENT) {
         return App::new().register(|_| answer()).run_args(&arguments);
     }
-    if arguments.get(1).is_some_and(|argument| argument == calls::ARGUMENT) {
+    if arguments.get(1).is_some_and(|argument| argument == PROBE) {
         return calls::probe();
     }
     if arguments.get(1).is_some_and(|argument| argument == library::ARGUMENT) {

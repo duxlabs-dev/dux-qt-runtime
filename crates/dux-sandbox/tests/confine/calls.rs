@@ -1,8 +1,6 @@
 //! What a plugin with a program of its own may ask of the kernel.
 #![allow(unsafe_code)]
 
-pub const ARGUMENT: &str = "--probe-calls";
-
 /// Prints those of these that the kernel does, one a line.
 pub fn probe() -> i32 {
     let mut pair = [0i32; 2];

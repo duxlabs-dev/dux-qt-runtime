@@ -5,6 +5,7 @@ pub(super) use drops::{Drops, Local};
 use rune_transfer::clipboard::{self, ClipboardOffer, native::PrimaryBoard};
 use rune_window::platform::x11::MonitorHandleExtX11;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 #[derive(Default)]
 pub(super) struct System {
