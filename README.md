@@ -90,6 +90,7 @@ Rust apps can also [put Rune views in QML](examples/native) and
 | [dux-qt-labs](crates/dux-qt-labs) | QtCore and Qt.labs types for settings, folders and models. |
 | [dux-shell](crates/dux-shell) | The Quickshell imports, including panels, popups, I/O and services. |
 | [dux-services](crates/dux-services) | Instance IPC, desktop services, D-Bus and compositor protocols. |
+| [dux-sandbox](crates/dux-sandbox) | Processes that run sandboxed QML, and the shell's side of them. Linux only. |
 | [dux-scene](crates/dux-scene) | Display lists and the types shared by Quick and the renderer. |
 | [dux-rune](crates/dux-rune) | Windows, rendering, fonts and platform input. |
 | [dux-qsb](crates/dux-qsb) | Converts Qt shader packs to WGSL. |
