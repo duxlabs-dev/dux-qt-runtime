@@ -455,6 +455,8 @@ impl Session {
         match channel.send(message) {
             Ok(false) => return false,
             Ok(true) if channel.queued() > MAX_QUEUED => self.processes.hold(true),
+            // All is gone with this one, so nothing tells of it later.
+            Ok(true) if channel.queued() == 0 => self.processes.hold(false),
             Ok(true) => {}
             Err(closed) => self.lost(closed),
         }
