@@ -1003,6 +1003,7 @@ dependencies = [
 name = "dux-sandbox"
 version = "0.4.93"
 dependencies = [
+ "kbvm",
  "libc",
  "rune-wayland",
  "rustix",

@@ -23,22 +23,26 @@ pub struct Area {
 #[derive(Debug)]
 pub enum WindowEvent {
     /// A window that waits for its size: the worker can't draw before the user interface has answered with
-    /// [`WindowOrder::Resize`] or [`WindowOrder::Close`], however long that takes. By its title, which comes next if it has
-    /// one, an item may show it.
+    /// [`WindowOrder::Resize`] or [`WindowOrder::Close`], however long that takes. By its title an item may show it. A bound is
+    /// zero on an axis without one.
     Toplevel {
         window: Key,
         surface: Key,
+        title: String,
+        minimum: (i32, i32),
+        maximum: (i32, i32),
     },
     /// It isn't to be shown by its title but is one of the worker's own among the user's. Comes before the first
     /// [`WindowEvent::Mapped`], or never: only then it is settled.
     Floating {
         window: Key,
     },
+    /// Another one than before.
     Title {
         window: Key,
         title: String,
     },
-    /// Zero on an axis without a bound.
+    /// Others than before.
     SizeBounds {
         window: Key,
         minimum: (i32, i32),
@@ -78,7 +82,7 @@ pub enum WindowEvent {
         window: Key,
         mapped: bool,
     },
-    /// Last for this key.
+    /// Last for this key. Its surface was told to be empty before this, or is gone right after.
     Gone {
         window: Key,
     },
@@ -86,8 +90,8 @@ pub enum WindowEvent {
     SurfaceGone {
         surface: Key,
     },
-    /// The pointer's shape over a surface that has it, in the numbers of `wp_cursor_shape`, or 0 for none to be seen. The
-    /// usual one after it left.
+    /// The pointer's shape over a surface that has it, in the numbers of `wp_cursor_shape`, or 0 for none to be seen. It is
+    /// the usual one at first, and told to be that again when the pointer leaves.
     Cursor {
         surface: Key,
         shape: u32,

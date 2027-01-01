@@ -51,6 +51,8 @@ pub struct Window {
     surface: Key,
     part: Option<Part>,
     configures: Configures,
+    /// The last commit had a buffer.
+    shown: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -154,7 +156,8 @@ impl Server {
                 }
                 target.role = Some(Role::Window(key));
                 self.create(id, Object::Window(key), call.version)?;
-                self.windows.insert(key, Window { id, surface, part: None, configures: Configures::default() });
+                let window = Window { id, surface, part: None, configures: Configures::default(), shown: false };
+                self.windows.insert(key, window);
             }
             _ => {}
         }
@@ -324,10 +327,10 @@ impl Server {
         }
         let (surface, told) = (popup.surface, std::mem::take(&mut popup.told));
         self.out.event(popup.id, xdg_popup::EVT_POPUP_DONE_OPCODE).done();
+        self.empty(surface);
         if told {
             self.say(WindowEvent::Gone { window: key });
         }
-        self.clear(surface);
     }
 
     /// Those on one window, or all.
@@ -383,6 +386,7 @@ impl Server {
         if let Some(window) = self.windows.get_mut(&window) {
             window.part = None;
             window.configures = Configures::default();
+            window.shown = false;
         }
         self.clear(surface);
     }
@@ -426,6 +430,10 @@ impl Server {
 
     /// The user interface is told that a window isn't there any more, if it knew it.
     pub(super) fn window_gone(&mut self, role: Role) {
+        let surface = match role {
+            Role::Window(window) => self.windows.get(&window).map(|window| window.surface),
+            Role::Layer(layer) => self.layers.get(&layer).map(|layer| layer.surface),
+        };
         let known = match role {
             Role::Window(window) => match self.windows.get(&window).and_then(|window| window.part) {
                 Some(Part::Toplevel(key)) => self
@@ -445,6 +453,9 @@ impl Server {
         let Some((window, told, mapped)) = known else { return };
         *mapped = false;
         self.dismiss_popups(Some(window));
+        if let Some(surface) = surface {
+            self.empty(surface);
+        }
         if told {
             self.say(WindowEvent::Gone { window });
         }
@@ -489,14 +500,11 @@ impl Server {
             None => return Ok(()),
         };
         let Some(window) = self.windows.get_mut(&key) else { return Ok(()) };
-        let mut first = false;
-        if !attached {
+        if std::mem::replace(&mut window.shown, attached) && !attached {
             // Taking the buffer away takes the surface back to before its first configure.
-            if window.configures.acknowledged {
-                window.configures = Configures::default();
-            }
-            first = !window.configures.sent;
+            window.configures = Configures::default();
         }
+        let first = !attached && !window.configures.sent;
         match window.part {
             Some(Part::Toplevel(key)) => {
                 self.toplevel_committed(key)?;
@@ -521,18 +529,13 @@ impl Server {
         let first = !std::mem::replace(&mut toplevel.told, true);
         let (surface, title, bounds) = (toplevel.surface, toplevel.title.clone(), toplevel.pending_bounds);
         let bounded = std::mem::replace(&mut toplevel.bounds, bounds) != bounds;
+        let Bounds { minimum, maximum } = bounds;
         if first {
             self.know(surface);
-            self.say(WindowEvent::Toplevel { window: key, surface });
-            if !title.is_empty() {
-                self.say(WindowEvent::Title { window: key, title });
-            }
-        }
-        if bounded {
-            self.say(WindowEvent::SizeBounds { window: key, minimum: bounds.minimum, maximum: bounds.maximum });
-        }
-        if first {
+            self.say(WindowEvent::Toplevel { window: key, surface, title, minimum, maximum });
             self.show_popups(key)?;
+        } else if bounded {
+            self.say(WindowEvent::SizeBounds { window: key, minimum, maximum });
         }
         Ok(())
     }

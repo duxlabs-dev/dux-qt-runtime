@@ -1,12 +1,14 @@
 //! Input for the worker, and what it may do on account of it.
 
-use std::cell::RefCell;
+use std::cell::{LazyCell, RefCell};
 use std::collections::VecDeque;
 use std::os::fd::OwnedFd;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use kbvm::xkb::Context;
+use kbvm::xkb::diagnostic::Diagnostic;
 use rune_wayland::__bindings::all::{
     wl_keyboard, wl_pointer, wl_seat, wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
 };
@@ -18,6 +20,8 @@ use crate::window::{HeldModifiers, Input, Key, Keyboard, Wheel, WindowEvent};
 /// How long a press stays something a worker can answer with a popup that takes input.
 const ANSWERED: Duration = Duration::from_secs(5);
 const INPUTS: usize = 32;
+/// Keys a second and milliseconds before the first, until the user's are known.
+const REPEAT: (i32, i32) = (25, 400);
 /// How far a notch of a wheel scrolls, as libinput has it.
 const NOTCH: f64 = 15.0;
 /// The numbers of `wp_cursor_shape`, and none.
@@ -70,6 +74,18 @@ fn keymap(text: &Arc<[u8]>) -> Option<Rc<Keymap>> {
     let new = Rc::new(Keymap { text: text.clone(), file: Rc::new(file), size: u32::try_from(bytes.len()).ok()? });
     LAST.set(Rc::downgrade(&new));
     Some(new)
+}
+
+/// For a worker whose user has no keyboard, or one that isn't known yet: what the system has for that, as xkb's own
+/// library picks it.
+fn usual_keymap() -> Arc<[u8]> {
+    thread_local! {
+        static TEXT: LazyCell<Arc<[u8]>> = LazyCell::new(|| {
+            let keymap = Context::builder().build().keymap_from_names(Vec::<Diagnostic>::new(), None, None, None, None);
+            format!("{}\n", keymap.format()).into_bytes().into()
+        });
+    }
+    TEXT.with(|text| (**text).clone())
 }
 
 impl Seat {
@@ -264,6 +280,9 @@ impl Server {
 
     fn pointer_left(&mut self) {
         let Some(surface) = self.seat.pointer.take() else { return };
+        if self.seat.shape != USUAL && self.surfaces.contains_key(&surface) {
+            self.say(WindowEvent::Cursor { surface, shape: USUAL });
+        }
         self.seat.remainder = (0, 0);
         let serial = self.next_serial();
         let Some(surface) = self.surfaces.get(&surface).map(|surface| surface.id) else { return };
@@ -346,6 +365,12 @@ impl Server {
     }
 
     fn send_keymap(&mut self, keyboards: &[(u32, u32)]) {
+        if keyboards.is_empty() {
+            return;
+        }
+        if self.seat.keymap.is_none() {
+            self.seat.keymap = keymap(&usual_keymap());
+        }
         let Some(keymap) = &self.seat.keymap else { return };
         let format = wl_keyboard::KeymapFormat::XkbV1.into();
         for (id, _) in keyboards {
@@ -355,7 +380,7 @@ impl Server {
     }
 
     fn send_repeat(&mut self, keyboards: &[(u32, u32)]) {
-        let Some((rate, delay)) = self.seat.keyboard.as_ref().map(|keyboard| keyboard.repeat) else { return };
+        let (rate, delay) = self.seat.keyboard.as_ref().map_or(REPEAT, |keyboard| keyboard.repeat);
         for (id, version) in keyboards {
             if *version >= wl_keyboard::EVT_REPEAT_INFO_SINCE {
                 self.out.event(*id, wl_keyboard::EVT_REPEAT_INFO_OPCODE).int(rate).int(delay).done();
@@ -366,7 +391,7 @@ impl Server {
     pub(super) fn keyboard_changed(&mut self, keyboard: Option<Keyboard>) {
         let before = std::mem::replace(&mut self.seat.keyboard, keyboard);
         let part = |keyboard: &Option<Keyboard>| {
-            keyboard.clone().unwrap_or(Keyboard { keymap: None, held: HeldModifiers::default(), repeat: (0, 0) })
+            keyboard.clone().unwrap_or(Keyboard { keymap: None, held: HeldModifiers::default(), repeat: REPEAT })
         };
         let (before, now) = (part(&before), part(&self.seat.keyboard));
         let keyboards = self.objects.all(Object::Keyboard);

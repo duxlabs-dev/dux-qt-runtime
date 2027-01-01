@@ -1,5 +1,4 @@
 //! What a dmabuf's GPU work is waited for with.
-#![allow(unsafe_code)]
 
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
@@ -17,6 +16,7 @@ const READ: u32 = 1;
 const EXPORT_SYNC_FILE: Opcode = opcode::read_write::<ExportSyncFile>(b'b', 2);
 
 /// A file that can be read once all that writes to the buffer now is done. Needs Linux 6.0, and a dmabuf.
+#[allow(unsafe_code)]
 pub fn export(buffer: &OwnedFd) -> Result<OwnedFd, Errno> {
     #[cfg(test)]
     if let Some(fence) = tests::NEXT.with_borrow_mut(std::collections::VecDeque::pop_front) {
@@ -66,6 +66,7 @@ pub mod tests {
     const CREATE: Opcode = opcode::write::<Create>(b'u', 0x42);
 
     /// A dmabuf of plain memory. `None` where this user can't make one.
+    #[allow(unsafe_code)]
     pub fn dmabuf(size: u64) -> Option<OwnedFd> {
         let device = std::fs::File::options().read(true).write(true).open("/dev/udmabuf").ok()?;
         let file = memfd_create("test", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING).unwrap();
@@ -83,6 +84,7 @@ pub mod tests {
     /// Calls whose result is what the kernel returns.
     struct Returned<T>(T);
 
+    #[allow(unsafe_code)]
     // SAFETY: all but the output is that of the call within.
     unsafe impl<T: rustix::ioctl::Ioctl> rustix::ioctl::Ioctl for Returned<T> {
         type Output = i32;

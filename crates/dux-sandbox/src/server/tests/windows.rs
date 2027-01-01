@@ -9,6 +9,7 @@ use crate::window::{Input, Key, Screen, WindowEvent, WindowOrder};
 /// Events in short, with the keys of windows and surfaces left out.
 fn short(events: &[WindowEvent]) -> Vec<String> {
     let name = |event: &WindowEvent| match event {
+        WindowEvent::Toplevel { title, .. } => format!("toplevel {title}"),
         WindowEvent::Title { title, .. } => format!("title {title}"),
         WindowEvent::Mapped { mapped, .. } => format!("mapped {mapped}"),
         WindowEvent::Content { content, .. } => format!("content {}x{}", content.size.0, content.size.1),
@@ -23,7 +24,7 @@ fn short(events: &[WindowEvent]) -> Vec<String> {
 /// The window and surface of the only one among these that is new.
 fn keys(events: &[WindowEvent]) -> (Key, Key) {
     let key = |event: &WindowEvent| match event {
-        WindowEvent::Toplevel { window, surface }
+        WindowEvent::Toplevel { window, surface, .. }
         | WindowEvent::Popup { window, surface, .. }
         | WindowEvent::Layer { window, surface, .. } => Some((*window, *surface)),
         _ => None,
@@ -56,8 +57,8 @@ fn a_window_is_told_before_it_draws_and_shown_when_it_has() {
     peer.commit(shown.surface);
     peer.sync();
     let events = peer.windows();
-    assert_eq!(short(&events), ["toplevel", "title clock", "sizebounds"]);
-    let WindowEvent::SizeBounds { minimum, .. } = events[2] else { unreachable!() };
+    assert_eq!(short(&events), ["toplevel clock"]);
+    let WindowEvent::Toplevel { minimum, .. } = events[0] else { unreachable!() };
     assert_eq!(minimum, (0, limits::BUFFER_AXIS));
 
     let (window, _) = keys(&events);
@@ -73,7 +74,8 @@ fn a_window_is_told_before_it_draws_and_shown_when_it_has() {
     assert_eq!(configures.len(), 1);
     assert_eq!([0, 1, 2, 3, 4].map(|at| configures[0].word(at)), sized);
     peer.acknowledge(shown);
-
+    // One that says more of itself before it draws needn't begin again.
+    peer.commit(shown.surface);
     peer.draw(&shell, shown.surface, 30, 20);
     assert_eq!(short(&peer.windows()), ["content 30x20", "mapped true"]);
     peer.attach(shown.surface, 0);
@@ -142,7 +144,7 @@ fn a_popup_is_shown_on_its_window_and_goes_when_it_is_dismissed() {
     peer.sync();
     assert_eq!(peer.take(popup.role, xdg_popup::EVT_POPUP_DONE_OPCODE).len(), 1);
     peer.draw(&shell, popup.surface, 70, 40);
-    assert_eq!(short(&peer.windows()), ["gone"], "drawn after it was dismissed");
+    assert_eq!(short(&peer.windows()), ["content 0x0", "gone"], "drawn after it was dismissed");
     peer.send(popup.role, xdg_popup::REQ_DESTROY_OPCODE, &[]);
     peer.send(popup.window, xdg_surface::REQ_DESTROY_OPCODE, &[]);
     peer.send(popup.surface, wl_surface::REQ_DESTROY_OPCODE, &[]);
@@ -272,15 +274,21 @@ fn a_layer_is_shown_with_the_size_the_shell_gives_it() {
     peer.attach(surface, 0);
     peer.commit(surface);
     peer.sync();
-    assert_eq!(short(&peer.windows()), ["gone", "gone"]);
+    assert_eq!(short(&peer.windows()), ["content 0x0", "gone", "content 0x0", "gone"]);
     peer.commit(surface);
     peer.sync();
     let (again, _) = keys(&peer.windows());
     assert_ne!(again, window);
     configured(&mut peer, again);
 
-    // Its screen goes.
+    // Its screen changes, and goes.
     let Settings { mut screens, .. } = screens();
+    screens[0].size = (1920, 1080);
+    peer.take(output, wl_output::EVT_MODE_OPCODE);
+    peer.server.as_mut().unwrap().set_screens(screens.clone()).unwrap();
+    peer.sync();
+    assert_eq!(peer.take(output, wl_output::EVT_MODE_OPCODE).len(), 1);
+    assert!(peer.take(output, wl_output::EVT_NAME_OPCODE).is_empty(), "named a second time");
     peer.server.as_mut().unwrap().set_screens(vec![screens.pop().unwrap()]).unwrap();
     peer.sync();
     assert_eq!(peer.take(layer, zwlr_layer_surface_v1::EVT_CLOSED_OPCODE).len(), 1);
@@ -380,6 +388,8 @@ fn input_goes_to_the_surface_that_has_it_and_to_none_that_is_gone() {
     let window = peer.window(&shell, "one");
     peer.draw(&shell, window.surface, 8, 8);
     let (_, surface) = keys(&peer.windows());
+    // The keymap and how keys repeat.
+    peer.heard.clear();
     let key = |key, pressed| Input::Key { key, pressed, press: 1, pastes: None };
     let inputs = [
         Input::PointerMove(1.0, 1.0),
@@ -422,6 +432,31 @@ fn input_goes_to_the_surface_that_has_it_and_to_none_that_is_gone() {
 }
 
 #[test]
+fn a_worker_has_a_keyboard_before_the_users_is_known() {
+    let (mut peer, _) = Peer::with_shell(settings());
+    let seat = peer.bind("wl_seat", 9);
+    let keyboard = peer.make(seat, wl_seat::REQ_GET_KEYBOARD_OPCODE, &[]);
+    peer.sync();
+    let told = |peer: &mut Peer| {
+        let repeat = peer.take(keyboard, wl_keyboard::EVT_REPEAT_INFO_OPCODE).pop().unwrap();
+        let size = peer.take(keyboard, wl_keyboard::EVT_KEYMAP_OPCODE).pop().unwrap().word(1) as usize;
+        let mut text = vec![1; size + 1];
+        let length = rustix::io::pread(peer.files.pop().unwrap(), &mut text, 0).unwrap();
+        assert_eq!((length, text[size - 1]), (size, 0));
+        text.truncate(size - 1);
+        (String::from_utf8(text).unwrap(), [repeat.word(0), repeat.word(1)])
+    };
+    let (text, repeat) = told(&mut peer);
+    assert!(text.starts_with("xkb_keymap {"), "{text}");
+    assert_eq!(repeat, [25, 400]);
+    let keymap = Some(b"the user's".as_slice().into());
+    let users = crate::window::Keyboard { keymap, held: Default::default(), repeat: (30, 200) };
+    peer.server.as_mut().unwrap().set_keyboard(Some(users)).unwrap();
+    peer.sync();
+    assert_eq!(told(&mut peer), ("the user's".into(), [30, 200]));
+}
+
+#[test]
 fn the_pointer_has_the_shape_the_worker_asks_for_where_it_has_the_pointer() {
     let (mut peer, shell) = Peer::with_shell(settings());
     let (seat, cursors) = (peer.bind("wl_seat", 9), peer.bind("wp_cursor_shape_manager_v1", 1));
@@ -440,6 +475,9 @@ fn the_pointer_has_the_shape_the_worker_asks_for_where_it_has_the_pointer() {
     peer.send(pointer, wl_pointer::REQ_SET_CURSOR_OPCODE, &[U(serial), U(0), I(0), I(0)]);
     peer.sync();
     assert_eq!(short(&peer.windows()), ["cursor 4", "cursor 0"]);
+    peer.order(WindowOrder::Input { surface, input: Input::PointerLeave });
+    peer.order(WindowOrder::Input { surface, input: Input::PointerEnter(1.0, 1.0) });
+    assert_eq!(short(&peer.windows()), ["cursor 1"]);
     peer.send(cursor, set, &[U(serial), U(99)]);
     peer.assert_over("not a shape");
 }

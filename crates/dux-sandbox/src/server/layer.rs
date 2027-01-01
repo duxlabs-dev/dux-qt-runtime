@@ -16,7 +16,7 @@ const OVERLAY: u32 = 3;
 
 pub struct LayerWindow {
     id: u32,
-    surface: Key,
+    pub surface: Key,
     /// Another one each time it is shown again.
     pub window: Key,
     /// Nothing of it is shown, and never again.

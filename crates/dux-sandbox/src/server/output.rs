@@ -35,7 +35,7 @@ impl Server {
                     output.screen = screen;
                     if changed {
                         for (id, version) in self.objects.all(output.object()) {
-                            self.describe(id, version, &output);
+                            self.describe(id, version, &output, false);
                         }
                     }
                     self.outputs.push(output);
@@ -61,13 +61,13 @@ impl Server {
     pub(super) fn output_bound(&mut self, id: u32, version: u32, name: u32) {
         let Some(at) = self.outputs.iter().position(|output| output.name == name) else { return };
         let output = self.outputs.swap_remove(at);
-        self.describe(id, version, &output);
+        self.describe(id, version, &output, true);
         self.outputs.push(output);
         let last = self.outputs.len() - 1;
         self.outputs.swap(at, last);
     }
 
-    fn describe(&mut self, id: u32, version: u32, output: &Output) {
+    fn describe(&mut self, id: u32, version: u32, output: &Output, new: bool) {
         // In the pixels windows are laid out in, at a scale of one: the scale a surface draws at is told to the surface.
         let Screen { name, position, size, refresh, .. } = &output.screen;
         let subpixel = u32::from(wl_output::Subpixel::Unknown) as i32;
@@ -79,7 +79,8 @@ impl Server {
         if version >= wl_output::EVT_SCALE_SINCE {
             self.out.event(id, wl_output::EVT_SCALE_OPCODE).int(1).done();
         }
-        if version >= wl_output::EVT_NAME_SINCE {
+        // Told once for an object: it never has another one.
+        if new && version >= wl_output::EVT_NAME_SINCE {
             self.out.event(id, wl_output::EVT_NAME_OPCODE).text(name).done();
             let description = if self.layer_surfaces { name } else { "Sandbox output" };
             self.out.event(id, wl_output::EVT_DESCRIPTION_OPCODE).text(description).done();

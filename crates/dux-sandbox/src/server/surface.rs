@@ -25,6 +25,8 @@ pub struct Surface {
     version: u32,
     /// The user interface knows it.
     pub told: bool,
+    /// What it was last told of it has a picture.
+    pub shows: bool,
     pub role: Option<Role>,
     /// The output it is on.
     pub output: Option<u32>,
@@ -145,6 +147,7 @@ impl Server {
                     id,
                     version: call.version,
                     told: false,
+                    shows: false,
                     role: None,
                     output: None,
                     viewport: false,
@@ -251,8 +254,12 @@ impl Server {
     }
 
     fn surface_gone(&mut self, key: Key) {
-        if let Some(role) = self.surfaces.get(&key).and_then(|surface| surface.role) {
-            self.window_gone(role);
+        if let Some(surface) = self.surfaces.get_mut(&key) {
+            // All of it goes with the surface.
+            surface.shows = false;
+            if let Some(role) = surface.role {
+                self.window_gone(role);
+            }
         }
         self.seat.lose(key);
         let Some(surface) = self.surfaces.remove(&key) else { return };
@@ -354,6 +361,15 @@ impl Server {
         }
     }
 
+    /// Nothing of a surface is to be shown, and the user interface lets go of what it has of it.
+    pub(super) fn empty(&mut self, key: Key) {
+        self.clear(key);
+        if let Some(surface) = self.surfaces.get_mut(&key).filter(|surface| surface.shows) {
+            surface.state.size = (0, 0);
+            self.tell_content(key);
+        }
+    }
+
     fn picture_changed(&mut self, key: Key, change: Change) {
         let Some(surface) = self.surfaces.get_mut(&key) else { return };
         // They are older than this one.
@@ -384,6 +400,7 @@ impl Server {
             };
             Some(Frame { serial: *serial, size, format, memory })
         });
+        surface.shows = frame.is_some();
         let State { commit, size, input } = surface.state.clone();
         let (width, height) = frame.as_ref().map_or((0, 0), |frame| frame.size);
         let asked = surface.callbacks.front().is_some_and(|(with, _)| *with <= commit);
