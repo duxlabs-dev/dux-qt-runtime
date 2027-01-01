@@ -5,11 +5,10 @@
 //! for what a program reads and writes the number of its call in eight bytes and the bytes as they are.
 
 use std::collections::VecDeque;
-use std::io;
+use std::io::{self, Write};
 use std::os::fd::{AsFd, OwnedFd};
 use std::time::{Duration, Instant};
 
-use rustix::buffer::spare_capacity;
 use rustix::io::{Errno, FdFlags, fcntl_setfd, read, retry_on_intr};
 use rustix::net::{SendFlags, send};
 use serde_json::{Map, Value};
@@ -20,7 +19,7 @@ pub const MAX_MESSAGE: usize = 4 << 20;
 /// What may wait for the other side to take it.
 pub const MAX_QUEUED: usize = 16 << 20;
 /// What is read in one turn.
-const CHUNK: usize = 64 << 10;
+const CHUNK: usize = 32 << 10;
 /// What is sent in one.
 const FLUSH: usize = 256 << 10;
 /// Values in one message. Each takes far more memory here than the two bytes it can be sent as.
@@ -150,26 +149,32 @@ impl Channel {
         }
         let message = parse(body).ok_or(Closed::Broken("a message that is none"))?;
         self.from += 4 + length;
-        if self.received.len() - self.from < CHUNK {
-            self.received.drain(..self.from);
-            self.from = 0;
-            // One large message isn't a reason to keep the room for ever.
-            self.received.shrink_to(CHUNK / 16);
+        if self.from == self.received.len() {
+            self.compact();
         }
         self.ask_for_turn();
         Ok(Some((message, length + values * VALUE)))
     }
 
-    fn receive(&mut self) -> Result<(), Closed> {
+    fn compact(&mut self) {
         self.received.drain(..self.from);
         self.from = 0;
-        self.received.reserve(CHUNK);
-        let count = match retry_on_intr(|| read(&*self.file, spare_capacity(&mut self.received))) {
+        // One large message isn't a reason to keep the room for ever.
+        if self.received.capacity() > 2 * CHUNK && self.received.len() < CHUNK {
+            self.received.shrink_to(CHUNK);
+        }
+    }
+
+    fn receive(&mut self) -> Result<(), Closed> {
+        self.compact();
+        let mut chunk = [0; CHUNK];
+        let count = match retry_on_intr(|| read(&*self.file, &mut chunk)) {
             Ok(0) => return Err(Closed::Gone),
             Ok(count) => count,
             Err(Errno::AGAIN) => return Ok(()),
             Err(_) => return Err(Closed::Gone),
         };
+        self.received.extend_from_slice(&chunk[..count]);
         let now = Instant::now();
         if self.second.is_none_or(|second| now - second >= Duration::from_secs(1)) {
             (self.second, self.bytes, self.messages) = (Some(now), 0, 0);
@@ -205,7 +210,7 @@ impl Channel {
                 Err(_) => return Err(Closed::Gone),
             }
         }
-        if self.queue.is_empty() {
+        if self.queue.capacity() > 2 * CHUNK && self.queue.len() < CHUNK {
             self.queue.shrink_to(CHUNK);
         }
         self.interest().map_err(|_| Closed::Gone)?;
@@ -252,25 +257,44 @@ fn parse(body: &[u8]) -> Option<Message> {
     Some(Message::Bytes { call: u64::from_le_bytes(*call), stream, bytes: bytes.to_vec() })
 }
 
+/// Takes no more than a message may be.
+struct Bounded(Vec<u8>);
+
+impl io::Write for Bounded {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.0.len() + bytes.len() > 4 + MAX_MESSAGE {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 fn encode(message: &Message) -> Option<Vec<u8>> {
-    let mut all = vec![0; 4];
+    let mut all = Bounded(vec![0; 4]);
     match message {
         Message::Json(object) => {
-            all.push(JSON);
+            all.write_all(&[JSON]).ok()?;
             serde_json::to_writer(&mut all, object).ok()?;
         }
         Message::Bytes { call, stream, bytes } => {
-            all.push(match stream {
+            let kind = match stream {
                 Stream::Input => INPUT,
                 Stream::Output => OUTPUT,
                 Stream::Errors => ERRORS,
-            });
-            all.extend(call.to_le_bytes());
-            all.extend(bytes);
+            };
+            all.write_all(&[kind]).ok()?;
+            all.write_all(&call.to_le_bytes()).ok()?;
+            all.write_all(bytes).ok()?;
         }
     }
-    let length = all.len() - 4;
-    all[..4].copy_from_slice(&u32::try_from(length).ok().filter(|_| length <= MAX_MESSAGE)?.to_le_bytes());
+    let Bounded(mut all) = all;
+    let length = u32::try_from(all.len() - 4).ok()?;
+    all[..4].copy_from_slice(&length.to_le_bytes());
     Some(all)
 }
 

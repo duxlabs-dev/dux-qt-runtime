@@ -211,6 +211,10 @@ pub trait Platform {
     fn keyboard(&self) -> Option<crate::KeyboardState> {
         None
     }
+    /// Stands for the last press of a key or a button that the system gave this program. Never the same for two.
+    fn last_press(&self) -> Option<u64> {
+        None
+    }
     /// What only a desktop's shell needs. `None` where there is no compositor to ask.
     fn desktop(&self) -> Option<Rc<dyn crate::Desktop>> {
         None
@@ -435,6 +439,9 @@ pub enum WindowRole {
         anchor: PopupAnchor,
         /// Takes the keyboard while its parent stays active. A press outside is swallowed and asks it to close.
         grab: bool,
+        /// What [`Platform::last_press`] was when the user asked for it. Without it, or if it isn't the last any more, there is
+        /// no grab. `None` for the last there is.
+        press: Option<u64>,
     },
     /// A panel at a screen's edge: `wlr-layer-shell` on Wayland, a window kept at the edge on Windows. macOS has none.
     Layer(LayerSpec),
