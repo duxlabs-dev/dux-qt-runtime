@@ -242,6 +242,7 @@ impl Pipewire {
                 groups: Model::default(),
                 status: PwStatus::default(),
                 known: Default::default(),
+                relinked: false,
                 listeners: BTreeMap::new(),
             }
         };
@@ -436,6 +437,10 @@ struct Server {
 }
 
 impl Server {
+    fn node_key(&self, id: u32) -> Option<Key> {
+        self.nodes.get(&id).map(|node| node.key)
+    }
+
     fn send(&mut self, object: u32, opcode: u32, body: Vec<Pod>) {
         let mut pods = vec![Pod::Struct(body)];
         if self.generation.0 != self.generation.1 {
@@ -524,6 +529,8 @@ struct Service {
     groups: Model<PwLinkGroup>,
     status: PwStatus,
     known: (Model<PwNode>, Model<PwLink>, Model<PwLinkGroup>, PwStatus),
+    /// Whether links and groups may have other ends or states than they are said to have.
+    relinked: bool,
     listeners: BTreeMap<u64, Listener>,
 }
 
@@ -696,29 +703,46 @@ impl Service {
         }
     }
 
+    /// Gives links and groups the ends and states they have now.
+    fn relink(&mut self) {
+        let Some(server) = &self.server else { return };
+        for link in server.links.values() {
+            let ends = (server.node_key(link.output), server.node_key(link.input));
+            if self.links.get(link.key).is_some_and(|known| (known.source, known.target) != ends)
+                && let Some(known) = self.links.get_mut(link.key)
+            {
+                (known.source, known.target) = ends;
+            }
+        }
+        for group in &server.groups {
+            let tracked = group.tracked.and_then(|id| self.links.get(server.links.get(&id)?.key));
+            let state = tracked.map_or(PwLinkState::Unlinked, |link| link.state);
+            let (source, target) = (server.node_key(group.output), server.node_key(group.input));
+            let now = PwLinkGroup { source, target, state };
+            if self.groups.get(group.key).is_some_and(|known| *known != now)
+                && let Some(known) = self.groups.get_mut(group.key)
+            {
+                *known = now;
+            }
+        }
+    }
+
     fn settle(&mut self) {
         if self.server.as_ref().is_some_and(|server| server.failed) {
             self.reset();
         }
-        if let Some(server) = &self.server {
-            let key = |id| server.nodes.get(&id).map(|node: &Node| node.key);
-            for link in server.links.values() {
-                if let Some(state) = self.links.get_mut(link.key) {
-                    (state.source, state.target) = (key(link.output), key(link.input));
-                }
-            }
-            for group in &server.groups {
-                let tracked = group.tracked.and_then(|id| self.links.get(server.links.get(&id)?.key));
-                let state = tracked.map_or(PwLinkState::Unlinked, |link| link.state);
-                if let Some(group_state) = self.groups.get_mut(group.key) {
-                    *group_state = PwLinkGroup { source: key(group.output), target: key(group.input), state };
-                }
-            }
+        if std::mem::take(&mut self.relinked) {
+            self.relink();
+        }
+        // Most messages, like those of peaks, change nothing here.
+        let is_touched = self.nodes.is_touched() || self.links.is_touched() || self.groups.is_touched();
+        if !is_touched && self.status == self.known.3 {
+            return;
         }
 
-        let nodes = self.known.0.update(&self.nodes);
-        let links = self.known.1.update(&self.links);
-        let groups = self.known.2.update(&self.groups);
+        let nodes = self.known.0.update(&mut self.nodes);
+        let links = self.known.1.update(&mut self.links);
+        let groups = self.known.2.update(&mut self.groups);
         let status = self.known.3.changes_to(&self.status);
         self.known.3 = self.status.clone();
         let events = &self.events;
@@ -783,13 +807,15 @@ impl Service {
                     waiting_volumes: Vec::new(),
                 };
                 server.nodes.insert(id, node);
+                self.relinked = true;
                 self.find_defaults();
             }
             "Device" => _ = server.devices.insert(id, Device::default()),
             "Link" => {
                 let node = |name| property(name).and_then(|id| id.parse().ok()).unwrap_or(ANY);
                 let (output, input) = (node("link.output.node"), node("link.input.node"));
-                let key = self.links.push(PwLink { id, ..Default::default() });
+                let (source, target) = (server.node_key(output), server.node_key(input));
+                let key = self.links.push(PwLink { id, source, target, ..Default::default() });
                 server.links.insert(id, Link { key, refs: 0, proxy: None, output, input });
                 self.add_to_group(id);
             }
@@ -814,13 +840,14 @@ impl Service {
         } else if let Some(link) = server.links.remove(&id) {
             link.proxy.into_iter().for_each(|proxy| server.destroy(proxy));
             self.links.remove(link.key);
-            self.remove_from_group(id);
+            self.remove_from_group(id, (link.output, link.input));
         } else if let Some(node) = server.nodes.remove(&id) {
             node.proxy.into_iter().for_each(|proxy| server.destroy(proxy));
             if let Some(device) = node.device.filter(|_| node.refs > 0) {
                 self.unref_device(device);
             }
             self.nodes.remove(node.key);
+            self.relinked = true;
             for default in [
                 &mut self.status.default_audio_sink,
                 &mut self.status.default_audio_source,
@@ -1148,6 +1175,7 @@ impl Service {
             if let Some(link) = self.links.get_mut(key) {
                 link.state = PwLinkState::Unlinked;
             }
+            self.relinked = true;
         }
     }
 
@@ -1156,15 +1184,17 @@ impl Service {
         let (output, _port, input, _input_port) = (fields.uint()?, fields.uint()?, fields.uint()?, fields.uint()?);
         let (changed, state) = (fields.long()?, fields.int()?);
         let link = self.server.as_mut()?.links.get_mut(&id)?;
-        let is_new = (link.output, link.input) != (output, input);
+        let old = (link.output, link.input);
+        let is_new = old != (output, input);
         (link.output, link.input) = (output, input);
+        self.relinked = true;
         if changed & 1 != 0 {
             let state = PwLinkState::from_number(state.into());
             self.links.get_mut(link.key)?.state = state.unwrap_or(PwLinkState::Error);
         }
         if is_new {
             log!(self.logger, LINK, Warning, "Got unexpected nodes for link {id}: {output} -> {input}");
-            self.remove_from_group(id);
+            self.remove_from_group(id, old);
             self.add_to_group(id);
         }
         Some(())
@@ -1178,18 +1208,19 @@ impl Service {
             && input != ANY
             && !server.groups.iter().any(|group| (group.output, group.input) == (output, input))
         {
-            let key = self.groups.push(PwLinkGroup::default());
+            let (source, target) = (server.node_key(output), server.node_key(input));
+            let key = self.groups.push(PwLinkGroup { source, target, ..Default::default() });
             server.groups.push(Group { key, refs: 0, tracked: None, output, input });
         }
     }
 
-    /// After the link is gone or connects others.
-    fn remove_from_group(&mut self, id: u32) {
+    /// After the link is gone or connects others than these.
+    fn remove_from_group(&mut self, id: u32, ends: (u32, u32)) {
         let Some(server) = &mut self.server else { return };
-        let links = &server.links;
-        let has_links =
-            |group: &Group| links.values().any(|link| (link.output, link.input) == (group.output, group.input));
-        let empty = server.groups.extract_if(.., |group| !has_links(group)).collect::<Vec<_>>();
+        // The groups of others have lost nothing.
+        let is_empty = !server.links.values().any(|link| (link.output, link.input) == ends);
+        let is_gone = |group: &mut Group| is_empty && (group.output, group.input) == ends;
+        let empty = server.groups.extract_if(.., is_gone).collect::<Vec<_>>();
         let lost: Vec<_> =
             server.groups.iter_mut().filter(|group| group.tracked == Some(id)).map(|group| group.key).collect();
         for group in empty {
@@ -1211,6 +1242,7 @@ impl Service {
         let mut links = server.links.iter();
         let link = links.find(|(_, link)| (link.output, link.input) == (group.output, group.input));
         group.tracked = link.map(|(id, _)| *id);
+        self.relinked = true;
         group.tracked.into_iter().for_each(|link| self.ref_link(link));
     }
 
@@ -1225,6 +1257,7 @@ impl Service {
         } else if group.refs > 0 {
             group.refs -= 1;
             if let Some(link) = group.tracked.take_if(|_| group.refs == 0) {
+                self.relinked = true;
                 self.unref_link(link);
             }
         }

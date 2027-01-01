@@ -538,7 +538,7 @@ impl Native for Floating {
                     | floating::APP
             )
         {
-            crate::wayland::sync(o, o.flag(VISIBLE))
+            crate::wayland::sync(o)
         }
     }
     fn announced(&self, o: &Obj, slot: Slot) {
@@ -552,7 +552,7 @@ impl Native for Floating {
     fn leaving(&self, o: &Obj) {
         self.forget_parent(o);
         qt_api::forget_window_title(o.engine(), self.titled.get());
-        crate::wayland::sync(o, false)
+        crate::wayland::forget(o)
     }
 
     fn begin(&self, o: &Obj) {
@@ -567,7 +567,7 @@ impl Native for Floating {
         if waits_for_parent(o) {
             o.set_quiet(VISIBLE, false);
         }
-        crate::wayland::sync(o, o.flag(VISIBLE));
+        crate::wayland::sync(o);
         crate::reload::after(o, present)
     }
 }
@@ -1059,7 +1059,7 @@ fn asked(o: &Obj) {
 fn visible_changed(o: &Obj) {
     o.announce(VISIBLE);
     if o.is_class(&FLOATING) && !o.is_ending() {
-        crate::wayland::sync(o, o.flag(VISIBLE))
+        crate::wayland::sync(o)
     }
 }
 

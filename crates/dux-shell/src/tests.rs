@@ -1152,9 +1152,15 @@ fn own_windows_are_announced_as_they_come_and_go() {
      visible: false
      property string log
      function note(what, object, index) { log += [what, object.title, index, ToplevelManager.toplevels.values.length] + " " }
+     property FloatingWindow other: FloatingWindow { title: "Other"; visible: false }
+     property bool meddles: false
+     function start(meddle) { log = ""; meddles = meddle }
      Connections {
          target: ToplevelManager.toplevels
-         function onObjectInsertedPre(object, index) { win.note("inserting", object, index) }
+         function onObjectInsertedPre(object, index) {
+             win.note("inserting", object, index)
+             if (win.meddles) { win.meddles = false; win.title = "Again"; win.other.visible = true }
+         }
          function onObjectInsertedPost(object, index) { win.note("inserted", object, index) }
          function onObjectRemovedPre(object, index) { win.note("removing", object, index) }
          function onObjectRemovedPost(object, index) { win.note("removed", object, index) }
@@ -1166,6 +1172,14 @@ fn own_windows_are_announced_as_they_come_and_go() {
     o.set(window::floating::TITLE, "Renamed");
     o.set(window::window::VISIBLE, false);
     assert_eq!(log(), "inserting,Own,0,0 inserted,Own,0,1 removing,Renamed,0,1 removed,Renamed,0,0");
+    // What a handler does to the windows waits until the list has changed.
+    let start = |meddle: bool| drop(o.engine().invoke(&o, "start", &[meddle.into()]).unwrap());
+    start(true);
+    o.set(window::window::VISIBLE, true);
+    assert_eq!(log(), "inserting,Renamed,0,0 inserted,Renamed,0,1 inserting,Other,1,1 inserted,Other,1,2");
+    start(false);
+    o.set(window::window::VISIBLE, false);
+    assert_eq!(log(), "removing,Again,0,2 removed,Again,0,1");
 }
 #[test]
 fn scripts_add_properties_to_native_objects_only() {

@@ -292,14 +292,21 @@ mod linux {
         let slot = hyprland_workspace::TOPLEVELS;
         let wanted =
             keys.into_iter().filter_map(|k| relation(o, &HYPRLAND_TOPLEVEL, Some(k)).as_object()).collect::<Vec<_>>();
-        for row in rows(o, slot) {
-            if !wanted.contains(&row) {
-                remove(o, slot, &row)
+        let mut shown = rows(o, slot);
+        shown.retain(|row| {
+            let keep = wanted.contains(row);
+            if !keep {
+                remove(o, slot, row)
             }
-        }
+            keep
+        });
         for (i, row) in wanted.iter().enumerate() {
-            if rows(o, slot).get(i) != Some(row) {
-                remove(o, slot, row);
+            if shown.get(i) != Some(row) {
+                if let Some(old) = shown.iter().position(|other| other == row) {
+                    shown.remove(old);
+                    remove(o, slot, row);
+                }
+                shown.insert(i, row.clone());
                 update(o, slot, row, Some(i));
             }
         }

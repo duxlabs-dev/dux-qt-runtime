@@ -3,6 +3,7 @@ use super::*;
 use dux_engine::{SigId, WeakObj};
 use dux_scene::{Hold, Rect, Toplevel, ToplevelEvent, ToplevelList, ToplevelRequest};
 use services::{Together, append, child, model, remove, rows};
+use std::collections::VecDeque;
 use window::{WINDOW, floating, handle, window as base};
 
 pub fn register(e: &Engine) {
@@ -69,7 +70,18 @@ class! {
 }
 /// Holds on to the compositor's list of every program's windows. Without one, the shell's own are listed.
 #[derive(Default)]
-struct Manager(RefCell<Option<Hold>>);
+struct Manager {
+    foreign: RefCell<Option<Hold>>,
+    /// The row of one of our own windows that is just being added or removed.
+    moving: RefCell<Option<Obj>>,
+    /// What handlers of that did to our own windows, which has to wait until the list has changed.
+    waiting: RefCell<VecDeque<Waiting>>,
+}
+enum Waiting {
+    Window(WeakObj),
+    /// The row of a window that is gone by then.
+    Row(Obj),
+}
 impl Native for Manager {
     fn begin(&self, o: &Obj) {
         model(o, manager::MODEL);
@@ -81,14 +93,14 @@ impl Native for Manager {
             }
         });
         let Some(hold) = desktop.watch_toplevels(ToplevelList::Managed, heard) else { return };
-        self.0.replace(Some(hold));
+        self.foreign.replace(Some(hold));
         on_screens(o, place)
     }
 }
 /// The manager, unless the compositor fills its list.
 fn own(e: &Engine) -> Option<Obj> {
     let m = e.singleton(&e.native_type(&MANAGER)).ok()?;
-    let foreign = m.state::<Manager>()?.0.borrow().is_some();
+    let foreign = m.state::<Manager>()?.foreign.borrow().is_some();
     (!foreign).then_some(m)
 }
 pub(super) fn foreign_id(t: &Obj) -> Option<u64> {
@@ -299,24 +311,72 @@ fn fullscreen(t: &Obj, a: &[Value]) -> Result<Value, Error> {
 fn row_of(manager: &Obj, window: &Obj) -> Option<Obj> {
     rows(manager, manager::MODEL).into_iter().find(|t| owner(t).as_ref() == Some(window))
 }
-pub fn sync(o: &Obj, visible: bool) {
-    let e = o.engine();
-    let Some(manager) = own(e) else { return };
-    let known = row_of(&manager, o);
-    if !visible {
-        if let Some(t) = known {
-            if t.flag(top::ACTIVE) {
-                manager.set(manager::ACTIVE, Value::Null)
-            }
-            remove(&manager, manager::MODEL, &t);
-            t.emit(top::CLOSED, &[]);
-            t.destroy_later()
-        }
+/// Lists one of our own windows as it is now.
+pub fn sync(o: &Obj) {
+    let Some(manager) = own(o.engine()) else { return };
+    let state = manager.state::<Manager>().unwrap();
+    if state.moving.borrow().is_some() {
+        state.waiting.borrow_mut().push_back(Waiting::Window(o.downgrade()));
         return;
     }
+    match (o.flag(base::VISIBLE), row_of(&manager, o)) {
+        (true, known) => show(&manager, o, known),
+        (false, Some(t)) => hide(&manager, &t),
+        (false, None) => {}
+    }
+    catch_up(&manager)
+}
+/// One of our own windows is being destroyed.
+pub fn forget(o: &Obj) {
+    let Some(manager) = own(o.engine()) else { return };
+    let state = manager.state::<Manager>().unwrap();
+    let moving = state.moving.borrow().clone();
+    let is_moving = moving.is_some();
+    let Some(t) = moving.filter(|t| owner(t).as_ref() == Some(o)).or_else(|| row_of(&manager, o)) else { return };
+    if is_moving {
+        state.waiting.borrow_mut().push_back(Waiting::Row(t));
+        return;
+    }
+    hide(&manager, &t);
+    catch_up(&manager)
+}
+fn catch_up(manager: &Obj) {
+    let state = manager.state::<Manager>().unwrap();
+    loop {
+        let next = state.waiting.borrow_mut().pop_front();
+        match next {
+            Some(Waiting::Window(o)) => {
+                if let Some(o) = o.upgrade().filter(|o| !o.is_ending()) {
+                    sync(&o)
+                }
+            }
+            Some(Waiting::Row(t)) => {
+                if rows(manager, manager::MODEL).contains(&t) {
+                    hide(manager, &t)
+                }
+            }
+            None => return,
+        }
+    }
+}
+fn change_list(manager: &Obj, t: &Obj, change: fn(&Obj, Slot, &Obj)) {
+    let state = manager.state::<Manager>().unwrap();
+    state.moving.replace(Some(t.clone()));
+    change(manager, manager::MODEL, t);
+    state.moving.take();
+}
+fn hide(manager: &Obj, t: &Obj) {
+    if t.flag(top::ACTIVE) {
+        manager.set(manager::ACTIVE, Value::Null)
+    }
+    change_list(manager, t, remove);
+    t.emit(top::CLOSED, &[]);
+    t.destroy_later()
+}
+fn show(manager: &Obj, o: &Obj, known: Option<Obj>) {
     let is_new = known.is_none();
     let t = known.unwrap_or_else(|| {
-        let t = child(&manager, &TOP);
+        let t = child(manager, &TOP);
         t.state::<Top>().unwrap().window.replace(o.downgrade());
         t
     });
@@ -324,7 +384,7 @@ pub fn sync(o: &Obj, visible: bool) {
     if app.is_empty() {
         app = Rc::from(config(o).app_id.as_str())
     }
-    let parent = o.obj(floating::PARENT).and_then(|p| row_of(&manager, &p));
+    let parent = o.obj(floating::PARENT).and_then(|p| row_of(manager, &p));
     let screens = o.obj(base::SCREEN).into_iter().map(Value::from).collect::<Vec<_>>();
     t.set_together(&[
         (top::APP, app.into()),
@@ -336,7 +396,7 @@ pub fn sync(o: &Obj, visible: bool) {
         (top::FULL, o.get(floating::FULLSCREEN)),
     ]);
     if is_new {
-        append(&manager, manager::MODEL, &t)
+        change_list(manager, &t, append)
     }
 }
 

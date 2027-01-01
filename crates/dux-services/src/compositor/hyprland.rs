@@ -381,34 +381,51 @@ impl Service {
         }
     }
 
+    /// Runs after each event, and many of them change nothing.
     fn settle(&mut self) {
+        let is_touched = self.monitors.is_touched() || self.workspaces.is_touched() || self.toplevels.is_touched();
+        if !is_touched && self.status == self.known.3 {
+            return;
+        }
         let status = &mut self.status;
         let focused = status.focused_monitor.and_then(|key| self.monitors.get(key));
         status.focused_workspace = focused.and_then(|monitor| monitor.active_workspace);
-        for (key, monitor) in self.monitors.values_mut() {
-            monitor.focused = status.focused_monitor == Some(key);
-        }
-        for (key, toplevel) in self.toplevels.values_mut() {
+        // What stays the same is left alone, or it would be compared.
+        self.monitors.each(|key, mut monitor| {
+            let focused = status.focused_monitor == Some(key);
+            if monitor.focused != focused {
+                monitor.focused = focused;
+            }
+        });
+        self.toplevels.each(|key, mut toplevel| {
             let activated = status.active_toplevel == Some(key);
             let shown = toplevel.workspace.is_some() && toplevel.workspace == status.focused_workspace;
-            if activated != toplevel.activated || shown {
+            if toplevel.urgent && (activated != toplevel.activated || shown) {
                 toplevel.urgent = false;
             }
-            toplevel.activated = activated;
+            if toplevel.activated != activated {
+                toplevel.activated = activated;
+            }
             let workspace = toplevel.workspace.and_then(|workspace| self.workspaces.get(workspace));
-            toplevel.monitor = workspace.and_then(|workspace| workspace.monitor);
-        }
-        for (key, workspace) in self.workspaces.values_mut() {
+            let monitor = workspace.and_then(|workspace| workspace.monitor);
+            if toplevel.monitor != monitor {
+                toplevel.monitor = monitor;
+            }
+        });
+        self.workspaces.each(|key, mut workspace| {
             let monitor = workspace.monitor.and_then(|monitor| self.monitors.get(monitor));
-            workspace.active = monitor.is_some_and(|monitor| monitor.active_workspace == Some(key));
-            workspace.focused = status.focused_workspace == Some(key);
+            let active = monitor.is_some_and(|monitor| monitor.active_workspace == Some(key));
+            let focused = status.focused_workspace == Some(key);
             let mut toplevels = workspace.toplevels.iter().filter_map(|key| self.toplevels.get(*key));
-            workspace.urgent = toplevels.any(|toplevel| toplevel.urgent);
-        }
+            let urgent = toplevels.any(|toplevel| toplevel.urgent);
+            if (workspace.active, workspace.focused, workspace.urgent) != (active, focused, urgent) {
+                (workspace.active, workspace.focused, workspace.urgent) = (active, focused, urgent);
+            }
+        });
 
-        let monitors = self.known.0.update(&self.monitors);
-        let workspaces = self.known.1.update(&self.workspaces);
-        let toplevels = self.known.2.update(&self.toplevels);
+        let monitors = self.known.0.update(&mut self.monitors);
+        let workspaces = self.known.1.update(&mut self.workspaces);
+        let toplevels = self.known.2.update(&mut self.toplevels);
         let status = self.known.3.changes_to(&self.status);
         self.known.3 = self.status.clone();
         let events = &self.events;

@@ -451,10 +451,7 @@ mod linux {
                 if let Some(o) = find(&key) {
                     let e = entry(o, id);
                     e.state::<Entry>().unwrap().data.replace(*data);
-                    publish_entry(&e, true);
-                    if id != 0 {
-                        entry(o, 0).emit(handle::MENU, &[])
-                    }
+                    publish_entry(&e, true)
                 }
             }
             EntryChanged(key, id, change) => {
@@ -546,6 +543,32 @@ mod linux {
         second.set(opener::MENU, Value::Null);
         first.set(opener::MENU, submenu);
         assert_eq!(*events.borrow(), [entry::OPEN, entry::CLOSE, entry::OPEN]);
+    }
+
+    #[test]
+    fn a_menu_that_grows_is_listed_once() {
+        use TrayEvent::*;
+        use dux_services::tray::MenuEntryChange;
+        let view = crate::tests::qml("QsMenuOpener {}");
+        let e = view.engine();
+        let model = e.singleton(&e.native_type(&TRAY)).unwrap().obj(tray::ITEMS).unwrap();
+        update(&model, ItemAdded("app".into(), Box::new(TrayItem { has_menu: true, ..Default::default() })));
+        let item = values(&model, &model.get(crate::models::object::VALUES))[0].as_object().unwrap();
+        let root = entry(&item, 0);
+        view.set(opener::MENU, root.clone());
+        let told = Rc::new(Cell::new(0));
+        let own = told.clone();
+        root.on(handle::MENU, move |_, _| own.set(own.get() + 1));
+        let shown = || {
+            let list = view.obj(opener::CHILDREN).unwrap().get(crate::models::object::VALUES);
+            values(&view, &list).iter().map(|v| v.as_object().unwrap().state::<Entry>().unwrap().id.get()).collect()
+        };
+        for id in 1..=100 {
+            update(&model, EntryAdded("app".into(), id, Box::default()));
+        }
+        assert_eq!((told.get(), shown()), (0, Vec::new()));
+        update(&model, EntryChanged("app".into(), 0, MenuEntryChange::Children((1..=100).collect())));
+        assert_eq!((told.get(), shown()), (1, (1..=100).collect()));
     }
 
     #[test]

@@ -349,19 +349,31 @@ impl Linked for Service {
 }
 
 impl Service {
+    /// Runs after each message and again after each task, and many messages change nothing.
     fn settle(&mut self) {
+        if !self.monitors.is_touched() && !self.workspaces.is_touched() && self.status == self.known.2 {
+            return;
+        }
         let focused = self.status.focused_monitor.and_then(|key| self.monitors.get(key));
         self.status.focused_workspace = focused.and_then(|monitor| monitor.active_workspace);
-        for (key, monitor) in self.monitors.values_mut() {
-            monitor.focused = self.status.focused_monitor == Some(key);
-        }
-        for (key, workspace) in self.workspaces.values_mut() {
+        // What stays the same is left alone, or it would be compared.
+        self.monitors.each(|key, mut monitor| {
+            let focused = self.status.focused_monitor == Some(key);
+            if monitor.focused != focused {
+                monitor.focused = focused;
+            }
+        });
+        self.workspaces.each(|key, mut workspace| {
             let monitor = workspace.monitor.and_then(|monitor| self.monitors.get(monitor));
-            workspace.active = monitor.is_some_and(|monitor| monitor.active_workspace == Some(key));
-            workspace.focused = self.status.focused_workspace == Some(key);
-        }
+            let active = monitor.is_some_and(|monitor| monitor.active_workspace == Some(key));
+            let focused = self.status.focused_workspace == Some(key);
+            if (workspace.active, workspace.focused) != (active, focused) {
+                (workspace.active, workspace.focused) = (active, focused);
+            }
+        });
 
-        let (monitors, workspaces) = (self.known.0.update(&self.monitors), self.known.1.update(&self.workspaces));
+        let monitors = self.known.0.update(&mut self.monitors);
+        let workspaces = self.known.1.update(&mut self.workspaces);
         let status = self.known.2.changes_to(&self.status);
         self.known.2 = self.status.clone();
         let events = &self.events;

@@ -375,28 +375,35 @@ impl Menu {
             events.send(TrayEvent::MenuAdded(address.to_owned()));
         }
         let mut known = self.known.take().unwrap_or_default();
-        let entries: Vec<_> = self.order().into_iter().map(|id| (id, self.read(id))).collect();
-        for (id, entry) in &entries {
-            if !known.contains_key(id) {
-                events.send(TrayEvent::EntryAdded(address.to_owned(), *id, Box::new(entry.clone())));
-            }
+        let order = self.order();
+        let mut added = Vec::new();
+        for id in order.iter().filter(|id| !known.contains_key(id)) {
+            let entry = self.read(*id);
+            events.send(TrayEvent::EntryAdded(address.to_owned(), *id, Box::new(entry.clone())));
+            added.push((*id, entry));
         }
-        for (id, entry) in &entries {
-            if let Some(old) = known.remove(id) {
-                for change in old.changes_to(entry) {
+        for id in &order {
+            if let Some(old) = known.get_mut(id) {
+                let entry = self.read(*id);
+                for change in old.changes_to(&entry) {
                     events.send(TrayEvent::EntryChanged(address.to_owned(), *id, change));
                 }
+                *old = entry;
             }
         }
-        let mut gone: Vec<_> = known.into_keys().collect();
-        gone.sort_unstable();
-        for id in gone {
-            events.send(TrayEvent::EntryRemoved(address.to_owned(), id));
+        if known.len() + added.len() > order.len() {
+            let order: HashSet<_> = order.into_iter().collect();
+            let mut gone: Vec<_> = known.extract_if(|id, _| !order.contains(id)).map(|(id, _)| id).collect();
+            gone.sort_unstable();
+            for id in gone {
+                events.send(TrayEvent::EntryRemoved(address.to_owned(), id));
+            }
         }
+        known.extend(added);
         for id in self.updated.drain(..) {
             events.send(TrayEvent::LayoutUpdated(address.to_owned(), id));
         }
-        self.known = Some(entries.into_iter().collect());
+        self.known = Some(known);
     }
 }
 

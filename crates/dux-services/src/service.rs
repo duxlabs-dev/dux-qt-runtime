@@ -45,7 +45,7 @@ pub(crate) fn channel<E>(waker: Waker) -> (EventSender<E>, Receiver<E>) {
 /// What `observed!` declares.
 #[cfg(target_os = "linux")]
 pub trait Observed: Clone {
-    type Change;
+    type Change: Clone;
     fn changes_to(&self, other: &Self) -> Vec<Self::Change>;
     fn apply(&mut self, change: Self::Change);
 }

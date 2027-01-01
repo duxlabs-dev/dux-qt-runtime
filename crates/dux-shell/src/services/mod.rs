@@ -35,24 +35,25 @@ fn update(o: &Obj, slot: Slot, item: &Obj, at: Option<usize>) {
     let Some(m) = o.get(slot).as_object() else { return };
     update_model(&m, item, at);
 }
+/// Puts something new into a model, or takes it out if there is no index.
 fn update_model(m: &Obj, item: &Obj, at: Option<usize>) {
-    let mut list = values(m, &m.get(crate::models::object::VALUES));
-    let found = list.iter().position(|v| v.as_object().as_ref() == Some(item));
-    let (i, event) = match (found, at) {
-        (None, Some(i)) => (i.min(list.len()), "objectInserted"),
-        (Some(i), None) => (i, "objectRemoved"),
-        _ => return,
+    use crate::models::object::{AFTER, BEFORE, POST, PRE, VALUES};
+    let is_item = |v: &Value| matches!(v, Value::Object(o) if o == item);
+    // Nothing may hold on to the list, or it is copied to be changed.
+    let place = || {
+        let Value::Array(list) = m.get(VALUES) else { return at.map(|_| 0) };
+        debug_assert!(at.is_none() || !list.iter().any(is_item), "the model has it already");
+        at.map_or_else(|| list.iter().position(is_item), |i| Some(i.min(list.len())))
     };
+    let Some(i) = place() else { return };
     let args = [item.clone().into(), (i as i32).into()];
-    let emit = |when| m.emit(m.ty().signal_named(&format!("{event}{when}")).unwrap(), &args);
-    emit("Pre");
-    if at.is_some() {
-        list.insert(i, args[0].clone())
-    } else {
-        list.remove(i);
-    }
-    m.set(crate::models::object::VALUES, list);
-    emit("Post");
+    let (before, after) = if at.is_some() { (PRE, POST) } else { (BEFORE, AFTER) };
+    let is_heard = m.is_heard(before);
+    m.emit(before, &args);
+    // A handler may have changed the model.
+    let Some(i) = (if is_heard { place() } else { Some(i) }) else { return };
+    crate::models::change_one(m, i, at.map(|_| item));
+    m.emit(after, &args);
 }
 pub(crate) fn append(o: &Obj, slot: Slot, item: &Obj) {
     update(o, slot, item, Some(usize::MAX))
@@ -294,5 +295,29 @@ mod keyed {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::object;
+
+    #[test]
+    fn one_object_changes_a_model_without_copying_it() {
+        let root = crate::tests::qml("Scope {}");
+        let m = child(&root, &models::OBJECT);
+        let rows: Vec<_> = (0..1000).map(|_| child(&root, &models::OBJECT)).collect();
+        rows.iter().for_each(|row| update_model(&m, row, Some(usize::MAX)));
+        let place = || match m.get(object::VALUES) {
+            Value::Array(list) => list.as_ptr(),
+            _ => unreachable!(),
+        };
+        let before = place();
+        update_model(&m, &rows[500], None);
+        assert_eq!(place(), before);
+        update_model(&m, &rows[500], Some(500));
+        assert_eq!(place(), before);
+        assert!(m.get(object::VALUES).same(&rows.into_iter().map(Value::from).collect::<Vec<_>>().into()));
     }
 }

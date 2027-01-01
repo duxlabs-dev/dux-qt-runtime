@@ -291,6 +291,40 @@ impl Rows {
         }
         changed
     }
+    /// Takes in the lists that are waiting, and tells of the new one if anything `changed`.
+    fn finish(&self, o: &Obj, mut changed: bool) {
+        loop {
+            let next = self.next.take();
+            let Some(new) = next else { break };
+            changed |= self.update(o, &new);
+        }
+        self.busy.set(false);
+        if changed {
+            o.announce(script::VALUES);
+        }
+    }
+}
+/// Puts one object into an `ObjectModel` at an index, or takes the one there out. It takes the same steps as setting the
+/// whole list does, but compares nothing.
+pub(super) fn change_one(o: &Obj, at: usize, new: Option<&Obj>) {
+    let rows = o.state::<Rows>().unwrap();
+    let change = |list: &mut Vec<Value>| match new {
+        Some(new) => {
+            list.insert(at, new.clone().into());
+            None
+        }
+        None => Some(list.remove(at)),
+    };
+    if rows.busy.replace(true) {
+        // Whoever was told of a step makes another, which waits for its turn.
+        let mut list = rows.now().as_ref().clone();
+        change(&mut list);
+        rows.next.replace(Some(list));
+        return;
+    }
+    let c = if new.is_some() { Change::Insert { at, count: 1 } } else { Change::Remove { at, count: 1 } };
+    rows.step(o, c, change);
+    rows.finish(o, true);
 }
 /// What `objectProp` and `comparisonMode` say makes two rows the same one.
 struct Comparison {
@@ -386,16 +420,7 @@ impl Native for Rows {
         if self.busy.replace(true) {
             return None;
         }
-        let mut changed = false;
-        loop {
-            let next = self.next.take();
-            let Some(new) = next else { break };
-            changed |= self.update(o, &new);
-        }
-        self.busy.set(false);
-        if changed {
-            o.announce(script::VALUES);
-        }
+        self.finish(o, false);
         None
     }
 }
