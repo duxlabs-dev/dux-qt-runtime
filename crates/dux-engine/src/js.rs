@@ -1518,8 +1518,10 @@ impl Js {
 
     /// Whether JavaScript finds nothing of that name on the wrapper of an object, or on what it inherits from.
     pub(crate) fn absent_field(&self, o: &Obj, name: &str) -> bool {
+        // Opens it if this is the first that asks, and makes the classes.
+        let session = &self.session().1;
         let (class, handle) = (self.classes().object, o.js_handle().get().checked_sub(1).map(u64::from));
-        self.session().1.look(|js| js.absent_host_field(class, handle, name)).unwrap_or(false)
+        session.look(|js| js.absent_host_field(class, handle, name)).unwrap_or(false)
     }
 
     /// Whether strings have the method of that name they came with.

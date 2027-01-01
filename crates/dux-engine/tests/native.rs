@@ -1903,6 +1903,18 @@ fn starting_a_binding_keeps_a_colliding_slot_pending() {
     e.shut_down();
 }
 
+/// What no document and no class declares is looked for in the script engine, which nothing may have started yet.
+#[test]
+fn a_binding_can_ask_for_an_unknown_member_before_any_script() {
+    let source = "import QtQml
+        QtObject { id: root; property QtObject other: QtObject {}; property var seen: root.other.nothing === undefined }";
+    let e = engine(compile(URL, source).unwrap(), true);
+    let o = e.create(URL).unwrap();
+    assert!(o.get_named("seen").unwrap().truthy());
+    o.destroy();
+    e.shut_down();
+}
+
 #[test]
 fn member_reads_keep_the_same_callable_across_calls() {
     let unit = compile(
