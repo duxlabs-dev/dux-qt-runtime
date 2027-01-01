@@ -397,6 +397,9 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
   changed, and as `getFormattedText`. Otherwise it writes the item's own font into the text too: `**a b c**`.
 - Rich text whose `<body>` or `<html>` names the font that the item has, as `text` and saved files do, follows that font
   when it changes. In Qt it keeps the one it was written with, so `font.bold` does nothing to a text that was loaded.
+  A word that was bold by itself isn't told from the rest in a text written while the item's font was bold, here as in Qt.
+- `cursorSelection.font` fixes only what differs from the item's font. Qt fixes family, size and all else with it, so
+  there an italic word stays small when `font.pixelSize` grows. Here it grows along.
 - What is bold, italic, underlined, struck out or in another family by itself can be told from the item's font. An
   overline, spacing and capitals can't: these go when the item's font has the same and changes back.
 

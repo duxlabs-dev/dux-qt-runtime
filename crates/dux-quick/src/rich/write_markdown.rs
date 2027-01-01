@@ -187,7 +187,7 @@ impl Writer<'_> {
         // In a font that is bold itself, what was made bold is still told from the rest.
         let (f, base, own) = (&l.font, &self.doc.base, l.own);
         Open {
-            bold: f.weight > 500 && (own.weight || base.weight <= 500) && b.heading == 0 && !plain_bold,
+            bold: f.weight > 400 && (own.weight || base.weight <= 400) && b.heading == 0 && !plain_bold,
             italic: f.italic && (own.italic || !base.italic),
             // A link is underlined by itself.
             underline: f.underline && (own.underline || !base.underline) && l.link.is_none(),
@@ -368,5 +368,16 @@ fn ticks_in_code_are_read_back() {
         let doc = read(source);
         let written = markdown(&doc);
         assert_eq!(content(&read(&written)), content(&doc), "{source:?} is written as {written:?}");
+    }
+}
+
+// As Qt has it with the fonts of Linux. Elsewhere it goes by the weight of the font that was found.
+#[test]
+fn every_weight_above_the_usual_one_is_bold() {
+    let font = dux_scene::FontSpec::default();
+    for (weight, want) in [(300, "a b"), (400, "a b"), (450, "a **b**"), (500, "a **b**"), (700, "a **b**")] {
+        let doc =
+            super::html(&format!("a <span style='font-weight:{weight}'>b</span>"), &font, dux_scene::Color::BLACK);
+        assert_eq!(markdown(&doc).trim(), want, "{weight}");
     }
 }
