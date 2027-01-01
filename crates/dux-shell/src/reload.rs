@@ -1,6 +1,6 @@
 // Ported from dux-qt-runtime (LGPL-3.0-only).
 use super::*;
-use dux_engine::WeakObj;
+use dux_engine::{WeakObj, flag};
 use dux_quick::settling;
 use std::collections::BTreeMap;
 #[derive(Default)]
@@ -62,7 +62,7 @@ fn restore(o: &Obj, old: Option<&Obj>) {
     }
     let old = old.filter(|x| x.is_class(&PERSIST));
     if let Some(prev) = old {
-        for i in o.ty().declared() {
+        for i in o.ty().declared().filter(|i| !o.ty().props[*i].has(flag::READONLY)) {
             let name = o.ty().props[i].name;
             let Some(j) = prev.ty().slot(name) else { continue };
             let value = prev.get(j);

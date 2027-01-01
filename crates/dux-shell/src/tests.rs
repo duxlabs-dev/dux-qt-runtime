@@ -289,7 +289,11 @@ fn until(o: &Obj, condition: impl Fn() -> bool) {
 fn files() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.json");
-    std::fs::write(&path, r#"{"name":"ok","nested":{"count":5},"items":["x","y"],"other":{"a":4}}"#).unwrap();
+    std::fs::write(
+        &path,
+        r#"{"name":"ok","nested":{"count":5},"items":["x","y"],"other":{"a":4},"fixed":9,"rows":[{}]}"#,
+    )
+    .unwrap();
     let o=qml(&r#"import Quickshell.Io
  FileView {
  path: "PATH"; blockLoading: true; blockWrites: true; watchChanges: true
@@ -304,8 +308,10 @@ fn files() {
  property JsonObject nested: JsonObject { property int count }
  property list<string> items
  property var other
+ readonly property int fixed: 2
+ readonly property list<JsonObject> rows: []
  }
- property bool ok: loaded && adapter.name === "ok" && adapter.items.length === 2 && adapter.nested.count === 5 && adapter.other.a === 4
+ property bool ok: loaded && adapter.fixed === 2 && adapter.rows.length === 1 && adapter.name === "ok" && adapter.items.length === 2 && adapter.nested.count === 5 && adapter.other.a === 4
  function save() { adapter.nested.count = 7; return writeAdapter() }
  }"#.replace("PATH", &in_qml(&path)));
     until(&o, || o.get_named("runs").unwrap().number() > 0.);
@@ -1015,14 +1021,16 @@ fn generations() {
  LazyLoader { active: true; Scope {
  PersistentProperties { id: pp; property int value: 3 }
  } }
- PersistentProperties { id: p; property int count: 2; onLoaded: log += "l"; onReloaded: log += "r" }
+ property int fixed: p.fixed
+ PersistentProperties { id: p; property int count: 2; readonly property int fixed: 1; onLoaded: log += "l"; onReloaded: log += "r" }
  function change() { p.count = 17 }
  }"#;
     let old = qml(doc);
     old.engine().invoke(&old, "change", &[]).unwrap().unwrap();
-    let new = make(doc);
+    let new = make(doc.replace("int fixed: 1", "int fixed: 5").leak());
     reload(&new, Some(&old));
     assert_eq!(new.get_named("answer").unwrap().number(), 17.);
+    assert_eq!(new.get_named("fixed").unwrap().number(), 5.);
     assert_eq!(&*new.get_named("log").unwrap().text(), "lr");
     old.destroy();
     post_reload(new.engine());

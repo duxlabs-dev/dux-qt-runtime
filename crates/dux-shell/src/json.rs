@@ -1,7 +1,7 @@
 // Ported from dux-qt-runtime (LGPL-3.0-only).
 use super::*;
 use dux_engine::{
-    Making, Recipe, SigId, Ty, WeakObj,
+    Making, Recipe, SigId, Ty, WeakObj, flag,
     types::{ObjTy, PropTy},
 };
 use rustc_hash::FxHashSet;
@@ -217,6 +217,10 @@ fn apply(adapter: &Obj, o: &Obj, json: &Json) {
             && v.is_object()
         {
             apply(adapter, &c, v);
+            continue;
+        }
+        // A list of objects is filled all the same, as in Qt.
+        if prop.has(flag::READONLY) && !matches!(prop.ty, PropTy::ListOf(_)) {
             continue;
         }
         let result = match (prop.ty, v) {
