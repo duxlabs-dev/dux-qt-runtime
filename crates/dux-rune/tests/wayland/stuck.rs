@@ -180,7 +180,7 @@ fn a_popup_waits_for_its_panel_to_be_one(name: &str) {
             is("bar", "it shows", |s| s.frames > 0),
             act(&v, "the compositor closes it, and a popup opens meanwhile", move |t, v| {
                 t.server.get().close_panel("bar");
-                let role = WindowRole::Popup { parent: v.window(), anchor: ANCHOR, grab: false };
+                let role = WindowRole::Popup { parent: v.window(), anchor: ANCHOR, grab: false, press: None };
                 opened.set(t.open(WindowSpec { role, ..Test::spec("") }));
             }),
             until(&v, "the panel is asked to close", |_, v| v.heard(&WindowEvent::CloseRequested)),
@@ -201,7 +201,7 @@ fn a_parent_withdrawn_before_mapping_cancels_children(name: &str) {
                 let top = t.open(Test::spec("parent"));
                 let role = WindowRole::Toplevel { parent: Some(top.window()) };
                 let dialog = t.open(WindowSpec { role, ..Test::spec("dialog") });
-                let role = WindowRole::Popup { parent: top.window(), anchor: ANCHOR, grab: false };
+                let role = WindowRole::Popup { parent: top.window(), anchor: ANCHOR, grab: false, press: None };
                 let popup = t.open(WindowSpec { role, ..Test::spec("") });
                 let handle = top.window.borrow_mut().take().unwrap();
                 handle.hide();

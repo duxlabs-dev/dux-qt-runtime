@@ -207,7 +207,7 @@ mod desk {
                     let anchor = PopupAnchor { rect: r, edges: 8 | 2, gravity: 8 | 4, adjustment: 1 | 2 | 8 };
                     let labels = vec!["Next popup", "Text", "Close"];
                     let v = Self::new(if grab { "popup" } else { "plain popup" }, p.clone(), labels, 1);
-                    v.open(WindowRole::Popup { parent: window, anchor, grab }, 0, true);
+                    v.open(WindowRole::Popup { parent: window, anchor, grab, press: None }, 0, true);
                     self.opened.borrow_mut().push(v);
                 }
                 "Menu" => p.popup_menu(1, menu(), MenuPlace::Window { window, at: Point::new(r.x, r.bottom()) }),

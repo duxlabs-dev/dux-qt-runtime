@@ -140,7 +140,7 @@ impl MacWindow {
         possible(spec)?;
         let popup = match &spec.role {
             WindowRole::Toplevel { .. } => None,
-            WindowRole::Popup { parent, anchor, grab } => {
+            WindowRole::Popup { parent, anchor, grab, .. } => {
                 let platform = platform.upgrade().ok_or("the platform is gone")?;
                 let parent = platform.window(parent.id()).ok_or("the popup's parent is closed")?;
                 Some(Popup {

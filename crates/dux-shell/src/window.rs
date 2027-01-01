@@ -872,6 +872,7 @@ fn spec(o: &Obj) -> Option<WindowSpec> {
                 parent: parent_window(o)?,
                 anchor: geometry::popup_anchor(&o.group(popup::ANCHOR)?),
                 grab: o.flag(popup::GRAB),
+                press: None,
             },
             app_id: config(o).app_id.clone(),
             title: String::new(),
