@@ -222,7 +222,7 @@ impl Server {
                 }
             }
             wl_surface::REQ_FRAME_OPCODE => {
-                if surface.callbacks.len() + pending.callbacks.len() >= limits::FRAME_CALLBACKS {
+                if pending.callbacks.len() >= limits::FRAME_CALLBACKS {
                     return Err(Fault::Limit("too many frame callbacks"));
                 }
                 let id = call.uint()?;
@@ -320,6 +320,7 @@ impl Server {
             }
         }
 
+        self.answer_old_frames(key);
         let Some(surface) = self.surfaces.get_mut(&key) else { return Ok(()) };
         let (width, height) = surface.buffer_size;
         let own = ((width + scale - 1) / scale, (height + scale - 1) / scale);
@@ -423,6 +424,15 @@ impl Server {
         let count = surface.callbacks.partition_point(|(with, _)| *with <= commit);
         for (_, id) in surface.callbacks.drain(..count).collect::<Vec<_>>() {
             self.call_back(id, time);
+        }
+    }
+
+    /// A surface that isn't showing gets new sizes too, and is drawn for each. The oldest don't wait for it to show.
+    fn answer_old_frames(&mut self, key: Key) {
+        let Some(surface) = self.surfaces.get_mut(&key) else { return };
+        let over = surface.callbacks.len().saturating_sub(limits::FRAME_CALLBACKS);
+        for (_, id) in surface.callbacks.drain(..over).collect::<Vec<_>>() {
+            self.call_back(id, time());
         }
     }
 

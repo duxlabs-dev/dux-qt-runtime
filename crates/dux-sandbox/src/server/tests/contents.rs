@@ -87,6 +87,23 @@ fn frames_are_answered_once_they_were_shown() {
 }
 
 #[test]
+fn a_surface_that_nobody_sees_can_be_drawn_for_as_long_as_it_likes() {
+    let (mut peer, shell) = Peer::with_shell(settings());
+    let window = peer.window(&shell, "hidden");
+    let mut frames = vec![];
+    for at in 0..limits::FRAME_CALLBACKS as i32 * 2 {
+        frames.push(peer.make(window.surface, wl_surface::REQ_FRAME_OPCODE, &[]));
+        peer.draw(&shell, window.surface, 8 + at, 8);
+    }
+    peer.sync();
+    assert_eq!(peer.over, None);
+    let (old, new) = frames.split_at(limits::FRAME_CALLBACKS);
+    let mut done = |frame: &u32| !peer.take(*frame, wl_callback::EVT_DONE_OPCODE).is_empty();
+    assert!(old.iter().all(&mut done));
+    assert!(!new.iter().any(&mut done), "they wait for it to show");
+}
+
+#[test]
 fn a_buffer_outside_of_its_memory_is_refused() {
     use wl_shm::Error;
     let cases = [
