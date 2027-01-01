@@ -8,7 +8,7 @@ use std::ops::Range;
 use std::rc::{Rc, Weak};
 
 use dux_qml::unit::Pos;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use crate::atom::Atom;
@@ -21,7 +21,7 @@ use crate::engine::Engine;
 use crate::error::Error;
 use crate::link::Doc;
 use crate::types::{Brief, Class, Interceptor, Kept, Member, Native, PropTy, SigId, Slot, Ty, Type, flag, initial_for};
-use crate::value::Value;
+use crate::value::{Items, Value};
 
 /// A QML object. Cloning gives another handle to the same one. A destroyed object stays valid memory whose
 /// properties read as `undefined` and ignore writes.
@@ -1153,6 +1153,8 @@ enum Extra {
     Held {
         _by: crate::js::JsRef,
     },
+    /// What a script owns in the list property of a slot, by its id: how often it is there, and its pin.
+    Listed(u32, Box<FxHashMap<u64, (u32, Option<crate::js::JsRef>)>>),
     /// The slot, its target, and the target's slot or `WHOLE`.
     Alias(u32, WeakObj, u32, Option<Atom>),
     Interceptor(u32, Obj),
@@ -2368,7 +2370,7 @@ impl Obj {
             if matches!(info.ty, PropTy::ListOf(_)) && list.edit(|v| v[..] == items[..]) {
                 return Ok(());
             }
-            let before = list.edit(std::mem::take);
+            let before = self.hold_listed(slot, &items, || list.edit(std::mem::take));
             self.each_native(|n| n.list_cleared(self, slot, &before));
             for i in &items {
                 if !self.take_append(slot, i) {
@@ -3615,6 +3617,44 @@ impl Obj {
         std::iter::successors(Some(self.clone()), Self::parent).find(Self::is_script_owned)
     }
 
+    /// A list property of a document keeps what a script owns, as a property does with its one value. Each change tells
+    /// what comes, and `edit` makes it and gives what left, so that none has to look through the list. An object is loose
+    /// from when it is made, or never, so that it is counted each time it comes.
+    pub(crate) fn hold_listed(&self, slot: Slot, came: &[Self], edit: impl FnOnce() -> Items) -> Items {
+        let this = |e: &Extra| matches!(e, Extra::Listed(s, _) if *s as Slot == slot);
+        let loose = came.iter().any(Self::is_loose) && matches!(self.ty().props[slot].ty, PropTy::ListOf(_));
+        // A new wrapper of the whole renews the pins in it, which takes the list and its pins as they were. So it is made
+        // before the change, if it must be, and kept until the new pins are there.
+        let _whole = if loose { self.whole().and_then(|w| self.engine().js().pin_object(None, &w)) } else { None };
+        let gone = edit();
+        if !loose && !self.extras(|e| e.iter().any(this)) {
+            return gone;
+        }
+        let mut held = match self.take_extras(this).pop() {
+            Some(Extra::Listed(_, held)) => held,
+            _ => Box::default(),
+        };
+        for o in came {
+            if let Some((times, _)) = held.get_mut(&o.id()) {
+                *times += 1;
+            } else if o.is_loose() {
+                held.insert(o.id(), (1, self.pin(o)));
+            }
+        }
+        for o in &gone {
+            if let Some((times, _)) = held.get_mut(&o.id()) {
+                *times -= 1;
+                if *times == 0 {
+                    held.remove(&o.id());
+                }
+            }
+        }
+        if !held.is_empty() {
+            self.add_extra(Extra::Listed(slot as u32, held));
+        }
+        gone
+    }
+
     /// Who keeps what depends on what a script owns, and on its wrapper.
     pub(crate) fn refresh_pins(&self) {
         self.renew_pins(self.is_script_owned());
@@ -3633,6 +3673,12 @@ impl Obj {
             let Some(target) = self.stored_obj(slot as Slot) else { continue };
             let same = !all && !target.is_loose() && matches!(old, Extra::Pin { _target: Some(_), .. });
             self.add_extra(if same { old } else { Extra::Pin { slot, _target: self.pin(&target) } });
+        }
+        for old in &self.take_extras(|e| matches!(e, Extra::Listed(..))) {
+            if let Extra::Listed(slot, _) = old {
+                let slot = *slot as Slot;
+                self.hold_listed(slot, &self.engine().untracked(|| self.objects(slot)), Items::default);
+            }
         }
         // Groups and attached objects too.
         let mut owned = Vec::new();

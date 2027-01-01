@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::hash_map::Entry;
 use std::rc::{Rc, Weak};
+use std::slice::from_ref;
 
 use dux_qml::unit::{FunctionKind, Pos};
 
@@ -25,7 +26,7 @@ use crate::object::{Handler, Obj, WeakObj};
 use crate::suspend::Ran;
 use crate::texts::{self, Texts};
 use crate::types::{Ends, Member, MethodInfo, PropTy, SigId, Slot, Ty, Type, flag};
-use crate::value::{ObjList, TypeValue, Value};
+use crate::value::{Items, ObjList, TypeValue, Value};
 use crate::valuetype;
 
 /// A value in the JavaScript heap, kept alive by whoever holds this.
@@ -2897,7 +2898,7 @@ impl HostClass for Bridge {
                 if len > now {
                     js.warn_here(ctx, &js.engine(), Error::new(why()));
                 }
-                ctx.with_reentry(|| edit_list(&l, |v| v.truncate(len)));
+                ctx.with_reentry(|| edit_list(&l, &[], |v| v.drain(len.min(v.len())..).collect()));
                 Ok(true)
             }
             Kind::Seq if name == known::LENGTH => {
@@ -2984,9 +2985,12 @@ impl HostClass for Bridge {
                 return;
             }
             l.may_repeat();
-            edit_list(&l, |v| match v.get_mut(index as usize) {
-                Some(at) => *at = o,
-                None => v.push(o),
+            edit_list(&l, from_ref(&o), |v| match v.get_mut(index as usize) {
+                Some(at) => Some(std::mem::replace(at, o.clone())).into_iter().collect(),
+                None => {
+                    v.push(o.clone());
+                    Items::new()
+                }
             });
         });
         Ok(true)
@@ -3171,7 +3175,10 @@ impl HostClass for Bridge {
                         Some((owner, Ends::Open { add, .. })) => add(owner, &o),
                         _ => {
                             l.may_repeat();
-                            edit_list(&l, |v| v.push(o));
+                            edit_list(&l, from_ref(&o), |v| {
+                                v.push(o.clone());
+                                Items::new()
+                            });
                         }
                     });
                 }
@@ -3406,11 +3413,11 @@ fn fits(owner: &Obj, slot: Slot, o: &Obj, at_end: bool) -> bool {
     false
 }
 
-fn edit_list(l: &ObjList, f: impl FnOnce(&mut crate::value::Items)) {
-    l.edit(f);
-    if let Some(o) = l.owner() {
-        o.list_changed(l.slot());
-    }
+/// `f` gives what it takes out.
+fn edit_list(l: &ObjList, came: &[Obj], f: impl FnOnce(&mut Items) -> Items) {
+    let Some(o) = l.owner() else { return drop(l.edit(f)) };
+    let _gone = o.hold_listed(l.slot(), came, || l.edit(f));
+    o.list_changed(l.slot());
 }
 
 /// `signal.connect(f)`, `signal.connect(object, f)`, and the same with `disconnect`.
