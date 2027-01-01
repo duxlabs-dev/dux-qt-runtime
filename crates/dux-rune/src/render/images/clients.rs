@@ -150,6 +150,11 @@ impl Images {
         all.into_iter().for_each(|id| self.forget_external(g, id));
     }
 
+    /// Whether there are others than those of clients, which are given again to the next GPU.
+    pub fn has_pictures_to_lose(&self) -> bool {
+        self.external.keys().chain(self.shared.keys()).any(|id| !self.clients.knows(*id))
+    }
+
     pub fn drop_client(&mut self, g: &Gpu, id: u64) {
         self.clients.all.remove(&id);
         self.forget_external(g, id);

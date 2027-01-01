@@ -60,6 +60,8 @@ struct Player {
     session: RefCell<Option<Session>>,
     /// Where the pictures are drawn that a decoder's thread copies for it.
     surface: RefCell<Option<Rc<dyn dux_scene::VideoSurface>>>,
+    /// The same, for as long as an output shows what is on it.
+    shown: RefCell<std::rc::Weak<video::Screen>>,
     outputs: RefCell<Vec<(WeakObj, u64)>>,
     wanted: Cell<i32>,
     repeats: Cell<i32>,
@@ -149,6 +151,7 @@ impl Player {
         }
         // What is known of the media stays until the next is, so that a wallpaper doesn't fade in between.
         if empty {
+            self.surface.take();
             unknown(o);
             if o.obj(VIDEO_OUT).is_some() {
                 platform::warm_up(|| {
@@ -199,6 +202,14 @@ impl Player {
     fn loop_on(&self, o: &Obj) {
         let all = o.num(LOOPS) as i32;
         send(o, Command::Loops(if all < 0 { -1 } else { (all - 1 - self.repeats.get()).max(0) }))
+    }
+    /// For an output to show a picture on.
+    fn on_show(&self) -> Option<Rc<video::Screen>> {
+        let surface = self.surface.borrow().clone()?;
+        let mut shown = self.shown.borrow_mut();
+        let now = shown.upgrade().filter(|s| s.is_on(&surface)).unwrap_or_else(|| Rc::new(video::Screen(surface)));
+        *shown = Rc::downgrade(&now);
+        Some(now)
     }
     fn takes(&self) -> platform::Takes {
         self.surface.borrow().as_ref().map(|s| platform::Takes::of(&**s)).unwrap_or_default()
@@ -318,7 +329,7 @@ fn show(o: &Obj, latest: bool) {
         if more {
             video::follow(&v, o)
         }
-        let (refused, surface) = (p.0.refused(), s.surface.borrow().clone());
+        let (refused, surface) = (p.0.refused(), s.on_show());
         if !video::show(&v, p, surface) {
             send(o, Command::Plain(refused, s.takes()))
         }
@@ -588,5 +599,52 @@ Item {
         assert_eq!(p.shown(), 4);
         assert_eq!(p.frames(2), [4, 4]);
         p.end()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_picture_is_kept_only_while_an_output_shows_it() {
+        #[derive(Default)]
+        struct Screen(Cell<u32>);
+        impl dux_scene::VideoSurface for Screen {
+            fn texture(&self) -> u64 {
+                5
+            }
+            fn show(&self, _: Box<dyn std::any::Any>) -> bool {
+                true
+            }
+            fn clear(&self) {
+                self.0.set(self.0.get() + 1)
+            }
+        }
+        struct Nothing;
+        impl dux_scene::VideoMemory for Nothing {
+            fn fill(&self, _: &dux_scene::Planar) -> Option<Box<dyn std::any::Any + Send>> {
+                None
+            }
+        }
+        for (policy, cleared, destroyed) in [(0, 1, false), (1, 0, false), (1, 0, true)] {
+            let p = Playing::new();
+            p.output.set(video::video::POLICY, policy);
+            let screen = Rc::new(Screen::default());
+            state(&p.player).surface.replace(Some(screen.clone()));
+            let shows = |width| {
+                let picture = Box::new(());
+                let filled = platform::Filled { size: (width, 1), picture, by: std::sync::Arc::new(Nothing) };
+                p.came.show(Picture::Filled(filled), session::Look::default());
+                assert_eq!(p.frames(1), [width]);
+            };
+            (7..=8).for_each(shows);
+            assert_eq!(screen.0.get(), 0, "one after the other");
+            control(&p.player, 0);
+            assert_eq!(screen.0.get(), cleared);
+            if destroyed {
+                p.output.destroy()
+            } else {
+                p.root.engine().invoke(&p.output, "clearOutput", &[]).unwrap().unwrap();
+            }
+            assert_eq!(screen.0.get(), 1);
+            p.end()
+        }
     }
 }

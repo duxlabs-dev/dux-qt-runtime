@@ -24,6 +24,19 @@ class! {
 use self::video::*;
 /// The size of a picture, and where it is.
 type Shown = ((u32, u32), TextureSource);
+/// The surface of a player while outputs show what is on it. Once none does, its picture isn't kept: what a GPU has of it
+/// keeps that from going.
+pub struct Screen(pub Rc<dyn dux_scene::VideoSurface>);
+impl Screen {
+    pub fn is_on(&self, surface: &Rc<dyn dux_scene::VideoSurface>) -> bool {
+        Rc::ptr_eq(&self.0, surface)
+    }
+}
+impl Drop for Screen {
+    fn drop(&mut self) {
+        self.0.clear()
+    }
+}
 #[derive(Default)]
 struct Surface {
     shown: RefCell<Option<Shown>>,
@@ -34,7 +47,7 @@ struct Surface {
     follows: RefCell<Option<WeakObj>>,
     /// Draws the decoder's own memory, where the platform can.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    native: RefCell<Option<Rc<dyn dux_scene::VideoSurface>>>,
+    native: RefCell<Option<Rc<Screen>>>,
 }
 fn copied(p: Pixels) -> Shown {
     ((p.width, p.height), TextureSource::Pixels(Rc::new(p)))
@@ -42,11 +55,11 @@ fn copied(p: Pixels) -> Shown {
 impl Surface {
     /// Puts it on the surface of the player that it is from, which is kept for as long as it shows that.
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    fn take(&self, p: Picture, _: Option<Rc<dyn dux_scene::VideoSurface>>) -> Option<Shown> {
+    fn take(&self, p: Picture, _: Option<Rc<Screen>>) -> Option<Shown> {
         Some(copied(p.0))
     }
     #[cfg(target_os = "linux")]
-    fn take(&self, p: Picture, on: Option<Rc<dyn dux_scene::VideoSurface>>) -> Option<Shown> {
+    fn take(&self, p: Picture, on: Option<Rc<Screen>>) -> Option<Shown> {
         let (size, p): (_, Box<dyn std::any::Any>) = match p {
             Picture::Pixels(p) => {
                 // What is on it was the picture before.
@@ -56,15 +69,19 @@ impl Surface {
             Picture::Memory(p) => (p.size, Box::new(p)),
             Picture::Filled(p) => (p.size, p.picture),
         };
-        let s = on.filter(|s| s.show(p))?;
-        let source = TextureSource::External(s.texture());
+        let s = on.filter(|s| s.0.show(p))?;
+        let source = TextureSource::External(s.0.texture());
         self.native.replace(Some(s));
         Some((size, source))
     }
     #[cfg(target_os = "macos")]
-    fn take(&self, p: Picture, on: Option<Rc<dyn dux_scene::VideoSurface>>) -> Option<Shown> {
-        let Some(s) = on.filter(|s| s.show(p.native())) else { return p.pixels().map(copied) };
-        let source = TextureSource::External(s.texture());
+    fn take(&self, p: Picture, on: Option<Rc<Screen>>) -> Option<Shown> {
+        let Some(s) = on.filter(|s| s.0.show(p.native())) else {
+            let copied = p.pixels().map(copied)?;
+            self.native.take();
+            return Some(copied);
+        };
+        let source = TextureSource::External(s.0.texture());
         self.native.replace(Some(s));
         Some((p.size(), source))
     }
@@ -101,7 +118,7 @@ fn rotated(o: &Obj) -> bool {
     (o.num(ANGLE) as i32 + own).rem_euclid(180) == 90
 }
 /// False if it can neither be drawn nor copied. The one before stays then.
-pub fn show(o: &Obj, (p, look): (Picture, Look), on: Option<Rc<dyn dux_scene::VideoSurface>>) -> bool {
+pub fn show(o: &Obj, (p, look): (Picture, Look), on: Option<Rc<Screen>>) -> bool {
     let Some(s) = o.state::<Surface>() else { return true };
     let shown = s.take(p, on);
     let done = shown.is_some();
@@ -154,6 +171,12 @@ impl Native for Surface {
         } else if s == MIRROR {
             item::update(o)
         }
+    }
+    /// What still refers to it doesn't keep the picture.
+    fn leaving(&self, _: &Obj) {
+        self.shown.take();
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        self.native.take();
     }
 }
 /// Places the picture. `resized` when it has another size, or is turned another way.
@@ -272,7 +295,7 @@ mod tests {
     #[test]
     fn a_refused_picture_goes_back_and_pixels_take_over() {
         let (s, lease) = (Surface::default(), Arc::new(()));
-        let one: Rc<dyn VideoSurface> = Rc::new(Takes(Cell::new(1)));
+        let one = Rc::new(Screen(Rc::new(Takes(Cell::new(1)))));
         let shown = s.take(memory(&lease), Some(one.clone()));
         assert!(matches!(shown, Some(((8, 4), TextureSource::External(5)))));
         assert!(s.take(memory(&lease), Some(one.clone())).is_none());
@@ -283,7 +306,7 @@ mod tests {
         assert_eq!(Rc::strong_count(&one), 1, "nothing keeps what was on the surface");
         assert!(s.take(memory(&lease), None).is_none());
         let filled = Filled { size: (6, 2), picture: Box::new("planes"), by: Arc::new(Nothing) };
-        let shown = s.take(Picture::Filled(filled), Some(Rc::new(Takes(Cell::new(1)))));
+        let shown = s.take(Picture::Filled(filled), Some(Rc::new(Screen(Rc::new(Takes(Cell::new(1)))))));
         assert!(matches!(shown, Some(((6, 2), TextureSource::External(5)))));
     }
 }

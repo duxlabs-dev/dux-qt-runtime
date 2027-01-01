@@ -181,6 +181,12 @@ impl Offscreen {
         self.painter.borrow().is_some()
     }
 
+    /// Whether the GPU has pictures that can't be made again without it.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn has_pictures_to_lose(&self) -> bool {
+        self.painter.borrow().as_ref().is_some_and(|p| p.has_pictures_to_lose())
+    }
+
     /// Lets go of the GPU and of all that was made on it, which counts as lost. The next that draws has another.
     #[cfg(target_os = "linux")]
     pub(crate) fn let_go(&self) {

@@ -741,6 +741,23 @@ fn a_small_process_has_no_gpu_while_nothing_moves(name: &str) {
                     files.filter(|f| f.starts_with("/dev/dri") || f.starts_with("/dev/nvidia")).collect();
                 assert!(gpus.is_empty(), "{gpus:?}");
             }),
+            act(&v, "a paused video keeps it", |t, _| {
+                let video = t.platform.video_surface().unwrap();
+                let plane = |bytes| PlanarPlane { bytes, stride: 16 };
+                let picture = Planar {
+                    size: (16, 16),
+                    format: PlanarFormat::Nv12,
+                    planes: [plane(&[90; 256][..]), plane(&[128; 128][..]), PlanarPlane::default()],
+                    matrix: YuvMatrix::Bt709,
+                    full_range: false,
+                    hdr: None,
+                };
+                let picture = video.memory().unwrap().fill(&picture).unwrap();
+                assert!(video.show(picture));
+                assert!(!t.platform.let_gpu_go(), "its picture is nowhere else");
+                video.clear();
+                assert!(t.platform.let_gpu_go());
+            }),
             act(&v, "something changes", move |t, v| {
                 assert_eq!(frames(t), before.get(), "it was drawn for nothing");
                 color(v, 0.5);

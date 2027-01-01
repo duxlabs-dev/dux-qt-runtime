@@ -190,6 +190,14 @@ impl VideoSurface for Video {
         shown.is_ok()
     }
 
+    fn clear(&self) {
+        {
+            let mut pictures = self.pictures.borrow_mut();
+            *pictures = Pictures { memory: pictures.memory.take(), ..Default::default() };
+        }
+        self.take_away()
+    }
+
     fn layouts(&self) -> Vec<u64> {
         self.layouts_of(Depth::Eight)
     }
@@ -213,8 +221,16 @@ impl VideoSurface for Video {
 
 impl Drop for Video {
     fn drop(&mut self) {
-        if self.on.get().is_some()
-            && let Some(p) = self.platform.upgrade()
+        self.take_away()
+    }
+}
+
+impl Video {
+    /// Has nothing drawn for it, if its GPU is still there.
+    fn take_away(&self) {
+        if let Some(p) = self.platform.upgrade()
+            && p.draw.has_gpu()
+            && self.on.get() == Some(p.draw.times_lost())
             && let Err(e) = p.set_external(self.id, None)
         {
             p.complain(&e);

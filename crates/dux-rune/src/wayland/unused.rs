@@ -37,7 +37,7 @@ impl RunePlatform {
             let soon = now.duration_since(since) < WORTH;
             u.calm.set(if soon { (u.calm.get() * 4).min(RESTLESS) } else { CALM });
         }
-        if !self.windows().iter().all(|w| w.needs_no_gpu()) {
+        if !self.needs_no_gpu() {
             u.at.set(None);
             return None;
         }
@@ -52,15 +52,19 @@ impl RunePlatform {
         None
     }
 
+    /// A video that is paused has its picture nowhere else, and it can be wanted again in a window that is hidden now.
+    fn needs_no_gpu(&self) -> bool {
+        self.windows().iter().all(|w| w.needs_no_gpu()) && !self.draw.has_pictures_to_lose()
+    }
+
     /// Lets go of the GPU if all windows can do without it, until something is to be drawn.
     #[doc(hidden)]
     pub fn let_gpu_go(&self) -> bool {
-        let windows = self.windows();
-        let can = windows.iter().all(|w| w.needs_no_gpu());
+        let can = self.needs_no_gpu();
         if can {
             self.desk.captures.forget_exporter();
             self.draw.let_go();
-            windows.iter().for_each(|w| w.outlives_the_gpu(self.draw.times_lost()));
+            self.windows().iter().for_each(|w| w.outlives_the_gpu(self.draw.times_lost()));
         }
         can
     }

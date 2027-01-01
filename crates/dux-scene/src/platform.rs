@@ -235,6 +235,8 @@ pub trait VideoSurface {
     ///
     /// On Linux it is a [`Dmabuf`], or what [`VideoMemory::fill`] gave.
     fn show(&self, picture: Box<dyn Any>) -> bool;
+    /// Nothing shows the picture any more, until the next comes.
+    fn clear(&self) {}
     /// The modifiers of a [`Dmabuf`] in NV12 that can be drawn, for the decoder to choose from. Waits for the GPU to be ready.
     /// Empty where pictures can only come as [`Pixels`].
     #[cfg(target_os = "linux")]

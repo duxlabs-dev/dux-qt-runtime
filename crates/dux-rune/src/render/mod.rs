@@ -252,6 +252,11 @@ impl Painter {
         &self.parts.images.external_used
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn has_pictures_to_lose(&self) -> bool {
+        self.parts.images.has_pictures_to_lose()
+    }
+
     /// Those of other processes of which the last paint leaves something to see.
     #[cfg(target_os = "linux")]
     pub(crate) fn external_shown(&self) -> &[u64] {

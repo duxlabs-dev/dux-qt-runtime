@@ -20,11 +20,13 @@ pub(super) struct Video {
     platform: Weak<RunePlatform>,
     surface: NativeSurface,
     shown: Cell<u64>,
+    /// Whether what it is drawn with is there.
+    on: Cell<bool>,
 }
 
 impl Video {
     pub fn new(id: u64, platform: Weak<RunePlatform>) -> Self {
-        Self { id, platform, surface: NativeSurface::new(), shown: Cell::new(0) }
+        Self { id, platform, surface: NativeSurface::new(), shown: Cell::new(0), on: Cell::new(false) }
     }
 }
 
@@ -57,22 +59,28 @@ impl VideoSurface for Video {
             return false;
         }
         self.shown.set(number);
-        if number == 1 {
-            return p.set_external(self.id, Some(ExternalFrame::Surface(self.surface.clone()))).is_ok();
+        if !self.on.get() {
+            self.on.set(p.set_external(self.id, Some(ExternalFrame::Surface(self.surface.clone()))).is_ok());
+            return self.on.get();
         }
         p.external_changed(self.id);
         true
     }
-}
 
-impl Drop for Video {
-    fn drop(&mut self) {
-        if self.shown.get() > 0
+    fn clear(&self) {
+        self.surface.clear();
+        if self.on.take()
             && let Some(p) = self.platform.upgrade()
             && let Err(e) = p.set_external(self.id, None)
         {
             p.complain(&e);
         }
+    }
+}
+
+impl Drop for Video {
+    fn drop(&mut self) {
+        self.clear()
     }
 }
 
