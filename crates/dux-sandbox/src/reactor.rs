@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io;
 use std::mem::MaybeUninit;
-use std::ops::{Deref, DerefMut};
+use std::ops::{Bound, Deref, DerefMut};
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -104,6 +104,8 @@ pub struct Reactor {
     round: BTreeMap<u32, VecDeque<(Key, Found)>>,
     /// Of files in `round`, so that each is in there once: readable, writable, gone.
     ready: HashMap<Key, [bool; 3]>,
+    /// Those in `round` for having asked, also once each.
+    asked: BTreeSet<Key>,
     /// Whose turn was the last.
     turn: u32,
     turns: u32,
@@ -124,7 +126,14 @@ impl Reactor {
             last: Cell::new(TOLD),
             post,
         };
-        Ok(Self { shared: Rc::new(shared), round: BTreeMap::new(), ready: HashMap::new(), turn: 0, turns: 0 })
+        Ok(Self {
+            shared: Rc::new(shared),
+            round: BTreeMap::new(),
+            ready: HashMap::new(),
+            asked: BTreeSet::new(),
+            turn: 0,
+            turns: 0,
+        })
     }
 
     pub fn scope(&self, owner: Owner) -> Scope {
@@ -139,6 +148,9 @@ impl Reactor {
             }
             let Some((key, found)) = self.pop() else { continue };
             let ready = if let Found::Ready = found { self.ready.remove(&key) } else { None };
+            if let Found::Again = found {
+                self.asked.remove(&key);
+            }
             let Some((owner, interest)) = self.shared.entries.borrow().get(&key).copied() else { continue };
             let what = match found {
                 Found::Ready => {
@@ -161,7 +173,11 @@ impl Reactor {
     }
 
     fn pop(&mut self) -> Option<(Key, Found)> {
-        let next = self.round.range(self.turn.saturating_add(1)..).next().or_else(|| self.round.first_key_value());
+        let next = self
+            .round
+            .range((Bound::Excluded(self.turn), Bound::Unbounded))
+            .next()
+            .or_else(|| self.round.first_key_value());
         self.turn = *next?.0;
         self.turns += 1;
         let list = self.round.get_mut(&self.turn)?;
@@ -228,7 +244,9 @@ impl Reactor {
         }
         let again = std::mem::take(&mut *shared.again.borrow_mut());
         for key in again {
-            self.push(key, Found::Again);
+            if self.asked.insert(key) && !self.push(key, Found::Again) {
+                self.asked.remove(&key);
+            }
         }
         Ok(())
     }
@@ -434,7 +452,8 @@ mod tests {
     #[test]
     fn a_busy_worker_leaves_the_others_their_turn() {
         let mut reactor = Reactor::new().unwrap();
-        let _many = streams(&reactor.scope(ONE), 30);
+        // The last of all numbers, after which the first has its turn.
+        let _many = streams(&reactor.scope(Owner { worker: u32::MAX, part: 0 }), 30);
         let _one = streams(&reactor.scope(TWO), 1);
         let turns: Vec<_> = (0..60).map(|_| reactor.wait().unwrap().owner.worker).collect();
         assert!(turns.chunks(TURNS as usize + 2).all(|few| few.contains(&2)), "{turns:?}");

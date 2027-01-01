@@ -149,7 +149,8 @@ impl Channel {
         }
         let message = parse(body).ok_or(Closed::Broken("a message that is none"))?;
         self.from += 4 + length;
-        if self.from == self.received.len() {
+        let large = self.received.capacity() > 2 * CHUNK && self.received.len() - self.from < CHUNK;
+        if large || self.from == self.received.len() {
             self.compact();
         }
         self.ask_for_turn();
