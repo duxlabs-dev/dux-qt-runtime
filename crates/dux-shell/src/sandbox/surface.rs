@@ -210,11 +210,21 @@ pub(super) fn is_showing(o: &Obj) -> bool {
     let is_shown = scene::of(o).is_some_and(|s| s.is_visible()) && o.flag(i::VISIBLE);
     is_shown && bound(o).is_none_or(|(s, w)| w.kind != Kind::Layer || !s.hidden.get())
 }
-/// The item shows now, or doesn't any more. The popups of its window may have waited for that.
+/// The item shows now, or doesn't any more. The size and the popups of its window may have waited for that.
 pub(super) fn showing_changed(o: &Obj) {
-    if let Some((s, w)) = bound(o).filter(|_| is_showing(o)) {
-        popups::open_all(o, &s, &w)
+    let Some((s, w)) = bound(o) else { return };
+    if !is_showing(o) {
+        return s.pass_size_on(&w, o);
     }
+    if w.kind == Kind::Toplevel {
+        ask_for_size(o)
+    }
+    popups::open_all(o, &s, &w)
+}
+/// It is seen, and its window is to be as large as it is.
+pub(super) fn fills(o: &Obj) -> bool {
+    let (width, height) = own_size(o);
+    o.flag(own::FILL) && is_showing(o) && width > 0 && height > 0
 }
 /// What the item shows of its window.
 pub(super) fn shown_size(o: &Obj) -> (i32, i32) {
@@ -237,6 +247,8 @@ pub(super) fn ask_for_size(o: &Obj) {
                 s.order_window(WindowOrder::LayerSize { window: w.key, size });
             }
         }
+        // While nobody sees it, it isn't drawn for every size on the way to the one it shows with.
+        Kind::Toplevel if o.flag(own::FILL) && !fills(o) && s.has_size(&w) => s.pass_size_on(&w, o),
         Kind::Toplevel if o.flag(own::FILL) => s.set_size(&w, o, size),
         Kind::Toplevel => s.release_size(&w, o),
         Kind::Popup(_) => {}

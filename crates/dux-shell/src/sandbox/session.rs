@@ -510,6 +510,18 @@ impl Session {
         w.sized_by.replace(by.downgrade());
         self.request(w, Some(size));
     }
+    /// Whether an item that is still there has given the window a size.
+    pub fn has_size(&self, w: &Window) -> bool {
+        w.requested.get().flatten().is_some() && w.sized_by.borrow().upgrade().is_some()
+    }
+    /// The item is out of sight, so one that isn't decides.
+    pub fn pass_size_on(&self, w: &Window, by: &Obj) {
+        if w.sized_by.borrow().is(by)
+            && let Some(other) = w.surface.viewers().iter().find(|v| *v != by && surface::fills(v))
+        {
+            surface::ask_for_size(other)
+        }
+    }
     pub fn release_size(&self, w: &Window, by: &Obj) {
         if !w.sized_by.borrow().is(by) {
             return;

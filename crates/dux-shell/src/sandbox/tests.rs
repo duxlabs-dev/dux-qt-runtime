@@ -651,12 +651,54 @@ fn a_window_is_as_large_as_the_item_that_fills_with_it() {
     assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: Some((200, 90)) })"]);
     set(&surface, "width", 210);
     assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: Some((210, 90)) })"]);
+    // Hidden, it waits with all but the last.
+    set(&surface, "visible", false);
+    (220..260).for_each(|width| set(&surface, "width", width));
+    assert!(sizes().is_empty());
+    set(&surface, "visible", true);
+    assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: Some((259, 90)) })"]);
     set(&surface, "fill", false);
     assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: None })"]);
     // The worker waits for an answer with a window that nothing here shows, too.
     stage.windows([toplevel(2, "nobody's"), toplevel(3, "other")]);
     let free = [2, 3].map(|n| format!("Window(Resize {{ window: Key({n}), size: None }})"));
     assert_eq!(sizes(), free);
+}
+
+#[test]
+fn a_window_in_two_items_is_as_large_as_one_that_shows() {
+    let stage = shown();
+    let item = |name: &str| stage.root.get_named(name).unwrap().as_object().unwrap();
+    let (one, two) = (item("surface"), item("other"));
+    for (item, width) in [(&one, 200), (&two, 400)] {
+        set(item, "width", width);
+        set(item, "height", 90);
+        set(item, "name", "main");
+        set(item, "fill", true);
+    }
+    stage.windows([toplevel(1, "main")]);
+    let last = || {
+        let told = stage.told().into_iter().rfind(|o| o.contains("Resize"));
+        told.map(|o| o.split_once("size: ").unwrap().1.to_owned())
+    };
+    last();
+    set(&two, "visible", false);
+    assert_eq!(last().unwrap(), "Some((200, 90)) })");
+    set(&two, "width", 0);
+    set(&two, "visible", true);
+    assert_eq!(last(), None);
+    set(&two, "width", 400);
+    assert_eq!(last().unwrap(), "Some((400, 90)) })");
+    set(&two, "width", 0);
+    assert_eq!(last().unwrap(), "Some((200, 90)) })");
+    set(&two, "width", 400);
+    assert_eq!(last().unwrap(), "Some((400, 90)) })");
+    set(&one, "visible", false);
+    assert_eq!(last(), None);
+    // The one that is left decides, though nobody sees it yet.
+    two.destroy_later();
+    stage.turn();
+    assert_eq!(last().unwrap(), "Some((200, 90)) })");
 }
 
 #[test]
