@@ -34,10 +34,6 @@ pub fn main() -> i32 {
     if arguments.get(1).is_some_and(|argument| argument == library::ARGUMENT) {
         return library::run(&arguments[2..]);
     }
-    if let Some(reason) = unavailable() {
-        println!("Skipped, as no worker can be confined here: {reason}");
-        return 0;
-    }
     let tests: [(&str, fn()); 12] = [
         ("a_worker_and_the_shell_exchange_messages_and_calls", exchange),
         ("a_plugin_reaches_only_what_it_was_given", confined),
@@ -52,6 +48,16 @@ pub fn main() -> i32 {
         ("a_plugin_reaches_the_hosts_it_may_over_https_and_no_other", https),
         ("nothing_of_a_worker_is_left_once_the_shell_lets_it_go", ends),
     ];
+    // As cargo-nextest asks for them, which then starts this once for each.
+    if arguments.iter().any(|argument| argument == "--list") {
+        let all = if arguments.iter().any(|argument| argument == "--ignored") { &[][..] } else { &tests };
+        all.iter().for_each(|(name, _)| println!("{name}: test"));
+        return 0;
+    }
+    if let Some(reason) = unavailable() {
+        println!("Skipped, as no worker can be confined here: {reason}");
+        return 0;
+    }
     let wanted = arguments.get(1).filter(|argument| !argument.starts_with('-'));
     for (name, test) in tests {
         if wanted.is_none_or(|wanted| name.contains(wanted.as_str())) {

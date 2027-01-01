@@ -8,6 +8,8 @@ use dux_sandbox::confine::{Confinement, SUPPORTED, confine_files, confine_syscal
 
 #[path = "calls.rs"]
 mod calls;
+#[path = "../../../dux-rune/tests/common/listed.rs"]
+mod listed;
 
 const ARGUMENT: &str = "--confined";
 
@@ -15,6 +17,9 @@ pub fn main() -> i32 {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).is_some_and(|argument| argument == ARGUMENT) {
         return confined(Path::new(&arguments[2]), &arguments[3..]);
+    }
+    if listed::listed("confine") {
+        return 0;
     }
     if !SUPPORTED {
         println!("Skipped, as there is no filter for this architecture");

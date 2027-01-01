@@ -8,10 +8,18 @@ fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed=program");
     println!("cargo::rerun-if-env-changed=DUX_WORKER_PROGRAM");
+    println!("cargo::rerun-if-env-changed=RUSTC_WORKSPACE_WRAPPER");
     if var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux") {
         return;
     }
     let out = Path::new(&var_os("OUT_DIR").unwrap()).join("dux-qt-worker");
+    // Clippy looks at it as at any other program, and runs where there is no linker for the system.
+    if var_os("RUSTC_WORKSPACE_WRAPPER")
+        .is_some_and(|w| Path::new(&w).file_stem().is_some_and(|w| w == "clippy-driver"))
+    {
+        std::fs::write(&out, "").unwrap();
+        return;
+    }
     if let Some(built) = var_os("DUX_WORKER_PROGRAM") {
         println!("cargo::rerun-if-changed={}", Path::new(&built).display());
         std::fs::copy(&built, &out).unwrap_or_else(|e| panic!("DUX_WORKER_PROGRAM, {}: {e}", built.display()));
