@@ -143,7 +143,7 @@ pub fn connection() -> Option<&'static Connection> {
     CONNECTION.get()
 }
 
-/// How long the worker, which is about to end, waits for its last words to be taken.
+/// How long the worker, which is about to end, waits for the shell to take what it has sent.
 const LAST_WORDS: Duration = Duration::from_secs(1);
 
 impl Connection {
@@ -167,13 +167,14 @@ impl Connection {
         self.far.take()
     }
 
-    /// With [`Request::Failed`] it returns once the shell has it, as the process ends after that.
+    /// Never waits. If the shell leaves too much of it, the connection is closed.
     pub fn send(&self, request: Request) {
-        let last = matches!(request, Request::Failed(_));
         self.far.send(request);
-        if last {
-            self.far.wait_until_sent(LAST_WORDS);
-        }
+    }
+
+    /// For the end of the process: returns once the shell has all that was sent, or after a second.
+    pub fn finish(&self) {
+        self.far.wait_until_sent(LAST_WORDS);
     }
 
     /// Whether the shell is asked to run this command, and not the sandbox.

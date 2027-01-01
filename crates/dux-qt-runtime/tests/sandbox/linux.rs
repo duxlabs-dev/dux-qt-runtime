@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use dux_qt_runtime::App;
 use dux_sandbox::host::{Event, Order, SpawnOptions, Start, Worker};
 use dux_sandbox::launch::{LaunchRequest, WORKER_ARGUMENT, unavailable};
-use dux_sandbox::window::{Frame, Memory, WindowEvent};
+use dux_sandbox::window::{Frame, Memory, WindowEvent, WindowOrder};
 use dux_sandbox::worker::{Notice, Request, connection, next_call};
 use serde_json::{Value, json};
 
@@ -36,12 +36,14 @@ pub fn main() -> i32 {
         println!("Skipped, as no worker can be confined here: {reason}");
         return 0;
     }
-    let tests: [(&str, fn()); 9] = [
+    let tests: [(&str, fn()); 11] = [
         ("a_worker_and_the_shell_exchange_messages_and_calls", exchange),
         ("a_plugin_reaches_only_what_it_was_given", confined),
         ("a_plugin_runs_programs_of_the_shell_only_through_it", programs),
         ("a_window_of_a_plugin_is_shown_by_the_shell", window),
         ("a_config_that_does_not_load_says_why", broken),
+        ("what_a_plugin_says_just_before_it_quits_arrives", quits),
+        ("a_plugin_can_be_restarted_again_and_again", restarts),
         ("a_shell_that_opens_the_library_has_workers", opened),
         ("a_worker_that_floods_the_shell_keeps_no_other_from_its_answers", floods),
         ("a_plugin_reaches_the_hosts_it_may_over_https_and_no_other", https),
@@ -68,14 +70,18 @@ fn answer() {
                     shell.send(Request::Call { call: next_call(), name, arguments: json!({ "of": shell.context() }) });
                 }
                 Notice::Message { name, .. } if name == "flood" => {
-                    std::thread::spawn(move || {
+                    std::thread::spawn(move || -> ! {
                         loop {
-                            shell.send(Request::Message { name: "flood".into(), data: json!("x".repeat(1000)) });
+                            for _ in 0..100 {
+                                shell.send(Request::Message { name: "flood".into(), data: json!("x".repeat(1000)) });
+                            }
+                            // With more than the shell takes, the worker would end the connection itself.
+                            shell.finish();
                         }
                     });
                 }
                 Notice::Message { name, .. } if name == "print" => {
-                    std::thread::spawn(|| {
+                    std::thread::spawn(|| -> ! {
                         loop {
                             println!("{}", "x".repeat(1000));
                         }
@@ -171,6 +177,12 @@ Scope {
             assert!(self.woken.recv_timeout(left).is_ok(), "nothing came: {:#?}", self.events);
             loop {
                 let taken = self.worker.as_ref().unwrap().take();
+                for event in &taken.events {
+                    // As for a window that no item shows.
+                    if let Event::Window(WindowEvent::Toplevel { window, .. }) = event {
+                        self.order(Order::Window(WindowOrder::Resize { window: *window, size: None }));
+                    }
+                }
                 self.events.extend(taken.events);
                 if !taken.more {
                     break;
@@ -428,6 +440,54 @@ fn broken() {
         _ => None,
     });
     assert!(code != 0 && error.contains("nothing"), "{code} {error}");
+}
+
+fn quits() {
+    let qml = r#"
+import Quickshell
+import Quickshell.Sandbox
+Scope {
+    Component.onCompleted: {
+        for (let i = 0; i < 500; i++) SandboxHost.send("number", i);
+        Qt.callLater(() => Qt.exit(7));
+    }
+}"#;
+    let mut plugin = Plugin::start(qml, "", |_, _| {});
+    for number in 0..500 {
+        assert_eq!(plugin.message("number"), json!(number));
+    }
+    let end = plugin.until(|event| match event {
+        Event::Ended { code, error } => Some((*code, error.clone())),
+        _ => None,
+    });
+    assert_eq!(end, (7, "the worker exited with code 7".into()));
+}
+
+fn restarts() {
+    let start = || {
+        let mut plugin = Plugin::start("import Quickshell\nScope {}", "", |_, _| {});
+        plugin.ready();
+    };
+    (0..3).for_each(|_| start());
+    let settled = |wanted: [usize; 3]| {
+        let end = Instant::now() + LONG;
+        loop {
+            let [files, threads, processes, memory] = left();
+            if [files, threads, processes] == wanted {
+                return memory;
+            }
+            assert!(Instant::now() < end, "{files} files, {threads} threads and {processes} processes are left");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    std::thread::sleep(Duration::from_secs(1));
+    let [files, threads, processes, _] = left();
+    println!("{:?}", left());
+    let before = settled([files, threads, processes]);
+    let at = Instant::now();
+    (0..50).for_each(|_| start());
+    let after = settled([files, threads, processes]);
+    println!("{:?} {before} {after}", at.elapsed());
 }
 
 fn ends() {

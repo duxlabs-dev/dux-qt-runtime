@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::hash::{DefaultHasher, Hasher};
 use std::io::Read;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
@@ -382,19 +383,23 @@ fn software_driver(dirs: &[PathBuf]) -> Option<PathBuf> {
     })
 }
 
-/// The script that is shown in the place of each host program, one for all workers of the user. `None` if there is no
-/// place for one that can be executed.
+/// The script that is shown in the place of each host program, one for all workers of the user. Named by what is in it, so
+/// that another version of the shell never replaces it with its own. `None` if there is no place for one that can be
+/// executed.
 fn stand_in_script() -> Option<PathBuf> {
     let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
     if !is_clean(&dir) {
         return None;
     }
-    let file = dir.join("dux-sandbox-program");
     let text = format!("#!{HOST_PROGRAMS_RUN}\n");
+    let mut hash = DefaultHasher::new();
+    hash.write(text.as_bytes());
+    let name = format!("dux-sandbox-program-{:016x}", hash.finish());
+    let file = dir.join(&name);
     if !file.symlink_metadata().is_ok_and(|info| info.is_file() && info.mode() & 0o777 == 0o500)
         || fs::read(&file).ok()? != text.as_bytes()
     {
-        let new = dir.join(format!("dux-sandbox-program.{}", std::process::id()));
+        let new = dir.join(format!("{name}.{}", std::process::id()));
         let _ = fs::remove_file(&new);
         let made = fs::write(&new, text)
             .and_then(|()| fs::set_permissions(&new, fs::Permissions::from_mode(0o500)))

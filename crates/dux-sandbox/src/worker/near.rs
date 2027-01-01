@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use super::{Notice, ProcessOrder, ProcessReport, ProcessRequest, Request};
-use crate::channel::{Channel, Closed, Message, Stream};
+use crate::channel::{Channel, Closed, MAX_QUEUED, Message, Stream};
 use crate::host::{RemoteTarget, Wake};
 use crate::process::Finished;
 use crate::proxy::ProxyRelay;
@@ -27,15 +27,50 @@ const MAX_TO_TAKE: usize = 1 << 20;
 /// Of input for a program, in one message.
 const PIECE: usize = 256 << 10;
 const STACK: usize = 512 << 10;
+/// Of requests that are sent at once.
+const TURN_REQUESTS: usize = 64;
+/// With more than this to take, the shell is given no more.
+const MAX_QUEUED_AT_ONCE: usize = 1 << 20;
+/// What one in a map takes besides its text.
+const ENTRY: usize = 64;
+const TOO_LONG: &str = "there is too much in it";
 
 /// What others have of the thread.
 pub struct Far {
     pub context: Arc<Mutex<Map<String, Value>>>,
     inbox: Arc<Mutex<Inbox>>,
-    requests: Arc<Mutex<VecDeque<Request>>>,
-    /// Set once the last words are on their way.
-    sent: Arc<(Mutex<bool>, Condvar)>,
+    outgoing: Arc<Outgoing>,
     teller: Teller,
+}
+
+/// What the thread has yet to send.
+#[derive(Default)]
+struct Outgoing {
+    state: Mutex<Requests>,
+    /// Told when nothing is left.
+    sent: Condvar,
+}
+
+#[derive(Default)]
+struct Requests {
+    /// With about what each takes in memory.
+    list: VecDeque<(Request, usize)>,
+    bytes: usize,
+    /// Some of it waits in the channel.
+    queued: bool,
+    /// Nothing is sent any more: the connection is gone, or too much waited for it and the thread is to close it.
+    over: bool,
+}
+
+impl Requests {
+    fn is_sent(&self) -> bool {
+        self.list.is_empty() && !self.queued
+    }
+
+    fn close(&mut self) {
+        (self.over, self.queued, self.bytes) = (true, false, 0);
+        self.list = VecDeque::new();
+    }
 }
 
 #[derive(Default)]
@@ -75,14 +110,62 @@ impl Far {
     }
 
     pub fn send(&self, request: Request) {
-        lock(&self.requests).push_back(request);
+        let bytes = weight(&request);
+        let mut state = lock(&self.outgoing.state);
+        if state.over {
+            return;
+        }
+        state.bytes += bytes;
+        state.list.push_back((request, bytes));
+        // One alone is for the channel to refuse.
+        if state.bytes > MAX_QUEUED && state.list.len() > 1 {
+            state.close();
+        }
+        drop(state);
         self.teller.tell();
     }
 
+    /// Or the connection is gone.
     pub fn wait_until_sent(&self, longest: Duration) {
-        let (sent, changed) = &*self.sent;
-        drop(changed.wait_timeout_while(lock(sent), longest, |sent| !*sent));
+        let state = lock(&self.outgoing.state);
+        drop(self.outgoing.sent.wait_timeout_while(state, longest, |state| !state.is_sent()));
     }
+}
+
+/// About what a request takes in memory.
+fn weight(request: &Request) -> usize {
+    let texts = |texts: &[String]| texts.iter().map(|text| size_of::<String>() + text.len()).sum::<usize>();
+    let more = match request {
+        Request::Call { name, arguments, .. } => name.len() + weight_of(arguments),
+        Request::Message { name, data } => name.len() + weight_of(data),
+        Request::Process { request, .. } => {
+            let environment = request.environment.iter();
+            let environment =
+                environment.map(|(name, value)| ENTRY + name.len() + value.as_ref().map_or(0, String::len));
+            texts(&request.command)
+                + texts(&request.callers)
+                + request.working_directory.len()
+                + environment.sum::<usize>()
+        }
+        Request::ToProcess { order: ProcessOrder::Write(bytes), .. } => bytes.len(),
+        Request::Targets(targets) => {
+            let functions = targets.iter().flat_map(|target| &target.functions);
+            functions.map(|function| ENTRY * (1 + function.arguments.len())).sum::<usize>() + ENTRY * targets.len()
+        }
+        Request::Failed(error) => error.len(),
+        Request::ToProcess { .. } | Request::Stopped { .. } | Request::Ready => 0,
+    };
+    size_of::<(Request, usize)>() + more
+}
+
+fn weight_of(value: &Value) -> usize {
+    let more = match value {
+        Value::String(text) => text.len(),
+        Value::Array(list) => list.iter().map(weight_of).sum(),
+        Value::Object(object) => object.iter().map(|(name, value)| ENTRY + name.len() + weight_of(value)).sum(),
+        _ => 0,
+    };
+    size_of::<Value>() + more
 }
 
 /// Who asked for a program.
@@ -103,10 +186,7 @@ struct Near {
     programs: HashMap<u64, Asker>,
     context: Arc<Mutex<Map<String, Value>>>,
     inbox: Arc<Mutex<Inbox>>,
-    requests: Arc<Mutex<VecDeque<Request>>>,
-    sent: Arc<(Mutex<bool>, Condvar)>,
-    /// The worker has said its last words.
-    last: bool,
+    outgoing: Arc<Outgoing>,
 }
 
 /// `scripts` is whether those in the sandbox can start programs that the shell runs.
@@ -117,11 +197,11 @@ pub fn start(
     proxy: Option<(TcpListener, OwnedFd)>,
 ) -> io::Result<Far> {
     let context = Arc::new(Mutex::new(context));
-    let (inbox, requests, sent) = (Arc::default(), Arc::default(), Arc::default());
+    let (inbox, outgoing) = (Arc::default(), Arc::default());
     let (tell, told) = mpsc::channel();
-    let shared = (Arc::clone(&context), Arc::clone(&inbox), Arc::clone(&requests), Arc::clone(&sent));
+    let shared = (Arc::clone(&context), Arc::clone(&inbox), Arc::clone(&outgoing));
     let run = move || {
-        let (context, inbox, requests, sent) = shared;
+        let (context, inbox, outgoing) = shared;
         let made = Reactor::new().and_then(|reactor| {
             let scope = |part| reactor.scope(Owner { worker: 1, part });
             let near = Near {
@@ -132,9 +212,7 @@ pub fn start(
                 programs: HashMap::new(),
                 context,
                 inbox,
-                requests,
-                sent,
-                last: false,
+                outgoing,
             };
             Ok((reactor, near))
         });
@@ -148,7 +226,7 @@ pub fn start(
     };
     std::thread::Builder::new().name("shell".into()).stack_size(STACK).spawn(run)?;
     let teller = told.recv().unwrap_or_else(|_| Err(io::ErrorKind::Other.into()))?;
-    Ok(Far { context, inbox, requests, sent, teller })
+    Ok(Far { context, inbox, outgoing, teller })
 }
 
 fn message(value: Value) -> Message {
@@ -167,8 +245,6 @@ impl Near {
                     if let Some(channel) = &mut self.channel {
                         let _ = channel.hold(lock(&self.inbox).held);
                     }
-                    let requests = std::mem::take(&mut *lock(&self.requests));
-                    requests.into_iter().for_each(|request| self.request(request));
                 }
                 CONTROL => self.channel_ready(happened.what),
                 RELAY => self.with_relay(|relay, events| relay.happened(happened.key, happened.what, events)),
@@ -178,10 +254,34 @@ impl Near {
                     }
                 }
             }
-            if self.last && self.channel.as_ref().is_none_or(|channel| channel.queued() == 0) {
-                *lock(&self.sent.0) = true;
-                self.sent.1.notify_all();
+            self.requests();
+        }
+    }
+
+    /// Sends some of what there is, unless the shell has yet to take what was sent before.
+    fn requests(&mut self) {
+        let waits = |channel: &Option<Channel>| channel.as_ref().map_or(0, Channel::queued);
+        for _ in 0..TURN_REQUESTS {
+            let mut state = lock(&self.outgoing.state);
+            if state.over && self.channel.is_some() {
+                drop(state);
+                return self.lost(Closed::Broken("the shell doesn't take what is sent to it"));
             }
+            let next = if waits(&self.channel) < MAX_QUEUED_AT_ONCE { state.list.pop_front() } else { None };
+            let Some((request, bytes)) = next else { break };
+            state.bytes -= bytes;
+            // Before this one isn't in the list any more, or somebody would take it for sent.
+            state.queued = true;
+            drop(state);
+            self.request(request);
+        }
+        let queued = waits(&self.channel);
+        let mut state = lock(&self.outgoing.state);
+        state.queued = queued > 0;
+        if state.is_sent() {
+            self.outgoing.sent.notify_all();
+        } else if queued < MAX_QUEUED_AT_ONCE && !state.list.is_empty() {
+            self.listener.teller().tell();
         }
     }
 
@@ -219,37 +319,48 @@ impl Near {
         self.channel = None;
         self.relay = None;
         self.proxy = None;
+        lock(&self.outgoing.state).close();
+        self.outgoing.sent.notify_all();
         self.notify(Notice::Closed, 0);
     }
 
-    fn send(&mut self, message: &Message) {
-        let Some(channel) = &mut self.channel else { return };
-        if let Err(closed) = channel.send(message) {
-            self.lost(closed);
+    /// False for one that is too long.
+    fn send(&mut self, message: &Message) -> bool {
+        let Some(channel) = &mut self.channel else { return true };
+        match channel.send(message) {
+            Ok(sent) => sent,
+            Err(closed) => {
+                self.lost(closed);
+                true
+            }
+        }
+    }
+
+    fn tell(&mut self, value: Value) {
+        if !self.send(&message(value)) {
+            eprintln!("A message to the shell is too long and isn't sent");
         }
     }
 
     fn request(&mut self, request: Request) {
         match request {
             Request::Call { call, name, arguments } => {
-                self.send(&message(json!({ "t": "call", "id": call, "name": name, "args": arguments })));
+                if !self.send(&message(json!({ "t": "call", "id": call, "name": name, "args": arguments }))) {
+                    self.notify(Notice::Reply { call, result: Err(TOO_LONG.into()) }, 0);
+                }
             }
             Request::Message { name, data } => {
-                self.send(&message(json!({ "t": "message", "name": name, "data": data })));
+                self.tell(json!({ "t": "message", "name": name, "data": data }));
             }
             Request::Process { call, request } => self.ask(call, request, Asker::Qml),
             Request::ToProcess { call, order } => self.order(call, order),
             Request::Stopped { pid } => self.with_relay(|relay, events| relay.stopped(pid, events)),
             Request::Targets(targets) => {
-                self.send(&message(
-                    json!({ "t": "ipc.targets", "targets": targets.iter().map(target).collect::<Vec<_>>() }),
-                ));
+                let targets: Vec<_> = targets.iter().map(target).collect();
+                self.tell(json!({ "t": "ipc.targets", "targets": targets }));
             }
-            Request::Ready => self.send(&message(json!({ "t": "ready" }))),
-            Request::Failed(error) => {
-                self.send(&message(json!({ "t": "error", "message": error })));
-                self.last = true;
-            }
+            Request::Ready => self.tell(json!({ "t": "ready" })),
+            Request::Failed(error) => self.tell(json!({ "t": "error", "message": error })),
         }
     }
 
@@ -268,7 +379,9 @@ impl Near {
             "files": callers,
             "detached": detached,
         });
-        self.send(&message(json!({ "t": "call", "id": call, "name": "process", "args": arguments })));
+        if !self.send(&message(json!({ "t": "call", "id": call, "name": "process", "args": arguments }))) {
+            self.report(call, ProcessReport::Finished(Err(TOO_LONG.into())), 0);
+        }
     }
 
     fn order(&mut self, call: u64, order: ProcessOrder) {
@@ -279,16 +392,16 @@ impl Near {
                     self.send(&Message::Bytes { call, stream: Stream::Input, bytes: piece.to_vec() });
                 }
             }
-            ProcessOrder::EndInput => self.send(&message(json!({ "t": "proc.eof", "id": call }))),
+            ProcessOrder::EndInput => self.tell(json!({ "t": "proc.eof", "id": call })),
             ProcessOrder::Pause(paused) => {
-                self.send(&message(json!({ "t": "proc.pause", "id": call, "paused": paused })));
+                self.tell(json!({ "t": "proc.pause", "id": call, "paused": paused }));
             }
             ProcessOrder::Signal(signal) => {
-                self.send(&message(json!({ "t": "proc.signal", "id": call, "signal": signal })));
+                self.tell(json!({ "t": "proc.signal", "id": call, "signal": signal }));
             }
             ProcessOrder::Forget => {
                 *asker = Asker::Nobody;
-                self.send(&message(json!({ "t": "proc.forget", "id": call })));
+                self.tell(json!({ "t": "proc.forget", "id": call }));
             }
         }
     }

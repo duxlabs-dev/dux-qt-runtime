@@ -1,5 +1,7 @@
 //! A worker that a shell has started for QML it doesn't trust. See `dux-sandbox`.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use dux_services::log::{Category, DEFAULT, Level};
 
 #[cfg(target_os = "linux")]
@@ -41,15 +43,19 @@ pub fn run(app: crate::App, arguments: &[String]) -> i32 {
     let config_path = worker.config().entry.clone();
     let code =
         crate::app::launch(LaunchRequest { config_path, debug_port: None, logger, daemon: None }, &env, app.types());
-    if code != 0 {
-        // Unless it has said why.
+    if code != 0 && !SAID.load(Ordering::Relaxed) {
         failed("The sandboxed config could not start.");
     }
+    worker.finish();
     code
 }
 
+/// The shell knows whether the QML was loaded, or why not.
+static SAID: AtomicBool = AtomicBool::new(false);
+
 /// Its QML is loaded.
 pub fn ready() {
+    SAID.store(true, Ordering::Relaxed);
     #[cfg(target_os = "linux")]
     if let Some(worker) = dux_sandbox::worker::connection() {
         worker.send(dux_sandbox::worker::Request::Ready);
@@ -58,6 +64,7 @@ pub fn ready() {
 
 /// It isn't, and won't be.
 pub fn failed(_reason: &str) {
+    SAID.store(true, Ordering::Relaxed);
     #[cfg(target_os = "linux")]
     if let Some(worker) = dux_sandbox::worker::connection() {
         worker.send(dux_sandbox::worker::Request::Failed(_reason.to_owned()));

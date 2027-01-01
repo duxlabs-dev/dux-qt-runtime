@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use crate::host::{Event, Taken};
-use crate::window::{Content, Frame, Key, Memory, WindowEvent};
+use crate::window::{Area, Content, Frame, Key, Memory, WindowEvent};
 
 /// With more than this nothing is read from the worker until half of it was taken.
 const MAX_EVENTS: usize = 1024;
@@ -73,7 +73,7 @@ impl Outbox {
             _ => {}
         }
         // Each takes some memory, however little is in it.
-        let bytes = bytes + 64;
+        let bytes = bytes + size_of::<(Event, usize)>();
         self.bytes += bytes;
         self.events.insert(self.last, (event, bytes));
         (!std::mem::replace(&mut self.woken, true), replaced)
@@ -88,10 +88,14 @@ impl Outbox {
     /// Also says whether the worker has waited and can go on.
     pub fn take(&mut self) -> (Taken, bool) {
         let (mut taken, mut bytes) = (Taken::default(), 0);
-        while taken.events.len() < TURN_EVENTS && bytes < TURN_BYTES {
-            let Some((_, (event, size))) = self.events.pop_first() else { break };
+        while let Some(next) = self.events.first_entry() {
+            let size = next.get().1;
+            // A large one comes alone.
+            if !taken.events.is_empty() && (taken.events.len() >= TURN_EVENTS || bytes + size > TURN_BYTES) {
+                break;
+            }
             bytes += size;
-            taken.events.push(event);
+            taken.events.push(next.remove().0);
         }
         self.bytes -= bytes;
         taken.more = !self.events.is_empty();
@@ -106,6 +110,25 @@ impl Outbox {
         self.closed = true;
         self.bytes = 0;
         std::mem::take(&mut self.events)
+    }
+}
+
+/// What is in one of these, without the pictures, which have a limit of their own.
+pub fn bytes(event: &WindowEvent) -> usize {
+    let areas = |areas: Option<&Arc<[Area]>>| areas.map_or(0, |areas| size_of_val(&**areas));
+    match event {
+        WindowEvent::Toplevel { title, .. } | WindowEvent::Title { title, .. } => title.len(),
+        WindowEvent::Layer { layer, .. } | WindowEvent::LayerChanged { layer, .. } => {
+            layer.namespace.len() + layer.screen.as_ref().map_or(0, String::len)
+        }
+        WindowEvent::Content { content, .. } => {
+            let damage = match content.frame.as_ref().map(|frame| &frame.memory) {
+                Some(Memory::Pixels { damage, .. }) => damage.as_ref(),
+                _ => None,
+            };
+            areas(content.input.as_ref()) + areas(damage)
+        }
+        _ => 0,
     }
 }
 
@@ -124,7 +147,7 @@ fn add_up(before: &Content, now: &mut Content) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::window::{Area, Lease, Pixels};
+    use crate::window::{Lease, Pixels};
 
     const WINDOW: Key = Key(1);
     const SURFACE: Key = Key(2);
@@ -152,7 +175,9 @@ mod tests {
     /// What comes out: the commits with the left edges of their damage, and -1 for a window that is mapped or not.
     fn taken(events: impl IntoIterator<Item = Event>) -> Vec<(i64, Option<Vec<i32>>)> {
         let mut outbox = Outbox::default();
-        outbox.push(Event::Window(WindowEvent::Toplevel { window: WINDOW, surface: SURFACE }), 0);
+        let (title, minimum, maximum) = (String::new(), (0, 0), (0, 0));
+        let window = WindowEvent::Toplevel { window: WINDOW, surface: SURFACE, title, minimum, maximum };
+        outbox.push(Event::Window(window), 0);
         events.into_iter().for_each(|event| drop(outbox.push(event, 0)));
         let taken = outbox.take().0.events.into_iter().skip(1);
         taken

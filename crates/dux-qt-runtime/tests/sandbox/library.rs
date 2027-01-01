@@ -6,10 +6,14 @@ use std::path::PathBuf;
 
 pub const ARGUMENT: &str = "--open-library";
 
-/// Where cargo has it, next to the tests or above them.
+/// Where cargo has it: above the tests, or in a folder of its own next to that of the tests. The last that was built.
 pub fn path() -> Option<PathBuf> {
     let program = std::env::current_exe().ok()?;
-    program.ancestors().skip(1).take(6).map(|dir| dir.join("libdux_qt_runtime.so")).find(|path| path.is_file())
+    let above = program.ancestors().skip(1).take(4);
+    let beside = above.clone().skip(1).filter_map(|dir| dir.read_dir().ok()).flatten().flatten();
+    let beside = beside.map(|dir| dir.path().join("out"));
+    let files = above.map(Into::into).chain(beside).map(|dir: PathBuf| dir.join("libdux_qt_runtime.so"));
+    files.filter_map(|file| Some((file.metadata().ok()?.modified().ok()?, file))).max().map(|(_, file)| file)
 }
 
 /// Opens the library that the first argument names, and has it do what the others say.
@@ -19,8 +23,10 @@ pub fn run(arguments: &[String]) -> i32 {
     // SAFETY: the runtime's own library.
     let library = unsafe { libc::dlopen(words[0], libc::RTLD_NOW) };
     if library.is_null() {
-        // SAFETY: there was an error just now, which is a C string until the next call.
-        eprintln!("{:?}", unsafe { CStr::from_ptr(libc::dlerror()) });
+        // SAFETY: there was an error just now.
+        let error = unsafe { libc::dlerror() };
+        // SAFETY: a C string until the next call.
+        eprintln!("{:?}", unsafe { CStr::from_ptr(error) });
         return 1;
     }
     // SAFETY: the library is open, and stays so.
