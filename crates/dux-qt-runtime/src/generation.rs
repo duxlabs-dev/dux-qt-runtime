@@ -359,7 +359,7 @@ impl Generation {
         let io = setup.launch.env.io().clone();
         let mut labs = dux_qt_labs::LabsConfig::new(setup.launch.env.iter(), &setup.cwd);
         labs.watch = Some(Rc::new(move |path, changed| {
-            let watch = io.watch(path, Interest::Contents, changed);
+            let watch = io.watch(path, Interest::Names, changed);
             watch.ok().map(|watch| Box::new(watch) as Box<dyn std::any::Any>)
         }));
         engine.provide(Rc::new(labs));

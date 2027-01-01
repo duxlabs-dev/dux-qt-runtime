@@ -53,6 +53,8 @@ impl Looks {
         if interest.is_none() && !meta.is_dir() {
             return Err(io::ErrorKind::NotADirectory.into());
         }
+        // Nothing tells other attributes from what was written. Qt has only the names then as well.
+        let interest = interest.filter(|interest| *interest != Interest::Names);
         let entries = if meta.is_dir() { entries(path, interest)? } else { BTreeMap::new() };
         let mut seen = self.seen();
         seen.last += 1;
@@ -76,7 +78,7 @@ impl Looks {
     pub fn look(&self) -> Vec<Event> {
         let mut events = Vec::new();
         for (key, file) in &mut self.seen().files {
-            let mut tell = |name, moved| events.push(Event { key: Key(*key), name, moved });
+            let mut tell = |name, moved| events.push(Event { key: Key(*key), name, moved, written: false });
             let Ok(meta) = file.path.metadata() else {
                 tell(None, true);
                 continue;

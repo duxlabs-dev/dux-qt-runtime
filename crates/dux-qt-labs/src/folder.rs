@@ -9,10 +9,12 @@ use dux_services::qt::time::DateTime;
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
 
 class! {
+    /// As in Qt, what is written to a file isn't told, neither to one that is there nor to one that was just made. The
+    /// size of a new file can so stay 0 until something else in the folder changes.
     pub FOLDER_MODEL "FolderListModel":ITEM_MODEL,mod f{
         state: |_|Rc::new(Directory::default());
         props {
@@ -72,6 +74,14 @@ struct Row {
     accessed: Option<SystemTime>,
 }
 impl Row {
+    /// Whether it is about the same file. The text of a path is much faster to compare than its parts.
+    fn is(&self, other: &Self) -> bool {
+        self.path.as_os_str() == other.path.as_os_str()
+    }
+    fn shows_as(&self, other: &Self) -> bool {
+        let values = |r: &Self| (r.dir, r.size, r.modified, r.accessed);
+        values(self) == values(other) && self.is(other)
+    }
     fn parts(&self) -> (&str, &str) {
         self.name.split_once('.').unwrap_or((&self.name, ""))
     }
@@ -91,11 +101,47 @@ impl Row {
         }
     }
 }
+/// What happened to a folder between two looks at it. There are only rows that went, only rows that came, or none.
+#[derive(Default)]
+struct Difference {
+    at: usize,
+    gone: usize,
+    come: usize,
+    /// The first and the last of the other rows that show something else now, as numbers of the new.
+    values: Option<(usize, usize)>,
+}
+impl Difference {
+    /// As in Qt, rows that are as many as before stay, whatever they show now. Qt replaces all when the number differs.
+    /// Here as many as possible stay then too, and with them what views have of them and where they are.
+    fn between(old: &[Row], new: &[Row]) -> Self {
+        let mut all = Self::default();
+        if old.len() != new.len() {
+            let least = old.len().min(new.len());
+            let same = |(a, b): &(&Row, &Row)| a.is(b);
+            let start = old.iter().zip(new).take_while(same).count();
+            let end = old.iter().rev().zip(new.iter().rev()).take(least - start).take_while(same).count();
+            all.at = least - end;
+            all.gone = old.len() - least;
+            all.come = new.len() - least;
+        }
+        let before = old[..all.at].iter().zip(&new[..all.at]).enumerate();
+        let end = all.at + all.come;
+        let after = old[all.at + all.gone..].iter().zip(&new[end..]).enumerate().map(|(i, rows)| (end + i, rows));
+        for (i, (a, b)) in before.chain(after) {
+            if !a.shows_as(b) {
+                all.values = Some((all.values.map_or(i, |(first, _)| first), i));
+            }
+        }
+        all
+    }
+}
 #[derive(Default)]
 struct Directory {
     rows: RefCell<Vec<Row>>,
     watchers: Watchers,
     generation: Cell<u64>,
+    /// The generation of the rows.
+    shown: Cell<u64>,
     scheduled: Cell<bool>,
     folder_changed: Cell<bool>,
 }
@@ -199,6 +245,9 @@ impl Directory {
         if id != self.generation.get() {
             return;
         }
+        if self.shown.replace(id) == id {
+            return self.update(o, id, rows);
+        }
         if *self.rows.borrow() != rows {
             let count = rows.len();
             item_model::before(o, &Change::Reset);
@@ -209,6 +258,50 @@ impl Directory {
         }
         if id == self.generation.get() && self.folder_changed.take() {
             o.announce(FOLDER)
+        }
+        if id == self.generation.get() {
+            o.set(STATUS, 1)
+        }
+    }
+    /// Something else changed the folder. Qt goes through the statuses for that as well, even if no row differs.
+    fn update(&self, o: &Obj, id: u64, rows: Vec<Row>) {
+        // A folder that can't be watched is read every now and then, which is no news.
+        let folders = o.engine().provided::<Folders>();
+        let watched = folders.is_none_or(|f| f.owners.borrow().get(&o.id()).is_some_and(|own| own.watch.is_some()));
+        if !watched && *self.rows.borrow() == rows {
+            return;
+        }
+        o.set(STATUS, 2);
+        if id != self.generation.get() || o.is_destroyed() {
+            return;
+        }
+        let Difference { at, gone, come, values } = Difference::between(&self.rows.borrow(), &rows);
+        let step = |change: Change, make: &mut dyn FnMut(&mut Vec<Row>)| {
+            item_model::before(o, &change);
+            make(&mut self.rows.borrow_mut());
+            o.set_quiet(COUNT, self.count());
+            item_model::after(o, &change);
+            self.watchers.tell(&change);
+        };
+        if gone > 0 {
+            step(Change::Remove { at, count: gone }, &mut |all| drop(all.drain(at..at + gone)));
+        }
+        let mut rows = rows;
+        let mut renew = |all: &mut Vec<Row>| std::mem::swap(all, &mut rows);
+        if come > 0 {
+            step(Change::Insert { at, count: come }, &mut renew);
+        }
+        if let Some((first, last)) = values {
+            let change = Change::Data { at: first, count: last + 1 - first, roles: Vec::new() };
+            // Those that came brought the values of the others along.
+            step(change, &mut |all| {
+                if come == 0 {
+                    renew(all)
+                }
+            });
+        }
+        if gone + come > 0 {
+            o.announce(COUNT)
         }
         if id == self.generation.get() {
             o.set(STATUS, 1)
@@ -352,21 +445,44 @@ struct Scanner {
     tx: Sender<Scanned>,
     wake: Arc<dyn Fn() + Send + Sync>,
     wanted: Mutex<Wanted>,
+    asked: Condvar,
 }
 #[derive(Default)]
 struct Wanted {
     query: Option<Arc<Query>>,
     changed: bool,
     running: bool,
+    /// Changes of the folder wait until then, a new query doesn't. None before the first look for a query.
+    rest: Option<Instant>,
+}
+impl Drop for Owner {
+    fn drop(&mut self) {
+        self.scanner.look(None)
+    }
+}
+/// How long the folder is left alone after a look at it that took `scan`, so that something that changes it all the
+/// time doesn't keep a processor busy, and a view on it isn't laid out more often than it is drawn.
+fn rest(scan: Duration) -> Duration {
+    (scan * 4).clamp(Duration::from_millis(16), Duration::from_millis(500))
 }
 impl Scanner {
     fn wanted(&self) -> MutexGuard<'_, Wanted> {
         self.wanted.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    fn changed(self: &Arc<Self>) {
+    /// Answers a new query at once, or none any more.
+    fn look(self: &Arc<Self>, query: Option<Query>) {
         let mut wanted = self.wanted();
-        wanted.changed = true;
-        if !wanted.running {
+        wanted.query = query.map(Arc::new);
+        wanted.rest = None;
+        self.asked.notify_one();
+        self.start(wanted)
+    }
+    fn changed(self: &Arc<Self>) {
+        self.start(self.wanted())
+    }
+    fn start(self: &Arc<Self>, mut wanted: MutexGuard<'_, Wanted>) {
+        wanted.changed = wanted.query.is_some();
+        if wanted.changed && !wanted.running {
             let own = self.clone();
             let thread = std::thread::Builder::new().name("folder-model".into());
             // Without a thread, the next change tries again.
@@ -377,13 +493,30 @@ impl Scanner {
         loop {
             let query = {
                 let mut wanted = self.wanted();
+                // The first change after a while is read at once. What follows waits, and the last isn't missed.
+                while wanted.changed
+                    && let Some(left) = wanted.rest.and_then(|end| end.checked_duration_since(Instant::now()))
+                    && !left.is_zero()
+                {
+                    wanted = self.asked.wait_timeout(wanted, left).unwrap_or_else(PoisonError::into_inner).0;
+                }
                 let query = wanted.query.clone().filter(|_| wanted.changed);
                 wanted.changed = false;
                 wanted.running = query.is_some();
                 query
             };
             let Some(query) = query else { return };
-            if self.tx.send((self.owner, query.id, query.scan())).is_ok() {
+            let start = Instant::now();
+            let rows = query.scan();
+            let end = Instant::now();
+            {
+                let mut wanted = self.wanted();
+                if wanted.query.as_ref().is_some_and(|now| Arc::ptr_eq(now, &query)) {
+                    // The first look can take long only because nothing of the folder was in memory.
+                    wanted.rest = Some(if wanted.rest.is_some() { end + rest(end - start) } else { end });
+                }
+            }
+            if self.tx.send((self.owner, query.id, rows)).is_ok() {
                 (self.wake)()
             }
         }
@@ -399,20 +532,22 @@ impl Folders {
         let mut owners = self.owners.borrow_mut();
         let owner = owners.entry(o.id()).or_insert_with(|| {
             let (tx, wake) = (self.tx.clone(), o.engine().waker());
-            let scanner = Arc::new(Scanner { owner: o.id(), tx, wake, wanted: Mutex::default() });
+            let scanner =
+                Arc::new(Scanner { owner: o.id(), tx, wake, wanted: Mutex::default(), asked: Condvar::new() });
             Owner { model: o.downgrade(), scanner, path: PathBuf::new(), watch: None }
         });
         if owner.path != query.path {
             owner.path.clone_from(&query.path);
             owner.watch = None;
         }
-        owner.scanner.wanted().query = Some(Arc::new(query));
         owner.watch(o);
-        owner.scanner.changed()
+        owner.scanner.look(Some(query))
     }
     fn poll(e: &Engine) {
         let Some(folders) = e.provided::<Self>() else { return };
-        for (owner, id, rows) in folders.rx.try_iter() {
+        // Of several looks at a folder while the engine was busy, the last is enough.
+        let last: BTreeMap<_, _> = folders.rx.try_iter().map(|(owner, id, rows)| (owner, (id, rows))).collect();
+        for (owner, (id, rows)) in last {
             let o = folders.owners.borrow().get(&owner).and_then(|owner| owner.model.upgrade());
             if let Some(o) = o {
                 dir(&o).apply(&o, id, rows)
@@ -454,7 +589,6 @@ mod tests {
     use super::*;
     use crate::tests::{create, temp_dir};
     use dux_services::io::{Interest, Io};
-    use std::time::Instant;
     fn wait(o: &Obj, want: usize) {
         let end = Instant::now() + Duration::from_secs(3);
         while o.num(STATUS) != 1. || dir(o).count() != want {
@@ -489,7 +623,7 @@ mod tests {
         // The first attempt fails, as with too many watches.
         let failed = Cell::new(false);
         let watch: crate::WatchFolder = Rc::new(move |path, changed| {
-            let watch = failed.replace(true).then(|| io.watch(path, Interest::Contents, changed));
+            let watch = failed.replace(true).then(|| io.watch(path, Interest::Names, changed));
             watch?.ok().map(|watch| Box::new(watch) as _)
         });
         let o = create(
@@ -497,11 +631,189 @@ mod tests {
             LabsConfig { working_directory: path.clone(), watch: Some(watch), ..Default::default() },
         );
         wait(&o, 0);
-        fs::write(path.join("a1.txt"), "abc").unwrap();
+        // Renamed into it, as it could be read before it is written.
+        let elsewhere = temp_dir("elsewhere");
+        fs::write(elsewhere.join("a1.txt"), "abc").unwrap();
+        fs::rename(elsewhere.join("a1.txt"), path.join("a1.txt")).unwrap();
+        fs::remove_dir(elsewhere).unwrap();
         wait(&o, 1);
         assert_eq!(dir(&o).data(0, Atom::new("fileSize")).number(), 3.);
         fs::rename(path.join("a1.txt"), path.join("d2.txt")).unwrap();
         wait(&o, 0);
+        o.destroy();
+        fs::remove_dir_all(path).unwrap();
+    }
+    /// What `find` gives once it gives something.
+    fn poll_until<T>(o: &Obj, find: impl Fn() -> Option<T>) -> T {
+        let end = Instant::now() + Duration::from_secs(5);
+        loop {
+            o.engine().poll();
+            if let Some(found) = find() {
+                return found;
+            }
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(4));
+        }
+    }
+    /// The order and the statuses are those of Qt, which removes and inserts all rows when their number changes.
+    #[test]
+    fn what_others_change_is_told_in_ranges() {
+        let path = temp_dir("ranges");
+        for name in ["a", "b", "d", "e"] {
+            fs::write(path.join(name), "1").unwrap();
+        }
+        // Told by hand, as systems may tell of one change several times.
+        let told: Rc<RefCell<Option<Box<dyn Fn() + Send + Sync>>>> = Rc::default();
+        let own = told.clone();
+        let watch: crate::WatchFolder = Rc::new(move |_, changed| {
+            own.replace(Some(changed));
+            Some(Box::new(()))
+        });
+        let o = create(
+            r#"import Qt.labs.folderlistmodel
+            FolderListModel {
+                property string log
+                onStatusChanged: log += "status " + status + "\n"
+                onCountChanged: log += "count " + count + "\n"
+                onFolderChanged: log += "folder\n"
+                onModelReset: log += "reset\n"
+                onRowsAboutToBeRemoved: (p, a, b) => log += `removing ${a} ${b} of ${rowCount()}\n`
+                onRowsRemoved: (p, a, b) => log += `removed ${a} ${b} of ${rowCount()} ${count}\n`
+                onRowsAboutToBeInserted: (p, a, b) => log += `inserting ${a} ${b} of ${rowCount()}\n`
+                onRowsInserted: (p, a, b) => log += `inserted ${a} ${b} of ${rowCount()} ${count}\n`
+                onDataChanged: (a, b) => log += `data ${a.row} ${b.row}\n`
+            }"#,
+            LabsConfig { working_directory: path.clone(), watch: Some(watch), ..Default::default() },
+        );
+        let log = o.ty().slot(Atom::new("log")).unwrap();
+        let after = |make: &dyn Fn()| {
+            o.set(log, Value::str(""));
+            make();
+            told.borrow().as_ref().unwrap()();
+            poll_until(&o, || Some(o.string(log)).filter(|log| log.ends_with("status 1\n")))
+        };
+        wait(&o, 4);
+        assert_eq!(&*o.string(log), "status 2\nreset\ncount 4\nstatus 1\n");
+        let make = || fs::File::create(path.join("c")).map(drop).unwrap();
+        let log_of_c = "status 2\ninserting 2 2 of 4\ninserted 2 2 of 5 5\ncount 5\nstatus 1\n";
+        assert_eq!(&*after(&make), log_of_c);
+        let rename = || fs::rename(path.join("b"), path.join("dd")).unwrap();
+        assert_eq!(&*after(&rename), "status 2\ndata 1 3\nstatus 1\n");
+        let remove = || fs::remove_file(path.join("e")).unwrap();
+        let log_of_e = "status 2\nremoving 4 4 of 5\nremoved 4 4 of 4 4\ncount 4\nstatus 1\n";
+        assert_eq!(&*after(&remove), log_of_e);
+        // Qt tells of a folder with the same rows as well.
+        assert_eq!(&*after(&|| fs::write(path.join(".hidden"), "").unwrap()), "status 2\nstatus 1\n");
+        // A removal and new values at once.
+        let both = || {
+            fs::write(path.join("a"), "123").unwrap();
+            fs::remove_file(path.join("dd")).unwrap()
+        };
+        let log_of_both = "status 2\nremoving 3 3 of 4\nremoved 3 3 of 3 3\ndata 0 0\ncount 3\nstatus 1\n";
+        assert_eq!(&*after(&both), log_of_both);
+        // Two files far from each other leave the rows between them to a view.
+        let ends = || ["0", "z"].iter().for_each(|name| drop(fs::File::create(path.join(name)).unwrap()));
+        let log_of_ends = "status 2\ninserting 3 4 of 3\ninserted 3 4 of 5 5\ndata 0 2\ncount 5\nstatus 1\n";
+        assert_eq!(&*after(&ends), log_of_ends);
+        o.destroy();
+        fs::remove_dir_all(path).unwrap();
+    }
+    /// What a view keeps of the rows by listening to the changes.
+    #[derive(Default)]
+    struct Mirror {
+        rows: RefCell<Vec<Vec<String>>>,
+        kept: Cell<usize>,
+    }
+    impl Mirror {
+        fn row(d: &Directory, row: usize) -> Vec<String> {
+            ROLES.iter().map(|role| d.data(row, Atom::new(role)).text().to_string()).collect()
+        }
+        fn hear(&self, d: &Directory, change: &Change) {
+            let mut rows = self.rows.borrow_mut();
+            match *change {
+                Change::Remove { at, count } => drop(rows.drain(at..at + count)),
+                Change::Insert { at, count } => drop(rows.splice(at..at, (at..at + count).map(|i| Self::row(d, i)))),
+                Change::Data { at, count, .. } => (at..at + count).for_each(|i| rows[i] = Self::row(d, i)),
+                _ => panic!("{change:?}"),
+            }
+            assert_eq!(rows.len(), d.count());
+            self.kept.set(self.kept.get().min(rows.len()));
+        }
+    }
+    #[test]
+    fn ranges_lead_to_what_a_new_look_finds() {
+        let path = temp_dir("random");
+        let mut seed = 7_u32;
+        let mut random = move |below: u32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) % below
+        };
+        let o = create("import Qt.labs.folderlistmodel\nFolderListModel {}", LabsConfig::new([("", ""); 0], &path));
+        let d = dir(&o);
+        for kind in 0..5 * 2 * 2 * 3 {
+            let (sort, reverse, first, filter) = (kind % 5, kind / 5 % 2 == 1, kind / 10 % 2 == 1, kind / 20);
+            let query = Query {
+                path: path.clone(),
+                id: u64::MAX,
+                filters: [vec![], vec!["*1*"], vec!["*.b", "?0*"]][filter as usize]
+                    .iter()
+                    .map(|f| f.to_string())
+                    .collect(),
+                sort,
+                reverse,
+                files: true,
+                dirs: filter != 1,
+                first,
+                dot: false,
+                dotdot: false,
+                hidden: false,
+                readable: false,
+                case: true,
+                sort_case: first,
+            };
+            d.generation.set(query.id);
+            d.shown.set(query.id);
+            d.rows.replace(query.scan());
+            o.set_quiet(COUNT, d.count());
+            let mirror = Rc::new(Mirror::default());
+            mirror.rows.replace((0..d.count()).map(|i| Mirror::row(d, i)).collect());
+            let (own, model) = (mirror.clone(), o.clone());
+            let watcher: Watcher = Rc::new(move |change| own.hear(dir(&model), change));
+            d.watch(&watcher);
+            for _ in 0..12 {
+                for _ in 0..random(4) {
+                    let mut name = || {
+                        path.join(format!(
+                            "{}{}.{}",
+                            ["a", "B", "c"][random(3) as usize],
+                            random(12),
+                            ["a", "b"][random(2) as usize]
+                        ))
+                    };
+                    let (one, other) = (name(), name());
+                    match random(6) {
+                        0 | 1 => _ = fs::write(&one, vec![b'x'; random(5) as usize]),
+                        2 => _ = fs::remove_file(&one).or_else(|_| fs::remove_dir(&one)),
+                        3 => _ = fs::rename(&one, &other),
+                        4 => _ = fs::create_dir(&one),
+                        _ => {
+                            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(random(9).into());
+                            _ = fs::File::options().write(true).open(&one).and_then(|file| file.set_modified(time));
+                        }
+                    }
+                }
+                let before = mirror.rows.borrow().len();
+                mirror.kept.set(before);
+                let rows = query.scan();
+                let least = rows.len().min(before);
+                d.apply(&o, query.id, rows);
+                let fresh = Directory { rows: RefCell::new(query.scan()), ..Default::default() };
+                let fresh: Vec<_> = (0..fresh.count()).map(|i| Mirror::row(&fresh, i)).collect();
+                assert_eq!(*mirror.rows.borrow(), fresh, "{kind}");
+                assert_eq!((o.num(COUNT), o.num(STATUS)), (fresh.len() as f64, 1.));
+                assert_eq!(mirror.kept.get(), least, "no more rows go than there are less");
+            }
+        }
         o.destroy();
         fs::remove_dir_all(path).unwrap();
     }

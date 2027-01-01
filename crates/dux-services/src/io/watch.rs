@@ -22,6 +22,9 @@ type Changed = Arc<dyn Fn() + Send + Sync>;
 /// What counts as a change of a directory. Of a file, everything does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Interest {
+    /// A file that appears, goes away or gets other attributes, but not what is written to it. The same as Qt's
+    /// QFileSystemWatcher. Windows doesn't say which of these a change was, so there writes are told as well.
+    Names,
     /// A file that appears, goes away or was written, once it is closed.
     Entries,
     /// Also what happens to its files while they are written, and to their attributes.
@@ -63,6 +66,8 @@ struct Target {
     path: PathBuf,
     interest: Interest,
     exists: bool,
+    /// What the path led to when it was armed.
+    file: Option<File>,
     armed: Vec<(Key, Role)>,
     changed: Changed,
 }
@@ -82,6 +87,8 @@ struct Event {
     name: Option<OsString>,
     /// The path may lead to something else by now, or to nothing.
     moved: bool,
+    /// Only what is in the file changed, not its name or attributes.
+    written: bool,
 }
 
 impl Watches {
@@ -95,7 +102,8 @@ impl Watches {
         let (armed, exists) = table.arm(&self.backend, &path, interest)?;
         let id = table.next;
         table.next += 1;
-        table.targets.insert(id, Target { path, interest, exists, armed, changed });
+        let file = file(&path);
+        table.targets.insert(id, Target { path, interest, exists, file, armed, changed });
         Ok(Watch { id, watches: self.clone(), _io: io.clone() })
     }
 
@@ -127,6 +135,10 @@ impl Watches {
             for event in events.unwrap_or_default() {
                 for (_, role) in target.armed.iter().filter(|(key, _)| *key == event.key) {
                     match role {
+                        // Others may watch the same directory for more.
+                        Role::Itself if event.written && event.name.is_some() => {
+                            any |= target.interest != Interest::Names
+                        }
                         Role::Itself => any = true,
                         Role::Above(name) => again |= event.name.as_ref() == Some(name),
                     }
@@ -142,13 +154,21 @@ impl Watches {
         for id in moved {
             let Some(target) = table.targets.get(&id) else { continue };
             let (path, interest, existed) = (target.path.clone(), target.interest, target.exists);
-            // Out of watches, the target keeps none, and the next chance is a rescan of its owner.
-            let (armed, exists) = table.arm(&self.backend, &path, interest).unwrap_or((Vec::new(), path.exists()));
+            let armed = table.arm(&self.backend, &path, interest);
             let Some(target) = table.targets.get_mut(&id) else { continue };
-            target.exists = exists;
-            if exists || existed {
+            target.exists = armed.as_ref().map_or_else(|_| path.exists(), |(_, exists)| *exists);
+            if target.exists || existed {
                 concerned.push(target.changed.clone());
             }
+            // A folder that may not be read any more keeps the watch it has, which tells when it may again. Not so if
+            // the path leads to another one by now: then there is none until its owner asks for one.
+            let now = file(&target.path);
+            let armed = match armed {
+                Ok((armed, _)) => armed,
+                Err(_) if now.is_some() && now == target.file => continue,
+                Err(_) => Vec::new(),
+            };
+            target.file = now;
             let old = std::mem::replace(&mut target.armed, armed);
             table.disarm(&self.backend, old);
         }
@@ -216,6 +236,21 @@ impl Table {
     }
 }
 
+/// The device and the number of a file.
+type File = (u64, u64);
+
+#[cfg(unix)]
+fn file(path: &Path) -> Option<File> {
+    use std::os::unix::fs::MetadataExt;
+    path.metadata().ok().map(|meta| (meta.dev(), meta.ino()))
+}
+
+/// Without such a number, a watch is not kept.
+#[cfg(not(unix))]
+fn file(_: &Path) -> Option<File> {
+    None
+}
+
 fn is_missing(error: &io::Error) -> bool {
     matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
 }
@@ -278,6 +313,7 @@ mod backend {
             let contents = WatchFlags::MODIFY | WatchFlags::ATTRIB;
             let flags = match interest {
                 None => entries | WatchFlags::ONLYDIR,
+                Some(Interest::Names) if path.is_dir() => entries | WatchFlags::ATTRIB,
                 Some(Interest::Entries) if path.is_dir() => entries | WatchFlags::CLOSE_WRITE,
                 Some(_) => entries | contents | WatchFlags::CLOSE_WRITE,
             };
@@ -351,9 +387,11 @@ mod backend {
                 let name = event.file_name().map(|name| OsStr::from_bytes(name.to_bytes()).to_owned());
                 // A file that others still have open only loses a name, which is an attribute.
                 let moved = ReadFlags::DELETE_SELF | ReadFlags::MOVE_SELF | ReadFlags::UNMOUNT | ReadFlags::ATTRIB;
+                // One event can tell of both, as for a truncated file that loses its set-user-ID bit.
+                let written = (ReadFlags::MODIFY | ReadFlags::CLOSE_WRITE).contains(flags - ReadFlags::ISDIR);
                 // Of a watch that was just removed.
                 if flags != ReadFlags::IGNORED {
-                    events.push(Event { key: Key(event.wd()), name, moved: flags.intersects(moved) });
+                    events.push(Event { key: Key(event.wd()), name, moved: flags.intersects(moved), written });
                 }
             }
             if lost || !events.is_empty() {
@@ -372,7 +410,7 @@ mod backend {
 
     use notify::{
         Config, ErrorKind, EventKind, EventKindMask, PathOp, RecommendedWatcher, RecursiveMode, WatchPathConfig,
-        Watcher,
+        Watcher, event::ModifyKind,
     };
 
     use super::super::Io;
@@ -404,7 +442,7 @@ mod backend {
         let kinds = EventKindMask::CORE | EventKindMask::ACCESS_CLOSE;
         let watcher = RecommendedWatcher::new(handler, Config::default().with_event_kinds(kinds)).map_err(convert)?;
         let gather = Gather::new(watcher, move |paths| {
-            late(Some(paths.into_iter().map(|key| Event { key, name: None, moved: true }).collect()));
+            late(Some(paths.into_iter().map(|key| Event { key, name: None, moved: true, written: false }).collect()));
         });
         let watches = Arc::new(make(Backend(gather)));
         _ = told.set(Arc::downgrade(&watches));
@@ -413,10 +451,12 @@ mod backend {
 
     fn read(event: &notify::Event) -> Vec<Event> {
         let moved = matches!(event.kind, EventKind::Remove(_) | EventKind::Modify(_) | EventKind::Any);
+        let written = matches!(event.kind, EventKind::Modify(ModifyKind::Data(_)) | EventKind::Access(_));
         let of = |path: &PathBuf| {
-            let itself = Event { key: path.clone(), name: None, moved };
+            let itself = Event { key: path.clone(), name: None, moved, written };
             let above = path.parent().zip(path.file_name());
-            let above = above.map(|(dir, name)| Event { key: dir.into(), name: Some(name.into()), moved: false });
+            let above =
+                above.map(|(dir, name)| Event { key: dir.into(), name: Some(name.into()), moved: false, written });
             [Some(itself), above]
         };
         event.paths.iter().flat_map(of).flatten().collect()
@@ -459,7 +499,7 @@ mod backend {
             path.metadata()?;
             // FSEvents tells of real paths, and a link may lead elsewhere by the time its watch ends.
             let path = if cfg!(target_vendor = "apple") { path.canonicalize()? } else { path.to_owned() };
-            self.0.watch(path.clone(), interest.is_some());
+            self.0.watch(path.clone(), !matches!(interest, None | Some(Interest::Names)));
             Ok(path)
         }
 
@@ -629,13 +669,14 @@ mod tests {
             std::fs::create_dir(&path).unwrap();
             let (_first, changes) = watch(&io, &path, Interest::Entries);
             let (second, more) = watch(&io, &path, Interest::Contents);
+            let (_third, names) = watch(&io, &path, Interest::Names);
             for change in [0, 1, 2] {
                 match change {
                     0 => dir.write("d/a", "1"),
                     1 => std::fs::rename(path.join("a"), path.join("b")).unwrap(),
                     _ => std::fs::remove_file(path.join("b")).unwrap(),
                 }
-                assert!(changed(&changes) && changed(&more), "{change}");
+                assert!(changed(&changes) && changed(&more) && changed(&names), "{change}");
             }
             drop(second);
             dir.write("d/c", "1");
@@ -651,6 +692,31 @@ mod tests {
             dir.write("d/f", "");
             assert!(changed(&changes));
         });
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn names_and_attributes_of_a_directory() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &Path, mode| std::fs::set_permissions(path, PermissionsExt::from_mode(mode)).unwrap();
+        let io = Io::default();
+        let dir = Dir::new("names");
+        dir.write("d/a", "1");
+        let path = dir.0.join("d");
+        let (_watch, changes) = watch(&io, &path, Interest::Names);
+        // The system has one watch for both, which tells of what either wants. The first is told first.
+        let (_other, more) = watch(&io, &path, Interest::Contents);
+        dir.write("d/a", "2");
+        more.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(changes.try_recv().is_err());
+        mode(&path.join("a"), 0o600);
+        assert!(changed(&changes));
+        mode(&path, 0o000);
+        assert!(changed(&changes));
+        mode(&path, 0o755);
+        assert!(changed(&changes));
+        dir.write("d/b", "");
+        assert!(changed(&changes));
     }
 
     #[cfg(unix)]
