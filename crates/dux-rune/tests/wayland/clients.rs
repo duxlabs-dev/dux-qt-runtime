@@ -23,6 +23,7 @@ pub const CASES: &[Case] = &[
     ("shows_the_gpu_memory_of_another_process", shows_the_gpu_memory_of_another_process),
     ("shows_every_layout_it_offers", shows_every_layout_it_offers),
     ("gives_every_picture_back", gives_every_picture_back),
+    ("shows_what_was_drawn_into_the_same_memory", shows_what_was_drawn_into_the_same_memory),
     ("refuses_what_it_cannot_draw", refuses_what_it_cannot_draw),
     ("tells_only_what_can_be_seen", tells_only_what_can_be_seen),
     ("tells_nothing_of_what_is_covered_in_the_window", tells_nothing_of_what_is_covered_in_the_window),
@@ -165,7 +166,11 @@ fn shows_pixels_of_another_process(name: &str) {
             a.tells("it was shown", &[1, 3, 4, 5]),
             a.act("it covers what is behind", |t, a| assert_eq!(a.looks(t), [[0, 0, 9, 255]; 2])),
             a.act("the lower right of it", |_, a| {
-                a.pixels(6, DRM_FORMAT_XRGB8888, [0, 9, 0, 255], Some(Rect::new(4.0, 4.0, 12.0, 4.0)));
+                // Only the last of each row is green.
+                let row = [[0, 0, 9, 255]; 15].into_iter().chain([[0, 9, 0, 255]]).flatten().collect::<Vec<u8>>();
+                let damage = Some([Rect::new(4.0, 4.0, 12.0, 4.0)].into());
+                let memory = ClientMemory::Pixels { bytes: Arc::new(row.repeat(SIZE.1 as usize)), damage };
+                a.show(6, 6, DRM_FORMAT_XRGB8888, memory);
             }),
             a.tells("it was shown", &[1, 3, 4, 5, 6]),
             a.act("only that is new", |t, a| assert_eq!(a.looks(t), [[0, 0, 9, 255], [0, 9, 0, 255]])),
@@ -327,6 +332,30 @@ fn gives_every_picture_back(name: &str) {
             other.has_back(1),
         ],
     );
+}
+
+fn shows_what_was_drawn_into_the_same_memory(name: &str) {
+    needs_shared_memory();
+    let (a, v) = (Theirs::new(), Kept::default());
+    let kept = Rc::new(RefCell::new(None));
+    let first = kept.clone();
+    let steps = vec![
+        a.open(&v, "one"),
+        shown(&v),
+        a.act("a picture", move |t, a| {
+            let p = picture(t, RED);
+            a.memory(1, p.clone());
+            first.replace(Some(p));
+        }),
+        a.tells("it was shown", &[1]),
+        a.act("the next in the same memory", move |_, a| a.memory(2, kept.take().unwrap())),
+        a.tells("it was shown", &[1, 2]),
+        a.has_back(1),
+        a.act("it draws", |t, a| assert_eq!(a.looks(t), [[255, 0, 0, 255]; 2])),
+        a.act("nothing any more", |_, a| a.surface().show(None)),
+        a.has_back(2),
+    ];
+    run(name, Options::default(), steps);
 }
 
 /// What a hostile process sends: an ordinary file with the layout of a buffer.
