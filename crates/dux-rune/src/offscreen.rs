@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use dux_scene::{Frame, Pixels, ShaderMaker, TextEngine};
 
-use crate::gpu::{Gpu, PATIENCE, finish};
+use crate::gpu::{Card, Gpu, PATIENCE, finish};
 use crate::render::{Ahead, ExternalFrame, Painter, Picture, Warm};
 use crate::text::RuneText;
 
@@ -27,6 +27,8 @@ pub struct Offscreen {
     lost: Cell<u64>,
     /// The lost one, until there is another.
     former: RefCell<Option<Rc<Gpu>>>,
+    /// Of one that was let go.
+    card: RefCell<Option<Card>>,
     /// When there was none to be had, and why.
     missing: RefCell<Option<(Instant, String)>>,
     /// Goes after the GPU.
@@ -116,6 +118,7 @@ impl Offscreen {
             ahead: Arc::default(),
             lost: Cell::default(),
             former: RefCell::default(),
+            card: RefCell::default(),
             missing: RefCell::default(),
             #[cfg(test)]
             turn: Cell::default(),
@@ -171,6 +174,22 @@ impl Offscreen {
         lost
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn has_gpu(&self) -> bool {
+        self.painter.borrow().is_some()
+    }
+
+    /// Lets go of the GPU and of all that was made on it, which counts as lost. The next that draws has another.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn let_go(&self) {
+        let Some(painter) = self.painter.take() else { return };
+        *self.card.borrow_mut() = Some(painter.gpu.card());
+        drop(painter);
+        self.ahead.clear();
+        self.text.start_over();
+        self.lost.set(self.lost.get() + 1);
+    }
+
     /// As if the driver was reset.
     #[doc(hidden)]
     pub fn lose_gpu(&self) {
@@ -203,6 +222,7 @@ impl Offscreen {
             #[cfg(test)]
             self.turn.set(crate::gpu::turn());
             let again = self.former.borrow().as_ref().and_then(|old| old.again().ok());
+            let again = again.or_else(|| self.card.take()?.open().ok());
             let warm = match (again, self.warming.take()) {
                 (Some(gpu), _) => Warm::on(gpu, false),
                 (None, Some(begun)) => begun.join().unwrap_or_else(|e| resume_unwind(e)),

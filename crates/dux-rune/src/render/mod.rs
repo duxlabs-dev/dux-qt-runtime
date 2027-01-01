@@ -208,7 +208,19 @@ impl Painter {
 
     #[cfg(target_os = "linux")]
     pub(crate) fn drop_client(&mut self, id: u64) {
-        self.parts.images.drop_client(id);
+        self.parts.images.drop_client(&self.gpu, id);
+    }
+
+    /// Whether the next submission hands shared memory over to the GPU and back.
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn hands_over(&self) -> bool {
+        self.parts.images.hands_over()
+    }
+
+    /// Of memory that other processes shared and that its owner let go of, nothing stays. Not within a paint.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn forget_gone(&mut self) {
+        self.parts.images.forget_gone();
     }
 
     /// What the paints since the last call did with such pictures.
@@ -225,6 +237,12 @@ impl Painter {
     /// The external textures the last paint asked for, there or not.
     pub fn external_used(&self) -> &std::collections::BTreeSet<u64> {
         &self.parts.images.external_used
+    }
+
+    /// Those of other processes of which the last paint leaves something to see.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn external_shown(&self) -> &[u64] {
+        &self.parts.images.shown
     }
 
     /// Draws `frame` into `view` and submits it. `then` records what comes after. Gives what could not be drawn.
@@ -247,7 +265,7 @@ impl Painter {
             // What another shader had to draw.
             self.parts.lists.clear();
         }
-        self.parts.images.tick(g, scale);
+        self.parts.images.tick(scale);
         self.parts.shaders.tick();
         self.parts.masks.tick();
         self.text.fringes().tick();
@@ -259,6 +277,7 @@ impl Painter {
         for attempt in 0.. {
             self.scene.reset();
             self.parts.shaders.reset();
+            self.parts.images.begin();
             let mut f = Flatten::new(g, &mut self.scene, &mut self.parts, &self.text, scale, self.looks);
             f.frame(&frame.list, Affine::scale(scale, scale), size, frame.clear);
             let (masks, glyphs) = (self.parts.masks.full, self.text.fringes().full);
@@ -444,6 +463,8 @@ impl Painter {
                     }
                     // Opened when the pass was closed.
                     Op::Kept(_) => {}
+                    // Taken out once it was clear what covers it.
+                    Op::Shows(_) => {}
                 }
             }
         }

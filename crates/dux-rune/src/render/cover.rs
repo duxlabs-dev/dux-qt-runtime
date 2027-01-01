@@ -22,7 +22,7 @@ pub(super) fn holds(a: &Area, b: &Area) -> bool {
 }
 
 /// What `hole` leaves of `a`: above, below, left and right.
-fn around(a: Area, hole: Area) -> impl Iterator<Item = Area> {
+pub(super) fn around(a: Area, hole: Area) -> impl Iterator<Item = Area> {
     let (top, bottom) = (a[1].max(hole[1]), a[3].min(hole[3]));
     [[a[0], a[1], a[2], top], [a[0], bottom, a[2], a[3]], [a[0], top, hole[0], bottom], [hole[2], top, a[2], bottom]]
         .into_iter()
@@ -84,7 +84,7 @@ impl Cover {
 }
 
 /// The quads that are pictures of a video, which are known to be opaque.
-fn videos(op: &Op) -> Option<Range<usize>> {
+pub(super) fn videos(op: &Op) -> Option<Range<usize>> {
     match op {
         Op::Quads { range, bind: Some(b), .. } if b.planes.is_some() => Some(range.start as usize..range.end as usize),
         _ => None,

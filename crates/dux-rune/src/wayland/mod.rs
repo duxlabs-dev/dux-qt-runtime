@@ -29,6 +29,7 @@ mod slow;
 mod text_input;
 mod toplevels;
 mod units;
+mod unused;
 mod video;
 mod wake;
 mod window;
@@ -98,6 +99,7 @@ pub struct RunePlatform {
     presented: Cell<bool>,
     /// What windows can be drawn into with, on the GPU there was after so many were lost.
     modes: RefCell<(u64, Arc<OnceLock<window::Modes>>)>,
+    unused: unused::Unused,
     state_changed: Cell<bool>,
     poll_keyboard: Cell<bool>,
     map_keyboard: Cell<bool>,
@@ -147,6 +149,7 @@ impl RunePlatform {
             videos: RefCell::default(),
             said: RefCell::default(),
             modes: RefCell::default(),
+            unused: Default::default(),
             state_changed: Cell::default(),
             poll_keyboard: Cell::default(),
             map_keyboard: Cell::default(),
@@ -724,6 +727,7 @@ impl Loop {
                 // Windows that are still let go of their images.
                 let opens = opens.filter(|until| *until > now);
                 let rests = opens.or_else(|| self.platform.windows().iter().filter_map(|w| w.rest(now)).min());
+                let rests = rests.into_iter().chain(self.platform.rest_the_gpu(now));
                 self.wait(retry.into_iter().chain(rests).min()).map_err(|e| e.to_string())?;
                 polled = true;
             }

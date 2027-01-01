@@ -7,7 +7,7 @@ use std::sync::Arc;
 use rune_gpu as gpu;
 use rune_media_surface::{NativeSurface, native_surface::SurfaceImporter};
 
-use super::{Images, Shared, make_texture, write_region};
+use super::{Images, Shared, make_texture, write_region, write_rows};
 use crate::gpu::Gpu;
 
 /// More parts than this are uploaded as the box around them.
@@ -24,6 +24,7 @@ pub(crate) enum ClientPicture {
 }
 
 pub(crate) struct ClientPixels {
+    /// Opaque if they are like that.
     pub bytes: Arc<dyn AsRef<[u8]> + Send + Sync>,
     pub like: Like,
     /// Left, top, width and height of what changed since the one given before, all within it. `None` for all of it.
@@ -35,7 +36,7 @@ pub(crate) struct ClientPixels {
 pub(crate) struct Like {
     pub size: (u32, u32),
     pub format: gpu::TextureFormat,
-    /// What is in place of its alpha says nothing.
+    /// It has no alpha, but what would be it is 255.
     pub opaque: bool,
 }
 
@@ -59,6 +60,11 @@ impl Clients {
     pub fn knows(&self, id: u64) -> bool {
         self.all.contains_key(&id)
     }
+
+    /// Whether the next paint is to take one from the GPU's memory.
+    pub fn next_is_shared(&self, id: u64) -> bool {
+        self.all.get(&id).is_some_and(|c| matches!(c.next, Some((_, ClientPicture::Gpu(_)))))
+    }
 }
 
 /// What became of the pictures for a texture: the number of the one that was drawn last, and why one wasn't.
@@ -74,12 +80,26 @@ fn around(parts: &[[u32; 4]]) -> [u32; 4] {
     [left, top, right - left, bottom - top]
 }
 
+/// The same parts with none over another: those that overlap become the box around them.
+fn apart(parts: &[[u32; 4]]) -> Vec<[u32; 4]> {
+    let overlap = |a: &[u32; 4], b: &[u32; 4]| (0..2).all(|i| a[i] < b[i] + b[i + 2] && b[i] < a[i] + a[i + 2]);
+    let mut all = Vec::with_capacity(parts.len());
+    for &part in parts {
+        let mut part = part;
+        while let Some(i) = all.iter().position(|other| overlap(other, &part)) {
+            part = around(&[part, all.swap_remove(i)]);
+        }
+        all.push(part);
+    }
+    all
+}
+
 impl Images {
     /// What a texture draws from the next paint on, with its number. `None` for nothing.
     pub fn set_client(&mut self, g: &Gpu, id: u64, picture: Option<(u64, ClientPicture)>) -> Result<(), String> {
         let Some(picture) = picture else {
             self.clients.all.entry(id).and_modify(|c| (c.next, c.given) = (None, None)).or_default();
-            self.forget_external(id);
+            self.forget_external(g, id);
             return Ok(());
         };
         if let (_, ClientPicture::Pixels(p)) = &picture {
@@ -121,9 +141,9 @@ impl Images {
         Ok(())
     }
 
-    pub fn drop_client(&mut self, id: u64) {
+    pub fn drop_client(&mut self, g: &Gpu, id: u64) {
         self.clients.all.remove(&id);
-        self.forget_external(id);
+        self.forget_external(g, id);
     }
 
     pub fn client_news(&mut self) -> Vec<ClientNews> {
@@ -162,20 +182,17 @@ impl Images {
     fn take_shared(&mut self, g: &Gpu, id: u64, surface: NativeSurface) -> Result<(), String> {
         let importer = self.importer.get_or_insert_with(|| SurfaceImporter::new(&g.device));
         importer.import(&g.queue, &surface)?.ok_or("it isn't there")?;
-        if let Some(Shared { surface: old, now }) = self.shared.insert(id, Shared { surface, now: None }) {
-            drop(now);
-            old.clear();
-            // Or the importer would keep it until other windows were drawn a few times.
-            importer.import(&g.queue, &old)?;
+        if let Some(Shared { surface: old, .. }) = self.shared.insert(id, Shared { surface, now: None }) {
+            self.evict(g, &old);
         }
         self.external.remove(&id);
         Ok(())
     }
 
     fn take_pixels(&mut self, g: &Gpu, id: u64, p: &ClientPixels) {
-        let Like { size, format, opaque } = p.like;
+        let Like { size, format, .. } = p.like;
         if self.shared.contains_key(&id) {
-            self.forget_external(id);
+            self.forget_external(g, id);
         }
         let fits = self.external.get(&id).is_some_and(|i| i.size == size && i.texture.format() == format);
         if !fits {
@@ -186,19 +203,32 @@ impl Images {
         let whole = [[0, 0, size.0, size.1]];
         let parts = p.damage.as_deref().filter(|_| fits).unwrap_or(&whole);
         let (bytes, wide) = ((*p.bytes).as_ref(), size.0 as usize * 4);
-        for &[x, y, w, h] in parts {
-            let rows = bytes.chunks_exact(wide).skip(y as usize).take(h as usize);
-            let mut part = Vec::with_capacity(w as usize * h as usize * 4);
-            for row in rows {
-                part.extend_from_slice(row.get(x as usize * 4..(x + w) as usize * 4).unwrap_or_default());
-            }
-            if opaque {
-                part.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
-            }
-            if part.len() == w as usize * h as usize * 4 {
+        for [x, y, w, h] in apart(parts) {
+            let [left, top, width, height] = [x, y, w, h].map(|v| v as usize);
+            let end = (top + height - 1) * wide + (left + width) * 4;
+            let Some(rows) = bytes.get(top * wide + left * 4..end) else { continue };
+            if width * 8 < wide {
+                // Rune copies what is between the rows too.
+                let part: Vec<_> = rows.chunks(wide).flat_map(|row| &row[..width * 4]).copied().collect();
                 write_region(g, &image.texture, 0, (x, y), (w, h), 4, &part);
-                image.version += 1;
+            } else {
+                write_rows(g, &image.texture, 0, (x, y), (w, h), wide as u32, rows);
             }
+            image.version += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_that_overlap_are_read_once() {
+        let (a, b, c) = ([0, 0, 10, 10], [5, 5, 10, 10], [40, 0, 10, 10]);
+        assert_eq!(apart(&[a, c, b]), [c, [0, 0, 15, 15]]);
+        // What is around two can meet a third.
+        assert_eq!(apart(&[[0, 0, 2, 20], [10, 15, 2, 20], [0, 18, 20, 2]]), [[0, 0, 20, 35]]);
+        assert_eq!(apart(&[a, [10, 0, 10, 10]]).len(), 2);
     }
 }
