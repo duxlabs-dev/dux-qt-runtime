@@ -796,6 +796,33 @@ fn a_popup_takes_the_keyboard_only_for_the_last_press_there_was() {
 }
 
 #[test]
+fn a_window_has_the_keyboard_again_once_its_popup_is_gone() {
+    let stage = shown();
+    stage.platform.press.set(Some(7));
+    stage.windows(named(1, "main"));
+    let glass = stage.glass()[0].clone();
+    glass.handler.event(dux_scene::WindowEvent::ActiveChanged(true));
+    press(&glass, 15., 30.);
+    let press_of = |i: &Input| if let Input::Button { pressed: true, press, .. } = i { Some(*press) } else { None };
+    let number = stage.given().iter().find_map(press_of);
+    stage.windows([
+        popup(2, 1),
+        WindowEvent::PopupGrab { window: Key(2), press: number },
+        drawn(102, (20, 20)),
+        WindowEvent::Mapped { window: Key(2), mapped: true },
+    ]);
+    let over = stage.glass().last().unwrap().clone();
+    over.handler.event(dux_scene::WindowEvent::ActiveChanged(true));
+    assert!(stage.given().contains(&Input::KeyboardEnter));
+    over.handler.event(dux_scene::WindowEvent::ActiveChanged(false));
+    stage.windows([WindowEvent::Gone { window: Key(2) }]);
+    key(&glass, 'A', 0);
+    let given = stage.given();
+    let keyboard: Vec<_> = given.iter().filter(|i| matches!(i, Input::KeyboardEnter | Input::KeyboardLeave)).collect();
+    assert_eq!(keyboard, [&Input::KeyboardLeave, &Input::KeyboardEnter], "{given:?}");
+}
+
+#[test]
 fn a_window_among_the_users_own_is_in_none_of_the_items() {
     let stage = shown();
     stage.set("running", false);

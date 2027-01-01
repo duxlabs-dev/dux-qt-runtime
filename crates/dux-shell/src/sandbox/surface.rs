@@ -397,6 +397,12 @@ fn leave_keyboard(o: &Obj) {
         if w.kind == Kind::Toplevel {
             s.order_window(WindowOrder::Activated { window: w.key, activated: false });
         }
+        // While a popup has the keyboard the item below still counts as having it, so nothing else says it is back.
+        if let Kind::Popup(parent) = w.kind
+            && let Some(parent) = s.window(parent)
+        {
+            parent.surface.viewers().iter().for_each(take_focus)
+        }
     }
 }
 
