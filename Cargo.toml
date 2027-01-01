@@ -62,32 +62,32 @@ dux-rune = { path = "crates/dux-rune" }
 dux-native = { path = "crates/dux-native" }
 
 # Rune, by its lowest usable crates: the `rune` facade would bring its element tree and runtime along.
-rune-a11y = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-core = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f" }
-rune-font = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f" }
-rune-gpu = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-host = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-image = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-media-surface = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-notify = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f" }
-rune-objc = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f" }
-rune-paint = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f" }
-rune-render-core = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-staging = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-runtime = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-runtime-a11y = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-runtime-paint = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-svg = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-text = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-text-raster = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-text-types = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f" }
-rune-unicode = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f" }
-rune-wayland = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false, features = ["kde-blur"] }
-rune-wgsl-gpu = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f" }
-rune-window = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-transfer = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
-rune-x11 = { git = "https://github.com/anomalyco/rune", rev = "22dd72a97ea5f5c9f7587497de01d6484db00d1f", default-features = false }
+rune-a11y = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097" }
+rune-font = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097" }
+rune-gpu = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-host = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-image = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-media-surface = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097" }
+rune-objc = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097" }
+rune-paint = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097" }
+rune-render-core = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-staging = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-runtime = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-runtime-a11y = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-runtime-paint = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-svg = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-text = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-text-raster = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-text-types = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097" }
+rune-unicode = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097" }
+rune-wayland = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false, features = ["kde-blur"] }
+rune-wgsl-gpu = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097" }
+rune-window = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-transfer = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
+rune-x11 = { git = "https://github.com/anomalyco/rune", rev = "27da90814ddfaadc6487fab0467a212c37b21097", default-features = false }
 bytemuck = { version = "1", default-features = false, features = ["derive"] }
 libloading = "0.8"
 scoped-tls = "1"
