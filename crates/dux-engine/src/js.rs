@@ -872,11 +872,12 @@ impl Js {
         self.to_js_from(ctx, v, None)
     }
 
-    pub(crate) fn pin_object(&self, owner: &Obj, o: &Obj) -> Option<JsRef> {
+    /// For good, or only as long as scripts have the source.
+    pub(crate) fn pin_object(&self, source: Option<&Obj>, o: &Obj) -> Option<JsRef> {
         self.with(|ctx| {
             let mut v = self.wrap_object(ctx, o);
-            if owner.is_script_owned() {
-                let source = self.wrap_object(ctx, owner);
+            if let Some(source) = source {
+                let source = self.wrap_object(ctx, source);
                 v = self.help(ctx, |h| &h.edge, &[source, v]);
             }
             self.keep(ctx, v)

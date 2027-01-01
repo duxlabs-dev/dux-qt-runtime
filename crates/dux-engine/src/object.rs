@@ -148,7 +148,7 @@ struct Inner {
     /// How many of its bindings and parts wait to be read. Beyond the last number it isn't counted down again.
     deferred: Cell<u16>,
     holder: Cell<Holder>,
-    /// It holds something for [`Obj::keep_for`], or something it owns does.
+    /// It keeps the wrapper of something, or an object it owns does.
     holds: Cell<bool>,
     /// Its number among the objects JavaScript holds, plus one.
     pub(crate) js: Cell<u32>,
@@ -1146,7 +1146,8 @@ type Extras = SmallVec<[Extra; 2]>;
 enum Extra {
     Pin {
         slot: u32,
-        _target: crate::js::JsRef,
+        /// See [`Obj::pin`].
+        _target: Option<crate::js::JsRef>,
     },
     /// See [`Obj::keep_for`].
     Held {
@@ -2662,9 +2663,8 @@ impl Obj {
         if matches!(old, Value::Object(_)) {
             drop(self.take_extras(|e| matches!(e, Extra::Pin { slot: s, .. } if *s == slot as u32)));
         }
-        if let Some(target) = target
-            && let Some(pin) = self.engine().js().pin_object(self, &target)
-        {
+        if let Some(target) = target {
+            let pin = self.pin(&target);
             self.add_extra(Extra::Pin { slot: slot as u32, _target: pin });
         }
         Some(old)
@@ -3539,6 +3539,7 @@ impl Obj {
         }
         self.engine().ownership_changed();
         self.0.parent.set(parent.map(Self::downgrade).unwrap_or_default());
+        let renewed = parent.is_some() && self.is_script_owned();
         if let Some(p) = parent {
             p.members().children.borrow_mut().push(self.clone());
             self.set_script_owned(false);
@@ -3546,8 +3547,8 @@ impl Obj {
                 p.note_holding();
             }
         }
-        if self.is_holding() {
-            self.refresh_held();
+        if self.is_holding() && !renewed {
+            self.refresh_pins();
         }
     }
 
@@ -3564,7 +3565,7 @@ impl Obj {
     pub fn set_script_owned(&self, on: bool) {
         if self.is_script_owned() != on {
             self.0.holder.set(if on { Holder::Script } else { Holder::Parent });
-            self.refresh_pins();
+            self.renew_pins(true);
         }
     }
 
@@ -3573,11 +3574,7 @@ impl Obj {
     /// there. The holder passes `None` here when it lets go or ends. Kept with the object itself, so that a holder of many
     /// needn't look for it.
     pub fn keep_for(&self, holder: Option<&Self>) {
-        let pin = holder.filter(|_| self.is_script_owned()).and_then(|holder| {
-            holder.note_holding();
-            let whole = std::iter::successors(Some(holder.clone()), Self::parent).find(Self::is_script_owned);
-            self.engine().js().pin_object(whole.as_ref().unwrap_or(holder), self)
-        });
+        let pin = holder.filter(|_| self.is_script_owned()).and_then(|holder| holder.pin(self));
         // Making the pin may have brought one already.
         let old = self.take_extras(|e| matches!(e, Extra::Held { .. }));
         if let Some(pin) = pin {
@@ -3597,29 +3594,50 @@ impl Obj {
         }
     }
 
-    /// Who keeps what depends on what a script owns, and on its wrapper.
-    fn refresh_held(&self) {
-        self.each_native(|n| n.pins(self));
-        if self.is_holding() {
-            self.owned_children().iter().filter(|c| c.is_holding()).for_each(Self::refresh_held);
-        }
+    /// A script owns it, or may once it is made.
+    fn is_loose(&self) -> bool {
+        self.0.holder.get() != Holder::Parent
     }
 
+    /// Keeps the wrapper of what this object holds. What a script owns is kept only as long as a script has the nearest object
+    /// from here up that a script owns too, if there is one: the two may know each other. That one itself needs nothing.
+    fn pin(&self, target: &Self) -> Option<crate::js::JsRef> {
+        self.note_holding();
+        // Another target stays for good, unless a script owns this one itself: to look further would cost every object.
+        let whole = if target.is_loose() { self.whole() } else { Some(self.clone()).filter(Self::is_script_owned) };
+        if whole.as_ref() == Some(target) {
+            return None;
+        }
+        self.engine().js().pin_object(whole.as_ref(), target)
+    }
+
+    fn whole(&self) -> Option<Self> {
+        std::iter::successors(Some(self.clone()), Self::parent).find(Self::is_script_owned)
+    }
+
+    /// Who keeps what depends on what a script owns, and on its wrapper.
     pub(crate) fn refresh_pins(&self) {
-        self.refresh_held();
-        let pins = self.take_extras(|e| matches!(e, Extra::Pin { .. }));
+        self.renew_pins(self.is_script_owned());
+    }
+
+    /// `all` of its own, not only those of what may be a script's.
+    fn renew_pins(&self, all: bool) {
+        self.each_native(|n| n.pins(self));
+        if !self.is_holding() {
+            return;
+        }
         // Keep old pins alive while installing their replacements. Wrapping a target
         // may follow a property back here, where the list is temporarily empty.
-        for pin in &pins {
-            let Extra::Pin { slot, .. } = pin else { continue };
-            let slot = *slot as Slot;
-            let target = self.stored_obj(slot);
-            if let Some(target) = target
-                && let Some(pin) = self.engine().js().pin_object(self, &target)
-            {
-                self.add_extra(Extra::Pin { slot: slot as u32, _target: pin });
-            }
+        for old in self.take_extras(|e| matches!(e, Extra::Pin { .. })) {
+            let Extra::Pin { slot, .. } = old else { continue };
+            let Some(target) = self.stored_obj(slot as Slot) else { continue };
+            let same = !all && !target.is_loose() && matches!(old, Extra::Pin { _target: Some(_), .. });
+            self.add_extra(if same { old } else { Extra::Pin { slot, _target: self.pin(&target) } });
         }
+        // Groups and attached objects too.
+        let mut owned = Vec::new();
+        self.each_owned(|o| owned.extend(o.is_holding().then(|| o.clone())));
+        owned.iter().for_each(Self::refresh_pins);
     }
 
     pub(crate) fn keep(&self, on: bool) {
