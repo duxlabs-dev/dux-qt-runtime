@@ -155,6 +155,13 @@ class! {
 struct VisibleArea;
 
 impl Native for VisibleArea {
+    /// Only changes from here on are told.
+    fn adopted(&self, _: &Obj, owner: &Obj) {
+        if owner.is_complete() {
+            *state(owner).visible.borrow_mut() = [visible(owner, 0), visible(owner, 1)];
+        }
+    }
+
     fn read(&self, g: &Obj, slot: Slot) -> Value {
         let Some(o) = g.parent() else { return Value::Number(0.0) };
         let axis = usize::from(matches!(slot, area::Y_POSITION | area::HEIGHT_RATIO));

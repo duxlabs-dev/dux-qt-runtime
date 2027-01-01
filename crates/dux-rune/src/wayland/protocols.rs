@@ -42,10 +42,18 @@ pub mod ext_foreign_toplevel_list_v1 {
         WlMessage { name: c"destroy".as_ptr(), signature: c"".as_ptr(), types: ffi::TYPES_NULL.0.as_ptr() },
     ]);
     static EXT_FOREIGN_TOPLEVEL_LIST_V1_REQ_DESCS: [MessageDesc; 2] = [
-        MessageDesc { name: "stop", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
+        MessageDesc {
+            name: "stop",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -65,6 +73,7 @@ pub mod ext_foreign_toplevel_list_v1 {
         MessageDesc {
             name: "toplevel",
             signature: &[ArgType::NewId],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::ext_foreign_toplevel_handle_v1::EXT_FOREIGN_TOPLEVEL_HANDLE_V1_DESC),
             arg_interfaces: &[],
@@ -72,6 +81,7 @@ pub mod ext_foreign_toplevel_list_v1 {
         MessageDesc {
             name: "finished",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -155,6 +165,7 @@ pub mod ext_foreign_toplevel_handle_v1 {
     static EXT_FOREIGN_TOPLEVEL_HANDLE_V1_REQ_DESCS: [MessageDesc; 1] = [MessageDesc {
         name: "destroy",
         signature: &[],
+        since: 1,
         is_destructor: true,
         child_interface: None,
         arg_interfaces: &[],
@@ -170,14 +181,23 @@ pub mod ext_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "closed",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
         },
-        MessageDesc { name: "done", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
+        MessageDesc {
+            name: "done",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
         MessageDesc {
             name: "title",
             signature: &[ArgType::Str(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -185,6 +205,7 @@ pub mod ext_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "app_id",
             signature: &[ArgType::Str(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -192,6 +213,7 @@ pub mod ext_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "identifier",
             signature: &[ArgType::Str(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -302,6 +324,7 @@ pub mod ext_idle_notifier_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -309,6 +332,7 @@ pub mod ext_idle_notifier_v1 {
         MessageDesc {
             name: "get_idle_notification",
             signature: &[ArgType::NewId, ArgType::Uint, ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::ext_idle_notification_v1::EXT_IDLE_NOTIFICATION_V1_DESC),
             arg_interfaces: &[&all::wl_seat::WL_SEAT_DESC],
@@ -316,6 +340,7 @@ pub mod ext_idle_notifier_v1 {
         MessageDesc {
             name: "get_input_idle_notification",
             signature: &[ArgType::NewId, ArgType::Uint, ArgType::Object(false)],
+            since: 2,
             is_destructor: false,
             child_interface: Some(&all::ext_idle_notification_v1::EXT_IDLE_NOTIFICATION_V1_DESC),
             arg_interfaces: &[&all::wl_seat::WL_SEAT_DESC],
@@ -404,6 +429,7 @@ pub mod ext_idle_notification_v1 {
     static EXT_IDLE_NOTIFICATION_V1_REQ_DESCS: [MessageDesc; 1] = [MessageDesc {
         name: "destroy",
         signature: &[],
+        since: 1,
         is_destructor: true,
         child_interface: None,
         arg_interfaces: &[],
@@ -413,10 +439,18 @@ pub mod ext_idle_notification_v1 {
         WlMessage { name: c"resumed".as_ptr(), signature: c"".as_ptr(), types: ffi::TYPES_NULL.0.as_ptr() },
     ]);
     static EXT_IDLE_NOTIFICATION_V1_EVT_DESCS: [MessageDesc; 2] = [
-        MessageDesc { name: "idled", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
+        MessageDesc {
+            name: "idled",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
         MessageDesc {
             name: "resumed",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -481,6 +515,7 @@ pub mod ext_image_capture_source_v1 {
     static EXT_IMAGE_CAPTURE_SOURCE_V1_REQ_DESCS: [MessageDesc; 1] = [MessageDesc {
         name: "destroy",
         signature: &[],
+        since: 1,
         is_destructor: true,
         child_interface: None,
         arg_interfaces: &[],
@@ -541,6 +576,7 @@ pub mod ext_output_image_capture_source_manager_v1 {
         MessageDesc {
             name: "create_source",
             signature: &[ArgType::NewId, ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::ext_image_capture_source_v1::EXT_IMAGE_CAPTURE_SOURCE_V1_DESC),
             arg_interfaces: &[&all::wl_output::WL_OUTPUT_DESC],
@@ -548,6 +584,7 @@ pub mod ext_output_image_capture_source_manager_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -626,6 +663,7 @@ pub mod ext_foreign_toplevel_image_capture_source_manager_v1 {
         MessageDesc {
             name: "create_source",
             signature: &[ArgType::NewId, ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::ext_image_capture_source_v1::EXT_IMAGE_CAPTURE_SOURCE_V1_DESC),
             arg_interfaces: &[&all::ext_foreign_toplevel_handle_v1::EXT_FOREIGN_TOPLEVEL_HANDLE_V1_DESC],
@@ -633,6 +671,7 @@ pub mod ext_foreign_toplevel_image_capture_source_manager_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -730,6 +769,7 @@ pub mod ext_image_copy_capture_manager_v1 {
         MessageDesc {
             name: "create_session",
             signature: &[ArgType::NewId, ArgType::Object(false), ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::ext_image_copy_capture_session_v1::EXT_IMAGE_COPY_CAPTURE_SESSION_V1_DESC),
             arg_interfaces: &[&all::ext_image_capture_source_v1::EXT_IMAGE_CAPTURE_SOURCE_V1_DESC],
@@ -737,6 +777,7 @@ pub mod ext_image_copy_capture_manager_v1 {
         MessageDesc {
             name: "create_pointer_cursor_session",
             signature: &[ArgType::NewId, ArgType::Object(false), ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: Some(
                 &all::ext_image_copy_capture_cursor_session_v1::EXT_IMAGE_COPY_CAPTURE_CURSOR_SESSION_V1_DESC,
@@ -749,6 +790,7 @@ pub mod ext_image_copy_capture_manager_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -860,6 +902,7 @@ pub mod ext_image_copy_capture_session_v1 {
         MessageDesc {
             name: "create_frame",
             signature: &[ArgType::NewId],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::ext_image_copy_capture_frame_v1::EXT_IMAGE_COPY_CAPTURE_FRAME_V1_DESC),
             arg_interfaces: &[],
@@ -867,6 +910,7 @@ pub mod ext_image_copy_capture_session_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -884,6 +928,7 @@ pub mod ext_image_copy_capture_session_v1 {
         MessageDesc {
             name: "buffer_size",
             signature: &[ArgType::Uint, ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -891,6 +936,7 @@ pub mod ext_image_copy_capture_session_v1 {
         MessageDesc {
             name: "shm_format",
             signature: &[ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -898,6 +944,7 @@ pub mod ext_image_copy_capture_session_v1 {
         MessageDesc {
             name: "dmabuf_device",
             signature: &[ArgType::Array(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -905,14 +952,23 @@ pub mod ext_image_copy_capture_session_v1 {
         MessageDesc {
             name: "dmabuf_format",
             signature: &[ArgType::Uint, ArgType::Array(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
         },
-        MessageDesc { name: "done", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
+        MessageDesc {
+            name: "done",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
         MessageDesc {
             name: "stopped",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1055,6 +1111,7 @@ pub mod ext_image_copy_capture_frame_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -1062,6 +1119,7 @@ pub mod ext_image_copy_capture_frame_v1 {
         MessageDesc {
             name: "attach_buffer",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_buffer::WL_BUFFER_DESC],
@@ -1069,6 +1127,7 @@ pub mod ext_image_copy_capture_frame_v1 {
         MessageDesc {
             name: "damage_buffer",
             signature: &[ArgType::Int, ArgType::Int, ArgType::Int, ArgType::Int],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1076,6 +1135,7 @@ pub mod ext_image_copy_capture_frame_v1 {
         MessageDesc {
             name: "capture",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1096,6 +1156,7 @@ pub mod ext_image_copy_capture_frame_v1 {
         MessageDesc {
             name: "transform",
             signature: &[ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1103,6 +1164,7 @@ pub mod ext_image_copy_capture_frame_v1 {
         MessageDesc {
             name: "damage",
             signature: &[ArgType::Int, ArgType::Int, ArgType::Int, ArgType::Int],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1110,14 +1172,23 @@ pub mod ext_image_copy_capture_frame_v1 {
         MessageDesc {
             name: "presentation_time",
             signature: &[ArgType::Uint, ArgType::Uint, ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
         },
-        MessageDesc { name: "ready", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
+        MessageDesc {
+            name: "ready",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
         MessageDesc {
             name: "failed",
             signature: &[ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1255,6 +1326,7 @@ pub mod ext_image_copy_capture_cursor_session_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -1262,6 +1334,7 @@ pub mod ext_image_copy_capture_cursor_session_v1 {
         MessageDesc {
             name: "get_capture_session",
             signature: &[ArgType::NewId],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::ext_image_copy_capture_session_v1::EXT_IMAGE_COPY_CAPTURE_SESSION_V1_DESC),
             arg_interfaces: &[],
@@ -1274,11 +1347,26 @@ pub mod ext_image_copy_capture_cursor_session_v1 {
         WlMessage { name: c"hotspot".as_ptr(), signature: c"ii".as_ptr(), types: ffi::TYPES_NULL.0.as_ptr() },
     ]);
     static EXT_IMAGE_COPY_CAPTURE_CURSOR_SESSION_V1_EVT_DESCS: [MessageDesc; 4] = [
-        MessageDesc { name: "enter", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
-        MessageDesc { name: "leave", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
+        MessageDesc {
+            name: "enter",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "leave",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
         MessageDesc {
             name: "position",
             signature: &[ArgType::Int, ArgType::Int],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1286,6 +1374,7 @@ pub mod ext_image_copy_capture_cursor_session_v1 {
         MessageDesc {
             name: "hotspot",
             signature: &[ArgType::Int, ArgType::Int],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1398,11 +1487,19 @@ pub mod ext_workspace_manager_v1 {
         MessageDesc {
             name: "commit",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
         },
-        MessageDesc { name: "stop", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
+        MessageDesc {
+            name: "stop",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
     ];
     static EXT_WORKSPACE_MANAGER_V1_EVT_WORKSPACE_GROUP_TYPES: SyncSlice<[*const WlInterface; 1]> =
         SyncSlice([&all::ext_workspace_group_handle_v1::EXT_WORKSPACE_GROUP_HANDLE_V1_C_INTERFACE]);
@@ -1426,6 +1523,7 @@ pub mod ext_workspace_manager_v1 {
         MessageDesc {
             name: "workspace_group",
             signature: &[ArgType::NewId],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::ext_workspace_group_handle_v1::EXT_WORKSPACE_GROUP_HANDLE_V1_DESC),
             arg_interfaces: &[],
@@ -1433,14 +1531,23 @@ pub mod ext_workspace_manager_v1 {
         MessageDesc {
             name: "workspace",
             signature: &[ArgType::NewId],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::ext_workspace_handle_v1::EXT_WORKSPACE_HANDLE_V1_DESC),
             arg_interfaces: &[],
         },
-        MessageDesc { name: "done", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
+        MessageDesc {
+            name: "done",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
         MessageDesc {
             name: "finished",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -1538,6 +1645,7 @@ pub mod ext_workspace_group_handle_v1 {
         MessageDesc {
             name: "create_workspace",
             signature: &[ArgType::Str(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1545,6 +1653,7 @@ pub mod ext_workspace_group_handle_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -1586,6 +1695,7 @@ pub mod ext_workspace_group_handle_v1 {
         MessageDesc {
             name: "capabilities",
             signature: &[ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1593,6 +1703,7 @@ pub mod ext_workspace_group_handle_v1 {
         MessageDesc {
             name: "output_enter",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_output::WL_OUTPUT_DESC],
@@ -1600,6 +1711,7 @@ pub mod ext_workspace_group_handle_v1 {
         MessageDesc {
             name: "output_leave",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_output::WL_OUTPUT_DESC],
@@ -1607,6 +1719,7 @@ pub mod ext_workspace_group_handle_v1 {
         MessageDesc {
             name: "workspace_enter",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::ext_workspace_handle_v1::EXT_WORKSPACE_HANDLE_V1_DESC],
@@ -1614,6 +1727,7 @@ pub mod ext_workspace_group_handle_v1 {
         MessageDesc {
             name: "workspace_leave",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::ext_workspace_handle_v1::EXT_WORKSPACE_HANDLE_V1_DESC],
@@ -1621,6 +1735,7 @@ pub mod ext_workspace_group_handle_v1 {
         MessageDesc {
             name: "removed",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1753,6 +1868,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -1760,6 +1876,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "activate",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1767,6 +1884,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "deactivate",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1774,6 +1892,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "assign",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::ext_workspace_group_handle_v1::EXT_WORKSPACE_GROUP_HANDLE_V1_DESC],
@@ -1781,6 +1900,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "remove",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1798,6 +1918,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "id",
             signature: &[ArgType::Str(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1805,6 +1926,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "name",
             signature: &[ArgType::Str(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1812,6 +1934,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "coordinates",
             signature: &[ArgType::Array(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1819,6 +1942,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "state",
             signature: &[ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1826,6 +1950,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "capabilities",
             signature: &[ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1833,6 +1958,7 @@ pub mod ext_workspace_handle_v1 {
         MessageDesc {
             name: "removed",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -1948,6 +2074,7 @@ pub mod hyprland_focus_grab_manager_v1 {
         MessageDesc {
             name: "create_grab",
             signature: &[ArgType::NewId],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::hyprland_focus_grab_v1::HYPRLAND_FOCUS_GRAB_V1_DESC),
             arg_interfaces: &[],
@@ -1955,6 +2082,7 @@ pub mod hyprland_focus_grab_manager_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -2042,6 +2170,7 @@ pub mod hyprland_focus_grab_v1 {
         MessageDesc {
             name: "add_surface",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_surface::WL_SURFACE_DESC],
@@ -2049,6 +2178,7 @@ pub mod hyprland_focus_grab_v1 {
         MessageDesc {
             name: "remove_surface",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_surface::WL_SURFACE_DESC],
@@ -2056,6 +2186,7 @@ pub mod hyprland_focus_grab_v1 {
         MessageDesc {
             name: "commit",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2063,6 +2194,7 @@ pub mod hyprland_focus_grab_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -2076,6 +2208,7 @@ pub mod hyprland_focus_grab_v1 {
     static HYPRLAND_FOCUS_GRAB_V1_EVT_DESCS: [MessageDesc; 1] = [MessageDesc {
         name: "cleared",
         signature: &[],
+        since: 1,
         is_destructor: false,
         child_interface: None,
         arg_interfaces: &[],
@@ -2169,6 +2302,7 @@ pub mod hyprland_toplevel_export_manager_v1 {
         MessageDesc {
             name: "capture_toplevel",
             signature: &[ArgType::NewId, ArgType::Int, ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::hyprland_toplevel_export_frame_v1::HYPRLAND_TOPLEVEL_EXPORT_FRAME_V1_DESC),
             arg_interfaces: &[],
@@ -2176,6 +2310,7 @@ pub mod hyprland_toplevel_export_manager_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -2183,6 +2318,7 @@ pub mod hyprland_toplevel_export_manager_v1 {
         MessageDesc {
             name: "capture_toplevel_with_wlr_toplevel_handle",
             signature: &[ArgType::NewId, ArgType::Int, ArgType::Object(false)],
+            since: 2,
             is_destructor: false,
             child_interface: Some(&all::hyprland_toplevel_export_frame_v1::HYPRLAND_TOPLEVEL_EXPORT_FRAME_V1_DESC),
             arg_interfaces: &[&all::zwlr_foreign_toplevel_handle_v1::ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_DESC],
@@ -2291,6 +2427,7 @@ pub mod hyprland_toplevel_export_frame_v1 {
         MessageDesc {
             name: "copy",
             signature: &[ArgType::Object(false), ArgType::Int],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_buffer::WL_BUFFER_DESC],
@@ -2298,6 +2435,7 @@ pub mod hyprland_toplevel_export_frame_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -2316,6 +2454,7 @@ pub mod hyprland_toplevel_export_frame_v1 {
         MessageDesc {
             name: "buffer",
             signature: &[ArgType::Uint, ArgType::Uint, ArgType::Uint, ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2323,6 +2462,7 @@ pub mod hyprland_toplevel_export_frame_v1 {
         MessageDesc {
             name: "damage",
             signature: &[ArgType::Uint, ArgType::Uint, ArgType::Uint, ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2330,6 +2470,7 @@ pub mod hyprland_toplevel_export_frame_v1 {
         MessageDesc {
             name: "flags",
             signature: &[ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2337,6 +2478,7 @@ pub mod hyprland_toplevel_export_frame_v1 {
         MessageDesc {
             name: "ready",
             signature: &[ArgType::Uint, ArgType::Uint, ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2344,6 +2486,7 @@ pub mod hyprland_toplevel_export_frame_v1 {
         MessageDesc {
             name: "failed",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2351,6 +2494,7 @@ pub mod hyprland_toplevel_export_frame_v1 {
         MessageDesc {
             name: "linux_dmabuf",
             signature: &[ArgType::Uint, ArgType::Uint, ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2358,6 +2502,7 @@ pub mod hyprland_toplevel_export_frame_v1 {
         MessageDesc {
             name: "buffer_done",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2520,6 +2665,7 @@ pub mod hyprland_toplevel_mapping_manager_v1 {
         MessageDesc {
             name: "get_window_for_toplevel",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2527,6 +2673,7 @@ pub mod hyprland_toplevel_mapping_manager_v1 {
         MessageDesc {
             name: "get_window_for_toplevel_wlr",
             signature: &[ArgType::NewId, ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: Some(
                 &all::hyprland_toplevel_window_mapping_handle_v1::HYPRLAND_TOPLEVEL_WINDOW_MAPPING_HANDLE_V1_DESC,
@@ -2536,6 +2683,7 @@ pub mod hyprland_toplevel_mapping_manager_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -2605,6 +2753,7 @@ pub mod hyprland_toplevel_window_mapping_handle_v1 {
     static HYPRLAND_TOPLEVEL_WINDOW_MAPPING_HANDLE_V1_REQ_DESCS: [MessageDesc; 1] = [MessageDesc {
         name: "destroy",
         signature: &[],
+        since: 1,
         is_destructor: true,
         child_interface: None,
         arg_interfaces: &[],
@@ -2617,6 +2766,7 @@ pub mod hyprland_toplevel_window_mapping_handle_v1 {
         MessageDesc {
             name: "window_address",
             signature: &[ArgType::Uint, ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2624,6 +2774,7 @@ pub mod hyprland_toplevel_window_mapping_handle_v1 {
         MessageDesc {
             name: "failed",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2699,6 +2850,7 @@ pub mod zwlr_foreign_toplevel_manager_v1 {
     static ZWLR_FOREIGN_TOPLEVEL_MANAGER_V1_REQ_DESCS: [MessageDesc; 1] = [MessageDesc {
         name: "stop",
         signature: &[],
+        since: 1,
         is_destructor: false,
         child_interface: None,
         arg_interfaces: &[],
@@ -2717,6 +2869,7 @@ pub mod zwlr_foreign_toplevel_manager_v1 {
         MessageDesc {
             name: "toplevel",
             signature: &[ArgType::NewId],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::zwlr_foreign_toplevel_handle_v1::ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_DESC),
             arg_interfaces: &[],
@@ -2724,6 +2877,7 @@ pub mod zwlr_foreign_toplevel_manager_v1 {
         MessageDesc {
             name: "finished",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -2856,6 +3010,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "set_maximized",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2863,6 +3018,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "unset_maximized",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2870,6 +3026,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "set_minimized",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2877,6 +3034,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "unset_minimized",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2884,14 +3042,23 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "activate",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_seat::WL_SEAT_DESC],
         },
-        MessageDesc { name: "close", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
+        MessageDesc {
+            name: "close",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
         MessageDesc {
             name: "set_rectangle",
             signature: &[ArgType::Object(false), ArgType::Int, ArgType::Int, ArgType::Int, ArgType::Int],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_surface::WL_SURFACE_DESC],
@@ -2899,6 +3066,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -2906,6 +3074,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "set_fullscreen",
             signature: &[ArgType::Object(true)],
+            since: 2,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_output::WL_OUTPUT_DESC],
@@ -2913,6 +3082,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "unset_fullscreen",
             signature: &[],
+            since: 2,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2950,6 +3120,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "title",
             signature: &[ArgType::Str(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2957,6 +3128,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "app_id",
             signature: &[ArgType::Str(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2964,6 +3136,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "output_enter",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_output::WL_OUTPUT_DESC],
@@ -2971,6 +3144,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "output_leave",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_output::WL_OUTPUT_DESC],
@@ -2978,14 +3152,23 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "state",
             signature: &[ArgType::Array(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
         },
-        MessageDesc { name: "done", signature: &[], is_destructor: false, child_interface: None, arg_interfaces: &[] },
+        MessageDesc {
+            name: "done",
+            signature: &[],
+            since: 1,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
         MessageDesc {
             name: "closed",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -2993,6 +3176,7 @@ pub mod zwlr_foreign_toplevel_handle_v1 {
         MessageDesc {
             name: "parent",
             signature: &[ArgType::Object(true)],
+            since: 3,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::zwlr_foreign_toplevel_handle_v1::ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_DESC],
@@ -3164,6 +3348,7 @@ pub mod zwlr_screencopy_manager_v1 {
         MessageDesc {
             name: "capture_output",
             signature: &[ArgType::NewId, ArgType::Int, ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::zwlr_screencopy_frame_v1::ZWLR_SCREENCOPY_FRAME_V1_DESC),
             arg_interfaces: &[&all::wl_output::WL_OUTPUT_DESC],
@@ -3179,6 +3364,7 @@ pub mod zwlr_screencopy_manager_v1 {
                 ArgType::Int,
                 ArgType::Int,
             ],
+            since: 1,
             is_destructor: false,
             child_interface: Some(&all::zwlr_screencopy_frame_v1::ZWLR_SCREENCOPY_FRAME_V1_DESC),
             arg_interfaces: &[&all::wl_output::WL_OUTPUT_DESC],
@@ -3186,6 +3372,7 @@ pub mod zwlr_screencopy_manager_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -3315,6 +3502,7 @@ pub mod zwlr_screencopy_frame_v1 {
         MessageDesc {
             name: "copy",
             signature: &[ArgType::Object(false)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_buffer::WL_BUFFER_DESC],
@@ -3322,6 +3510,7 @@ pub mod zwlr_screencopy_frame_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -3329,6 +3518,7 @@ pub mod zwlr_screencopy_frame_v1 {
         MessageDesc {
             name: "copy_with_damage",
             signature: &[ArgType::Object(false)],
+            since: 2,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_buffer::WL_BUFFER_DESC],
@@ -3347,6 +3537,7 @@ pub mod zwlr_screencopy_frame_v1 {
         MessageDesc {
             name: "buffer",
             signature: &[ArgType::Uint, ArgType::Uint, ArgType::Uint, ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -3354,6 +3545,7 @@ pub mod zwlr_screencopy_frame_v1 {
         MessageDesc {
             name: "flags",
             signature: &[ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -3361,6 +3553,7 @@ pub mod zwlr_screencopy_frame_v1 {
         MessageDesc {
             name: "ready",
             signature: &[ArgType::Uint, ArgType::Uint, ArgType::Uint],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -3368,6 +3561,7 @@ pub mod zwlr_screencopy_frame_v1 {
         MessageDesc {
             name: "failed",
             signature: &[],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -3375,6 +3569,7 @@ pub mod zwlr_screencopy_frame_v1 {
         MessageDesc {
             name: "damage",
             signature: &[ArgType::Uint, ArgType::Uint, ArgType::Uint, ArgType::Uint],
+            since: 2,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -3382,6 +3577,7 @@ pub mod zwlr_screencopy_frame_v1 {
         MessageDesc {
             name: "linux_dmabuf",
             signature: &[ArgType::Uint, ArgType::Uint, ArgType::Uint],
+            since: 3,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -3389,6 +3585,7 @@ pub mod zwlr_screencopy_frame_v1 {
         MessageDesc {
             name: "buffer_done",
             signature: &[],
+            since: 3,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -3543,6 +3740,7 @@ pub mod xdg_system_bell_v1 {
         MessageDesc {
             name: "destroy",
             signature: &[],
+            since: 1,
             is_destructor: true,
             child_interface: None,
             arg_interfaces: &[],
@@ -3550,6 +3748,7 @@ pub mod xdg_system_bell_v1 {
         MessageDesc {
             name: "ring",
             signature: &[ArgType::Object(true)],
+            since: 1,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[&all::wl_surface::WL_SURFACE_DESC],
