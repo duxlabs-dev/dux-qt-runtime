@@ -225,6 +225,11 @@ pub struct TextureDef {
     pub revision: u64,
 }
 
+impl TextureDef {
+    /// The revision of a texture that is defined just once. A backend may reuse it as soon as `list` is gone.
+    pub const ONCE: u64 = 0;
+}
+
 #[derive(Clone, Debug)]
 pub struct TextCmd {
     pub layout: Rc<dyn TextLayout>,

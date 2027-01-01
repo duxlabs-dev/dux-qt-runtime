@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::rc::{Rc, Weak};
 
-use dux_scene::{Buffer, Picture, Pixels, Sampling, TextureId, TextureSource, Wrap};
+use dux_scene::{Buffer, DisplayList, Picture, Pixels, Sampling, TextureDef, TextureId, TextureSource, Wrap};
 use rune_gpu as gpu;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use rune_media_surface::{
@@ -20,6 +20,8 @@ use crate::gpu::{FORMAT, Gpu};
 
 /// Paints a texture may go unused before it is freed.
 pub(super) const KEEP: u64 = 240;
+/// The same for one that no list defines any more. The next of its size can have it, which is likely to look like it.
+const SPARE: u64 = 4;
 /// Paints after which a picture is likely to have been uploaded in every way it is needed.
 const SETTLED: u64 = 3;
 
@@ -84,6 +86,16 @@ struct Drawn {
     drawn: u64,
     /// Of its first level.
     held: Option<Held>,
+    /// What defines it, if that is done just once.
+    of: Option<Weak<DisplayList>>,
+    /// Counts up with each use as a target.
+    order: u64,
+}
+
+impl Drawn {
+    fn is_spare(&self) -> bool {
+        self.of.as_ref().is_some_and(|l| l.strong_count() == 0)
+    }
 }
 
 /// A bind group, with a key that is equal for equal ones.
@@ -176,6 +188,7 @@ pub(crate) struct Images {
     pub blank: gpu::BindGroup,
     blank_view: gpu::TextureView,
     next_uid: u64,
+    targets: u64,
     clock: u64,
     #[cfg(test)]
     pub targets_made: usize,
@@ -204,6 +217,7 @@ impl Images {
             blank,
             blank_view: view,
             next_uid: 1,
+            targets: 0,
             clock: 0,
             #[cfg(test)]
             targets_made: 0,
@@ -219,7 +233,7 @@ impl Images {
             i.only = of.let_go();
         }
         self.pixels.retain(|_, (of, i)| of.is_alive() && (i.only || i.used + KEEP > clock));
-        self.drawn.retain(|_, d| d.image.used + KEEP > clock);
+        self.drawn.retain(|_, d| d.image.used + if d.is_spare() { SPARE } else { KEEP } > clock);
         self.whole.retain(|_, w| w.image.used + KEEP > clock);
         self.pyramids.retain(|p| p.used + KEEP > clock);
         self.scratch.retain(|s| s.used + KEEP > clock);
@@ -602,16 +616,31 @@ impl Images {
         g: &Gpu,
         id: (TextureId, Density),
         size: (u32, u32),
-        revision: u64,
-        mipmap: bool,
+        def: &TextureDef,
         marks: &mut Marks,
     ) -> Option<(Vec<gpu::TextureView>, Region)> {
+        let (revision, mipmap) = (def.revision, def.mipmap);
+        let of = (revision == TextureDef::ONCE).then(|| Rc::downgrade(&def.list));
+        self.targets += 1;
+        let order = self.targets;
+        if of.is_some() && !self.drawn.contains_key(&id) {
+            // The one that was drawn first: a list like the last one asks for them in the same order.
+            let fits = |d: &Drawn| d.is_spare() && d.image.size == size && d.mipmap == mipmap;
+            let spare = self.drawn.iter().filter(|(k, d)| k.1 == id.1 && fits(d)).min_by_key(|(_, d)| d.order);
+            if let Some(key) = spare.map(|(k, _)| *k)
+                && let Some(mut d) = self.drawn.remove(&key)
+            {
+                d.image.used = self.clock;
+                self.drawn.insert(id, d);
+            }
+        }
         let mut region = Region::whole(size);
         if let Some(d) = self.drawn.get_mut(&id)
             && d.image.size == size
             && d.mipmap == mipmap
         {
             (d.revision, d.expired) = (revision, false);
+            (d.of, d.order) = (of, order);
             let valid = d.held.is_some();
             let changed = d.held.get_or_insert_default().update(marks);
             if valid {
@@ -632,8 +661,8 @@ impl Images {
             }
             let mut held = Held::default();
             held.update(marks);
-            self.drawn
-                .insert(id, Drawn { image, revision, expired: false, mipmap, drawn: self.clock, held: Some(held) });
+            let (drawn, held) = (self.clock, Some(held));
+            self.drawn.insert(id, Drawn { image, revision, expired: false, mipmap, drawn, held, of, order });
         }
         let image = &self.drawn[&id].image;
         let view = |level| {

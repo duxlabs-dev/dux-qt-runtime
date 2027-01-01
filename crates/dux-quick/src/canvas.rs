@@ -12,7 +12,7 @@ use dux_scene::{
     Pixels, Point, Rect, RectCmd, Size, Spread, Stops, Stroke, TextureSource, Wrap,
 };
 use item::item as base;
-use raster::{Op, Shadow, blend};
+use raster::{Op, Raster, Shadow, blend};
 use resvg::tiny_skia::BlendMode;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -129,7 +129,14 @@ fn request(o: &Obj, r: Rect) {
         if r.is_empty() {
             return;
         }
+        let drawing = |o: &Obj, f: &dyn Fn(&Context)| {
+            if let Some(ctx) = o.obj(canvas::CONTEXT) {
+                f(ctx.state().unwrap())
+            }
+        };
+        drawing(&o, &Context::turn_over);
         o.emit(canvas::PAINT, &[Value::rect(r)]);
+        drawing(&o, &|s| s.painted(&o));
         item::update(&o);
         o.emit(canvas::PAINTED, &[])
     })
@@ -204,6 +211,11 @@ pub(crate) fn texture(o: &Obj) -> Option<Rc<Pixels>> {
     let ctx = o.obj(canvas::CONTEXT)?;
     state(&ctx).pixels(o).map_err(|e| o.warn(&e.to_string())).ok()
 }
+pub(crate) fn rescaled(o: &Obj) {
+    if o.is_class(&CANVAS) {
+        item::update(o)
+    }
+}
 struct Draw;
 impl Visual for Draw {
     fn paint(&self, o: &Obj, l: &mut DisplayList) {
@@ -227,7 +239,8 @@ impl Visual for Draw {
             Affine::scale(r.w / window.w, r.h / window.h).then_inner(Affine::translate(-window.x, -window.y));
         l.cmds.push(Cmd::PushClip(Clip { rect: r, radii: [0.; 4] }));
         l.cmds.push(Cmd::Save { transform, opacity: 1. });
-        l.cmds.extend(list);
+        // Qt fades the picture, not each shape.
+        l.cmds.push(Cmd::Group(Rc::new(DisplayList { cmds: list })));
         l.cmds.push(Cmd::Restore);
         l.cmds.push(Cmd::PopClip)
     }
@@ -294,7 +307,14 @@ class! {
 #[derive(Default)]
 struct Context {
     ops: RefCell<Vec<Op>>,
-    snapshot: RefCell<Option<(usize, Rc<Pixels>)>>,
+    /// What was drawn before `ops`, once as scripts read it and once as it is seen if that differs.
+    base: RefCell<Vec<Raster>>,
+    /// Those last asked for, with `base` in them.
+    rasters: RefCell<Vec<Raster>>,
+    /// Tells the operations of a paint from earlier ones.
+    turn: Cell<u32>,
+    /// Operations looked at in this turn for whether something covers them.
+    looks: Cell<usize>,
     path: RefCell<Path>,
     matrix: Cell<Affine>,
     clips: RefCell<Rc<Vec<PathCmd>>>,
@@ -504,14 +524,21 @@ fn clip(o: &Obj, _: &[Value]) -> R {
         stroke: None,
         antialias: true,
     };
-    Rc::make_mut(&mut s.clips.borrow_mut()).push(mask);
+    let mut clips = s.clips.borrow_mut();
+    // Clipping to the same path in each paint changes nothing, but would add up.
+    if !clips.iter().any(|c| raster::same_clip(c, &mask)) {
+        Rc::make_mut(&mut clips).push(mask);
+    }
+    drop(clips);
     ok(o)
 }
 fn emit(o: &Obj, command: Cmd, transform: Affine, clear: bool) -> R {
     let Some(canvas) = o.parent() else { return ok(o) };
     let s = state(o);
-    let alpha = if clear { 1. } else { o.num(ctx::ALPHA).clamp(0., 1.) as f32 };
     let mode = if clear { BlendMode::Clear } else { blend(&o.string(ctx::MODE)).unwrap_or_default() };
+    let clears = mode == BlendMode::Clear;
+    let alpha = if clears { 1. } else { o.num(ctx::ALPHA).clamp(0., 1.) as f32 };
+    let command = if clears && !clear { raster::clearing(command) } else { command };
     let shadow = Shadow {
         color: o.get(ctx::SHADOW).as_color().unwrap_or_default(),
         offset: Point::new(o.num(ctx::DX), o.num(ctx::DY)),
@@ -519,7 +546,16 @@ fn emit(o: &Obj, command: Cmd, transform: Affine, clear: bool) -> R {
     };
     let shadow =
         (!clear && shadow.color.a > 0. && (shadow.offset != Point::default() || shadow.blur > 0.)).then_some(shadow);
-    s.ops.borrow_mut().push(Op { command, transform, alpha, mode, clips: s.clips.borrow().clone(), shadow });
+    let (clips, turn) = (s.clips.borrow().clone(), s.turn.get());
+    let op = Op { command, transform, alpha, mode, clips, shadow, reach: Rect::default(), turn };
+    let Some(op) = op.measure() else { return ok(o) };
+    if !s.cover(&op, &canvas) {
+        s.ops.borrow_mut().push(op);
+        let count = s.ops.borrow().len();
+        if count >= 16 && count.is_power_of_two() {
+            s.painting(&canvas);
+        }
+    }
     item::update(&canvas);
     ok(o)
 }
@@ -632,19 +668,10 @@ fn tile(o: &Obj, p: &Obj, r: Rect) -> R {
     )
 }
 fn draw_rect(o: &Obj, a: &[Value], mode: u8) -> R {
+    // A negative size goes the other way.
     let r = rect(a);
+    let r = Rect::new(r.x.min(r.right()), r.y.min(r.bottom()), r.w.abs(), r.h.abs());
     let s = state(o);
-    if mode == 2
-        && s.clips.borrow().is_empty()
-        && let Some(canvas) = o.parent()
-    {
-        let area = area(&canvas);
-        if s.matrix.get().is_axis_aligned() && s.matrix.get().map_rect(r).intersect(area) == area {
-            s.clear();
-            item::update(&canvas);
-            return ok(o);
-        }
-    }
     if mode == 0
         && let Some(p) = o.obj(ctx::FILL)
         && p.is_class(&PATTERN)
@@ -899,5 +926,120 @@ Canvas {
         s.clips.take();
         draw_rect(&ctx, &[0.into(), 0.into(), 64.into(), 32.into()], 0).unwrap();
         assert!(matches!(s.display(&o).unwrap().last(), Some(Cmd::Shader(_))))
+    }
+    /// Commands, those in textures too, and the most textures inside each other.
+    fn size(cmds: &[Cmd]) -> (usize, usize) {
+        cmds.iter().fold((cmds.len(), 0), |(n, deep), c| {
+            let (m, below) = match c {
+                Cmd::Texture(t) => size(&t.list.cmds),
+                _ => return (n, deep),
+            };
+            (n + m, deep.max(below + 1))
+        })
+    }
+    fn canvas(paint: &str) -> crate::fixture::Root {
+        create(format!(
+            "import QtQuick
+Canvas {{
+    width: 64; height: 48
+    property int k: 0
+    onPaint: {{ const c = getContext('2d'); k++; {paint} }}
+}}"
+        ))
+    }
+    fn paints(o: &Obj, n: usize, mut each: impl FnMut(&Context)) {
+        for _ in 0..n {
+            request(o, item::local_rect(o));
+            o.engine().poll();
+            each(state(&o.obj(canvas::CONTEXT).unwrap()));
+        }
+    }
+    #[test]
+    fn repaints_add_nothing_up() {
+        for (paint, most, deep) in [
+            (
+                "c.fillStyle='navy'; c.fillRect(0,0,64,48); c.beginPath(); c.lineTo(0,k%48); c.lineTo(64,9); c.stroke()",
+                4,
+                0,
+            ),
+            ("c.beginPath(); c.rect(0,0,64,48); c.fill(); c.clearRect(4,4,9,9)", 16, 2),
+            ("c.clearRect(4,4,40,40); c.fillRect(8+k%9,8,9,9)", 4, 0),
+            ("c.fillRect(0,0,3,48); c.clearRect(2,4,40,40); c.fillRect(8+k%9,8,9,9)", 1200, 40),
+            ("c.beginPath(); c.moveTo(k%64,0); c.lineTo(9,48); c.stroke()", 1100, 0),
+            ("c.beginPath(); c.arc(32,24,20,0,7); c.clip(); c.fillRect(k%60,0,4,48)", 1200, 1),
+            ("c.globalCompositeOperation='xor'; c.fillStyle='#80ff0000'; c.fillRect(k%60,0,9,48)", 200, 40),
+            ("c.shadowColor='red'; c.shadowBlur=4; c.fillRect(k%60,5,9,9)", 1, 0),
+            ("c.clearRect(0,4,64,20); c.beginPath(); c.moveTo(0,14); c.lineTo(64,10+k%5); c.stroke()", 4, 0),
+            ("c.putImageData(c.createImageData(256,256),k%9,0,0,0,256,256)", 32, 0),
+        ] {
+            for shown in [true, false] {
+                let o = canvas(paint);
+                paints(&o, 2500, |s| {
+                    assert!(s.ops.borrow().len() <= 1100, "{paint}");
+                    if shown {
+                        let (n, d) = size(&s.display(&o).unwrap());
+                        assert!(n <= most && d <= deep, "{paint}: {n} commands, {d} deep");
+                    }
+                });
+            }
+        }
+    }
+    /// Whatever is left out or drawn into a picture, scripts read the same as if each operation had just been drawn.
+    #[test]
+    fn what_is_let_go_leaves_the_pixels() {
+        for seed in 1..60_u32 {
+            let mut dice = seed;
+            let mut roll = move |n: u32| {
+                dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (dice >> 16) % n
+            };
+            let o = canvas("");
+            o.engine().poll();
+            let ctx = o.obj(canvas::CONTEXT).unwrap();
+            let s = state(&ctx);
+            // The thinnest are drawn line by line, and twice where two meet.
+            ctx.set(ctx::WIDTH, 2.);
+            let mut all = raster::tests::Reference::new(64, 48);
+            for n in 0..400 {
+                let place = [Affine::IDENTITY, Affine::translate(3., 2.), Affine::scale(1.5, 1.5)][roll(3) as usize];
+                let half = f64::from(roll(5) / 4) / 2.;
+                let (x, y) = (f64::from(roll(50)) - 5. + half, f64::from(roll(40)) - 5.);
+                let (w, h) = (f64::from(roll(40)), f64::from(roll(30)));
+                let r = if roll(12) == 0 { Rect::new(-9., -9., 90., 90.) } else { Rect::new(x, y, w, h) };
+                let color = Color::from_u8(roll(256) as u8, 90, 9, if roll(3) == 0 { 99 } else { 255 });
+                let modes = ["source-over", "source-over", "copy", "destination-out", "xor", "lighter", "qt-clear"];
+                ctx.set(ctx::MODE, Value::str(modes[roll(7) as usize]));
+                ctx.set(ctx::ALPHA, if roll(4) == 0 { 0.5 } else { 1. });
+                s.path.take();
+                s.clips.take();
+                let clear = roll(3) == 0;
+                // tiny-skia lets this one change half covered pixels beside its mask.
+                let leaks = !clear && &*ctx.string(ctx::MODE) == "copy";
+                if roll(5) == 0 && !leaks {
+                    arc(&ctx, &[x.into(), y.into(), 15.into(), 0.into(), 7.into()], false).unwrap();
+                    clip(&ctx, &[]).unwrap();
+                }
+                let cmd = if clear || roll(2) == 0 {
+                    let fill = Paint::Solid(if clear { Color::WHITE } else { color });
+                    let border_color = Color::TRANSPARENT;
+                    Cmd::from(RectCmd { rect: r, fill, radii: [0.; 4], border: 0., border_color, antialias: true })
+                } else {
+                    let mut b = Builder::default();
+                    b.append(Element::Rectangle { rect: r, radii: [0.; 4], bevel: [false; 4] }, Default::default());
+                    let stroke = (roll(2) == 0).then(|| (Paint::Solid(color), stroke(&ctx)));
+                    let fill = stroke.is_none().then_some((Paint::Solid(color), FillRule::NonZero));
+                    Cmd::from(PathCmd { path: Rc::new(b.path), fill, stroke, antialias: true })
+                };
+                emit(&ctx, cmd.clone(), place, clear).unwrap();
+                all.draw(&ctx, &cmd, place, color, clear);
+                if roll(3) == 0 {
+                    s.display(&o).unwrap();
+                }
+                if roll(20) == 0 {
+                    let off = all.off(&s.pixels(&o).unwrap().rgba);
+                    assert!(off <= 4., "seed {seed}, operation {n}: {off}");
+                }
+            }
+        }
     }
 }

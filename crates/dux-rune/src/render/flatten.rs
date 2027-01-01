@@ -716,7 +716,7 @@ impl<'a> Flatten<'a> {
             self.scene.spare.push(steps);
             return;
         }
-        let target = self.images.target(self.gpu, id, size, def.revision, def.mipmap, &mut marks);
+        let target = self.images.target(self.gpu, id, size, def, &mut marks);
         self.drop_marks(marks);
         let views = match target {
             Some((views, region)) => {

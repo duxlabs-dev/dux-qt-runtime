@@ -246,4 +246,53 @@ mod tests {
         off.rest();
         assert_eq!(off.with(|p| p.scene.spares()).unwrap(), [0; 3]);
     }
+
+    /// A clip or a blend mode of a canvas has textures with new names in each paint.
+    #[test]
+    fn a_texture_defined_once_is_used_again() {
+        let off = crate::Offscreen::default();
+        let all = Rect::new(0.0, 0.0, 32.0, 32.0);
+        let list = |cmds| Rc::new(DisplayList { cmds });
+        let define = |id: u64, cmds| {
+            let (id, revision) = (TextureId(id), TextureDef::ONCE);
+            Cmd::from(TextureDef {
+                id,
+                list: list(cmds),
+                source_rect: all,
+                size: None,
+                mipmap: false,
+                samples: 0,
+                revision,
+            })
+        };
+        let show = |id: u64, x: f64| {
+            let source = TextureSource::Texture(TextureId(id));
+            let (src, dst) = (Rect::default(), all.translate(x, 0.0));
+            Cmd::from(ImageCmd { source, src, dst, radii: [0.0; 4], sampling: Sampling::default(), tint: Color::WHITE })
+        };
+        let fill = |c: Color| {
+            let (fill, border_color) = (Paint::Solid(c), Color::TRANSPARENT);
+            Cmd::from(RectCmd { rect: all, radii: [0.0; 4], fill, border: 0.0, border_color, antialias: false })
+        };
+        // One that is still shown keeps its own.
+        let kept = [define(1, vec![fill(Color::from_u8(9, 8, 7, 255))]), show(1, 64.0)];
+        let mut last = None;
+        for n in 0..300_u64 {
+            let ids = 2 + n * 3;
+            let colour = Color::from_u8((n % 200) as u8, 50, 0, 255);
+            let inner = define(ids, vec![fill(colour)]);
+            let mut cmds = vec![define(ids + 1, vec![inner, show(ids, 0.0)]), show(ids + 1, 0.0)];
+            cmds.extend([define(ids + 2, vec![fill(Color::WHITE)]), show(ids + 2, 32.0)]);
+            cmds.extend(kept.clone());
+            let frame = Frame { list: list(cmds), size: Size::new(96.0, 32.0), clear: Color::BLACK };
+            let px = off.render(&frame, 1.0).unwrap();
+            let at = |x: usize| <[u8; 4]>::try_from(&px.rgba[x * 4..x * 4 + 4]).unwrap();
+            assert_eq!([at(5), at(40), at(70)], [[(n % 200) as u8, 50, 0, 255], [255; 4], [9, 8, 7, 255]]);
+            // The one before is held by whoever shows it until the next is there.
+            last = Some(frame);
+            let (made, there) = off.with(|p| (p.parts.images.targets_made, p.parts.images.drawn())).unwrap();
+            assert!(made <= 10 && there <= 10, "{made} made, {there} there after {n}");
+        }
+        drop(last);
+    }
 }

@@ -119,7 +119,8 @@ impl Shaders {
     pub fn tick(&mut self) {
         self.clock += 1;
         let clock = self.clock;
-        self.groups.retain(|_, g| g.1 + 240 > clock);
+        // They keep their textures, and cost little to make again.
+        self.groups.retain(|_, g| g.1 + 8 > clock);
     }
 
     /// Forgets its binds, which keep the textures of other windows.

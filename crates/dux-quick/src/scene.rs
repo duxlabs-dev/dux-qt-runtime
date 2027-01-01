@@ -1024,6 +1024,7 @@ pub fn is_within(at: &Obj, top: &Obj) -> bool {
 fn rescaled(root: &Obj) {
     crate::rectangle::rescaled(root);
     crate::image::rescaled(root);
+    crate::canvas::rescaled(root);
     for child in item::children(root) {
         rescaled(&child)
     }

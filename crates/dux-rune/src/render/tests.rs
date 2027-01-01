@@ -704,11 +704,20 @@ fn an_abandoned_empty_target_needs_a_full_clear() {
     let id = images.defined(TextureId(7), false);
     let size = (64, 64);
     let mut marks = super::damage::Marks::default();
-    let (first, _) = images.target(&p.gpu, id, size, 1, false, &mut marks).unwrap();
+    let def = TextureDef {
+        id: id.0,
+        list: Rc::default(),
+        source_rect: Rect::default(),
+        size: None,
+        mipmap: false,
+        samples: 0,
+        revision: 1,
+    };
+    let (first, _) = images.target(&p.gpu, id, size, &def, &mut marks).unwrap();
     for _ in 0..3 {
         images.spoil();
         assert!(!images.fresh(id, size, 1, false));
-        let (again, region) = images.target(&p.gpu, id, size, 1, false, &mut marks).unwrap();
+        let (again, region) = images.target(&p.gpu, id, size, &def, &mut marks).unwrap();
         assert_eq!(first[0].texture(), again[0].texture());
         assert!(region.covers(size));
     }

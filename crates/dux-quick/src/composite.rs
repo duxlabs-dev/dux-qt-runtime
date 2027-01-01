@@ -60,7 +60,7 @@ void main() {{
             size,
             mipmap: false,
             samples: 0,
-            revision: 1,
+            revision: TextureDef::ONCE,
         }));
         (TextureSource::Texture(id), Sampling::default())
     });
