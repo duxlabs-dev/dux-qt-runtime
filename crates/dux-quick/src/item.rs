@@ -2652,7 +2652,7 @@ Item {
     assert_eq!(o.get_named("seen").unwrap().to_string(), "qqqq; 1/0; 1,0,1; 1,1; ");
 }
 
-// Qt does these without a word, and puts `null` into a `list<Item>`.
+// Qt does these without a word.
 #[test]
 fn writes_that_a_list_cant_take_are_told_of_and_passed_over() {
     let writes = [
@@ -2660,12 +2660,8 @@ fn writes_that_a_list_cant_take_are_told_of_and_passed_over() {
         ("a.children[0] = null", "xy b"),
         ("a.children[2] = 3", "xy b"),
         ("a.visibleChildren[0] = b", "xy b"),
-        ("list[0] = null", "xy b"),
         ("list[0] = 3", "xy b"),
         ("list.length = 9", "xy b"),
-        ("list.push(null, r)", "xy br"),
-        ("list.unshift(null)", "xy br"),
-        ("list.splice(1, 1, null)", "xy b"),
         ("list.unshift(x)", "xy b"),
     ];
     let steps: Vec<_> = writes.iter().map(|(write, _)| format!("{write}; look()")).collect();
@@ -2674,7 +2670,7 @@ fn writes_that_a_list_cant_take_are_told_of_and_passed_over() {
 Item {{
         property list<Rectangle> list: [b]; property string seen
         Item {{ id: a; Item {{ id: x; objectName: \"x\" }} Item {{ id: y; objectName: \"y\" }} }}
-        Rectangle {{ id: b; objectName: \"b\" }} Rectangle {{ id: r; objectName: \"r\" }}
+        Rectangle {{ id: b; objectName: \"b\" }}
         function names(list) {{ return Array.from(list, o => o.objectName).join(\"\") }}
         function look() {{ seen += names(a.children) + \" \" + names(list) + \",\" }}
         onWidthChanged: {{

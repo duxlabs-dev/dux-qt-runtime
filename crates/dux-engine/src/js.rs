@@ -2967,6 +2967,7 @@ impl HostClass for Bridge {
         }
         let o = match js.from_js(ctx, value) {
             Value::Object(o) => o,
+            Value::Null if let Some(owner) = takes_null(&l) => nothing(&owner),
             Value::Undefined if ends.is_none() => return Err(ctx.type_error("Cannot insert undefined into a QML list")),
             v => {
                 js.warn_here(ctx, &js.engine(), Error::new(format!("Cannot insert {v} into a QML list")));
@@ -3113,6 +3114,7 @@ impl HostClass for Bridge {
                 }
                 // Left out, and Qt goes on too.
                 Value::Null if ends.is_some() => {}
+                Value::Null if takes_null(&l).is_some() => fit.push(*v),
                 Value::Null => js.warn_here(ctx, &js.engine(), Error::new("Cannot insert null into a QML list")),
                 v => return Err(ctx.type_error(&format!("Cannot insert {v} into a QML list"))),
             }
@@ -3170,7 +3172,8 @@ impl HostClass for Bridge {
                 let fit = self.edit(ctx, handle, true, &all)?.unwrap_or_default();
                 let (ends, before, whole) = (ends_of(&l), l.len(), fit.len() == all.len());
                 for v in fit {
-                    let Value::Object(o) = js.from_js(ctx, v) else { continue };
+                    let o = js.from_js(ctx, v).as_object().or_else(|| takes_null(&l).map(|o| nothing(&o)));
+                    let Some(o) = o else { continue };
                     ctx.with_reentry(|| match &ends {
                         Some((owner, Ends::Open { add, .. })) => add(owner, &o),
                         _ => {
@@ -3402,9 +3405,22 @@ fn renew(l: &ObjList, o: &Obj) {
     }
 }
 
+/// The owner of a list property of a document: only such a list may hold `null`.
+fn takes_null(l: &ObjList) -> Option<Obj> {
+    l.owner().filter(|o| matches!(o.ty().props[l.slot()].ty, PropTy::ListOf(_)))
+}
+
+/// What stands for `null` in such a list: an object that ended reads like that too.
+fn nothing(owner: &Obj) -> Obj {
+    let o = Obj::of(owner.engine(), &crate::builtin::QT_OBJECT);
+    o.destroy();
+    o
+}
+
 /// Whether an object may be in a list property, and tells of one that may not.
 fn fits(owner: &Obj, slot: Slot, o: &Obj, at_end: bool) -> bool {
-    let Some(info) = owner.ty().props.get(slot).filter(|p| !crate::object::accepts_item(&p.ty, o)) else {
+    let other = |p: &&crate::types::PropInfo| !o.is_destroyed() && !crate::object::accepts_item(&p.ty, o);
+    let Some(info) = owner.ty().props.get(slot).filter(other) else {
         return true;
     };
     let of = crate::coerce::item_name(owner.engine(), &info.ty);

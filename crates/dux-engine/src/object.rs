@@ -2360,7 +2360,8 @@ impl Obj {
                 return Ok(());
             }
             items.retain(|i| {
-                let fits = accepts_item(&info.ty, i);
+                // What ended stands for `null`, which a list of a document may hold.
+                let fits = i.is_destroyed() && matches!(info.ty, PropTy::ListOf(_)) || accepts_item(&info.ty, i);
                 if !fits {
                     let of = crate::coerce::item_name(&self.0.engine, &info.ty);
                     self.0.engine.warn(&Error::new(format!("Cannot append {i} to a QML list of {of}*")));

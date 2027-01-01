@@ -1556,11 +1556,15 @@ fn index(scope: &Scope, o: &Value, key: &Value) -> Option<Value> {
             scope.engine().ok()?.js().array_item(r, index as u32)
         }
         (Value::List(l), Value::Number(n)) => Some(match at(*n, l.len()) {
-            Some(i) => l.get(i).map_or(Value::Null, Value::Object),
+            // What ended reads as `null`, also in an array.
+            Some(i) => Value::object(l.get(i).filter(|o| !o.is_destroyed())),
             None => Value::Undefined,
         }),
         (Value::Array(a), Value::Number(n)) => match at(*n, a.len()) {
-            Some(i) => Some(a[i].clone()),
+            Some(i) => Some(match &a[i] {
+                Value::Object(o) if o.is_destroyed() => Value::Null,
+                v => v.clone(),
+            }),
             None => Some(Value::Undefined),
         },
         (Value::Object(_) | Value::Type(_), Value::String(s)) => get(&scope.ctx, o, crate::atom::Atom::new(s)),

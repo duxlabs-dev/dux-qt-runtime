@@ -1,0 +1,20 @@
+a,null,c,d -> null,c,d
+true true root true true,false,false
+a,null,c,d -> a,null,c
+false false a true false,true,false
+a,null,c,d -> null,c,d
+true true root true true,false,false
+a,null,c,d -> a,null,d
+false false a true false,true,false
+a,null,c,d -> root,a,null,c,d
+false false root true false,false,true,false,false
+a,null,c,d -> d,c,null,a
+false false d true false,false,true,false
+a,null,c,d -> null,null,c,d
+true true root true true,true,false,false
+a,null,c,d -> null,null,c,d
+true true root true true,true,false,false
+a,null,c,d -> a,null,c,d,null
+false false a true false,true,false,false,true
+a,null,c,d -> a,null,null,d
+false false a true false,true,true,false
