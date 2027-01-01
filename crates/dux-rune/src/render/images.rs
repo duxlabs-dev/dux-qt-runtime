@@ -144,6 +144,7 @@ pub enum ExternalFrame {
     /// Of the painter's own device, 2D and with colours to filter.
     Texture(gpu::Texture),
     /// Buffers of another process or a decoder, drawn where they are. What is pushed into it later needs no new frame here.
+    /// It is emptied once no texture has it any more.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     Surface(NativeSurface),
 }
@@ -471,17 +472,28 @@ impl Images {
     }
 
     /// Lets go of what an external texture draws. Shared memory goes back once the GPU is done with it.
-    fn forget_external(&mut self, id: u64) {
+    fn forget_external(&mut self, g: &Gpu, id: u64) {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        if self.shared.remove(&id).is_some() {
+        if let Some(Shared { surface, .. }) = self.shared.remove(&id) {
             self.whole.remove(&id);
-            // It has the last frame as well, and more that no paint was submitted with. What others show is known to it
-            // again with the next paint.
-            if let Some(importer) = &mut self.importer {
-                importer.clear();
-            }
+            self.evict(g, &surface);
         }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let _ = g;
         self.external.remove(&id);
+    }
+
+    /// Has the importer forget a surface that nothing shows any more, which it would do by itself only once others were
+    /// drawn a few times. Those keep what the next submission has to hand over for them.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn evict(&mut self, g: &Gpu, surface: &NativeSurface) {
+        if self.shared.values().any(|s| s.surface.id() == surface.id()) {
+            return;
+        }
+        surface.clear();
+        if let Some(importer) = &mut self.importer {
+            _ = importer.import(&g.queue, surface);
+        }
     }
 
     fn retire_importer(&mut self, g: &Gpu) {
@@ -499,18 +511,22 @@ impl Images {
     /// Sets or removes what [`TextureSource::External`] draws.
     pub fn set_external(&mut self, g: &Gpu, id: u64, frame: Option<ExternalFrame>) -> Result<(), String> {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        if self.shared.contains_key(&id) {
-            self.forget_external(id);
+        if self.shared.contains_key(&id) && !matches!(frame, Some(ExternalFrame::Surface(_))) {
+            self.forget_external(g, id);
         }
         let image = match frame {
             None => {
-                self.forget_external(id);
+                self.forget_external(g, id);
                 return Ok(());
             }
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             Some(ExternalFrame::Surface(surface)) => {
+                let old = self.shared.insert(id, Shared { surface, now: None });
                 self.external.remove(&id);
-                self.shared.insert(id, Shared { surface, now: None });
+                self.whole.remove(&id);
+                if let Some(old) = old {
+                    self.evict(g, &old.surface);
+                }
                 return Ok(());
             }
             Some(ExternalFrame::Pixels(p)) => {
