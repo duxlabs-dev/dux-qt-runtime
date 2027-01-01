@@ -418,7 +418,8 @@ impl Call {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::io::Write;
+    use std::os::unix::fs::symlink;
     use std::path::PathBuf;
 
     use super::*;
@@ -454,8 +455,12 @@ mod tests {
                 std::fs::create_dir_all(folder.join(part)).unwrap();
             }
             for (name, text) in [("program", bytes()), ("in-place", format!("#!{HOST_PROGRAMS_RUN}\n").as_bytes())] {
-                std::fs::write(folder.join(name), text).unwrap();
-                std::fs::set_permissions(folder.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+                // Written here, a program that another test starts meanwhile could have it open: then it can't be run.
+                let mut writing = std::process::Command::new("sh");
+                writing.args(["-c", "cat > \"$0\" && chmod +x \"$0\""]).arg(folder.join(name));
+                let mut writing = writing.stdin(std::process::Stdio::piped()).spawn().unwrap();
+                writing.stdin.take().unwrap().write_all(text).unwrap();
+                assert!(writing.wait().unwrap().success());
             }
             for name in ["cat", "sh", "printenv", ".run"] {
                 symlink(WORKER_PROGRAM, folder.join("links").join(name)).unwrap();
@@ -601,11 +606,14 @@ mod tests {
         assert_eq!(setting.script("printf 'a b' | cat | tr a-z A-Z"), "A B");
         assert_eq!(setting.script("sh -c 'echo out; echo err >&2; exit 7' 2>/dev/null; echo $?"), "out\n7\n");
         // Its own files stay its own: what it names is what the shell has there.
-        let own = setting.script("echo mine > /tmp/own.txt; cat /tmp/own.txt 2>&1").to_lowercase();
+        let own = format!("{}/own.txt", setting.folder.display());
+        let script = format!("mkdir -p {}; echo mine > {own}; cat {own} 2>&1", setting.folder.display());
+        let own = setting.script(&script).to_lowercase();
         assert!(own.contains("no such file"), "{own}");
         // Without the script's environment, its terminal session or an input.
         let bare = format!("env -i PATH=\"$PATH\" setsid -w cat {secret} <&-");
         assert_eq!(setting.script(&bare), "host secret");
+        assert_eq!(setting.script("sh -c 'echo out; exit 6' <&- >&- 2>&-; echo $?"), "6\n");
         // `cat -` gets no input here, so what is left stays with the script.
         assert_eq!(setting.script("printf '1\n2\n' | while read x; do cat -; echo $x; done"), "1\n2\n");
         assert_eq!(setting.script("cat refused; echo $?"), "126\n");
@@ -621,8 +629,10 @@ mod tests {
         // Of a program that is named with a first argument, the rest is the sandbox's own.
         assert_eq!(setting.script("printenv RELAY; OWN=1 printenv OWN"), "the shell's\n1\n");
         // Under another name the same file is still the sandbox's program.
-        let other = "echo mine > /tmp/own; $(readlink -f /usr/bin/cat) /tmp/own; exec -a head /usr/bin/cat /tmp/own";
-        assert!(setting.script(&format!("rm /dux-programs/cat; {other}")).starts_with("mine\n"));
+        assert!(setting.asked.iter().all(|asked| !asked.command[0].contains('/')));
+        let own = setting.folder.display().to_string();
+        let other = format!("mkdir -p {own}; cd {own}; echo mine > own; rm /dux-programs/cat; /usr/bin/cat own");
+        assert_eq!(setting.script(&other), "mine\n");
         assert_eq!(
             setting.script("ln -s /dux-qt-worker /dux-programs/none; mkdir -p /dux-programs/.only/none; none; echo $?"),
             "127\n"
@@ -645,6 +655,7 @@ mod tests {
         let many = "for i in $(seq 70); do sh -c 'sleep 1; echo ran' & done 2>&1; wait";
         let output = setting.script(many);
         assert_eq!(output.matches("ran\n").count(), MAX_CALLS, "{output}");
+        assert_eq!(setting.asked.len(), 1 + MAX_CALLS);
     }
 
     #[test]
@@ -667,6 +678,10 @@ mod tests {
             let script = format!("sh -c '{saving}' & sleep 0.5; kill -{signal} $!; wait $!; echo $?");
             assert_eq!(setting.script(&script), "saved\n4\n", "{signal}");
         }
+        // As nohup leaves it, a program hears nothing of the end of the terminal.
+        let hup = saving.replace("trap", "trap \"echo hup\" HUP; trap");
+        let script = format!("trap '' HUP; sh -c '{hup}' & sleep 0.5; kill -HUP $!; sleep 0.3; kill -INT $!; wait $!");
+        assert_eq!(setting.script(&script), "saved\n");
         for signal in ["TERM", "HUP"] {
             setting.pids.clear();
             setting.script(&format!("timeout -s {signal} 0.5 sh -c 'exec sleep 30' < /dev/zero; echo $?"));

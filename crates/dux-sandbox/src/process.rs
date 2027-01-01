@@ -703,9 +703,9 @@ mod tests {
     #[test]
     fn a_worker_that_takes_nothing_makes_the_program_wait() {
         let mut shell = Shell::new();
-        shell.processes.hold(true);
         shell.shell(1, "sleep 0.1; head -c 3000000 /dev/zero | tr '\\0' x; echo done >&2");
         shell.until(|shell| shell.pids.contains_key(&1));
+        shell.processes.hold(true);
         let mut wait = shell.reactor.scope(Owner { worker: 1, part: 1 }).timer();
         wait.set(Some(Instant::now() + Duration::from_millis(400)));
         shell.turn();
@@ -817,7 +817,9 @@ mod tests {
     #[test]
     fn a_program_works_on_the_files_of_the_sandbox() {
         let mut shell = Shell::new();
-        let script = "echo plugin > /tmp/file; echo up; exec sleep 30";
+        // Names that nothing else on this machine has.
+        let [file, made] = ["file", "made"].map(|name| format!("/tmp/dux-sandbox-{name}-{}", std::process::id()));
+        let script = format!("echo plugin > {file}; echo up; exec sleep 30");
         let sandbox = [
             "--ro-bind",
             "/usr",
@@ -838,7 +840,7 @@ mod tests {
             "--tmpfs",
             "/tmp",
         ];
-        let command = [&["bwrap", "--unshare-user", "--unshare-pid"], &sandbox[..], &["sh", "-c", script]].concat();
+        let command = [&["bwrap", "--unshare-user", "--unshare-pid"], &sandbox[..], &["sh", "-c", &script]].concat();
         if shell.processes.spawn(1, options(&command), ALL).is_err() {
             return eprintln!("left out: there is no bwrap");
         }
@@ -853,10 +855,10 @@ mod tests {
             SpawnOptions { files: vec![file], ..options(command) }
         };
         let text = "case $1 in *.txt) exit;; esac; $(command -v head) \"$1\"";
-        assert_eq!(shell.run(given(&["sh", "-c", text, "sh", "/tmp/file"], FileMode::Read)), "plugin\n");
-        shell.run(given(&["sh", "-c", "echo made > \"$1\"", "sh", "/tmp/made"], FileMode::Path));
-        assert_eq!(shell.run(given(&["cat", "/tmp/made"], FileMode::Read)), "made\n");
-        assert!(!PathBuf::from("/tmp/made").exists());
+        assert_eq!(shell.run(given(&["sh", "-c", text, "sh", &file], FileMode::Read)), "plugin\n");
+        shell.run(given(&["sh", "-c", "echo made > \"$1\"", "sh", &made], FileMode::Path));
+        assert_eq!(shell.run(given(&["cat", &made], FileMode::Read)), "made\n");
+        assert!(!PathBuf::from(&made).exists());
         let refused = shell.processes.spawn(2, given(&["cat", "/proc/1/environ"], FileMode::Read), ALL);
         assert!(refused.unwrap_err().contains("not a regular file"));
         shell.processes.stop(1);

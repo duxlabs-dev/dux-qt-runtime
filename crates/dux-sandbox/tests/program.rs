@@ -1,10 +1,10 @@
 //! The small program that workers start as.
 #![cfg(target_os = "linux")]
 
-use std::os::unix::fs::PermissionsExt;
+use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use dux_sandbox::program::{WORKER_PROGRAM, bytes, runtime};
 
@@ -27,8 +27,12 @@ impl Drop for Folder {
 
 fn program(folder: &Path) -> PathBuf {
     let path = folder.join("worker");
-    std::fs::write(&path, bytes()).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Written here, a program that another test starts meanwhile could have it open, and then it can't be run.
+    let mut writing = Command::new("sh");
+    writing.args(["-c", "cat > \"$0\" && chmod +x \"$0\""]).arg(&path).stdin(Stdio::piped());
+    let mut writing = writing.spawn().unwrap();
+    writing.stdin.take().unwrap().write_all(bytes()).unwrap();
+    assert!(writing.wait().unwrap().success());
     path
 }
 
