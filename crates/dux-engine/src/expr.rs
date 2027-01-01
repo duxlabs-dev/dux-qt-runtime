@@ -939,7 +939,12 @@ fn execute(
                     (Value::Number(x), Value::Number(y)) => Value::Number(x + y),
                     (Value::String(_) | Value::Url(_), _) | (_, Value::String(_) | Value::Url(_)) => {
                         let (x, y) = (concat(a)?, concat(b)?);
-                        let mut s = String::with_capacity(x.len() + y.len());
+                        let len = x.len() + y.len();
+                        // The VM throws, at the right place.
+                        if len > psychoscript::MAX_JOINED_LEN {
+                            return None;
+                        }
+                        let mut s = String::with_capacity(len);
                         s.push_str(&x);
                         s.push_str(&y);
                         Value::from(s)

@@ -163,6 +163,7 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
   behind a `?.` gives `undefined`, and an error has its `fileName` and `lineNumber` as properties of its own.
 - An error thrown in a `finally` that a `break` led to is lost there.
 - Differs: a `real` property keeps its value and the script throws when `toString()` of what it gets returns an object.
+- Differs: a text joined by `+`, a template or `concat` ends at 128 MiB with a RangeError. Qt allows longer ones.
 - Differs: a font's `pixelSize` can be infinite in a `var` here, and one near the largest int loses its last digits.
 - Differs: a colour that was never set, or is made from what is none, is black here too, but there `valid` is false and
   its hues 0 instead of -1.

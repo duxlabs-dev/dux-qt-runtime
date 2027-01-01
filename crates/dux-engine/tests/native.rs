@@ -1749,6 +1749,29 @@ fn a_url_holds_the_base64_of_a_large_picture() {
     e.shut_down();
 }
 
+/// Without a limit it takes all memory there is.
+#[test]
+fn a_text_that_doubles_forever_ends_in_an_error() {
+    let source = r#"import QtQml
+        QtObject {
+            property int runs: 0
+            function endless() {
+                runs += 1
+                let s = "12345"
+                while (true) s = s + s
+            }
+        }"#;
+    let unit = compile(URL, source).unwrap();
+    assert!(unit.functions.iter().all(|f| f.native.is_some()));
+    let e = engine(unit, true);
+    let o = e.create(URL).unwrap();
+    let error = e.invoke(&o, "endless", &[]).unwrap().unwrap_err().to_string();
+    assert!(error.contains("Native.qml:7") && error.contains("RangeError: Invalid string length"), "{error}");
+    assert_eq!(o.get_named("runs").unwrap().number(), 1.);
+    o.destroy();
+    e.shut_down();
+}
+
 #[test]
 fn linked_reads_keep_their_instance_and_follow_branches() {
     let unit = compile(
