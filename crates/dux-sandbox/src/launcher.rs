@@ -260,7 +260,7 @@ impl Writable {
         // Where it goes can be a link as well. A path inside a granted one was looked at above, as the two are the same
         // there.
         let (real, home) = self.home.as_ref()?;
-        let place = real.join(target.strip_prefix(home).ok().filter(|rest| *rest != "")?);
+        let place = real.join(target.strip_prefix(home).ok().filter(|rest| !rest.as_os_str().is_empty())?);
         (!has_no_links(&place, real))
             .then(|| format!("the place for {} in the worker's home is a link: {}", target.display(), place.display()))
     }
@@ -483,7 +483,7 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     // The entry may be something only the sandbox has at that path.
     let mounted = request.mounts.iter().rev().find_map(|mount| {
         let rest = request.entry.strip_prefix(&mount.target).ok()?;
-        Some(if rest == "" { mount.source.clone() } else { mount.source.join(rest) })
+        Some(if rest.as_os_str().is_empty() { mount.source.clone() } else { mount.source.join(rest) })
     });
     let entry_on_host = mounted.as_ref().unwrap_or(&request.entry);
     if !is_clean(&request.entry) || !entry_on_host.is_file() {

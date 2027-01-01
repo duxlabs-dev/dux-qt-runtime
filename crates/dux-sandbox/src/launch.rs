@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 #[path = "launcher.rs"]
 mod launcher;
-pub(crate) use launcher::{Plan, plan};
+pub(crate) use launcher::plan;
 
 /// The hidden first argument that makes `dqr_main` a worker.
 pub const WORKER_ARGUMENT: &str = "--private-sandbox-worker";
