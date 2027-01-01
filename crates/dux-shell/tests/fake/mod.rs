@@ -22,12 +22,23 @@ pub fn config(platform: &Rc<Fake>, env: dux_services::env::Env, body: &str) -> O
 }
 
 pub fn with_config(platform: &Rc<Fake>, options: dux_shell::ShellConfig, body: &str) -> Obj {
+    prepared(platform, options, body, |_| {})
+}
+
+/// `prepare` is called before the document is made.
+pub fn prepared(
+    platform: &Rc<Fake>,
+    options: dux_shell::ShellConfig,
+    body: &str,
+    prepare: impl FnOnce(&Engine),
+) -> Obj {
     let engine = Engine::new(Files(format!("import QtQuick\nimport Quickshell\n{body}")));
     engine.provide(Rc::new(dux_quick::host::Host::new(platform.clone())));
     let platform = Some(platform.clone() as Rc<dyn Platform>);
     engine.provide(Rc::new(dux_shell::ShellConfig { platform, ..options }));
     dux_quick::register(&engine);
     dux_shell::register(&engine);
+    prepare(&engine);
     engine.create("file:///shell.qml").unwrap()
 }
 
@@ -45,6 +56,11 @@ pub struct Fake {
     pub screens: RefCell<Vec<u64>>,
     pub windows: RefCell<Vec<Rc<Glass>>>,
     pub text: RefCell<Rc<dyn TextEngine>>,
+    pub clipboard: RefCell<Rc<dyn Clipboard>>,
+    pub pictures: RefCell<Option<Rc<dyn ClientBuffers>>>,
+    pub keys: RefCell<Option<KeyboardState>>,
+    /// The number of the last press in any window.
+    pub press: Cell<Option<u64>>,
     later: Rc<RefCell<Vec<Turn>>>,
     #[cfg(unix)]
     pub watched: Watched,
@@ -59,6 +75,10 @@ impl Fake {
             screens,
             windows: RefCell::default(),
             text: RefCell::new(Rc::new(NoText)),
+            clipboard: RefCell::new(Rc::new(NoClipboard)),
+            pictures: RefCell::default(),
+            keys: RefCell::default(),
+            press: Cell::default(),
             later: Rc::default(),
             #[cfg(unix)]
             watched: Default::default(),
@@ -85,6 +105,8 @@ pub struct Glass {
     pub framed: Cell<bool>,
     pub keyboard: Cell<u32>,
     pub scale: Cell<f64>,
+    pub region: RefCell<Option<Vec<Rect>>>,
+    pub layer: RefCell<Option<LayerSpec>>,
     /// `show`, `hide`, and the screens it was sent to.
     pub asked: RefCell<Vec<String>>,
     later: Weak<RefCell<Vec<Turn>>>,
@@ -144,11 +166,14 @@ impl Window for Glass {
     fn set_decorations(&self, on: bool) {
         self.framed.set(on)
     }
-    fn set_input_region(&self, _: Option<Vec<Rect>>) {}
+    fn set_input_region(&self, region: Option<Vec<Rect>>) {
+        self.region.replace(region);
+    }
     fn set_opaque_region(&self, _: Option<Vec<Rect>>) {}
     fn set_blur_region(&self, _: Option<Vec<Rect>>) {}
     fn set_layer(&self, layer: &LayerSpec) {
-        self.keyboard.set(layer.keyboard)
+        self.keyboard.set(layer.keyboard);
+        self.layer.replace(Some(layer.clone()));
     }
     fn reposition_popup(&self, _: PopupAnchor, _: Size) {}
     fn set_ime(&self, _: Option<ImeState>) {}
@@ -195,7 +220,16 @@ impl Platform for Fake {
         panic!()
     }
     fn waker(&self) -> Waker {
-        panic!()
+        Arc::new(|| {})
+    }
+    fn client_buffers(&self) -> Option<Rc<dyn ClientBuffers>> {
+        self.pictures.borrow().clone()
+    }
+    fn keyboard(&self) -> Option<KeyboardState> {
+        self.keys.borrow().clone()
+    }
+    fn last_press(&self) -> Option<u64> {
+        self.press.get()
     }
     #[cfg(unix)]
     fn watched(&self) -> Option<&Watched> {
@@ -212,18 +246,23 @@ impl Platform for Fake {
                 WindowRole::Layer(s) => s.keyboard,
                 _ => 0,
             }),
-            spec,
             handler,
             closed: Cell::new(false),
             titles: RefCell::default(),
+            spec: spec.clone(),
             scale: Cell::new(1.),
+            region: RefCell::default(),
+            layer: RefCell::new(match &spec.role {
+                WindowRole::Layer(s) => Some(s.clone()),
+                _ => None,
+            }),
             later: Rc::downgrade(&self.later),
         });
         windows.push(window.clone());
         Ok(window)
     }
     fn clipboard(&self, _: ClipboardKind) -> Rc<dyn Clipboard> {
-        Rc::new(NoClipboard)
+        self.clipboard.borrow().clone()
     }
     fn dark_mode(&self) -> Option<bool> {
         None

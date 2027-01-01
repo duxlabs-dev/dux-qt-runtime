@@ -329,8 +329,11 @@ fn happened(o: &Obj, s: &Rc<Session>, event: Event) {
         Event::Answered { call, error } => answered(o, s, call, error.is_some()),
         Event::Message { name, data } => o.emit(own::MESSAGE, &[name.into(), json::decode(o, &data)]),
         Event::TrackedEnded { call } => end_program(o, s, call),
-        Event::Targets { policy, targets } => {
-            if policy == s.policy.get() && o.flag(own::TARGETS) {
+        // The worker won't list them again for a change of the rules, so one that was made by older ones counts too, held
+        // to the ones of now.
+        Event::Targets { targets, .. } => {
+            if o.flag(own::TARGETS) {
+                let reserved = strings(o, own::RESERVED);
                 let session = Rc::downgrade(s);
                 let ask = move |target: &str, function: &str, arguments: Vec<String>| {
                     let (target, function) = (target.to_owned(), function.to_owned());
@@ -348,7 +351,8 @@ fn happened(o: &Obj, s: &Rc<Session>, event: Event) {
                     functions: t.functions.into_iter().map(function).collect(),
                     ..WireTarget::default()
                 };
-                ipc::set_remote(o, targets.into_iter().map(target).collect(), Rc::new(ask));
+                let allowed = targets.into_iter().filter(|t| !reserved.contains(&t.name));
+                ipc::set_remote(o, allowed.map(target).collect(), Rc::new(ask));
             }
         }
         Event::Copied(text) => o.emit(own::COPIED, &[text.into()]),

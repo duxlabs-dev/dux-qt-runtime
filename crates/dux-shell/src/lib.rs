@@ -62,6 +62,9 @@ mod json;
 mod models;
 #[cfg(test)]
 mod tests;
+// What the tests in `tests/` share is used by some in here too.
+#[cfg(all(test, target_os = "linux"))]
+extern crate self as dux_shell;
 
 /// Read when the first config asks for them.
 pub type LazyEntries = Rc<
