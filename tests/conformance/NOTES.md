@@ -275,6 +275,9 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
   the window's own content.
 - `Array.prototype.push.call(item.children, other)` adds the item here. Qt throws a `TypeError`.
 - `pop()` on the `children` of a `Flickable` or the `data` of an `ApplicationWindow` takes out its content item, as in Qt.
+- A script-made item that only its parent shows ends with a script-made parent once no script has that. A JavaScript value
+  of the item that leads back to the parent (`property var info: ({ owner: panel })`) keeps both for good. Qt ends them.
+  An item that leads back to the script-made window it is in keeps both as well, as in Qt.
 - No list property can hold `null` here. Qt puts it into a `list<Item>`. Here it is left out with a warning.
 - [children_rect](quick/children_rect.qml) includes an invisible child's
   geometry and removes it when the child is reparented.

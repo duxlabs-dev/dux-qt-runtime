@@ -802,6 +802,11 @@ impl ItemState {
         self.visual_parent.borrow().upgrade()
     }
 
+    /// What an item shows stays, also once no script has it. Not a popup, which Qt lets go of even while it is open.
+    fn stay(&self, o: &Obj) {
+        o.keep_for(self.parent().filter(|_| self.belongs.get().is_none()).as_ref());
+    }
+
     fn placement(&self, o: &Obj) {
         if let Some(p) = self.parent()
             && let Some(s) = p.base_state::<ItemState>()
@@ -1924,6 +1929,9 @@ impl dux_engine::Native for ItemState {
             item::PARENT => {
                 let previous =
                     self.visual_parent.replace(o.stored_obj(slot).map(|p| p.downgrade()).unwrap_or_default());
+                if o.is_script_owned() {
+                    self.stay(o);
+                }
                 if self.unpolished.get() != 0 {
                     crate::polish::move_branch(previous.upgrade(), self.parent());
                 }
@@ -2051,6 +2059,13 @@ impl dux_engine::Native for ItemState {
             Some(l)
         } else {
             None
+        }
+    }
+
+    fn pins(&self, o: &Obj) {
+        self.stay(o);
+        if o.is_holding() {
+            present_children(o).iter().filter(|c| c.is_script_owned()).for_each(|c| state(c).stay(c));
         }
     }
 

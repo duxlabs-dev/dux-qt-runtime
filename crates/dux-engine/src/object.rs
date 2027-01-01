@@ -148,6 +148,8 @@ struct Inner {
     /// How many of its bindings and parts wait to be read. Beyond the last number it isn't counted down again.
     deferred: Cell<u16>,
     holder: Cell<Holder>,
+    /// It holds something for [`Obj::keep_for`], or something it owns does.
+    holds: Cell<bool>,
     /// Its number among the objects JavaScript holds, plus one.
     pub(crate) js: Cell<u32>,
     /// JavaScript holds functions of it.
@@ -1146,6 +1148,10 @@ enum Extra {
         slot: u32,
         _target: crate::js::JsRef,
     },
+    /// See [`Obj::keep_for`].
+    Held {
+        _by: crate::js::JsRef,
+    },
     /// The slot, its target, and the target's slot or `WHOLE`.
     Alias(u32, WeakObj, u32, Option<Atom>),
     Interceptor(u32, Obj),
@@ -1413,6 +1419,7 @@ impl Obj {
             held: Cell::default(),
             deferred: Cell::new(0),
             holder: Cell::new(Holder::Parent),
+            holds: Cell::new(false),
             js: Cell::new(0),
             functions: Cell::new(false),
         }));
@@ -1492,6 +1499,10 @@ impl Obj {
     /// Whether it is being destroyed, or was, or soon will be.
     pub fn is_ending(&self) -> bool {
         self.0.dying.get() || self.0.retired.get() || self.is_destroyed()
+    }
+
+    pub(crate) fn is_destroying(&self) -> bool {
+        self.0.destroying.get()
     }
 
     /// Whether it and what it owns are being destroyed, no more just retired.
@@ -3531,6 +3542,12 @@ impl Obj {
         if let Some(p) = parent {
             p.members().children.borrow_mut().push(self.clone());
             self.set_script_owned(false);
+            if self.is_holding() {
+                p.note_holding();
+            }
+        }
+        if self.is_holding() {
+            self.refresh_held();
         }
     }
 
@@ -3551,7 +3568,45 @@ impl Obj {
         }
     }
 
+    /// Keeps the object while `holder` has it, if a script owns it: nothing else may. Where a script owns the holder, or what
+    /// the holder is a part of, it is kept only as long as a script has that one, unless a JavaScript value in it leads back
+    /// there. The holder passes `None` here when it lets go or ends. Kept with the object itself, so that a holder of many
+    /// needn't look for it.
+    pub fn keep_for(&self, holder: Option<&Self>) {
+        let pin = holder.filter(|_| self.is_script_owned()).and_then(|holder| {
+            holder.note_holding();
+            let whole = std::iter::successors(Some(holder.clone()), Self::parent).find(Self::is_script_owned);
+            self.engine().js().pin_object(whole.as_ref().unwrap_or(holder), self)
+        });
+        // Making the pin may have brought one already.
+        let old = self.take_extras(|e| matches!(e, Extra::Held { .. }));
+        if let Some(pin) = pin {
+            self.add_extra(Extra::Held { _by: pin });
+        }
+        drop(old);
+    }
+
+    pub fn is_holding(&self) -> bool {
+        self.0.holds.get()
+    }
+
+    fn note_holding(&self) {
+        let mut at = Some(self.clone());
+        while let Some(o) = at.filter(|o| !o.0.holds.replace(true)) {
+            at = o.parent();
+        }
+    }
+
+    /// Who keeps what depends on what a script owns, and on its wrapper.
+    fn refresh_held(&self) {
+        self.each_native(|n| n.pins(self));
+        if self.is_holding() {
+            self.owned_children().iter().filter(|c| c.is_holding()).for_each(Self::refresh_held);
+        }
+    }
+
     pub(crate) fn refresh_pins(&self) {
+        self.refresh_held();
         let pins = self.take_extras(|e| matches!(e, Extra::Pin { .. }));
         // Keep old pins alive while installing their replacements. Wrapping a target
         // may follow a property back here, where the list is temporarily empty.

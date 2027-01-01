@@ -473,6 +473,10 @@ pub trait Native: Any {
         None
     }
 
+    /// Whether a script owns the object changed, or it is new to scripts again: calls [`Obj::keep_for`] of it and of what
+    /// it holds.
+    fn pins(&self, obj: &Obj) {}
+
     /// For a list property whose class keeps the objects itself: how scripts change it, at its end only.
     fn ends(&self, slot: Slot) -> Option<&'static Ends> {
         None

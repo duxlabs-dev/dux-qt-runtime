@@ -917,8 +917,9 @@ impl Js {
         let h = self.0.objects.add(Some(o.clone()));
         o.js_handle().set(h as u32 + 1);
         let v = self.wrap(ctx, self.classes().object, h);
-        // Weak keys in outgoing references belonged to the old wrapper.
-        if o.is_script_owned() && !v.is_undefined() {
+        // Weak keys in outgoing references belonged to the old wrapper. What one holds that is being destroyed goes too, and
+        // would wait for the next collection with a new wrapper of its own.
+        if o.is_script_owned() && !o.is_destroying() && !v.is_undefined() {
             // Restoring outgoing references can wrap more objects. Walk the graph
             // iteratively and leave the queue nonempty until the outer call is done.
             let queue = &self.0.rewrapped;
