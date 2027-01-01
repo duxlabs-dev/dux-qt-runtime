@@ -77,10 +77,13 @@ fn on_the_processor(plain: gpu::InstanceDescriptor) -> Option<(gpu::Instance, gp
         return None;
     }
     let instance = with_direct_drivers(drivers, || gpu::Instance::new(plain));
-    let adapter = pick(&instance, None, true).ok()?.adapter;
+    // The environment may name others too.
+    let all = block_on(instance.enumerate_adapters(gpu::Backends::VULKAN));
+    let adapter = all.into_iter().find(|a| a.get_info().device_type == gpu::DeviceType::Cpu)?;
     Some((instance, adapter))
 }
 
+/// Those that the environment names, as it is for a program in a sandbox, or else the first that is installed.
 fn processor_drivers() -> Vec<PathBuf> {
     let env = |name: &str| std::env::var(name).ok();
     let width = if cfg!(target_pointer_width = "64") { "64" } else { "32" };
@@ -88,12 +91,19 @@ fn processor_drivers() -> Vec<PathBuf> {
         ParsedManifest::Library(path) => Some(path),
         _ => None,
     };
+    let named = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES"].into_iter().filter_map(std::env::var_os);
+    if let Some(named) = named.into_iter().find(|files| !files.is_empty()) {
+        return std::env::split_paths(&named).filter_map(library).collect();
+    }
+    // Those of another architecture don't always say so within.
+    let own = if cfg!(target_arch = "powerpc64") { "ppc64le" } else { std::env::consts::ARCH };
+    let names = ["lvp_icd.json".to_owned(), format!("lvp_icd.{own}.json")];
     icd_search_dirs(env, std::env::consts::ARCH)
         .into_iter()
         .filter_map(|dir| std::fs::read_dir(dir).ok())
         .flatten()
         .filter_map(|file| Some(file.ok()?.path()))
-        .filter(|file| file.file_name().is_some_and(|name| name.to_string_lossy().starts_with("lvp_icd.")))
+        .filter(|file| file.file_name().is_some_and(|name| names.iter().any(|own| name == own.as_str())))
         .filter_map(library)
         .take(1)
         .collect()
