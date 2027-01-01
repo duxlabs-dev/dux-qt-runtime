@@ -44,6 +44,7 @@ use super::link::{Link, State};
 use super::lock::Lock;
 use super::pace::{Grid, was_moving};
 use super::role::{self, Place, Role};
+use super::seat::Seat;
 use super::units;
 use super::{Later, RunePlatform};
 use crate::atspi::Access;
@@ -121,7 +122,7 @@ impl Wish {
 
 enum Kind {
     Toplevel { parent: Option<u64> },
-    Popup { parent: Weak<WlWindow>, anchor: Cell<PopupAnchor>, grab: bool },
+    Popup { parent: Weak<WlWindow>, anchor: Cell<PopupAnchor>, grab: bool, press: Option<u64> },
     Layer(RefCell<LayerSpec>),
     Lock { screen: u64 },
 }
@@ -497,9 +498,9 @@ impl WlWindow {
             WindowRole::Layer(layer) => Kind::Layer(RefCell::new(layer)),
             _ if link.wm.is_none() => return Err("the compositor has no xdg_wm_base".into()),
             WindowRole::Toplevel { parent } => Kind::Toplevel { parent: parent.map(|p| p.id()) },
-            WindowRole::Popup { parent, anchor, grab, .. } => {
+            WindowRole::Popup { parent, anchor, grab, press } => {
                 let parent = platform.window(parent.id()).ok_or("the popup's parent is closed")?;
-                Kind::Popup { parent: Rc::downgrade(&parent), anchor: Cell::new(anchor), grab }
+                Kind::Popup { parent: Rc::downgrade(&parent), anchor: Cell::new(anchor), grab, press }
             }
         };
         let size = match spec.size {
@@ -799,13 +800,18 @@ impl WlWindow {
                 let output = platform.output(Some(*screen)).ok_or("its screen is gone")?;
                 return Ok(lock.surface(link, surface, &output, of));
             }
-            Kind::Popup { parent, .. } => {
+            Kind::Popup { parent, press, .. } => {
                 let parent = parent.upgrade().ok_or("its parent is gone")?;
                 let place = self.place().ok_or("its parent is gone")?;
                 self.placed.set(Some(place));
                 self.offset.set(place.corner());
                 let seat = platform.seat();
-                let grab = seat.as_ref().filter(|_| self.may_grab()).and_then(|s| Some((&s.wl, s.serial.get()?)));
+                let serial = |s: &Seat| match press {
+                    None => s.serial.get(),
+                    Some(_) if self.disturbs_a_grab(platform) => None,
+                    Some(press) => s.last_press.get().filter(|(number, _)| number == press).map(|(_, serial)| serial),
+                };
+                let grab = seat.as_ref().filter(|_| self.may_grab()).and_then(|s| Some((&s.wl, serial(s)?)));
                 self.grabbed.set(grab.is_some());
                 let made = parent.with(|p, _| role::make_popup(link, surface, &p.role, &place, grab, of));
                 return made.flatten().ok_or("its parent doesn't show".into());
@@ -1516,8 +1522,14 @@ impl WlWindow {
             painter.prepare(frame, self.scale(), size);
             painter.compare(&mut live.kept, size, frame.clear);
             self.external.borrow_mut().clone_from(painter.external_used());
+            platform.clients.hear(&platform, painter.client_news());
             if live.kept.is_shown() {
-                self.unchanged(live, logical, scale);
+                if platform.clients.wait_for(&self.external.borrow()) {
+                    // The compositor says when the next is worth drawing, as it does for what looks different.
+                    live.drawn = Some(Drawn { target: None, size: logical, scale });
+                } else {
+                    self.unchanged(live, logical, scale);
+                }
                 return Ok(Painted::Done(painter.draw(None, |_| {})));
             }
             live.still.spoil();
@@ -1650,11 +1662,16 @@ impl WlWindow {
         }
         self.waiting.set(Some(Instant::now()));
         self.owed.set(self.owed.get() + 1);
+        if let Some(p) = self.platform.upgrade() {
+            p.clients.presented(&p, &self.external.borrow());
+        }
         if !self.mapped.replace(true) {
             self.later(WindowEvent::Shown);
             if let Some(p) = self.platform.upgrade() {
                 p.presented.set(true);
-                p.sentinel.listen(&p.wake.waker());
+                if !crate::small::is_small() {
+                    p.sentinel.listen(&p.wake.waker());
+                }
             }
         }
     }
@@ -2181,6 +2198,11 @@ impl WlWindow {
     fn may_grab(&self) -> bool {
         let Kind::Popup { parent, grab: true, .. } = &self.kind else { return false };
         parent.upgrade().is_some_and(|p| p.grabs() || !matches!(p.kind, Kind::Popup { .. }))
+    }
+
+    /// Compositors end the connection over a second grab that didn't open from the first.
+    fn disturbs_a_grab(&self, platform: &RunePlatform) -> bool {
+        platform.windows().iter().any(|w| w.grabs() && !self.is_in(w))
     }
 
     fn place(&self) -> Option<Place> {

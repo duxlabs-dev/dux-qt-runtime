@@ -700,7 +700,7 @@ fn an_abandoned_empty_target_needs_a_full_clear() {
     let _turn = crate::gpu::turn();
     let mut p = Painter::new(Warm::new(false).unwrap(), Rc::new(RuneText::default()));
     let images = &mut p.parts.images;
-    images.tick(1.0);
+    images.tick(&p.gpu, 1.0);
     let id = images.defined(TextureId(7), false);
     let size = (64, 64);
     let mut marks = super::damage::Marks::default();
@@ -723,7 +723,7 @@ fn an_abandoned_empty_target_needs_a_full_clear() {
     }
     assert_eq!(images.targets_made, 1);
     images.spoil();
-    images.rest();
+    images.rest(&p.gpu);
     assert_eq!(images.drawn(), 0);
 }
 

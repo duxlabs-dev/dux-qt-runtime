@@ -50,6 +50,8 @@ use flatten::{Flatten, Op, Scene, Target};
 use glyphs::Glyphs;
 pub use images::ExternalFrame;
 use images::Images;
+#[cfg(target_os = "linux")]
+pub(crate) use images::{ClientNews, ClientPicture, ClientPixels, Like};
 #[cfg(feature = "native")]
 use later::Shape;
 #[cfg(feature = "native")]
@@ -198,6 +200,23 @@ impl Painter {
         self.parts.images.set_external(&self.gpu, id, frame)
     }
 
+    /// What another process drew, with its number, in place of what it drew before.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn set_client(&mut self, id: u64, picture: Option<(u64, ClientPicture)>) -> Result<(), String> {
+        self.parts.images.set_client(&self.gpu, id, picture)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn drop_client(&mut self, id: u64) {
+        self.parts.images.drop_client(id);
+    }
+
+    /// What the paints since the last call did with such pictures.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn client_news(&mut self) -> Vec<ClientNews> {
+        self.parts.images.client_news()
+    }
+
     #[cfg(any(target_os = "linux", test))]
     pub(crate) fn set_planes(&mut self, id: u64, textures: [&gpu::Texture; 2], planes: planes::Planes) {
         self.parts.images.set_planes(id, textures, planes);
@@ -228,7 +247,7 @@ impl Painter {
             // What another shader had to draw.
             self.parts.lists.clear();
         }
-        self.parts.images.tick(scale);
+        self.parts.images.tick(g, scale);
         self.parts.shaders.tick();
         self.parts.masks.tick();
         self.text.fringes().tick();
