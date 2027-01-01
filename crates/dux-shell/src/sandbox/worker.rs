@@ -55,6 +55,8 @@ impl Default for Link {
 }
 pub(crate) struct Shell {
     line: Box<dyn Line>,
+    /// As of the last notice that was handled. The connection may have a later one.
+    context: RefCell<Map<String, Json>>,
     /// What waits for an answer of it: a function or a `Process`.
     calls: RefCell<HashMap<u64, Waiting>>,
     host: RefCell<WeakObj>,
@@ -68,7 +70,8 @@ enum Waiting {
 }
 impl Shell {
     pub fn new(line: Box<dyn Line>) -> Self {
-        Self { line, calls: RefCell::default(), host: RefCell::default(), targets_wait: Cell::default() }
+        let context = RefCell::new(line.context());
+        Self { line, context, calls: RefCell::default(), host: RefCell::default(), targets_wait: Cell::default() }
     }
 }
 fn shell(e: &Engine) -> Option<Rc<Shell>> {
@@ -103,7 +106,8 @@ impl Shell {
     fn noticed(&self, e: &Engine, notice: Notice) {
         let host = there(&self.host.borrow());
         match notice {
-            Notice::Context(_) => {
+            Notice::Context(context) => {
+                self.context.replace(context);
                 if let Some(host) = host {
                     host.announce(own::CONTEXT)
                 }
@@ -355,7 +359,7 @@ impl Native for Host {
         }
     }
     fn read(&self, o: &Obj, _: Slot) -> Value {
-        let context = shell(o.engine()).map(|shell| shell.line.context()).unwrap_or_default();
+        let context = shell(o.engine()).map(|shell| shell.context.borrow().clone()).unwrap_or_default();
         json::decode(o, &Json::Object(context))
     }
 }

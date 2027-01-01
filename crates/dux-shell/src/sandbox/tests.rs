@@ -2,7 +2,7 @@
 use super::session::{Hub, Starter};
 use super::worker::{Line, Link, Shell};
 use super::*;
-use dux_engine::Atom;
+use dux_engine::{Atom, SigId};
 use dux_sandbox::channel::Stream;
 use dux_sandbox::host::{Event, Order, RemoteFunction, RemoteTarget, Start, Taken, Wake};
 use dux_sandbox::process::Finished;
@@ -135,6 +135,12 @@ impl Stage {
         wake();
         self.turn();
     }
+    fn run(&self, function: &str) {
+        self.root.engine().invoke(&self.root, function, &[]).unwrap().unwrap();
+    }
+    fn surface(&self) -> Obj {
+        self.root.get_named("surface").unwrap().as_object().unwrap()
+    }
     fn windows(&self, events: impl IntoIterator<Item = WindowEvent>) {
         self.does(events.into_iter().map(Event::Window))
     }
@@ -183,6 +189,9 @@ fn call(call: u64, name: &str) -> Event {
     Event::Call { call, name: name.into(), arguments: json!({ "n": call }) }
 }
 fn drawn(surface: u64, size: (i32, i32)) -> WindowEvent {
+    committed(surface, size, 1)
+}
+fn committed(surface: u64, size: (i32, i32), commit: u64) -> WindowEvent {
     let pixels = wire::Pixels { bytes: Vec::new(), charge: wire::Lease::new(|| {}) };
     let frame = wire::Frame {
         serial: 1,
@@ -191,7 +200,7 @@ fn drawn(surface: u64, size: (i32, i32)) -> WindowEvent {
         memory: wire::Memory::Pixels { bytes: Arc::new(pixels), damage: None },
     };
     let content = wire::Content {
-        commit: 1,
+        commit,
         frame: Some(frame),
         size,
         source: [0., 0., size.0.into(), size.1.into()],
@@ -393,6 +402,132 @@ fn programs_that_the_worker_let_go_count_until_they_end() {
     assert_eq!(stage.is("trackedPrograms"), "63");
     stage.set("running", false);
     assert_eq!(stage.is("trackedPrograms"), "0");
+}
+
+#[test]
+fn a_handler_may_answer_a_request_in_the_middle_of_another() {
+    let stage = Stage::new(
+        r#"Scope {
+            property var other: null
+            property Sandbox sandbox: Sandbox {
+                entry: "/app/shell.qml"; running: true
+                onTrackedProgramsChanged: if (other) { other.reply("now"); other = null }
+                onRequest: request => {
+                    const command = ["true"]
+                    if (request.name != "process") { request.hold(); other = request }
+                    else if (request.args.n == 2) request.spawn({ command, detached: true, tracked: true })
+                    else request.spawn({ command, get detached() { request.fail("not after all"); return false } })
+                }
+            }
+        }"#,
+    );
+    stage.does([call(1, "wait"), call(2, "process")]);
+    assert_eq!(stage.answers(), [(1, Ok(json!("now")))]);
+    stage.does([call(3, "process")]);
+    let told = stage.told();
+    assert!(
+        told.iter().any(|o| o.contains("not after all")) && !told.iter().any(|o| o.starts_with("Spawn")),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn a_worker_that_starts_while_another_stops_has_its_own_state() {
+    let stage = Stage::new(
+        r#"Scope {
+            property string pids: ""
+            property bool again: true
+            property Sandbox sandbox: Sandbox {
+                entry: "/app/shell.qml"; running: true
+                onProcessIdChanged: pids += processId + " "
+            }
+            property SandboxSurface surface: item
+            FloatingWindow {
+                SandboxSurface {
+                    id: item; name: "main"
+                    onMappedChanged: if (!mapped && again) { again = false; sandbox.running = true }
+                }
+            }
+        }"#,
+    );
+    set(&stage.surface(), "sandbox", stage.sandbox.clone());
+    stage.does([Event::Started { pid: 77 }, Event::Ready]);
+    stage.windows(named(1, "main"));
+    stage.does([Event::Ended { code: 1, error: "it crashed".into() }]);
+    assert_eq!(stage.started.borrow().len(), 2);
+    let state = ["running", "ready", "gpuActive", "processId", "error"].map(|n| stage.is(n));
+    assert_eq!(state, ["true", "false", "true", "0", ""]);
+    stage.does([Event::Started { pid: 78 }]);
+    assert_eq!(stage.text("pids"), "77 0 78 ");
+}
+
+#[test]
+fn a_worker_gets_each_context_once() {
+    let stage = Stage::new(
+        r#"Scope {
+            property Sandbox sandbox: Sandbox { entry: "/app/shell.qml"; running: true }
+            function restart() { sandbox.context = { n: 1 }; sandbox.running = false; sandbox.running = true }
+            function change() { restart(); sandbox.context = { n: 2 } }
+        }"#,
+    );
+    let contexts = || stage.told().into_iter().filter(|o| o.starts_with("Context")).count();
+    stage.run("restart");
+    stage.turn();
+    assert_eq!((stage.started.borrow()[1].1.context.clone(), contexts()), (json!({ "n": 1 }), 0));
+    stage.run("change");
+    stage.turn();
+    assert_eq!(contexts(), 1);
+}
+
+#[test]
+fn an_item_whose_size_ends_the_worker_shows_nothing() {
+    let stage = shown();
+    let (surface, sandbox) = (stage.surface(), stage.sandbox.clone());
+    let size = SigId::changed(surface.ty().slot(Atom::new("surfaceSize")).unwrap());
+    surface.on(size, move |_, _| set(&sandbox, "running", false));
+    stage.windows(named(1, "main"));
+    assert_eq!(["mapped", "implicitWidth"].map(|n| surface.get_named(n).unwrap().text().to_string()), ["false", "0"]);
+}
+
+#[test]
+fn a_surface_between_two_pixels_is_drawn_again_once() {
+    let stage = shown();
+    stage.windows(named(1, "main"));
+    let glass = stage.glass()[0].clone();
+    let frames = || {
+        let frame = |_: &i32| {
+            let drew = glass.handler.frame(std::time::Instant::now()).is_some();
+            stage.turn();
+            drew
+        };
+        (0..10).filter(frame).count()
+    };
+    frames();
+    let surface = stage.surface();
+    for x in [10.3, 11.6, 12.3] {
+        set(&surface, "x", x);
+        assert_eq!(frames(), 2, "{x}");
+    }
+    set(&surface, "opacity", 0.);
+    set(&surface, "x", 13.6);
+    assert!(frames() <= 2, "it is drawn for ever");
+    set(&surface, "opacity", 1.);
+    set(&surface, "x", 14.3);
+    assert!(frames() <= 2);
+}
+
+#[test]
+fn each_frame_that_a_worker_waits_for_is_told() {
+    let stage = shown();
+    stage.windows(named(1, "main"));
+    stage.windows([committed(101, (40, 30), 2)]);
+    let presented = |commit| {
+        stage.told();
+        let told = stage.pictures.0.borrow()[0].told.clone();
+        told(ClientTold::Presented(commit));
+        stage.told().into_iter().filter(|o| o.starts_with("Presented")).count()
+    };
+    assert_eq!([1, 2, 2].map(presented), [1, 1, 0]);
 }
 
 #[test]
@@ -599,6 +734,7 @@ fn a_target_of_the_shell_is_called_before_one_of_a_worker() {
     let stage = Stage::new(
         r#"Scope {
             property string called: ""
+            function keep() { sandbox.reservedIpcTargets = ["kept", "theirs"] }
             property Sandbox sandbox: Sandbox {
                 entry: "/app/shell.qml"; running: true; ipcTargets: true; reservedIpcTargets: ["kept"]
             }
@@ -610,7 +746,7 @@ fn a_target_of_the_shell_is_called_before_one_of_a_worker() {
     );
     let target = |name: &str| RemoteTarget {
         name: name.into(),
-        functions: vec![RemoteFunction { name: "go".into(), arguments: vec![("n".into(), "int".into())] }],
+        functions: vec![RemoteFunction { name: "go".into(), arguments: vec![("n".into(), "real".into())] }],
     };
     stage.does([Event::Targets { policy: 0, targets: ["own", "theirs", "kept"].map(target).into() }]);
     let mut registry = ipc::ipc_registry(stage.root.engine());
@@ -618,13 +754,23 @@ fn a_target_of_the_shell_is_called_before_one_of_a_worker() {
     assert_eq!(names(&registry), ["own", "theirs"]);
     assert_eq!(registry.call("own", "go", Vec::new()), IpcValue::String("here".into()));
     stage.told();
-    assert_eq!(registry.call("theirs", "go", vec![IpcValue::Int(3)]), IpcValue::Void);
-    assert_eq!(stage.told(), [r#"CallTarget { target: "theirs", function: "go", arguments: ["3"] }"#]);
+    assert_eq!(registry.call("theirs", "go", vec![IpcValue::Real(0.1234567)]), IpcValue::Void);
+    assert_eq!(stage.told(), [r#"CallTarget { target: "theirs", function: "go", arguments: ["0.1234567"] }"#]);
 
     // The name stays the shell's while its handler is off.
     let own = stage.root.get_named("own").unwrap().as_object().unwrap();
     set(&own, "enabled", false);
     assert!(registry.target("own").is_none());
+
+    // A name that the shell keeps for itself is no worker's from then on, whatever list was on its way.
+    let list = |policy| Event::Targets { policy, targets: ["theirs", "other"].map(target).into() };
+    stage.does([list(0)]);
+    stage.run("keep");
+    assert_eq!(names(&registry), ["other"]);
+    stage.does([Event::Targets { policy: 0, targets: vec![target("late")] }]);
+    assert_eq!(names(&registry), ["other"]);
+    stage.does([Event::Targets { policy: 1, targets: vec![target("new")] }]);
+    assert_eq!(names(&registry), ["new"]);
     stage.set("running", false);
     assert!(names(&registry).is_empty());
 }
@@ -803,6 +949,22 @@ fn a_worker_calls_the_shell_and_hears_of_it() {
     ]);
     assert_eq!(worker.text("heard"), "undefined no yes undefined m5");
     assert_eq!(worker.text("color"), "red");
+}
+
+#[test]
+fn a_message_finds_the_context_it_was_sent_with() {
+    let worker = Worker::new(
+        r#"Scope {
+            property string heard: ""
+            Connections { target: SandboxHost; function onMessage(name) { heard += name + SandboxHost.context.n } }
+        }"#,
+    );
+    let context = |n: i32| json!({ "n": n }).as_object().unwrap().clone();
+    let message = |name: &str| Notice::Message { name: name.into(), data: Json::Null };
+    // The connection has the last one already.
+    worker.shell.context.replace(context(2));
+    worker.hears([Notice::Context(context(1)), message("a"), Notice::Context(context(2)), message("b")]);
+    assert_eq!(worker.text("heard"), "a1b2");
 }
 
 #[test]

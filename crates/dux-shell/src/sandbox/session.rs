@@ -55,6 +55,8 @@ pub(super) struct Session {
     pub programs: RefCell<Vec<Program>>,
     /// Of the rules for its IPC targets.
     pub policy: Cell<u64>,
+    /// A later turn sends it the context.
+    pub context_waits: Cell<bool>,
 }
 
 /// One that runs for the worker, by the call that asked for it.
@@ -106,8 +108,8 @@ pub(super) struct Surface {
     pub shown: Cell<Shown>,
     /// `None` if all of it takes input.
     pub input: RefCell<Option<Arc<[Area]>>>,
-    /// The worker waits to hear that the picture of this commit was seen.
-    waits: Cell<Option<u64>>,
+    /// The first and the last commit whose picture the worker waits to hear was seen.
+    waits: Cell<Option<(u64, u64)>>,
     /// The items that show it.
     pub viewers: RefCell<Vec<WeakObj>>,
 }
@@ -194,6 +196,7 @@ impl Session {
             requests: RefCell::default(),
             programs: RefCell::default(),
             policy: Cell::default(),
+            context_waits: Cell::default(),
         })
     }
     /// The `Sandbox`, for as long as this is what it runs.
@@ -409,7 +412,8 @@ impl Session {
         }
         let buffer = content.frame.as_ref().map_or_else(|| s.shown.get().buffer, |f| f.size);
         if content.wants_presented {
-            s.waits.set(Some(content.commit));
+            let first = s.waits.get().map_or(content.commit, |(first, _)| first);
+            s.waits.set(Some((first, content.commit)));
         }
         let frame = content.frame.map(|frame| ClientFrame {
             commit: content.commit,
@@ -456,10 +460,10 @@ impl Session {
 
     fn told(&self, s: &Surface, told: ClientTold) {
         match told {
-            // Nothing was asked for with the commits in between.
             ClientTold::Presented(commit) => {
-                if s.waits.get().is_some_and(|waits| waits <= commit) {
-                    s.waits.set(None);
+                if let Some((_, last)) = s.waits.get().filter(|(first, _)| *first <= commit) {
+                    // Of those in between only the last is known. Nobody minds to hear of one more.
+                    s.waits.set((commit < last).then(|| (commit + 1, last)));
                     self.order(Order::Presented { surface: s.key, commit });
                 }
             }

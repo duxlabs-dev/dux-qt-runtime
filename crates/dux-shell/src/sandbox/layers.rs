@@ -352,7 +352,8 @@ pub(super) fn floating_mapped(s: &Rc<Session>, o: &Obj, w: &Rc<Window>) {
     let (screen, size) = (screen_size(o, None), w.surface.shown.get().size);
     w.hosted.set(true);
     let made = make(o, FLOATING, |window, content| {
-        window.set(host::floating::TITLE, w.title.borrow().clone());
+        let title = w.title.borrow().clone();
+        window.set(host::floating::TITLE, title);
         window.set(base::IMPLICIT_WIDTH, size.0.min(screen.0).max(1));
         window.set(base::IMPLICIT_HEIGHT, size.1.min(screen.1).max(1));
         window.set_together(&bounds(o, w));

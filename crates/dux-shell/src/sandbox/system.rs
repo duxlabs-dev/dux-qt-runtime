@@ -27,8 +27,6 @@ pub struct Sandbox {
     wanted: Cell<bool>,
     is_complete: Cell<bool>,
     context: RefCell<Map<String, Json>>,
-    /// A later turn sends it.
-    context_waits: Cell<bool>,
     pid: Cell<u32>,
     session: RefCell<Option<Rc<Session>>>,
     /// The items that look for its windows.
@@ -108,10 +106,9 @@ impl Native for Sandbox {
             own::TARGETS | own::RESERVED => {
                 s.policy.set(s.policy.get() + 1);
                 let (policy, allowed) = (s.policy.get(), o.flag(own::TARGETS));
-                if !allowed {
-                    ipc::remove_remote(o);
-                }
-                s.order(Order::Targets { policy, allowed, reserved: strings(o, own::RESERVED) });
+                let reserved = strings(o, own::RESERVED);
+                ipc::keep_remote(o, |name| allowed && !reserved.iter().any(|r| r == name));
+                s.order(Order::Targets { policy, allowed, reserved });
             }
             _ => {}
         }
@@ -134,17 +131,14 @@ fn set_context(o: &Obj, sandbox: &Sandbox, value: Value) {
     }
     sandbox.context.replace(new);
     o.announce(own::CONTEXT);
-    // Several changes of one turn are one.
-    if o.is_ending() || sandbox.session.borrow().is_none() || sandbox.context_waits.replace(true) {
-        return;
-    }
-    let weak = o.downgrade();
+    // Several changes of one turn are one. A worker that starts after this has it from its start.
+    let Some(s) = session(o).filter(|s| !o.is_ending() && !s.context_waits.replace(true)) else { return };
+    let s = Rc::downgrade(&s);
     o.engine().later(move || {
-        let Some(o) = there(&weak) else { return };
-        let Some(sandbox) = state(&o) else { return };
-        sandbox.context_waits.set(false);
-        if let Some(s) = session(&o) {
-            s.order(Order::Context(Json::Object(sandbox.context.borrow().clone())))
+        let Some(s) = s.upgrade() else { return };
+        s.context_waits.set(false);
+        if let Some(context) = s.owner().as_ref().and_then(state).map(|sandbox| sandbox.context.borrow().clone()) {
+            s.order(Order::Context(Json::Object(context)))
         }
     });
 }
@@ -220,17 +214,27 @@ fn start(o: &Obj) {
     s.input.starts_with(keyboard);
     sandbox.session.replace(Some(s));
     hear(o, sandbox);
-    let gpu_changed = o.stored_flag(own::GPU_ACTIVE) != has_gpu;
-    o.set_quiet(own::GPU_ACTIVE, has_gpu);
-    if gpu_changed {
-        o.announce(own::GPU_ACTIVE)
-    }
-    if !o.is_ending() {
-        o.set(own::ERROR, "")
-    }
+    let mut changed = Vec::new();
+    replace(o, own::GPU_ACTIVE, has_gpu, &mut changed);
+    replace(o, own::ERROR, "", &mut changed);
+    announce(o, &changed);
     tell_session(o);
-    if !o.is_ending() {
-        o.announce(own::RUNNING)
+    announce(o, &[own::RUNNING]);
+}
+
+/// Each of them may start or stop a worker, so all is as it is to be before the first is told, and nothing is set after.
+fn replace(o: &Obj, slot: Slot, value: impl Into<Value>, changed: &mut Vec<Slot>) {
+    let value = value.into();
+    if !o.stored_value(slot).same(&value) {
+        o.set_quiet(slot, value);
+        changed.push(slot);
+    }
+}
+fn announce(o: &Obj, slots: &[Slot]) {
+    for slot in slots {
+        if !o.is_ending() {
+            o.announce(*slot)
+        }
     }
 }
 
@@ -267,16 +271,22 @@ fn stop(o: &Obj, error: &str) {
     let Some(sandbox) = state(o) else { return };
     let Some(s) = sandbox.session.take() else { return };
     sandbox.wanted.set(false);
-    sandbox.pid.set(0);
-    s.end(o);
     ipc::remove_remote(o);
-    let had = [own::TRACKED, own::READY, own::GPU_ACTIVE].map(|slot| (slot, o.stored_value(slot).truthy()));
-    o.set_quiet(own::TRACKED, 0);
-    o.set_quiet(own::READY, false);
-    o.set_quiet(own::GPU_ACTIVE, false);
+    let mut changed = Vec::new();
+    if sandbox.pid.replace(0) != 0 {
+        changed.push(own::PID)
+    }
+    replace(o, own::TRACKED, 0, &mut changed);
+    replace(o, own::READY, false, &mut changed);
+    replace(o, own::GPU_ACTIVE, false, &mut changed);
+    if !error.is_empty() {
+        replace(o, own::ERROR, error, &mut changed);
+    }
+    let requests = s.requests.take();
 
     // From here on something may start it again.
-    for (_, request) in s.requests.take() {
+    s.end(o);
+    for (_, request) in requests {
         if let Some(request) = there(&request) {
             request.set(request::PENDING, false);
             request.destroy_later();
@@ -284,15 +294,10 @@ fn stop(o: &Obj, error: &str) {
     }
     if !error.is_empty() && !o.is_ending() {
         o.warn(&format!("Sandboxed worker stopped: {error}"));
-        o.set(own::ERROR, error);
     }
     tell_session(o);
-    for slot in had.into_iter().filter(|(_, had)| *had).map(|(slot, _)| slot).chain([own::RUNNING]) {
-        if o.is_ending() {
-            return;
-        }
-        o.announce(slot)
-    }
+    announce(o, &changed);
+    announce(o, &[own::RUNNING]);
 }
 
 /// Takes what the worker did. It is the one with this number, or nothing of it counts any more.
@@ -330,8 +335,8 @@ fn happened(o: &Obj, s: &Rc<Session>, event: Event) {
         Event::Answered { call, error } => answered(o, s, call, error.is_some()),
         Event::Message { name, data } => o.emit(own::MESSAGE, &[name.into(), json::decode(o, &data)]),
         Event::TrackedEnded { call } => end_program(o, s, call),
-        // The worker won't list them again for a change of the rules, so one that was made by older ones counts too, held
-        // to the ones of now.
+        // By older rules. One by those of now is on its way.
+        Event::Targets { policy, .. } if policy != s.policy.get() => {}
         Event::Targets { targets, .. } => {
             if o.flag(own::TARGETS) {
                 let reserved = strings(o, own::RESERVED);
@@ -443,6 +448,10 @@ pub(super) fn spawn(r: &Obj, options: &Value) {
         Ok(options) => options,
         Err(why) => return fail(r, &why),
     };
+    // Reading the options can have run anything.
+    if waits_in(r).is_none_or(|(_, state)| state.runs.get() != Runs::No) {
+        return;
+    }
     let is_tracked = options.detached && options.tracked;
     if !options.detached || is_tracked {
         if s.programs.borrow().len() >= MAX_PROCESSES {
@@ -481,5 +490,6 @@ fn end_program(o: &Obj, s: &Session, call: u64) {
     }
 }
 fn count_tracked(o: &Obj, s: &Session) {
-    o.set(own::TRACKED, s.programs.borrow().iter().filter(|p| p.is_tracked).count() as f64)
+    let count = s.programs.borrow().iter().filter(|p| p.is_tracked).count();
+    o.set(own::TRACKED, count as f64)
 }

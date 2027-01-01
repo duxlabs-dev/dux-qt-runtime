@@ -38,6 +38,8 @@ pub struct Item {
     gave_keyboard: Cell<bool>,
     /// How far the picture is drawn from the item's own place, to land on whole pixels.
     offset: Cell<Point>,
+    /// It was drawn since it was last asked to be.
+    is_drawn: Cell<bool>,
 }
 
 fn state(o: &Obj) -> Option<&Item> {
@@ -176,26 +178,29 @@ pub(super) fn bind(o: &Obj, to: Option<(Rc<Session>, Rc<Window>)>) {
     content_changed(o);
 }
 
+/// What the worker drew in the window, if it is to be seen.
+fn picture(o: &Obj) -> Option<session::Shown> {
+    bound(o).filter(|(_, w)| w.mapped.get()).map(|(_, w)| w.surface.shown.get()).filter(|s| s.has_picture)
+}
 /// The window has another picture or size, came or went.
 pub(super) fn content_changed(o: &Obj) {
     let Some(item) = state(o).filter(|_| !o.is_ending()) else { return };
-    let shown = bound(o).filter(|(_, w)| w.mapped.get()).map(|(_, w)| w.surface.shown.get());
-    let shown = shown.filter(|s| s.has_picture);
-    let mut size = shown.map_or((0, 0), |s| s.size);
+    let mut size = picture(o).map_or((0, 0), |s| s.size);
     // The shell's window for a popup is as large as this says, which is no more than a popup may ask for and the screen
     // holds, whatever it then drew.
     if let Some(most) = item.most.get() {
         size = (size.0.min(most.0), size.1.min(most.1));
     }
     item::update(o);
-    let (new, mapped) = (Value::IntSize(Size::new(size.0.into(), size.1.into())), shown.is_some());
+    let new = Value::IntSize(Size::new(size.0.into(), size.1.into()));
     if !o.get(own::SIZE).same(&new) {
         o.set_quiet(own::SIZE, new);
         item::set_implicit_size(o, size.0.into(), size.1.into());
         o.announce(own::SIZE);
     }
     if !o.is_ending() {
-        o.set(own::MAPPED, mapped)
+        // Who heard of the size may have stopped the worker.
+        o.set(own::MAPPED, picture(o).is_some())
     }
 }
 
@@ -272,13 +277,14 @@ fn take_scale(o: &Obj) {
 }
 
 /// Nothing says when something around the item moved it, as scrolling does. A frame that drew it between two pixels is
-/// followed by one that doesn't.
+/// followed by one that doesn't, and by no more if that one leaves the item out.
 fn follow_frames(o: &Obj) {
     if let Some(scene) = scene::of(o).filter(|_| bound(o).is_some()) {
         scene.after_frames(o, |o| {
             let Some(item) = state(o) else { return };
             let (now, drawn) = (to_grid(o), item.offset.get());
-            if o.flag(own::MAPPED) && ((now.x - drawn.x).abs() > 0.01 || (now.y - drawn.y).abs() > 0.01) {
+            let is_off = (now.x - drawn.x).abs() > 0.01 || (now.y - drawn.y).abs() > 0.01;
+            if is_off && o.flag(own::MAPPED) && item.is_drawn.replace(false) {
                 item::update(o)
             }
         });
@@ -301,6 +307,7 @@ impl Visual for Picture {
         let Some(texture) = w.surface.texture().filter(|_| o.flag(own::MAPPED) && shown.has_picture) else { return };
         let offset = to_grid(o);
         item.offset.set(offset);
+        item.is_drawn.set(true);
         let (width, height) = (f64::from(shown.size.0), f64::from(shown.size.1));
         let (map, upright) = turned(shown.transform, width, height);
         let Affine([a, b, c, d, x, y]) = map;

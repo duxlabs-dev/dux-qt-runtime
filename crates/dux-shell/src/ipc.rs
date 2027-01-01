@@ -42,8 +42,15 @@ pub fn set_remote(o: &Obj, mut targets: Vec<WireTarget>, ask: Rc<Ask>) {
 }
 #[cfg(target_os = "linux")]
 pub fn remove_remote(o: &Obj) {
+    keep_remote(o, |_| false)
+}
+/// Of what the owner listed, only the names that `keep` is true for.
+#[cfg(target_os = "linux")]
+pub fn keep_remote(o: &Obj, keep: impl Fn(&str) -> bool) {
     if let Some(handlers) = o.engine().provided::<Handlers>() {
-        handlers.1.borrow_mut().retain(|r| r.owner != o.id())
+        let mut all = handlers.1.borrow_mut();
+        all.iter_mut().filter(|r| r.owner == o.id()).for_each(|r| r.targets.retain(|t| keep(&t.name)));
+        all.retain(|r| !r.targets.is_empty());
     }
 }
 fn is_own(name: &str) -> bool {
@@ -89,7 +96,9 @@ impl IpcRegistry for Registry {
     fn call(&mut self, target: &str, function: &str, arguments: Vec<IpcValue>) -> IpcValue {
         let Some(o) = self.0.find(target) else {
             if let Some(ask) = self.0.remote(target, |remote, _| remote.ask.clone()) {
-                ask(target, function, arguments.iter().map(ToString::to_string).collect())
+                // Qt's text of a number has fewer digits than it.
+                let text = |v: &IpcValue| if let IpcValue::Real(n) = v { n.to_string() } else { v.to_string() };
+                ask(target, function, arguments.iter().map(text).collect())
             }
             return IpcValue::Void;
         };
