@@ -170,6 +170,9 @@ impl Session {
             self.give(surface, Input::KeyboardEnter);
         }
     }
+    pub fn focused(&self) -> Option<Key> {
+        self.input.focus.get()
+    }
     pub fn unfocus(&self, e: &Engine, surface: Key) {
         if self.input.focus.get() != Some(surface) {
             return;

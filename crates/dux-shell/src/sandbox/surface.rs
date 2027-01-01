@@ -214,8 +214,11 @@ pub(super) fn is_showing(o: &Obj) -> bool {
 pub(super) fn showing_changed(o: &Obj) {
     let Some((s, w)) = bound(o) else { return };
     if !is_showing(o) {
+        // The scene of a window that goes keeps its focus, and so the item isn't told.
+        leave_keyboard(o);
         return s.pass_size_on(&w, o);
     }
+    focus_again(o);
     if w.kind == Kind::Toplevel {
         ask_for_size(o)
     }
@@ -270,6 +273,7 @@ fn scene_changed(o: &Obj) {
                 SceneChange::Visibility => showing_changed(&o),
                 SceneChange::Scale | SceneChange::Screen => take_scale(&o),
                 SceneChange::Shown => ask_for_size(&o),
+                SceneChange::Active => focus_again(&o),
                 _ => {}
             }
         });
@@ -392,7 +396,7 @@ fn release_buttons(o: &Obj) {
 /// Gives the window the keyboard if the item has it.
 fn take_focus(o: &Obj) {
     let (Some(item), Some((s, w))) = (state(o), bound(o)) else { return };
-    if !o.flag(i::ACTIVE_FOCUS) {
+    if !o.flag(i::ACTIVE_FOCUS) || !is_showing(o) {
         return leave_keyboard(o);
     }
     item.gave_keyboard.set(true);
@@ -400,6 +404,15 @@ fn take_focus(o: &Obj) {
     s.focus(o.engine(), w.surface.key);
     if w.kind == Kind::Toplevel {
         s.order_window(WindowOrder::Activated { window: w.key, activated: true });
+    }
+}
+/// The item can have had the focus all along, while its window was away.
+fn focus_again(o: &Obj) {
+    let (Some(item), Some((s, _))) = (state(o), bound(o)) else { return };
+    // A popup gives it back when it goes.
+    let is_popup = |w: &Rc<Window>| matches!(w.kind, Kind::Popup(_)) && Some(w.surface.key) == s.focused();
+    if scene::of(o).is_some_and(|s| s.is_active()) && !item.gave_keyboard.get() && !s.windows().iter().any(is_popup) {
+        take_focus(o)
     }
 }
 fn leave_keyboard(o: &Obj) {

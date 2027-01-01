@@ -839,6 +839,66 @@ fn a_popup_takes_the_keyboard_only_for_the_last_press_there_was() {
 }
 
 #[test]
+fn a_panel_that_was_hidden_has_the_keyboard_only_while_it_shows() {
+    let stage = Stage::new(
+        r#"Scope {
+            property Sandbox sandbox: Sandbox { entry: "/app/shell.qml"; running: true }
+            property PanelWindow first: a
+            property PanelWindow second: b
+            property SandboxSurface one: inA
+            property SandboxSurface other: inB
+            PanelWindow {
+                id: a
+                implicitWidth: 300; implicitHeight: 200
+                SandboxSurface { id: inA; name: "main"; focus: true }
+            }
+            PanelWindow {
+                id: b
+                visible: false
+                implicitWidth: 300; implicitHeight: 200
+                SandboxSurface { id: inB; name: "other"; focus: true }
+            }
+        }"#,
+    );
+    let object = |name: &str| stage.root.get_named(name).unwrap().as_object().unwrap();
+    ["one", "other"].iter().for_each(|item| set(&object(item), "sandbox", stage.sandbox.clone()));
+    stage.windows(named(1, "main").into_iter().chain(named(2, "other")));
+    let show = |panel: &str, on: bool| {
+        set(&object(panel), "visible", on);
+        stage.turn();
+        if on {
+            let glass = stage.glass()[usize::from(panel == "second")].clone();
+            glass.handler.event(dux_scene::WindowEvent::ActiveChanged(true));
+            stage.turn();
+        }
+    };
+    // Which window the keyboard and keys went to.
+    let went = || {
+        let order = |order| match order {
+            Order::Window(WindowOrder::Input { surface, input }) => match input {
+                Input::KeyboardEnter => Some((surface.0, "enter")),
+                Input::KeyboardLeave => Some((surface.0, "leave")),
+                Input::Key { pressed: true, .. } => Some((surface.0, "key")),
+                _ => None,
+            },
+            _ => None,
+        };
+        stage.worker().orders.take().into_iter().filter_map(order).collect::<Vec<_>>()
+    };
+    show("first", false);
+    show("first", true);
+    went();
+    show("first", false);
+    assert_eq!(went(), [(101, "leave")]);
+    show("second", true);
+    assert_eq!(went(), [(102, "enter")]);
+    show("second", false);
+    show("first", true);
+    key(&stage.glass()[0], 'A', 0);
+    assert_eq!(went(), [(102, "leave"), (101, "enter"), (101, "key")]);
+}
+
+#[test]
 fn a_window_has_the_keyboard_again_once_its_popup_is_gone() {
     let stage = shown();
     stage.platform.press.set(Some(7));
@@ -857,6 +917,12 @@ fn a_window_has_the_keyboard_again_once_its_popup_is_gone() {
     let over = stage.glass().last().unwrap().clone();
     over.handler.event(dux_scene::WindowEvent::ActiveChanged(true));
     assert!(stage.given().contains(&Input::KeyboardEnter));
+    let surface = stage.root.get_named("surface").unwrap().as_object().unwrap();
+    for visible in [false, true] {
+        set(&surface, "visible", visible);
+        stage.turn();
+    }
+    assert_eq!(stage.given(), []);
     over.handler.event(dux_scene::WindowEvent::ActiveChanged(false));
     stage.windows([WindowEvent::Gone { window: Key(2) }]);
     key(&glass, 'A', 0);
