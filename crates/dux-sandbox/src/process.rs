@@ -779,9 +779,10 @@ mod tests {
         let mut shell = Shell::new();
         let mut other = Command::new("sh").args(["-c", "exit 6"]).spawn().unwrap();
         shell.shell(1, "exec sleep 30");
-        let listed =
-            shell.run(options(&["sh", "-c", "for f in /proc/$$/fd/*; do [ -L $f ] && echo ${f##*/}; done; :"]));
-        assert_eq!(listed, "0\n1\n2\n");
+        let list = ["-c", "for f in /proc/$$/fd/*; do [ -L $f ] && echo ${f##*/}; done; :"];
+        // Whoever runs the tests may have left some open for all.
+        let plain = Command::new("sh").args(list).output().unwrap();
+        assert_eq!(shell.run(options(&["sh", list[0], list[1]])).as_bytes(), plain.stdout);
         assert_eq!(other.wait().unwrap().code(), Some(6));
         shell.processes.stop(1);
         shell.finish(1);
