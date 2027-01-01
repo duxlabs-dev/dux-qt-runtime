@@ -65,35 +65,43 @@ pub(crate) fn ask(platform: &RunePlatform, link: &Link, of: Of) {
     {
         return a.activate(token, &surface);
     }
-    request(platform, link, a, Asked::Window(of));
+    let serial = platform.seat().and_then(|seat| seat.activation_serial.get());
+    let token = request(platform, link, a, Asked::Window(of), serial, None);
+    token.set_app_id(platform.app_id.borrow().clone());
+    token.commit();
 }
 
-/// A token for another application, or none if the compositor has no such thing.
+/// A token for another application, or none without an input to ask by or a compositor that has such a thing.
 pub(crate) fn token(platform: &RunePlatform, done: Done) {
     let link = platform.link();
     let Some((link, a)) = link.as_ref().and_then(|l| Some((l, l.activation.as_ref()?))) else { return done(None) };
+    let Some((serial, from)) = platform.seat().and_then(|seat| seat.origin()) else { return done(None) };
     let tokens = &platform.tokens;
     let id = tokens.next.get();
     tokens.next.set(id + 1);
     tokens.asked.borrow_mut().insert(id, done);
-    request(platform, link, a, Asked::Other(id));
+    request(platform, link, a, Asked::Other(id), Some(serial), from).commit();
 }
 
-fn request(platform: &RunePlatform, link: &Link, a: &XdgActivationV1, asked: Asked) {
-    let window = matches!(asked, Asked::Window(_));
+/// Asked from the window in focus if `from` is none or gone, like a menu that its click closed.
+fn request(
+    platform: &RunePlatform,
+    link: &Link,
+    a: &XdgActivationV1,
+    asked: Asked,
+    serial: Option<u32>,
+    from: Option<Of>,
+) -> XdgActivationTokenV1 {
     let token = a.get_activation_token(&link.qh, asked);
-    if let Some(seat) = platform.seat() {
-        let serial = if window { seat.activation_serial.get() } else { seat.serial.get() };
-        if let Some(serial) = serial {
-            token.set_serial(serial, &seat.wl);
-        }
-        let from = seat.keyboard.focus.get().and_then(|of| platform.alive(&of)).and_then(|w| w.surface());
-        if let Some(from) = from {
-            token.set_surface(&from);
-        }
+    let Some(seat) = platform.seat() else { return token };
+    if let Some(serial) = serial {
+        token.set_serial(serial, &seat.wl);
     }
-    token.set_app_id(platform.app_id.borrow().clone());
-    token.commit();
+    let alive = |of: Of| platform.alive(&of)?.surface();
+    if let Some(from) = from.and_then(alive).or_else(|| seat.keyboard.focus.get().and_then(alive)) {
+        token.set_surface(&from);
+    }
+    token
 }
 
 impl Dispatch<XdgActivationTokenV1, Asked> for State {

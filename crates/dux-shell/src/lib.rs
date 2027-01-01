@@ -141,6 +141,19 @@ pub(crate) fn activation_token(e: &Engine, done: impl FnOnce(Option<String>) + '
         None => done(None),
     }
 }
+/// The callback gets an empty string when there is no token to be had.
+fn request_activation_token(o: &Obj, a: &[Value]) -> Result<Value, Error> {
+    let callback = arg(a, 0);
+    if !o.engine().js().is_function(&callback) {
+        return Err(Error::new("TypeError: requestActivationToken: argument must be a function"));
+    }
+    let weak = o.downgrade();
+    activation_token(o.engine(), move |token| {
+        let Some(o) = weak.upgrade().filter(|o| !o.is_ending()) else { return };
+        o.engine().run(&callback, &Value::Undefined, &[token.unwrap_or_default().into()]);
+    });
+    Ok(Value::Undefined)
+}
 fn config(o: &Obj) -> Rc<ShellConfig> {
     o.engine().provided_or(ShellConfig::default)
 }
@@ -357,6 +370,7 @@ class! {
             };
             "hasQtVersion" => |_, a| Ok(((arg(a, 0).number() as i32, arg(a, 1).number() as i32) <= QT_VERSION).into());
             "execDetached" => process::exec_detached;
+            "requestActivationToken" => request_activation_token;
             "createStringMap" => |o, _| {
                 let map = Obj::of(o.engine(), &MAP);
                 map.set_script_owned(true);

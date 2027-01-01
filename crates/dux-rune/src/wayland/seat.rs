@@ -43,6 +43,8 @@ pub(crate) struct Seat {
     pub wl: WlSeat,
     /// Of the last key, button or touch, for requests that need the user's doing.
     pub serial: Cell<Option<u32>>,
+    /// The window `serial` went to.
+    pub input: Cell<Option<Of>>,
     pub activation_serial: Cell<Option<u32>>,
     /// Of the last button or touch, which moves, resizes and drags go on from.
     pub press: Cell<Option<u32>>,
@@ -117,6 +119,7 @@ impl Seat {
         Rc::new(Self {
             id: name,
             serial: Cell::new(None),
+            input: Cell::new(None),
             activation_serial: Cell::new(None),
             press: Cell::new(None),
             last_press: Cell::new(None),
@@ -131,8 +134,9 @@ impl Seat {
         })
     }
 
-    pub fn note_input(&self, serial: u32) {
+    pub fn note_input(&self, serial: u32, of: Option<Of>) {
         self.serial.set(Some(serial));
+        self.input.set(of);
         self.activation_serial.set(Some(serial));
     }
 
@@ -140,6 +144,12 @@ impl Seat {
         let number = platform.presses.get() + 1;
         platform.presses.set(number);
         self.last_press.set(Some((number, serial)));
+    }
+
+    /// The input that another application is started by, and its window. Before any, the pointer's arrival will do.
+    pub fn origin(&self) -> Option<(u32, Option<Of>)> {
+        let arrival = || Some((self.activation_serial.get()?, self.pointer.over.get()));
+        self.serial.get().map(|serial| (serial, self.input.get())).or_else(arrival)
     }
 
     pub fn release(&self) {
@@ -495,7 +505,7 @@ impl Dispatch<WlPointer, ()> for State {
                 p.moved(&w, modifiers, time);
             }
             E::Button { serial, time, button, state: WEnum::Value(ButtonState::Pressed) } => {
-                seat.note_input(serial);
+                seat.note_input(serial, p.over.get());
                 seat.press.set(Some(serial));
                 if let Some(menu) = p.lend(platform, &w, modifiers, time) {
                     w = menu;
@@ -610,7 +620,7 @@ impl Dispatch<WlTouch, ()> for State {
         let Some(seat) = platform.seat() else { return };
         match event {
             E::Down { serial, time, surface, id, x, y } => {
-                seat.note_input(serial);
+                seat.note_input(serial, Of::surface(&surface));
                 seat.note_press(platform, serial);
                 seat.press.set(Some(serial));
                 let Some(of) = Of::surface(&surface) else { return };

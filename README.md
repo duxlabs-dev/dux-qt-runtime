@@ -1,127 +1,73 @@
-# dux-qt-runtime
+# Dux Qt Runtime (dux-qt-runtime)
 
-A Qt-less runtime for [Quickshell](https://quickshell.org/) written in Rust.
-Run your existing `shell.qml` from the command line or load the runtime as
-a shared library in your app.
+![A QML clock running below its source code beside a file browser](docs/screenshots/qt-runtime.png)
 
-You still write `import QtQuick` and `import Quickshell`. The runtime
-implements those types and uses [Rune](https://github.com/anomalyco/rune)
-for rendering. You don't need Qt, Quickshell or any Dux apps installed.
-
-[Status](#status) · [Build](#build) · [Run a config](#run-a-config) · [Install](#install) · [Embedding](#embedding) · [Crates](#crates) · [Tests](#tests)
-
-## Status
-
-This is a beta. Most testing so far has been on Linux with DMS. If your
-config behaves differently in Quickshell, please open an issue with a
-small `shell.qml` that reproduces it, your OS and your compositor.
-
-The [Qt tests](tests/conformance) cover individual QML features. Two
-[known differences](tests/conformance/known.txt) are intentional. The
-JavaScript engine accepts async functions and object spread where Qt
-rejects them.
-
-## Build
-
-Install rustup and a system linker. Cargo picks up the Rust version from
-[rust-toolchain.toml](rust-toolchain.toml). On Linux you'll need a Vulkan driver. App windows use
-Wayland when available and fall back to X11. Set `QT_QPA_PLATFORM=xcb`
-to force X11. Panels and session locks still need Wayland. X11 accepts
-drops and supports dragging within a window. Dragging out to another
-window is still missing.
-
-```sh
-cargo build --release --locked -p dux-qt-runtime
-```
-
-## Run a config
-
-From the repo root, try the [clock](examples/clock/shell.qml).
-
-```sh
-./target/release/dux-qt-runtime -p examples/clock
-```
-
-Change `hh:mm:ss` to `hh:mm` and save. The clock reloads on its own.
-
-For your own project, pass a QML file or a directory containing `shell.qml`.
-If you normally run `qs -c mybar`, use the same config name here.
-
-```sh
-./target/release/dux-qt-runtime -p ~/src/mybar/shell.qml
-./target/release/dux-qt-runtime -c mybar
-```
-
-With no arguments the runtime looks for your default Quickshell config.
-See `--help` for config lookup, IPC and logging.
+A Qt-less runtime built with Rune and Psychoscript that can run Quickshell/QtQuick configurations without QT.
 
 ## Install
 
-To install just the CLI in Cargo's bin directory, run
+### Dependencies
+
+Install rustup and a system linker. On Linux you'll need a Vulkan driver and Wayland or X11. Panels and session locks need Wayland. Run the commands below from the repo root.
+
+### Shared library for Dux apps
+
+Dux apps load `libdux-qt-runtime.so.0` on Linux. This installs the library and the CLI together.
+
+```sh
+prefix="$HOME/.local/opt/dux-qt-runtime"
+cargo xtask install --prefix "$prefix"
+```
+
+The library goes in `$prefix/lib/dux-qt-runtime` and the CLI in `$prefix/bin`. To try it with DMS without replacing your system copy, put the library next to a copy of `dms`.
+
+```sh
+trial=$(mktemp -d)
+cp "$(command -v dms)" "$trial/dms"
+cp "$prefix/lib/dux-qt-runtime/libdux-qt-runtime.so.0" "$trial/"
+DMS_LOG_LEVEL=info "$trial/dms" qs --version
+```
+
+Check the log for the library path in `$trial`. If your build embeds the runtime, see [Try it with DMS](docs/INSTALL.md#try-it-with-dms). On macOS, follow the [app bundle instructions](docs/MACOS_APP.md).
+
+### CLI only
+
+If you just want to run a Quickshell config, install the CLI with Cargo.
 
 ```sh
 cargo install --locked --path crates/dux-qt-runtime
 ```
 
-For the Linux shared library, header and CLI together, use
-`cargo xtask install --prefix "$HOME/.local"`. See [Linux installation](docs/INSTALL.md)
-for Nix, packaging and [testing with DMS](docs/INSTALL.md#try-it-with-dms).
-For macOS see [app bundles](docs/MACOS_APP.md).
+Cargo normally puts `dux-qt-runtime` in `~/.cargo/bin`.
 
-## Embedding
+## Usage
 
-The [C API](include/dux-qt-runtime/dux_qt_runtime.h) takes the same arguments
-as the standalone binary. Call `dqr_main(argc, argv)` once on the main thread,
-including `argv[0]`, and return its exit status.
+### CLI
 
-Rust apps can also [put Rune views in QML](examples/native) and
-[register their own QML types](docs/WRITING_TYPES.md).
-
-## Crates
-
-| Crate | What's in it |
-| --- | --- |
-| [dux-qt-runtime](crates/dux-qt-runtime) | The binary and shared library. Loads configs, watches files and handles reloads. |
-| [dux-qml](crates/dux-qml) | QML parser, compiler and on-disk cache. |
-| [dux-engine](crates/dux-engine) | Objects, properties, bindings, signals and the JavaScript bridge. |
-| [psychoscript](vendor/psychoscript) | The JavaScript engine used by QML expressions and scripts. |
-| [dux-quick](crates/dux-quick) | Qt Quick items, views, text, animations and input. |
-| [dux-controls](crates/dux-controls) | Controls, templates and layouts. |
-| [dux-qt-labs](crates/dux-qt-labs) | QtCore and Qt.labs types for settings, folders and models. |
-| [dux-shell](crates/dux-shell) | The Quickshell imports, including panels, popups, I/O and services. |
-| [dux-services](crates/dux-services) | Instance IPC, desktop services, D-Bus and compositor protocols. |
-| [dux-sandbox](crates/dux-sandbox) | Processes that run sandboxed QML, and the shell's side of them. Linux only. |
-| [dux-scene](crates/dux-scene) | Display lists and the types shared by Quick and the renderer. |
-| [dux-rune](crates/dux-rune) | Windows, rendering, fonts and platform input. |
-| [dux-qsb](crates/dux-qsb) | Converts Qt shader packs to WGSL. |
-| [dux-multimedia](crates/dux-multimedia) | Audio and video playback. |
-| [dux-pdf](crates/dux-pdf) | PDF documents, page models and rendering. |
-| [dux-native](crates/dux-native) | Hosts Rune views inside an existing window. |
-| [dux-native-derive](crates/dux-native-derive) | Derive macros for exposing Rust types and models to QML. |
-| [dux-mac-app](crates/dux-mac-app) | The macOS app launcher and its integration with the Dock and Finder. |
-| [dux-test](crates/dux-test) | QtTest types and the QML test runner. |
-| [dux-conformance](crates/dux-conformance) | Runs QML cases against results recorded from Qt. |
-| [xtask](xtask) | Build, packaging and test commands. |
-
-## Tests
-
-For an app's QML tests, point the runner at a directory of `tst_*.qml`
-files. It runs without a display.
+Try the clock from the screenshot. If you installed the shared library, use `"$prefix/bin/dux-qt-runtime"` for the command below.
 
 ```sh
-./target/release/dux-qt-runtime test -input path/to/tests
+dux-qt-runtime -p examples/clock
 ```
 
-For the runtime itself, run
+Change `hh:mm:ss` to `hh:mm` in [shell.qml](examples/clock/shell.qml) and save. You should see the clock update without restarting it. To try your own config, pass the path to its directory or use `-c` with its Quickshell config name.
+
+### Mixing QML and Rust
+
+The bookshelf example needs a Wayland session with layer shell support.
 
 ```sh
-cargo xtask check
-cargo xtask conformance
+cargo run --locked -p dux-qt-runtime --features native --example shelf
 ```
 
-See [checks](docs/CHECKS.md) for dependencies and [the test cases](tests/conformance)
-for how to record results from Qt.
+Type in the bar to filter the books. The bar is Rust, the search field and shelf are QML. Both read [Library.qml](examples/native/shelf/Library.qml).
+
+[Native examples](examples/native) · [C API](include/dux-qt-runtime/dux_qt_runtime.h) · [Crate map](docs/ARCHITECTURE.md) · [Known differences](tests/conformance/known.txt)
+
+## Contributing
+
+If something behaves differently in Qt or Quickshell, [open an issue](https://github.com/duxlabs-dev/dux-qt-runtime/issues) with a small QML file that reproduces it. PRs are welcome. Run the [checks](docs/CHECKS.md) for the crate you changed.
 
 ## License
 
-[LGPL-3.0-only](LICENSE). Includes code ported from Quickshell by outfoxxed.
+[LGPL-3.0-only](LICENSE) · Dux changes copyright © 2027 Dux Labs and contributors. Quickshell by outfoxxed and contributors. See also [LICENSE-GPL](LICENSE-GPL).
