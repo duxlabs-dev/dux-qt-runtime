@@ -9,6 +9,7 @@
 
 pub mod channel;
 pub mod confine;
+pub mod files;
 pub mod host;
 pub mod launch;
 pub mod process;
