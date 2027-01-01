@@ -881,9 +881,11 @@ mod tests {
     fn a_program_gets_what_was_written_before_the_shell_allowed_it() {
         let worker = Played::new();
         worker.calls(7, "process", json!({ "command": ["cat"], "stdin": true, "stdout": true }));
+        let call = worker.call();
         write_blocking(&worker.control, &Message::Bytes { call: 7, stream: Stream::Input, bytes: b"early".into() });
         worker.says(json!({ "t": "proc.eof", "id": 7 }));
-        let call = worker.call();
+        worker.says(json!({ "t": "message", "name": "written" }));
+        worker.until(|event| matches!(event, Event::Message { .. }).then_some(()));
         worker.link.order(Order::Spawn {
             call,
             options: SpawnOptions { command: vec!["cat".into()], ..SpawnOptions::default() },
