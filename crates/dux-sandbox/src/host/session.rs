@@ -790,3 +790,165 @@ impl Lines {
         (!rest.is_empty()).then(|| String::from_utf8_lossy(&rest).into_owned())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::{self, Receiver};
+
+    use super::*;
+    use crate::channel::{read_blocking, write_blocking};
+    use crate::host::hub;
+
+    /// A worker that the test plays itself, over the same connection.
+    struct Played {
+        link: Arc<Link>,
+        control: OwnedFd,
+        woken: Receiver<()>,
+    }
+
+    impl Played {
+        fn new() -> Self {
+            let pair = || socketpair(AddressFamily::UNIX, SocketType::STREAM, SocketFlags::CLOEXEC, None).unwrap();
+            let ((control, its_control), (display, its_display)) = (pair(), pair());
+            let mut command = Command::new("sleep");
+            command.arg("1000").stdin(Stdio::null());
+            let parts = Parts {
+                command,
+                files: vec![its_control.try_clone().unwrap(), its_display],
+                control,
+                display,
+                proxy: None,
+                config: message(json!({ "t": "config" })),
+                settings: Settings {
+                    gpu: None,
+                    layer_surfaces: false,
+                    screens: Vec::new(),
+                    keyboard: None,
+                    scale: 1.,
+                    windows_hidden: false,
+                },
+                policy: Policy {
+                    host_processes: true,
+                    host_programs: vec!["cat".into()],
+                    network_hosts: Vec::new(),
+                    targets: false,
+                    targets_policy: 0,
+                    reserved: Vec::new(),
+                },
+            };
+            let (wake, woken) = mpsc::sync_channel(1);
+            let link = hub::add(parts, Arc::new(move || drop(wake.try_send(())))).unwrap();
+            let played = Self { link, control: its_control, woken };
+            assert_eq!(played.told()["t"], "config");
+            played
+        }
+
+        fn says(&self, value: Value) {
+            write_blocking(&self.control, &message(value)).unwrap();
+        }
+
+        fn calls(&self, id: u64, name: &str, arguments: Value) {
+            self.says(json!({ "t": "call", "id": id, "name": name, "args": arguments }));
+        }
+
+        fn told(&self) -> Value {
+            let Some(Message::Json(object)) = read_blocking(&self.control) else { panic!("nothing was told") };
+            Value::Object(object)
+        }
+
+        fn until<T>(&self, found: impl Fn(Event) -> Option<T>) -> T {
+            loop {
+                if let Some(result) = self.link.take().events.into_iter().find_map(&found) {
+                    return result;
+                }
+                self.woken.recv_timeout(Duration::from_secs(20)).expect("nothing happened");
+            }
+        }
+
+        fn call(&self) -> u64 {
+            self.until(|event| if let Event::Call { call, .. } = event { Some(call) } else { None })
+        }
+    }
+
+    impl Drop for Played {
+        fn drop(&mut self) {
+            self.link.let_go();
+        }
+    }
+
+    #[test]
+    fn a_program_gets_what_was_written_before_the_shell_allowed_it() {
+        let worker = Played::new();
+        worker.calls(7, "process", json!({ "command": ["cat"], "stdin": true, "stdout": true }));
+        write_blocking(&worker.control, &Message::Bytes { call: 7, stream: Stream::Input, bytes: b"early".into() });
+        worker.says(json!({ "t": "proc.eof", "id": 7 }));
+        let call = worker.call();
+        worker.link.order(Order::Spawn {
+            call,
+            options: SpawnOptions { command: vec!["cat".into()], ..SpawnOptions::default() },
+        });
+        let mut output = Vec::new();
+        let end = loop {
+            match read_blocking(&worker.control).expect("the connection is there") {
+                Message::Bytes { call: 7, stream: Stream::Output, bytes } => output.extend(bytes),
+                Message::Json(object) if object["t"] == "reply" => break object,
+                _ => {}
+            }
+        };
+        assert_eq!((&*output, &end["id"], &end["result"]["exitCode"]), (&b"early"[..], &json!(7), &json!(0)));
+        worker.until(|event| matches!(event, Event::Answered { error: None, .. }).then_some(()));
+    }
+
+    #[test]
+    fn a_worker_is_refused_what_the_shell_does_not_run_and_more_calls_than_it_may_have() {
+        let worker = Played::new();
+        for command in [json!(["sh", "-c", "id"]), json!(["/tmp/cat"]), json!([]), json!("cat"), json!([5])] {
+            worker.calls(1, "process", json!({ "command": command }));
+            let reply = worker.told();
+            assert_eq!((&reply["id"], &reply["ok"]), (&json!(1), &json!(false)), "{command}");
+        }
+        for id in 0..=MAX_PENDING as u64 {
+            worker.calls(id, "wait", Value::Null);
+        }
+        assert_eq!(worker.told()["id"], MAX_PENDING);
+        // The number of a call that waits can't be given to another one, whose answer it would get.
+        worker.calls(3, "again", Value::Null);
+        let error = worker.until(|event| if let Event::Ended { error, .. } = event { Some(error) } else { None });
+        assert!(error.contains("malformed"), "{error}");
+    }
+
+    #[test]
+    fn a_worker_lists_only_functions_that_can_be_called_as_listed() {
+        let list = json!([
+            { "name": "player", "functions": [
+                { "name": "play", "arguments": ["url: string", "$at: int"] },
+                { "name": "bad\nname", "arguments": [] },
+                { "name": "typed", "arguments": ["url: string\nfunction quit()"] },
+                { "name": "many", "arguments": vec!["a: int"; MAX_PARAMETERS + 1] },
+            ] },
+            { "name": "lock", "functions": [] },
+            { "name": "9", "functions": [] },
+            7,
+        ]);
+        let listed = targets(&list, &["lock".into()]);
+        let play = RemoteFunction {
+            name: "play".into(),
+            arguments: vec![("url".into(), "string".into()), ("$at".into(), "int".into())],
+        };
+        assert_eq!(listed, [RemoteTarget { name: "player".into(), functions: vec![play] }]);
+        let many: Vec<_> = (0..100).map(|number| json!({ "name": format!("t{number}") })).collect();
+        assert_eq!(targets(&json!(many), &[]).len(), MAX_TARGETS);
+    }
+
+    #[test]
+    fn a_worker_can_not_fill_the_log_of_the_shell() {
+        let mut lines = Lines::default();
+        assert_eq!(lines.add(b"one\ntw"), ["one"]);
+        assert_eq!(lines.add(b"o\n"), ["two"]);
+        let long = lines.add(&[b'x'; MAX_LOG_LINE + 5]);
+        assert_eq!(long.iter().map(String::len).collect::<Vec<_>>(), [MAX_LOG_LINE]);
+        assert_eq!(lines.last().unwrap(), "xxxxx");
+        let printed: usize = (0..1000).map(|_| lines.add(&[b'\n'; 1000]).len()).sum();
+        assert!(printed <= MAX_LOG_BYTES_PER_SECOND / 32, "{printed}");
+    }
+}

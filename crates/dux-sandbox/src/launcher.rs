@@ -757,3 +757,136 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     plan.arguments.append(&mut all.0);
     Ok(plan)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    struct Setting {
+        base: PathBuf,
+        outer: PathBuf,
+        inner: PathBuf,
+    }
+
+    impl Setting {
+        fn new(name: &str) -> Self {
+            let base = std::env::temp_dir().canonicalize().unwrap();
+            let base = base.join(format!("dux-launcher-{name}-{}", std::process::id()));
+            let outer = base.join("outer");
+            let inner = outer.join("a/inner");
+            for dir in [&inner, &base.join("other/inner"), &base.join("plugin")] {
+                fs::create_dir_all(dir).unwrap();
+            }
+            fs::write(base.join("plugin/shell.qml"), "").unwrap();
+            fs::write(outer.join("a/shell.qml"), "").unwrap();
+            Self { base, outer, inner }
+        }
+
+        fn plan(&self, change: impl FnOnce(&mut LaunchRequest)) -> Result<Plan, String> {
+            let mut request = LaunchRequest { entry: self.base.join("plugin/shell.qml"), ..LaunchRequest::default() };
+            change(&mut request);
+            let host = Host {
+                bubblewrap: "/usr/bin/bwrap".into(),
+                env: "/usr/bin/env".into(),
+                runtime: std::env::current_exe().unwrap(),
+            };
+            plan_on(&host, None, &request, None)
+        }
+    }
+
+    impl Drop for Setting {
+        fn drop(&mut self) {
+            _ = fs::remove_dir_all(&self.base);
+        }
+    }
+
+    fn place(plan: &Plan, arguments: [&OsStr; 3]) -> Option<usize> {
+        plan.arguments.windows(3).position(|some| some == arguments)
+    }
+
+    /// Bubblewrap follows links, and a worker can put one in any path it can write, for its next start.
+    #[test]
+    fn a_link_a_worker_made_shows_it_nothing_else() {
+        let setting = Setting::new("links");
+        let Setting { base, outer, inner } = &setting;
+        let ways: [&dyn Fn(&mut LaunchRequest); 5] = [
+            &|request| (request.write_paths, request.read_paths) = (vec![outer.clone()], vec![inner.clone()]),
+            &|request| request.write_paths = vec![inner.clone(), outer.clone()],
+            &|request| {
+                request.write_paths = vec![outer.clone()];
+                request.mounts = vec![Mount { source: inner.clone(), target: "/shown".into() }];
+            },
+            &|request| (request.home, request.read_paths) = (Some(outer.clone()), vec![inner.clone()]),
+            &|request| (request.write_paths, request.home) = (vec![outer.clone()], Some(inner.clone())),
+        ];
+        let allowed = || ways.map(|way| setting.plan(way).is_ok());
+        assert_eq!(allowed(), [true; 5]);
+
+        // The user's own links are fine.
+        symlink(outer, base.join("alias")).unwrap();
+        let alias = setting.plan(|request| {
+            request.write_paths = vec![base.join("alias")];
+            request.read_paths = vec![base.join("alias/a/inner")];
+        });
+        assert!(alias.is_ok(), "{alias:?}");
+
+        // The last part is a link, then one in the middle, then the path is missing.
+        fs::rename(inner, outer.join("a/moved")).unwrap();
+        symlink(base.join("other/inner"), inner).unwrap();
+        assert_eq!(allowed(), [false; 5]);
+        fs::rename(outer.join("a"), outer.join("b")).unwrap();
+        symlink(base.join("other"), outer.join("a")).unwrap();
+        assert_eq!(allowed(), [false; 5]);
+        fs::remove_file(outer.join("a")).unwrap();
+        assert!(setting.plan(ways[0]).is_err());
+
+        // A home that is kept can hold a link where a path of the user's home goes.
+        let project = std::env::home_dir().unwrap().join("project");
+        let kept = Writable { paths: Vec::new(), home: Some((base.join("other"), std::env::home_dir().unwrap())) };
+        assert!(kept.refusal(Path::new("/usr"), &project).is_none());
+        symlink("/nowhere", base.join("other/project")).unwrap();
+        assert!(kept.refusal(Path::new("/usr"), &project).is_some());
+    }
+
+    #[test]
+    fn the_code_of_a_plugin_stays_read_only_in_a_folder_it_can_write() {
+        let setting = Setting::new("nested");
+        let Setting { outer, .. } = &setting;
+        let plan = setting.plan(|request| {
+            request.entry = outer.join("a/shell.qml");
+            request.write_paths = vec![outer.clone()];
+        });
+        let plan = plan.unwrap();
+        let writes = place(&plan, ["--bind".as_ref(), outer.as_ref(), outer.as_ref()]);
+        let code = outer.join("a");
+        let reads = place(&plan, ["--ro-bind".as_ref(), code.as_ref(), code.as_ref()]);
+        assert!(writes.is_some() && reads > writes, "{writes:?} {reads:?}");
+        // What is made in it is there for the host as well, which a named pipe could hold up.
+        assert!(plan.fifo_paths.iter().any(|path| path == Path::new("/dev/shm")));
+        assert!(!plan.fifo_paths.contains(outer));
+    }
+
+    #[test]
+    fn only_cameras_are_given_as_devices() {
+        let setting = Setting::new("devices");
+        let allowed = |path: &str| setting.plan(|request| request.device_paths = vec![path.into()]).is_ok();
+        assert!(allowed("/dev/video987") && allowed("/dev/media987"));
+        for path in ["/dev/sda", "/dev/video", "/dev/video0/../sda", "/dev/video1x", "/tmp/video0", "/dev/dri/card0"] {
+            assert!(!allowed(path), "{path}");
+        }
+    }
+
+    /// The environment holds tokens and the session's sockets. The one of bubblewrap can be read from the sandbox.
+    #[test]
+    fn nothing_starts_with_the_environment_of_the_shell() {
+        let setting = Setting::new("variables");
+        let plan = setting.plan(|_| {}).unwrap();
+        assert_eq!(plan.arguments[..2], [OsString::from("-i"), "/usr/bin/bwrap".into()]);
+        let first = |wanted: &str| plan.arguments.iter().position(|argument| argument == wanted);
+        assert!(first("--clearenv").is_some() && first("--clearenv") < first("--setenv"));
+        // This would make it a helper of QtMultimedia, which runs before anything is confined.
+        assert!(!VARIABLES.iter().any(|name| name.contains("GSTREAMER")));
+    }
+}

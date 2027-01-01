@@ -1,10 +1,8 @@
 //! A worker that a shell has started for QML it doesn't trust. See `dux-sandbox`.
 
-/// The argument after which the numbers of its two connections to the shell come.
-pub const ARGUMENT: &str = "--private-sandbox-worker";
-
+#[cfg(target_os = "linux")]
 pub fn is_meant(arguments: &[String]) -> bool {
-    cfg!(target_os = "linux") && arguments.get(1).is_some_and(|argument| argument == ARGUMENT)
+    arguments.get(1).is_some_and(|argument| argument == dux_sandbox::launch::WORKER_ARGUMENT)
 }
 
 /// Whether this process is one. Nobody but its shell knows of it then, so it has no files, locks or sockets for others.

@@ -56,7 +56,15 @@ use dux_scene::{Cmd, DisplayList};
 
 pub use dux_native::rune;
 #[doc(hidden)]
-pub use dux_rune::render::native_ahead as ahead;
+/// Loads what the first native window needs, on other threads.
+pub fn ahead() {
+    // A sandboxed worker shows none of them, and has to confine itself before it has threads.
+    #[cfg(target_os = "linux")]
+    if crate::sandboxed::is_meant(&std::env::args().collect::<Vec<_>>()) {
+        return;
+    }
+    dux_rune::render::native_ahead();
+}
 use rune::{Cx, El};
 
 pub trait View: 'static {

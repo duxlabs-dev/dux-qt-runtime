@@ -1,0 +1,290 @@
+#[path = "calls.rs"]
+mod calls;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use dux_qt_runtime::App;
+use dux_sandbox::host::{Event, Order, SpawnOptions, Start, Worker};
+use dux_sandbox::launch::{LaunchRequest, WORKER_ARGUMENT, unavailable};
+use dux_sandbox::worker::{Notice, Request, connection, next_call};
+use serde_json::{Value, json};
+
+const LONG: Duration = Duration::from_secs(60);
+
+pub fn main() -> i32 {
+    let arguments: Vec<String> = std::env::args().collect();
+    if arguments.get(1).is_some_and(|argument| argument == WORKER_ARGUMENT) {
+        return App::new().register(|_| answer()).run_args(&arguments);
+    }
+    if arguments.get(1).is_some_and(|argument| argument == calls::ARGUMENT) {
+        return calls::probe();
+    }
+    if let Some(reason) = unavailable() {
+        println!("Skipped, as no worker can be confined here: {reason}");
+        return 0;
+    }
+    let tests: [(&str, fn()); 5] = [
+        ("a_worker_and_the_shell_exchange_messages_and_calls", exchange),
+        ("a_plugin_reaches_only_what_it_was_given", confined),
+        ("a_plugin_runs_programs_of_the_shell_only_through_it", programs),
+        ("a_config_that_does_not_load_says_why", broken),
+        ("nothing_of_a_worker_is_left_once_the_shell_lets_it_go", ends),
+    ];
+    let wanted = arguments.get(1).filter(|argument| !argument.starts_with('-'));
+    for (name, test) in tests {
+        if wanted.is_none_or(|wanted| name.contains(wanted.as_str())) {
+            println!("{name}");
+            test();
+        }
+    }
+    0
+}
+
+/// What a plugin does with messages: it sends back `echo`, asks for what `ask` names, and tells the answer.
+fn answer() {
+    let Some(shell) = connection() else { return };
+    shell.on_notice(Arc::new(|| {
+        for notice in shell.take() {
+            match notice {
+                Notice::Message { name, data } if name == "ask" => {
+                    let name = data.as_str().unwrap_or_default().to_owned();
+                    shell.send(Request::Call { call: next_call(), name, arguments: json!({ "of": shell.context() }) });
+                }
+                Notice::Message { name, data } => shell.send(Request::Message { name, data }),
+                Notice::Reply { result, .. } => {
+                    let data = json!(result.map_err(|error| format!("refused: {error}")).unwrap_or_else(Value::from));
+                    shell.send(Request::Message { name: "answer".into(), data });
+                }
+                _ => {}
+            }
+        }
+    }));
+}
+
+struct Plugin {
+    dir: tempfile::TempDir,
+    worker: Option<Worker>,
+    woken: Receiver<()>,
+    events: Vec<Event>,
+}
+
+impl Plugin {
+    /// With a document that runs this script in the sandbox and logs what it prints.
+    fn running(script: &str, change: impl FnOnce(&Path, &mut LaunchRequest)) -> Self {
+        let qml = r#"
+import Quickshell
+import Quickshell.Io
+Scope {
+    Process {
+        running: true
+        command: ["sh", Quickshell.shellPath("run.sh")]
+        stdout: SplitParser { onRead: line => console.warn(line) }
+    }
+}"#;
+        Self::start(qml, script, change)
+    }
+
+    fn start(qml: &str, script: &str, change: impl FnOnce(&Path, &mut LaunchRequest)) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        // Links in the way to it are for the tests of the launcher.
+        let at = dir.path().canonicalize().unwrap();
+        let plugin = at.join("plugin");
+        fs::create_dir(&plugin).unwrap();
+        fs::write(plugin.join("shell.qml"), qml).unwrap();
+        fs::write(plugin.join("run.sh"), script).unwrap();
+        fs::write(at.join("secret"), "secret").unwrap();
+        let mut request = LaunchRequest {
+            entry: plugin.join("shell.qml"),
+            read_paths: vec![plugin],
+            offscreen: true,
+            software_renderer: true,
+            ..LaunchRequest::default()
+        };
+        change(&at, &mut request);
+        let start = Start {
+            request,
+            context: json!({ "theme": "dark" }),
+            gpu: None,
+            screens: Vec::new(),
+            keyboard: None,
+            scale: 1.,
+            windows_hidden: false,
+            ipc_targets: false,
+            reserved_targets: Vec::new(),
+        };
+        let (wake, woken) = mpsc::channel();
+        let wake = Mutex::new(wake);
+        let wake = Arc::new(move || drop(wake.lock().unwrap().send(())));
+        let worker = Some(Worker::start(start, wake).unwrap());
+        Self { dir, worker, woken, events: Vec::new() }
+    }
+
+    fn order(&self, order: Order) {
+        self.worker.as_ref().unwrap().order(order);
+    }
+
+    /// Waits for something it does.
+    fn until<T>(&mut self, mut found: impl FnMut(&Event) -> Option<T>) -> T {
+        let end = Instant::now() + LONG;
+        let mut looked = 0;
+        loop {
+            while let Some(event) = self.events.get(looked) {
+                looked += 1;
+                if let Some(result) = found(event) {
+                    self.events.drain(..looked);
+                    return result;
+                }
+                assert!(!matches!(event, Event::Ended { .. }), "it ended: {:#?}", self.events);
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            assert!(self.woken.recv_timeout(left).is_ok(), "nothing came: {:#?}", self.events);
+            loop {
+                let taken = self.worker.as_ref().unwrap().take();
+                self.events.extend(taken.events);
+                if !taken.more {
+                    break;
+                }
+            }
+        }
+    }
+
+    fn ready(&mut self) {
+        self.until(|event| matches!(event, Event::Ready).then_some(()));
+    }
+
+    fn message(&mut self, wanted: &str) -> Value {
+        self.until(|event| match event {
+            Event::Message { name, data } if name == wanted => Some(data.clone()),
+            _ => None,
+        })
+    }
+
+    /// The lines of the script up to `done`.
+    fn printed(&mut self) -> Vec<String> {
+        let mut lines = Vec::new();
+        self.until(|event| {
+            let Event::Log(line) = event else { return None };
+            let line = line.rsplit_once(": ").map_or(line.as_str(), |(_, line)| line);
+            lines.push(line.to_owned());
+            (line == "done").then_some(())
+        });
+        lines
+    }
+
+    fn at(&self, name: &str) -> PathBuf {
+        self.dir.path().canonicalize().unwrap().join(name)
+    }
+}
+
+fn exchange() {
+    let mut plugin = Plugin::start("import Quickshell\nScope {}", "", |_, _| {});
+    // Before it runs, so this waits for it.
+    plugin.order(Order::Send { name: "early".into(), data: json!([1, "two"]) });
+    plugin.ready();
+    assert_eq!(plugin.message("early"), json!([1, "two"]));
+    plugin.order(Order::Context(json!({ "theme": "light" })));
+    for (result, answer) in
+        [(Ok(json!({ "fine": true })), json!({ "fine": true })), (Err("no".into()), json!("refused: no"))]
+    {
+        plugin.order(Order::Send { name: "ask".into(), data: json!("weather") });
+        let call = plugin.until(|event| match event {
+            Event::Call { call, name, arguments } if name == "weather" => {
+                assert_eq!(arguments, &json!({ "of": { "theme": "light" } }));
+                Some(*call)
+            }
+            _ => None,
+        });
+        plugin.order(Order::Answer { call, result });
+        assert_eq!(plugin.message("answer"), answer);
+    }
+}
+
+fn confined() {
+    let script = r#"
+"$PROGRAM" --probe-calls
+at=$(dirname "$0"); base=$(dirname "$at")
+test -r "$at/run.sh" && echo own files
+cat "$base/secret" 2>/dev/null
+cat "$base/given" && echo
+echo x > "$at/new" 2>/dev/null && echo wrote to itself
+echo written > "$base/shared/new" && echo wrote where it may
+ln -s "$base/secret" "$base/shared/link"; cat "$base/shared/link" 2>/dev/null
+ls /home /root "$HOME" 2>/dev/null | grep -v '^$' | grep -v :
+ls /proc | grep -c '^[0-9]' | { read count; test "$count" -lt 12 || echo "sees $count processes"; }
+echo > /dev/tcp/127.0.0.1/22 2>/dev/null && echo network
+unshare -U true 2>/dev/null && echo namespaces
+env | grep -i 'secret\|dbus\|session'
+echo done
+"#;
+    let program = std::env::current_exe().unwrap();
+    let script = script.replace("$PROGRAM", program.to_str().unwrap());
+    let mut plugin = Plugin::running(&script, |at, request| {
+        fs::create_dir(at.join("shared")).unwrap();
+        fs::write(at.join("given"), "given").unwrap();
+        request.read_paths.push(at.join("given"));
+        request.write_paths.push(at.join("shared"));
+    });
+    assert_eq!(plugin.printed(), ["pair", "own files", "given", "wrote where it may", "done"]);
+    assert_eq!(fs::read_to_string(plugin.at("shared/new")).unwrap(), "written\n");
+}
+
+fn programs() {
+    let script = "cat \"$(dirname \"$(dirname \"$0\")\")/secret\"; echo; cat nothing; echo $?; head -c 3 \"$0\"; echo; echo done\n";
+    let mut plugin = Plugin::running(script, |_, request| {
+        request.host_processes = true;
+        request.host_programs = vec!["cat".into()];
+    });
+    let secret = plugin.at("secret");
+    let call = |event: &Event| match event {
+        Event::Call { call, name, arguments } if name == "process" => Some((*call, arguments["command"].clone())),
+        _ => None,
+    };
+    let (number, command) = plugin.until(call);
+    assert_eq!(command, json!(["cat", secret]));
+    let options = SpawnOptions { command: vec!["cat".into(), secret.to_str().unwrap().into()], ..Default::default() };
+    plugin.order(Order::Spawn { call: number, options });
+    let (number, command) = plugin.until(call);
+    assert_eq!(command, json!(["cat", "nothing"]));
+    plugin.order(Order::Answer { call: number, result: Err("not this".into()) });
+    assert_eq!(plugin.printed(), ["secret", "126", "cat", "done"]);
+}
+
+fn broken() {
+    let mut plugin = Plugin::start("import Quickshell\nScope { nothing: 1 }", "", |_, _| {});
+    let (code, error) = plugin.until(|event| match event {
+        Event::Ended { code, error } => Some((*code, error.clone())),
+        _ => None,
+    });
+    assert!(code != 0 && error.contains("nothing"), "{code} {error}");
+}
+
+fn ends() {
+    let mut plugin = Plugin::running("sleep 1000 & setsid sleep 1000 & echo done; wait", |_, _| {});
+    let pid = plugin.until(|event| if let Event::Started { pid } = event { Some(*pid) } else { None });
+    let pid = rustix::process::Pid::from_raw(pid as i32).unwrap();
+    let process = rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty()).unwrap();
+    plugin.printed();
+    let inside = children(pid.as_raw_nonzero().get());
+    assert!(inside.len() >= 3, "{inside:?}");
+    plugin.worker = None;
+    let mut ended = [rustix::event::PollFd::new(&process, rustix::event::PollFlags::IN)];
+    let limit = rustix::event::Timespec { tv_sec: 10, tv_nsec: 0 };
+    assert_eq!(rustix::event::poll(&mut ended, Some(&limit)), Ok(1), "it still runs");
+    // The kernel ends the rest with the first process of the sandbox, which may take a moment.
+    let end = Instant::now() + Duration::from_secs(10);
+    while inside.iter().any(|pid| Path::new(&format!("/proc/{pid}")).exists()) {
+        assert!(Instant::now() < end, "something is left");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// All below a process.
+fn children(pid: i32) -> Vec<i32> {
+    let list = fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap_or_default();
+    let direct = list.split_whitespace().filter_map(|pid| pid.parse().ok());
+    direct.flat_map(|pid: i32| std::iter::once(pid).chain(children(pid))).collect()
+}
