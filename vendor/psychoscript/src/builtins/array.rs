@@ -160,18 +160,37 @@ fn sequence_mutation(vm: &mut Vm, id: Id, args: &[Value], callee: Id) -> Res {
     let Kind::Native { name, .. } = vm.heap[callee as usize].kind else {
         return Err(vm.type_error("Expected array method"));
     };
+    let method = vm.atoms.text(name).to_owned();
+    // A list's own adds one after the other. Where one that is in it already goes last, the length is another than here.
+    if method == "push"
+        && let Value::Obj(own) = vm.get(&this, name)?
+        && own != callee
+    {
+        return vm.call(&Value::Obj(own), this, args);
+    }
+    let new = match method.as_str() {
+        "push" | "unshift" => 0..args.len(),
+        "splice" => args.len().min(2)..args.len(),
+        "fill" => 0..args.len().min(1),
+        _ => 0..0,
+    };
+    let mut fit = None;
+    if let Kind::HostObject(o) = vm.heap[id as usize].kind {
+        let at_end = matches!(method.as_str(), "push" | "pop");
+        fit = vm.host_edit(o, at_end, &args[new.clone()])?;
+    }
+    let new = fit.as_deref().unwrap_or(&args[new]);
     let n = list_len(vm, id)?;
     let read = |vm: &mut Vm, i: usize| vm.get_elem(&this, &Value::Num(i as f64));
     let write = |vm: &mut Vm, i: usize, v: Value| vm.set_elem(&this, &Value::Num(i as f64), v);
-    let method = vm.atoms.text(name).to_owned();
     let (at, remove, insert) = match method.as_str() {
-        "push" => (n, 0, args),
+        "push" => (n, 0, new),
         "pop" => (n.saturating_sub(1), n.min(1), &[][..]),
         "shift" => (0, n.min(1), &[][..]),
-        "unshift" => (0, 0, args),
+        "unshift" => (0, 0, new),
         "splice" => {
             let (at, count) = splice_args(vm, args, n)?;
-            (at, count, args.get(2..).unwrap_or_default())
+            (at, count, new)
         }
         "reverse" => {
             for i in 0..n / 2 {
@@ -202,6 +221,9 @@ fn sequence_mutation(vm: &mut Vm, id: Id, args: &[Value], callee: Id) -> Res {
         "fill" => {
             let start = to_index(vm, &arg(args, 1), n, 0)?;
             let end = to_index(vm, &arg(args, 2), n, n)?;
+            if new.is_empty() && !args.is_empty() {
+                return Ok(this);
+            }
             for i in start..end {
                 write(vm, i, arg(args, 0))?;
             }

@@ -2758,6 +2758,10 @@ impl Obj {
         self.0.natives.get()?.iter().rev().find_map(|n| n.component_list(self, slot))
     }
 
+    pub(crate) fn ends(&self, slot: Slot) -> Option<&'static crate::types::Ends> {
+        self.0.natives.get()?.iter().rev().find_map(|n| n.ends(slot))
+    }
+
     pub(crate) fn take_append(&self, slot: Slot, item: &Self) -> bool {
         self.0.natives.get().is_some_and(|n| n.iter().rev().any(|n| n.append(self, slot, item)))
     }

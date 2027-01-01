@@ -386,6 +386,14 @@ pub fn qt_class(name: &'static str) -> Cow<'static, str> {
     })
 }
 
+/// What [`Native::ends`] gives.
+pub enum Ends {
+    /// Functions of the owner and the object that comes last or leaves.
+    Open { add: fn(&Obj, &Obj), take: fn(&Obj, &Obj) },
+    /// Scripts can only read it.
+    Fixed,
+}
+
 /// The Rust side of an object, one for each class in its chain that declares `state`. Every hook runs without any
 /// borrow held by the engine, and may be re-entered: QML handlers run inside most calls.
 #[allow(unused_variables)]
@@ -462,6 +470,11 @@ pub trait Native: Any {
 
     /// Where a plain Component appended here would be stored.
     fn component_list(&self, obj: &Obj, slot: Slot) -> Option<crate::ObjList> {
+        None
+    }
+
+    /// For a list property whose class keeps the objects itself: how scripts change it, at its end only.
+    fn ends(&self, slot: Slot) -> Option<&'static Ends> {
         None
     }
 

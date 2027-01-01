@@ -1128,7 +1128,7 @@ impl Native for Popup {
         }
         // The overlay can still be null while the document has no window.
         if owner(o).is_none() && o.parent().is_some() {
-            self.reset(o, popup::PARENT);
+            o.set(popup::PARENT, Value::object(declared_in(o)));
         }
         self.make_label(o);
         if o.is_class(&MENU) {
@@ -1225,10 +1225,9 @@ impl Native for Popup {
             o.set(s, o.get(popup::MARGINS));
         } else if s == popup::PARENT {
             // Where it is declared.
-            let of = |p: Obj| {
-                if item::is_item(&p) { Some(p) } else { scene::owned_by(&p).map(|s| s.content().clone()) }
-            };
-            o.set(s, Value::object(o.parent().and_then(of)));
+            let window = o.parent().filter(|p| p.is_class(&crate::application::APPLICATION));
+            let body = window.and_then(|w| w.obj(crate::application::app::BODY));
+            o.set(s, Value::object(body.or_else(|| declared_in(o))));
         } else {
             return false;
         }
@@ -1247,6 +1246,11 @@ impl Native for Popup {
             sync_menu(o)
         }
     }
+}
+
+fn declared_in(o: &Obj) -> Option<Obj> {
+    let p = o.parent()?;
+    if item::is_item(&p) { Some(p) } else { scene::owned_by(&p).map(|s| s.content().clone()) }
 }
 
 fn owner(o: &Obj) -> Option<Obj> {

@@ -4,7 +4,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
 
-use dux_engine::{Engine, Error, Native, Obj, ObjList, Slot, Value, WeakObj, class};
+use dux_engine::{Ends, Engine, Error, Native, Obj, ObjList, Slot, Value, WeakObj, class};
 use dux_scene::{
     AccessTree, Frame, InputEvent, Point, PopupAnchor, Rect, Size, WindowEvent, WindowHandler, WindowRole, WindowSpec,
     WindowState,
@@ -540,6 +540,22 @@ fn state_changed(o: &Obj, now: WindowState) {
     s.following.set(false);
 }
 
+fn add_data(o: &Obj, given: &Obj) {
+    let s = o.state::<State>().unwrap();
+    if item::is_laid_out(given) {
+        item::add_data(s.scene.content(), given);
+    } else if !s.resources.borrow().contains(given) {
+        s.append(o, window::DATA, given);
+    }
+}
+
+fn take_data(o: &Obj, given: &Obj) {
+    let s = o.state::<State>().unwrap();
+    if !item::take_child(s.scene.content(), given) {
+        s.resources.borrow_mut().retain(|r| r != given);
+    }
+}
+
 impl Native for State {
     fn begin(&self, o: &Obj) {
         self.scene.set_owner(o);
@@ -661,10 +677,14 @@ impl Native for State {
             window::DATA => {
                 let mut all = self.resources.borrow().clone();
                 all.extend(item::children(self.scene.content()));
-                Value::List(ObjList::detached(all))
+                Value::List(ObjList::copied(o, slot, all))
             }
             _ => o.get(slot),
         }
+    }
+
+    fn ends(&self, slot: Slot) -> Option<&'static Ends> {
+        (slot == window::DATA).then_some(&Ends::Open { add: add_data, take: take_data })
     }
 
     fn append(&self, o: &Obj, slot: Slot, given: &Obj) -> bool {

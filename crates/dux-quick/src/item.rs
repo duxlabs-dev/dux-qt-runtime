@@ -4,7 +4,7 @@ use smallvec::SmallVec;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
-use dux_engine::{Error, Obj, ObjList, SigId, Slot, Value, WeakObj, builtin, class};
+use dux_engine::{Ends, Error, Obj, ObjList, SigId, Slot, Value, WeakObj, builtin, class};
 use dux_scene::{Affine, Clip, Cmd, DisplayList, Point, Rect};
 
 use crate::anchor_lines::{self, ANCHORS, Edge};
@@ -1344,6 +1344,59 @@ fn edit_children(p: &Obj, f: impl FnOnce(&ObjList)) {
     }
 }
 
+/// A script put it at the end of `children`, here or in what has them elsewhere. One that is a child already goes last.
+pub fn add_child(o: &Obj, given: &Obj) {
+    if !is_laid_out(given) {
+        o.engine().warn(&Error::new(format!("Cannot append {given} to a QML list of QQuickItem*")));
+    } else if parent_item(given).as_ref() == Some(o) {
+        put_last(o, std::slice::from_ref(given));
+    } else {
+        set_parent_item(given, Some(o));
+    }
+}
+
+/// Whether it was one.
+pub fn take_child(o: &Obj, given: &Obj) -> bool {
+    let is_child = is_laid_out(given) && parent_item(given).as_ref() == Some(o);
+    if is_child {
+        set_parent_item(given, None);
+    }
+    is_child
+}
+
+/// The same for `data`.
+pub fn add_data(o: &Obj, given: &Obj) {
+    if is_laid_out(given) {
+        add_child(o, given);
+    } else if !o.objects(item::RESOURCES).contains(given) {
+        // A class may do more with it, as `Shape` with its paths.
+        dux_engine::create::append(o, item::DATA, given);
+        o.list_changed(item::RESOURCES);
+    }
+}
+
+pub fn take_data(o: &Obj, given: &Obj) {
+    if !take_child(o, given) {
+        take_resource(o, given);
+    }
+}
+
+fn add_resource(o: &Obj, given: &Obj) {
+    if !o.objects(item::RESOURCES).contains(given) {
+        keep(o, given);
+        o.list_changed(item::RESOURCES);
+    }
+}
+
+fn take_resource(o: &Obj, given: &Obj) {
+    if let Value::List(l) = o.get(item::RESOURCES)
+        && l.to_vec().contains(given)
+    {
+        l.remove(given);
+        o.list_changed(item::RESOURCES);
+    }
+}
+
 /// Puts a child right before or after a sibling in the order they are drawn and walked in.
 pub fn place(o: &Obj, sibling: &Obj, after: bool) {
     let Some(p) = parent_item(o) else { return };
@@ -1961,9 +2014,11 @@ impl dux_engine::Native for ItemState {
             item::DATA => {
                 let mut all = o.objects(item::RESOURCES);
                 all.extend(children(o));
-                Value::List(ObjList::detached(all))
+                Value::List(ObjList::copied(o, slot, all))
             }
-            item::VISIBLE_CHILDREN => Value::List(ObjList::detached(
+            item::VISIBLE_CHILDREN => Value::List(ObjList::copied(
+                o,
+                slot,
                 children(o).into_iter().filter(|c| c.stored_flag(item::VISIBLE)).collect(),
             )),
             item::TRANSFORM_ORIGIN_POINT => Value::Point(origin(o)),
@@ -1996,6 +2051,16 @@ impl dux_engine::Native for ItemState {
             Some(l)
         } else {
             None
+        }
+    }
+
+    fn ends(&self, slot: Slot) -> Option<&'static Ends> {
+        match slot {
+            item::CHILDREN => Some(&Ends::Open { add: add_child, take: |o, c| _ = take_child(o, c) }),
+            item::DATA => Some(&Ends::Open { add: add_data, take: take_data }),
+            item::RESOURCES => Some(&Ends::Open { add: add_resource, take: take_resource }),
+            item::VISIBLE_CHILDREN => Some(&Ends::Fixed),
+            _ => None,
         }
     }
 
@@ -2570,4 +2635,43 @@ Item {
     }",
     );
     assert_eq!(o.get_named("seen").unwrap().to_string(), "qqqq; 1/0; 1,0,1; 1,1; ");
+}
+
+// Qt does these without a word, and puts `null` into a `list<Item>`.
+#[test]
+fn writes_that_a_list_cant_take_are_told_of_and_passed_over() {
+    let writes = [
+        ("a.children[0] = b", "xy b"),
+        ("a.children[0] = null", "xy b"),
+        ("a.children[2] = 3", "xy b"),
+        ("a.visibleChildren[0] = b", "xy b"),
+        ("list[0] = null", "xy b"),
+        ("list[0] = 3", "xy b"),
+        ("list.length = 9", "xy b"),
+        ("list.push(null, r)", "xy br"),
+        ("list.unshift(null)", "xy br"),
+        ("list.splice(1, 1, null)", "xy b"),
+        ("list.unshift(x)", "xy b"),
+    ];
+    let steps: Vec<_> = writes.iter().map(|(write, _)| format!("{write}; look()")).collect();
+    let o = crate::fixture::create(format!(
+        "import QtQuick
+Item {{
+        property list<Rectangle> list: [b]; property string seen
+        Item {{ id: a; Item {{ id: x; objectName: \"x\" }} Item {{ id: y; objectName: \"y\" }} }}
+        Rectangle {{ id: b; objectName: \"b\" }} Rectangle {{ id: r; objectName: \"r\" }}
+        function names(list) {{ return Array.from(list, o => o.objectName).join(\"\") }}
+        function look() {{ seen += names(a.children) + \" \" + names(list) + \",\" }}
+        onWidthChanged: {{
+{}
+        }}
+    }}",
+        steps.join("\n")
+    ));
+    let told = Rc::new(Cell::new(0));
+    let to = told.clone();
+    o.engine().on_warning(move |_| to.set(to.get() + 1));
+    o.set(item::WIDTH, Value::from(1.0));
+    assert_eq!(o.get_named("seen").unwrap().to_string(), writes.map(|(_, after)| format!("{after},")).concat());
+    assert_eq!(told.get(), writes.len());
 }

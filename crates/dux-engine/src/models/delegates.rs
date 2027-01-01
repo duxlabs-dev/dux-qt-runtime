@@ -438,6 +438,10 @@ impl Delegates {
     /// Appends to a `property list<Item>` show in the view.
     fn watch_list(&self, l: &ObjList) {
         let Some(o) = l.owner() else { return };
+        // One that was put together for who read it says nothing of later ones.
+        if !o.engine().untracked(|| matches!(o.get(l.slot()), Value::List(now) if now.same(l))) {
+            return;
+        }
         let (me, l2) = (Rc::downgrade(&self.0), l.clone());
         let id = o.on(SigId::changed(l.slot()), move |_, _| {
             let Some(me) = me.upgrade() else { return };

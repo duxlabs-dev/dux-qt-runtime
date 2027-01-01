@@ -150,6 +150,18 @@ pub trait HostClass: 'static {
     ) -> Result<Val<'a>, Val<'a>> {
         Err(ctx.type_error("Unknown host method"))
     }
+    /// An array method is about to write to this list, which nothing of it has read yet. `at_end` is for `push` and
+    /// `pop`, and `new` what it puts in. Gives what of that fits, or `None` for all. An error ends the method before its
+    /// first write.
+    fn edit<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        at_end: bool,
+        new: &[Val<'a>],
+    ) -> Result<Option<Vec<Val<'a>>>, Val<'a>> {
+        Ok(None)
+    }
     fn callable(&self) -> bool {
         false
     }
@@ -518,6 +530,19 @@ impl Vm {
         } else {
             Err(self.type_error("Host index is not writable"))
         }
+    }
+
+    pub(crate) fn host_edit(
+        &mut self,
+        obj: HostObject,
+        at_end: bool,
+        new: &[Value],
+    ) -> Result<Option<Vec<Value>>, Value> {
+        self.with_class(obj, |c, ctx| {
+            let new: Vec<_> = new.iter().copied().map(Val::of).collect();
+            let fit = c.edit(ctx, obj.handle, at_end, &new)?;
+            Ok(fit.map(|all| all.into_iter().map(|v| v.v).collect()))
+        })
     }
 
     pub(crate) fn host_get(&mut self, obj: HostObject, key: Atom) -> Result<Option<Value>, Value> {

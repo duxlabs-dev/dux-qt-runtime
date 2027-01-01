@@ -24,7 +24,7 @@ use crate::link::{Doc, WeakDoc};
 use crate::object::{Handler, Obj, WeakObj};
 use crate::suspend::Ran;
 use crate::texts::{self, Texts};
-use crate::types::{Member, MethodInfo, PropTy, SigId, Slot, Ty, Type, flag};
+use crate::types::{Ends, Member, MethodInfo, PropTy, SigId, Slot, Ty, Type, flag};
 use crate::value::{ObjList, TypeValue, Value};
 use crate::valuetype;
 
@@ -2870,6 +2870,31 @@ impl HostClass for Bridge {
                 let Some(len) = js.to_length(ctx, value)? else {
                     return Err(js.throw(ctx, &Error::new("RangeError: Invalid list length.")));
                 };
+                let ends = ends_of(&l);
+                if let Some((o, _)) = &ends {
+                    ctx.with_reentry(|| renew(&l, o));
+                }
+                let now = l.len();
+                let why = || format!("Cannot make a QML list of {now} items {len} long");
+                if let Some((o, ends)) = ends {
+                    let Ends::Open { take, .. } = ends else { return Err(ctx.type_error(&refusal(&o, &l, ends))) };
+                    if len > now {
+                        return Err(ctx.type_error(&why()));
+                    }
+                    ctx.with_reentry(|| {
+                        let mut going = l.to_vec().split_off(len);
+                        // Qt clears a list from its start, and cuts it from its end.
+                        if len > 0 {
+                            going.reverse();
+                        }
+                        going.iter().for_each(|i| take(&o, i));
+                        renew(&l, &o);
+                    });
+                    return Ok(true);
+                }
+                if len > now {
+                    js.warn_here(ctx, &js.engine(), Error::new(why()));
+                }
                 ctx.with_reentry(|| edit_list(&l, |v| v.truncate(len)));
                 Ok(true)
             }
@@ -2925,15 +2950,35 @@ impl HostClass for Bridge {
             });
             return r.map(|()| true).map_err(|e| js.throw(ctx, &e));
         }
-        let (Some(l), Value::Object(o)) = (js.0.lists.get(handle), js.from_js(ctx, value)) else { return Ok(false) };
+        let Some(l) = js.0.lists.get(handle) else { return Ok(false) };
+        let ends = ends_of(&l);
+        if let Some((owner, _)) = &ends {
+            ctx.with_reentry(|| renew(&l, owner));
+        }
+        // Without effect, and Qt goes on too.
+        if let Some((owner, ends)) = &ends
+            && (index as usize != l.len() || matches!(ends, Ends::Fixed))
+        {
+            js.warn_here(ctx, &js.engine(), Error::new(refusal(owner, &l, ends)));
+            return Ok(true);
+        }
+        let o = match js.from_js(ctx, value) {
+            Value::Object(o) => o,
+            Value::Undefined if ends.is_none() => return Err(ctx.type_error("Cannot insert undefined into a QML list")),
+            v => {
+                js.warn_here(ctx, &js.engine(), Error::new(format!("Cannot insert {v} into a QML list")));
+                return Ok(true);
+            }
+        };
         ctx.with_reentry(|| {
             if let Some(owner) = l.owner()
-                && let Some(info) = owner.ty().props.get(l.slot())
-                && !crate::object::accepts_item(&info.ty, &o)
+                && !fits(&owner, l.slot(), &o, index as usize >= l.len())
             {
-                let of = crate::coerce::item_name(&js.engine(), &info.ty);
-                let how = if (index as usize) < l.len() { ("insert", "into") } else { ("append", "to") };
-                js.engine().warn(&Error::new(format!("Cannot {} {o} {} a QML list of {of}*", how.0, how.1)));
+                return;
+            }
+            if let Some((owner, Ends::Open { add, .. })) = ends {
+                add(&owner, &o);
+                renew(&l, &owner);
                 return;
             }
             l.may_repeat();
@@ -3010,7 +3055,8 @@ impl HostClass for Bridge {
             Kind::Type => &["toString"],
             Kind::Function => &["connect", "disconnect"],
             Kind::Seq => &["shift", "unshift", "push", "pop", "splice", "valueOf"],
-            Kind::List | Kind::Binding => &[],
+            Kind::List => &["push"],
+            Kind::Binding => &[],
         }
     }
 
@@ -3028,6 +3074,49 @@ impl HostClass for Bridge {
             Some((i, s)) => ctx.with_reentry(|| s.clear(&js.engine(), i)).map(|()| true).map_err(|e| js.throw(ctx, &e)),
             None => Ok(!self.has(ctx, handle, key)?),
         }
+    }
+
+    fn edit<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        at_end: bool,
+        new: &[Val<'a>],
+    ) -> Js2<'a, Option<Vec<Val<'a>>>> {
+        let js = self.js(ctx)?;
+        let Some(l) = js.0.lists.get(handle).filter(|_| self.kind == Kind::List) else { return Ok(None) };
+        let owner = l.owner();
+        let ends = ends_of(&l);
+        if let Some((o, ends)) = &ends {
+            ctx.with_reentry(|| renew(&l, o));
+            let nothing = at_end && new.is_empty() && l.is_empty();
+            if !nothing && !(at_end && matches!(ends, Ends::Open { .. })) {
+                return Err(ctx.type_error(&refusal(o, &l, ends)));
+            }
+        }
+        if new.is_empty() {
+            return Ok(None);
+        }
+        let mut fit = Vec::with_capacity(new.len());
+        for v in new {
+            match js.from_js(ctx, *v) {
+                Value::Object(i) => {
+                    if owner.as_ref().is_none_or(|o| ctx.with_reentry(|| fits(o, l.slot(), &i, at_end))) {
+                        fit.push(*v);
+                    }
+                }
+                // Left out, and Qt goes on too.
+                Value::Null if ends.is_some() => {}
+                Value::Null => js.warn_here(ctx, &js.engine(), Error::new("Cannot insert null into a QML list")),
+                v => return Err(ctx.type_error(&format!("Cannot insert {v} into a QML list"))),
+            }
+        }
+        if let Some((o, _)) = ends
+            && fit.len() < new.len()
+        {
+            ctx.with_reentry(|| o.warn("List didn't append all objects"));
+        }
+        Ok(Some(fit))
     }
 
     fn call_method<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, key: PropKey, args: Args<'a>) -> Js2<'a, Val<'a>> {
@@ -3068,7 +3157,35 @@ impl HostClass for Bridge {
                 let made = ctx.with_reentry(|| s.call(&js.engine(), name.str(), a));
                 made.map(|v| js.to_js(ctx, &v)).map_err(|e| js.throw(ctx, &e))
             }
-            Kind::List | Kind::Binding => Ok(Val::undefined()),
+            // An array's own would make it as long as it should be by now, and one that is in it already goes last.
+            Kind::List => {
+                let Some(l) = js.0.lists.get(handle) else { return Ok(Val::undefined()) };
+                let all: Vec<_> = (0..args.len()).map(|i| args.get(i)).collect();
+                let fit = self.edit(ctx, handle, true, &all)?.unwrap_or_default();
+                let (ends, before, whole) = (ends_of(&l), l.len(), fit.len() == all.len());
+                for v in fit {
+                    let Value::Object(o) = js.from_js(ctx, v) else { continue };
+                    ctx.with_reentry(|| match &ends {
+                        Some((owner, Ends::Open { add, .. })) => add(owner, &o),
+                        _ => {
+                            l.may_repeat();
+                            edit_list(&l, |v| v.push(o));
+                        }
+                    });
+                }
+                if let Some((owner, _)) = &ends {
+                    ctx.with_reentry(|| renew(&l, owner));
+                }
+                let now = l.len();
+                if let Some((o, _)) = ends
+                    && whole
+                    && now < before + all.len()
+                {
+                    ctx.with_reentry(|| o.warn("List didn't append all objects"));
+                }
+                Ok(Val::num(now as f64))
+            }
+            Kind::Binding => Ok(Val::undefined()),
         }
     }
 
@@ -3254,6 +3371,37 @@ pub(crate) fn emit(o: &Obj, s: SigId, args: &[Value]) -> Result<Value, Error> {
         o.emit(s, args);
     }
     Ok(Value::Undefined)
+}
+
+fn ends_of(l: &ObjList) -> Option<(Obj, &'static Ends)> {
+    let o = l.owner()?;
+    let ends = o.ends(l.slot())?;
+    Some((o, ends))
+}
+
+fn refusal(o: &Obj, l: &ObjList, ends: &Ends) -> String {
+    let how = if matches!(ends, Ends::Fixed) { "only be read" } else { "only be added to and cut at its end" };
+    format!("'{}' of {o} can {how}", o.ty().props[l.slot()].name)
+}
+
+/// A list that is put together when it is read shows what became of it.
+fn renew(l: &ObjList, o: &Obj) {
+    if let Value::List(now) = o.engine().untracked(|| o.get(l.slot()))
+        && !now.same(l)
+    {
+        l.edit(|all| *all = now.to_vec().into());
+    }
+}
+
+/// Whether an object may be in a list property, and tells of one that may not.
+fn fits(owner: &Obj, slot: Slot, o: &Obj, at_end: bool) -> bool {
+    let Some(info) = owner.ty().props.get(slot).filter(|p| !crate::object::accepts_item(&p.ty, o)) else {
+        return true;
+    };
+    let of = crate::coerce::item_name(owner.engine(), &info.ty);
+    let how = if at_end { ("append", "to") } else { ("insert", "into") };
+    owner.engine().warn(&Error::new(format!("Cannot {} {o} {} a QML list of {of}*", how.0, how.1)));
+    false
 }
 
 fn edit_list(l: &ObjList, f: impl FnOnce(&mut crate::value::Items)) {

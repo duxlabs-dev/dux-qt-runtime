@@ -49,7 +49,7 @@ class! {
             FORMAT "surfaceFormat": Ty::Group(&FORMAT);
             UPDATES "updatesEnabled": Ty::Bool => Def::Bool(true);
             INPUT "inputOnly": Ty::Bool;
-            DATA "data": Ty::List("");
+            DATA "data": Ty::List(""), flag::COMPUTED;
         }
         signals {
             FRAME_SWAPPED "frameSwapped";
@@ -225,6 +225,10 @@ pub(super) fn surface_closed(o: &Obj) {
     }
 }
 
+/// The `data` of a window is that of its content item, also for scripts that change it.
+pub(super) fn content_data(o: &Obj, content: Slot) -> Value {
+    o.obj(content).map(|c| c.get(item::item::DATA)).unwrap_or_default()
+}
 impl Native for Base {
     fn begin(&self, o: &Obj) {
         self.scene.set_owner(o);
@@ -262,7 +266,10 @@ impl Native for Base {
         {
             dux_engine::create::append(&content, item::item::DATA, child)
         }
-        false
+        s == DATA
+    }
+    fn read(&self, o: &Obj, s: Slot) -> Value {
+        if s == DATA { content_data(o, CONTENT) } else { Value::Undefined }
     }
     fn filter(&self, o: &Obj, s: Slot, v: Value) -> Option<Value> {
         let (implicit, name, better) = match s {

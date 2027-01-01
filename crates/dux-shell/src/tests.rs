@@ -1109,8 +1109,16 @@ fn calendar_window() {
  Item { id: body; anchors.fill: parent; property bool attached: QsWindow.window === win }
  property bool ok: body.attached && body.width === 1100 && contentItem.height === 820
  onClosed: visible = false
+ Timer {}
+ Component { id: more; Item {} }
+ function changed() {
+     data.push(more.createObject(null))
+     const now = contentItem.children.length, last = data.pop()
+     return [now, last.parent, contentItem.children.length, data[data.length - 1] === body].join()
+ }
  }"#);
     assert!(o.get_named("ok").unwrap().truthy());
+    assert_eq!(o.engine().invoke(&o, "changed", &[]).unwrap().unwrap().text().as_ref(), "2,,1,true");
 }
 // Only Linux has panels.
 #[cfg(target_os = "linux")]

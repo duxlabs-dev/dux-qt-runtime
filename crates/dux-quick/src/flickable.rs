@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use dux_engine::{Engine, Error, Native, Obj, ObjList, SigId, Slot, Value, class, qt_api};
+use dux_engine::{Ends, Engine, Error, Native, Obj, ObjList, SigId, Slot, Value, class, qt_api};
 use dux_scene::{KeyEvent, Point, ScrollPhase};
 
 use crate::animation::Change as Animated;
@@ -1148,6 +1148,31 @@ fn come_back(o: &Obj) -> bool {
     beyond
 }
 
+fn add_child(o: &Obj, given: &Obj) {
+    if let Some(c) = content_item(o) {
+        item::add_child(&c, given);
+    }
+}
+
+fn take_child(o: &Obj, given: &Obj) {
+    if let Some(c) = content_item(o) {
+        item::take_child(&c, given);
+    }
+}
+
+fn add_data(o: &Obj, given: &Obj) {
+    let s = state(o);
+    if item::is_laid_out(given) {
+        add_child(o, given);
+    } else if !s.resources.borrow().contains(given) {
+        s.append(o, flickable::FLICKABLE_DATA, given);
+    }
+}
+
+fn take_data(o: &Obj, given: &Obj) {
+    state(o).resources.borrow_mut().retain(|r| r != given);
+}
+
 impl Native for State {
     fn begin(&self, o: &Obj) {
         let content = Obj::of(o.engine(), &ITEM);
@@ -1242,7 +1267,15 @@ impl Native for State {
             flickable::FLICKABLE_CHILDREN => content_item(o).iter().flat_map(item::children).collect(),
             _ => return Value::Undefined,
         };
-        Value::List(ObjList::detached(all))
+        Value::List(ObjList::copied(o, slot, all))
+    }
+
+    fn ends(&self, slot: Slot) -> Option<&'static Ends> {
+        match slot {
+            flickable::FLICKABLE_DATA => Some(&Ends::Open { add: add_data, take: take_data }),
+            flickable::FLICKABLE_CHILDREN => Some(&Ends::Open { add: add_child, take: take_child }),
+            _ => None,
+        }
     }
 
     fn append(&self, o: &Obj, slot: Slot, given: &Obj) -> bool {

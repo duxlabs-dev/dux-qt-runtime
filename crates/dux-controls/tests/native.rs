@@ -771,6 +771,26 @@ SwipeDelegate {
     assert!(matches!(&told[..], [one] if one.contains("count")), "{told:?}");
 }
 #[test]
+fn a_popup_is_not_taken_for_a_child() {
+    let told = warnings(
+        r#"import QtQuick
+import QtQuick.Controls.Basic
+Item {
+    Popup { id: p }
+    Item { id: inner }
+    ApplicationWindow { id: win }
+    function add() {
+        children.push(p)
+        if (resources.length !== 2) throw new Error("it is a resource twice")
+        win.contentData.push(inner)
+        if (inner.parent !== win.contentItem) throw new Error("the window doesn't show it")
+    }
+}"#,
+        |o| call(o, "add"),
+    );
+    assert!(matches!(&told[..], [no, _] if no.contains("Cannot append")), "{told:?}");
+}
+#[test]
 fn what_a_function_throws_is_its_result() {
     let told = warnings(
         r#"import QtQuick

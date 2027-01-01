@@ -1,0 +1,66 @@
+push 3 - 123 q q123 3 x
+push from another 4 - 123x q q123x 4 
+push two 6 - 123x45 q q123x45 6 
+push none 6 - 123x45 q q123x45 6 
+pop null - 123x4 q q123x4 5 
+push to data 7 - 123x46 q q123x46 6 
+push an object to data 8 - 123x46 qr qr123x46 6 
+push to resources 3 - 123x46 qrs qrs123x46 6 
+W file:///conformance/quick/children_written.qml:10:5: QML Item: List didn't append all objects
+push again 3 - 123x46 qrs qrs123x46 6 
+pop a resource s - 123x46 qr qr123x46 6 
+children shift TypeError - 123x46 qr qr123x46 6 
+children unshift TypeError - 123x46 qr qr123x46 6 
+children splice TypeError - 123x46 qr qr123x46 6 
+children splice in TypeError - 123x46 qr qr123x46 6 
+children sort TypeError - 123x46 qr qr123x46 6 
+data shift TypeError - 123x46 qr qr123x46 6 
+data unshift TypeError - 123x46 qr qr123x46 6 
+data splice TypeError - 123x46 qr qr123x46 6 
+data splice in TypeError - 123x46 qr qr123x46 6 
+data sort TypeError - 123x46 qr qr123x46 6 
+resources shift TypeError - 123x46 qr qr123x46 6 
+resources unshift TypeError - 123x46 qr qr123x46 6 
+resources splice TypeError - 123x46 qr qr123x46 6 
+resources splice in TypeError - 123x46 qr qr123x46 6 
+resources sort TypeError - 123x46 qr qr123x46 6 
+push undefined TypeError - 123x46 qr qr123x46 6 
+push undefined TypeError - 123x46 qr qr123x46 6 
+push undefined TypeError - 123x46 qr qr123x46 6 
+push undefined TypeError - 123x46 qr qr123x46 6 
+push 3 TypeError - 123x46 qr qr123x46 6 
+push 3 TypeError - 123x46 qr qr123x46 6 
+push 3 TypeError - 123x46 qr qr123x46 6 
+push 3 TypeError - 123x46 qr qr123x46 6 
+push text TypeError - 123x46 qr qr123x46 6 
+push text TypeError - 123x46 qr qr123x46 6 
+push text TypeError - 123x46 qr qr123x46 6 
+push text TypeError - 123x46 qr qr123x46 6 
+push [object Object] TypeError - 123x46 qr qr123x46 6 
+push [object Object] TypeError - 123x46 qr qr123x46 6 
+push [object Object] TypeError - 123x46 qr qr123x46 6 
+push [object Object] TypeError - 123x46 qr qr123x46 6 
+0
+W file:///conformance/quick/children_written.qml:10:5: QML Item: List didn't append all objects
+push null 6 - 123x46 qr qr123x46 6 
+W file:///conformance/quick/children_written.qml:10:5: QML Item: List didn't append all objects
+push null to data 8 - 123x46 qr qr123x46 6 
+push to visibleChildren TypeError - 123x46 qr qr123x46 6 
+length too long TypeError - 123x46 qr qr123x46 6 
+splice of an array TypeError - 123x46 qr qr123x46 6 
+push beside a view 7 - 123x468 qr qr123x468 7 
+6 true
+pop a held one 9 - 123x468 qr qr123x468 7 
+pop again 8 - 123x46 qr qr123x46 6 
+ q 2
+length undefined - 12 qr qr12 2 2
+length of data undefined - 1 qr qr1 1 2
+length 0 undefined -    0 2
+held t7 - 7 t t7 1 2
+length of one that is there twice undefined -  t t 0 2
+W file:///conformance/quick/children_written.qml:19:5: QML Flickable: List didn't append all objects
+123 3 12
+3 3 12 2
+17 10
+W file:///conformance/quick/children_written.qml:21:5: QML Row: List didn't append all objects
+17 12

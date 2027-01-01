@@ -11,7 +11,7 @@ use crate::model::Change;
 use crate::models::delegates::{Event, Instances, Listener, Listeners};
 use crate::models::item_model::int;
 use crate::object::Obj;
-use crate::types::{Native, Slot};
+use crate::types::{Ends, Native, Slot};
 use crate::value::{ObjList, Value};
 
 class! {
@@ -147,14 +147,24 @@ fn remove(o: &Obj, at: usize, count: usize) {
 }
 
 impl Native for State {
-    fn read(&self, _: &Obj, slot: Slot) -> Value {
+    fn read(&self, o: &Obj, slot: Slot) -> Value {
         match slot {
             object_model::COUNT => Value::from(self.len()),
             object_model::CHILDREN => {
-                Value::List(ObjList::detached(self.rows.borrow().iter().map(|r| r.object.clone()).collect()))
+                Value::List(ObjList::copied(o, slot, self.rows.borrow().iter().map(|r| r.object.clone()).collect()))
             }
             _ => Value::Undefined,
         }
+    }
+
+    fn ends(&self, slot: Slot) -> Option<&'static Ends> {
+        (slot == object_model::CHILDREN).then_some(&Ends::Open {
+            add: |o, item| insert(o, state(o).len(), item.clone()),
+            take: |o, item| {
+                let at = state(o).rows.borrow().iter().rposition(|r| r.object == *item);
+                at.into_iter().for_each(|at| remove(o, at, 1));
+            },
+        })
     }
 
     fn append(&self, o: &Obj, slot: Slot, item: &Obj) -> bool {

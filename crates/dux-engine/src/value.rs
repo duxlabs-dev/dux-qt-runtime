@@ -515,6 +515,15 @@ impl ObjList {
         }))
     }
 
+    /// What a list property holds that a class puts together when it is read. Scripts change it through its [`Ends`].
+    ///
+    /// [`Ends`]: crate::types::Ends
+    pub fn copied(owner: &Obj, slot: usize, items: Vec<Obj>) -> Self {
+        let l = Self::new(owner, slot);
+        l.edit(|all| *all = items.into());
+        l
+    }
+
     pub fn owner(&self) -> Option<Obj> {
         self.0.owner.upgrade()
     }

@@ -4,7 +4,7 @@
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 
-use dux_engine::{Atom, Error, Native, Obj, ObjList, Slot, Value, class};
+use dux_engine::{Atom, Ends, Error, Native, Obj, ObjList, Slot, Value, class};
 use dux_scene::{Frame, Size, WindowState};
 
 use crate::item;
@@ -210,6 +210,10 @@ pub(crate) fn frame(s: &Scene, draw: impl FnOnce() -> Option<Frame>) -> Option<F
 }
 
 impl Native for Backing {
+    fn ends(&self, slot: Slot) -> Option<&'static Ends> {
+        (slot == backing::DATA).then_some(&Ends::Fixed)
+    }
+
     fn filter(&self, o: &Obj, slot: Slot, value: Value) -> Option<Value> {
         let name = match slot {
             backing::FLAGS => {
@@ -279,7 +283,7 @@ impl Native for Backing {
                     .and_then(|p| crate::scene::owned_by(&p))
                     .and_then(|s| s.window_object()),
             ),
-            backing::DATA => Value::List(ObjList::detached(item::children(s.content()))),
+            backing::DATA => Value::List(ObjList::copied(o, slot, item::children(s.content()))),
             backing::COLOR => own("color").unwrap_or(Value::Undefined),
             backing::CONTENT_ITEM => Value::Object(s.content().clone()),
             backing::ACTIVE_FOCUS_ITEM => Value::object(s.focus_item()),

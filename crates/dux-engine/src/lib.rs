@@ -42,7 +42,7 @@ pub use error::Error;
 pub use incubate::{Incubator, Mode};
 pub use object::{Ending, Handler, Obj, WeakObj};
 pub use tidy::Tidy;
-pub use types::{Class, Def, Interceptor, Kind, Member, Native, SigId, Slot, Ty, Type, flag};
+pub use types::{Class, Def, Ends, Interceptor, Kind, Member, Native, SigId, Slot, Ty, Type, flag};
 pub use value::{Items, ObjList, Value};
 mod civil;
 pub mod console;

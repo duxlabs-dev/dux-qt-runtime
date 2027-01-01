@@ -17,7 +17,7 @@ class! {
         attached: ATTACHED;
         props {
             BODY "contentItem":Ty::Object("Item"),flag::READONLY;
-            DATA "contentData":Ty::List("");
+            DATA "contentData":Ty::List(""),flag::COMPUTED;
             BACKGROUND "background":Ty::Object("Item");
             MENU "menuBar":Ty::Object("Item");
             HEADER "header":Ty::Object("Item");
@@ -170,17 +170,21 @@ impl Native for Application {
         if s != app::DATA {
             return false;
         }
-        if item::is_item(part) {
-            item::set_parent_item(part, o.obj(app::BODY).as_ref())
-        }
-        if let Value::List(list) = o.get(s) {
-            list.edit(|v| v.push(part.clone()))
+        if let Some(body) = o.obj(app::BODY) {
+            if item::is_item(part) && !item::is_laid_out(part) {
+                // A popup.
+                item::set_parent_item(part, Some(&body))
+            }
+            dux_engine::create::append(&body, i::DATA, part)
         }
         true
     }
     fn read(&self, o: &Obj, s: Slot) -> Value {
         if s == app::LOCALE {
             return crate::inherited_locale::read(o);
+        }
+        if s == app::DATA {
+            return o.obj(app::BODY).map(|body| body.get(i::DATA)).unwrap_or_default();
         }
         if s != app::ACTIVE {
             return Value::Undefined;

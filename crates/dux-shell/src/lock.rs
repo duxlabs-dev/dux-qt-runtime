@@ -10,7 +10,7 @@ use dux_scene::{
     WindowState,
 };
 use std::time::Instant;
-use window::surface_closed;
+use window::{content_data, surface_closed};
 
 pub(super) fn register(e: &Engine) {
     e.register("Quickshell.Wayland", &[], &[("WlSessionLock", &LOCK), ("WlSessionLockSurface", &SURFACE)]);
@@ -246,7 +246,7 @@ class! {
             HEIGHT "height": Ty::Int, flag::READONLY;
             SCREEN "screen": Ty::Object("ShellScreen"), flag::READONLY;
             COLOR "color": Ty::Color => Def::Color(1., 1., 1., 1.);
-            DATA "data": Ty::List("");
+            DATA "data": Ty::List(""), flag::COMPUTED;
         }
     }
 }
@@ -279,7 +279,10 @@ impl Native for Pane {
         {
             dux_engine::create::append(&item, item::item::DATA, c);
         }
-        false
+        s == surface::DATA
+    }
+    fn read(&self, o: &Obj, s: Slot) -> Value {
+        if s == surface::DATA { content_data(o, surface::CONTENT) } else { Value::Undefined }
     }
     fn changed(&self, o: &Obj, s: Slot, _: &Value) {
         if s == surface::COLOR {

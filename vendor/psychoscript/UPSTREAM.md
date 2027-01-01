@@ -343,6 +343,8 @@ Changes in this copy are listed here.
 - `Pinned::same_object` and `is_host_object` answer without the VM: nothing else gets an object's number while a pin
   holds it. `object_id` numbers each object it is asked about, which costs a table entry until the object is swept.
 - In a `LiveSession` a program reads an error's `stack` as Qt writes it: `name@file:line`, without a header.
+- An array method asks a list of the host (`HostClass::edit`) before its first write, so one that only changes at its
+  end refuses `splice` and its like with nothing done, and one that takes only some values leaves the others out.
 - `HostClass::tag` names a host object for `Object.prototype.toString`, and `HostClass::spreads` has `[].concat` take the
   items of one.
 - In a live session a sort without a comparator orders everything by its string, numbers and objects too, and

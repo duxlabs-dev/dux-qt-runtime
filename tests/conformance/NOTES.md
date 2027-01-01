@@ -266,6 +266,16 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
 
 ## Quick geometry
 
+- Scripts can add to the end of `children`, `data` and `resources` and cut them there
+  ([children_written](quick/children_written.qml)). Outside of strict code Qt loses `children[i] = item` without a
+  word, and here with a warning. The index after the last one adds the item.
+- A `data` or `visibleChildren` that a script holds on to stays as it was when it was read, until the script changes it.
+  In Qt it always has what is there now.
+- The `data` of `Window.window` in a shell window can only be read here. In Qt scripts can add to it and cut it, and with it
+  the window's own content.
+- `Array.prototype.push.call(item.children, other)` adds the item here. Qt throws a `TypeError`.
+- `pop()` on the `children` of a `Flickable` or the `data` of an `ApplicationWindow` takes out its content item, as in Qt.
+- No list property can hold `null` here. Qt puts it into a `list<Item>`. Here it is left out with a warning.
 - [children_rect](quick/children_rect.qml) includes an invisible child's
   geometry and removes it when the child is reparented.
 - [child_at_opacity](quick/child_at_opacity.qml) still hits the front item
