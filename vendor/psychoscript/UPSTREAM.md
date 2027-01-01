@@ -256,6 +256,9 @@ Changes in this copy are listed here.
   the key and converted receiver. Dynamic calls identify the callee value.
   Standalone programs retain the upstream messages.
 - `JSON.parse` of invalid text fails with "JSON.parse: Parse error" in live sessions, whatever is wrong with it.
+- What was thrown last (`Vm::thrown`) is forgotten once the collector frees it. Upstream, a later error in the same place
+  of the heap passes for it and names its line. Reported as https://github.com/anomalyco/psychoscript/issues/569; drop
+  this once it is fixed there.
 
 ## Scripts that wait for a host call
 

@@ -362,6 +362,39 @@ fn weak_tables_and_finalizers_follow_wrappers_through_handle_reuse() {
     e.shut_down();
 }
 
+/// The collector gives the place of an error that is gone to a later one, which was thrown elsewhere.
+#[test]
+fn an_error_names_its_own_line_after_others_were_collected() {
+    let e = Engine::new(Text(
+        r#"import QtQml
+        QtObject {
+            property int number
+            property var kept: []
+            function first(n) {
+                return (() => {
+                    while (n--) kept.push({})
+                    try { number = {} } catch (e) { return e.stack }
+                })()
+            }
+            function second() {
+                return (() => { try { number = {} } catch (e) { return e.stack } })()
+            }
+        }"#,
+    ));
+    let o = e.create("file:///Errors.qml").unwrap();
+    let call = |name: &str, args: &[Value]| e.invoke(&o, name, args).unwrap().unwrap().text();
+    for n in 0..64 {
+        let stack = call("first", &[n.into()]);
+        assert!(stack.starts_with("@file:///Errors.qml:8\n"), "{n}: {stack}");
+        e.js().collect_garbage();
+        let stack = call("second", &[]);
+        assert!(stack.starts_with("@file:///Errors.qml:12\n"), "{n}: {stack}");
+        e.js().collect_garbage();
+    }
+    o.destroy();
+    e.shut_down();
+}
+
 #[test]
 fn qml_properties_keep_dynamic_objects_and_their_weak_map_entries() {
     let e = Engine::new(INPUT);

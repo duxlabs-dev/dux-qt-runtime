@@ -4379,6 +4379,10 @@ impl Vm {
             self.atoms.base_bufs as usize + self.atoms.gc.color.len(),
         );
         self.atoms.gc.atom_sweep = (atom_floor, self.atoms.atoms_len());
+        // The next error may get its place in the heap, and would pass for it.
+        if self.thrown.as_deref().is_some_and(|(e, _)| self.gc_is_doomed(*e)) {
+            self.thrown = None;
+        }
     }
 
     /// Incrementally indexes newly appended tails of `vm.protos`, `vm.consts`, and `vm.templates`
