@@ -50,6 +50,32 @@ fn call<A: ?Sized>(f: &std::cell::RefCell<Option<Rc<A>>>) -> Rc<A> {
 }
 
 #[test]
+fn another_program_is_asked_for_its_text_when_something_reads_it() {
+    let r = Rig::new(
+        "ShellRoot {
+            property int signals: 0
+            Connections { target: Quickshell; function onClipboardTextChanged() { signals++ } }
+            function copy() { Quickshell.clipboardText = 'a' }
+            function seen() { return signals + Quickshell.clipboardText }
+        }",
+    );
+    let board = &r.platform.board;
+    let other = |text: &str| {
+        board.text.replace(text.into());
+        r.root.engine().provided::<dux_quick::host::Host>().unwrap().tell(&AppEvent::ClipboardChanged);
+    };
+    r.run("copy");
+    other("b");
+    // One that hangs would hold up whatever the shell is doing, like opening the launcher.
+    assert_eq!(board.asked.get(), 0);
+    // What it copied before is copied again.
+    r.run("copy");
+    assert_eq!(*board.text.borrow(), "a");
+    other("b");
+    assert_eq!(r.run("seen"), "4b");
+}
+
+#[test]
 fn a_window_keeps_the_screens_on() {
     let r = Rig::new(
         "ShellRoot {
