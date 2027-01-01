@@ -483,8 +483,9 @@ mod tests {
         assert!(file_policy("HEAD", |_| true).is_err());
         let read = file(&url, &Request::default(), &Transfer::default());
         assert_eq!(read.unwrap().body, std::fs::read(path).unwrap());
-        let null = Url::parse("file:///dev/null").unwrap();
-        assert!(file(&null, &Request::default(), &Transfer::default()).is_err());
+        // Windows refuses its devices in other ways, and Wine shows this one as an ordinary file.
+        #[cfg(unix)]
+        assert!(file(&Url::parse("file:///dev/null").unwrap(), &Request::default(), &Transfer::default()).is_err());
     }
 
     #[test]

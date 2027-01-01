@@ -215,21 +215,26 @@ mod tests {
     fn a_child_that_lives_on_is_left_alone() {
         for pipe in [Stdio::piped, Stdio::null] {
             let (child, events) = run("exec sleep 60", pipe);
-            thread::sleep(Duration::from_secs(1));
             let waiter = format!("wait {}", child.id());
-            let task = std::fs::read_dir("/proc/self/task")
-                .unwrap()
-                .flatten()
-                .find(|t| std::fs::read_to_string(t.path().join("comm")).is_ok_and(|n| n.trim() == waiter))
-                .expect("child waiter");
-            let status = std::fs::read_to_string(task.path().join("status")).unwrap();
-            let wakes: u32 = status
-                .lines()
-                .find_map(|l| l.strip_prefix("voluntary_ctxt_switches:"))
-                .unwrap()
-                .trim()
-                .parse()
-                .unwrap();
+            let wakes = || {
+                let task = std::fs::read_dir("/proc/self/task")
+                    .unwrap()
+                    .flatten()
+                    .find(|t| std::fs::read_to_string(t.path().join("comm")).is_ok_and(|n| n.trim() == waiter))?;
+                let status = std::fs::read_to_string(task.path().join("status")).unwrap();
+                let wakes = status.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:"));
+                wakes.unwrap().trim().parse::<u32>().ok()
+            };
+            let start = std::time::Instant::now();
+            while wakes().is_none() {
+                assert!(start.elapsed() < Duration::from_secs(10), "no child waiter");
+                thread::sleep(Duration::from_millis(5));
+            }
+            // A thread that starts waits for locks of the process, more often the more other tests start some too.
+            thread::sleep(Duration::from_millis(200));
+            let at_first = wakes().unwrap();
+            thread::sleep(Duration::from_secs(1));
+            let wakes = wakes().unwrap() - at_first;
             assert!(wakes < 5, "{wakes} times in a second");
             drop(child);
             assert!(matches!(events.iter().last(), Some(Event::Ended(_))));

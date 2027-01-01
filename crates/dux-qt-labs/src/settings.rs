@@ -800,7 +800,7 @@ QtObject {
         let told = told.take();
         assert_eq!(told.len(), 2, "{told:?}");
         assert!(told[0].contains("Cannot read a saved value: SyntaxError"), "{told:?}");
-        assert!(told[1].contains(&format!("Cannot read {}: ", file.display())), "{told:?}");
+        assert!(told[1].contains(&format!("Cannot read {}: ", dux_engine::path_text(&file))), "{told:?}");
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
