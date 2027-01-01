@@ -207,6 +207,19 @@ pub fn content_size(o: &Obj, axis: Axis) -> f64 {
     o.num(slots(axis)[1])
 }
 
+/// The content has another size along `axis`, and may begin elsewhere. Nobody hears of one without the other: a scroll
+/// bar would take the offset for one far out of the content, and move the view.
+pub fn resize(o: &Obj, track: &Track, scroll: &dyn Scroll, axis: Axis, size: f64, settles: bool) {
+    let moving = track.moving.replace(true);
+    let [_, content, _, _, origin] = slots(axis);
+    match scroll.origin(o, axis) {
+        Some(at) => o.set_together(&[(origin, at.into()), (content, size.into())]),
+        None => o.set(content, size),
+    }
+    track.moving.set(moving);
+    refresh(o, track, scroll, settles);
+}
+
 /// The bounds may have changed. `settles` brings the offset back between them.
 pub fn refresh(o: &Obj, track: &Track, scroll: &dyn Scroll, settles: bool) {
     let moving = track.moving.replace(true);

@@ -354,21 +354,52 @@ fn urls_become_paths() {
 /// In the format its name ends with.
 pub fn save(p: &Pixels, path: &std::path::Path) -> Result<(), String> {
     let format = ImageFormat::from_path(path).map_err(|e| e.to_string())?;
+    let len = p.width as usize * p.height as usize * 4;
+    if len == 0 || p.rgba.len() < len {
+        return Err("invalid image buffer".into());
+    }
+    let is_ppm = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("ppm"));
+    if is_ppm || format == ImageFormat::Bmp {
+        return save_bare(p, path, is_ppm).map_err(|e| e.to_string());
+    }
     let own = image::RgbaImage::from_raw(p.width, p.height, p.rgba.to_vec()).ok_or("invalid image buffer")?;
-    let ppm = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("ppm"));
-    let picture = if format == ImageFormat::Jpeg || ppm {
+    let picture = if format == ImageFormat::Jpeg {
         // What shows through is black, as Qt saves it.
         DynamicImage::ImageRgba8(own).into_rgb8().into()
     } else {
         DynamicImage::ImageRgba8(straight(own))
     };
-    if ppm {
-        use image::codecs::pnm::{PnmEncoder, PnmSubtype, SampleEncoding};
-        let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
-        let encoder = PnmEncoder::new(file).with_subtype(PnmSubtype::Pixmap(SampleEncoding::Binary));
-        return picture.write_with_encoder(encoder).map_err(|e| e.to_string());
-    }
     picture.save_with_format(path, format).map_err(|e| e.to_string())
+}
+// Programs save whole screens as BMP or PPM while something moves, so these go out as they are read. What shows through
+// is black in them too.
+fn save_bare(p: &Pixels, path: &std::path::Path, is_ppm: bool) -> std::io::Result<()> {
+    use std::io::Write;
+    let (width, height) = (p.width as usize, p.height as usize);
+    let row = if is_ppm { width * 3 } else { (width * 3).next_multiple_of(4) };
+    let mut file = std::fs::File::create(path)?;
+    if is_ppm {
+        write!(file, "P6\n{width} {height}\n255\n")?;
+    } else {
+        let size = (row * height) as u32;
+        // 3,780 dots a metre: 96 an inch.
+        let fields = [54 + size, 0, 54, 40, p.width, p.height, 1 | 24 << 16, 0, size, 3780, 3780, 0, 0];
+        file.write_all(&[&b"BM"[..], fields.map(u32::to_le_bytes).as_flattened()].concat())?;
+    }
+    let mut block = vec![0; row * height.min(64)];
+    for first in (0..height).step_by(64) {
+        let count = (height - first).min(64);
+        for (y, to) in (first..first + count).zip(block.chunks_exact_mut(row)) {
+            // The last row of a BMP comes first.
+            let y = if is_ppm { y } else { height - 1 - y };
+            let from = p.rgba[y * width * 4..][..width * 4].as_chunks().0;
+            for ([r, g, b, _], to) in from.iter().zip(to.as_chunks_mut().0) {
+                *to = if is_ppm { [*r, *g, *b] } else { [*b, *g, *r] };
+            }
+        }
+        file.write_all(&block[..count * row])?;
+    }
+    Ok(())
 }
 fn straight(mut img: image::RgbaImage) -> image::RgbaImage {
     for p in img.pixels_mut().filter(|p| !matches!(p[3], 0 | 255)) {
@@ -1167,14 +1198,21 @@ mod tests {
     }
 
     #[test]
-    fn ppm_saves_binary_rgb() {
-        let path = std::env::temp_dir().join(format!("dux-grab-{}.ppm", std::process::id()));
-        let pixels = Pixels { width: 2, height: 1, rgba: vec![17, 85, 170, 255, 7, 8, 9, 255].into() };
-        save(&pixels, &path).unwrap();
-        let bytes = std::fs::read(&path).unwrap();
-        std::fs::remove_file(path).unwrap();
-        assert!(bytes.starts_with(b"P6\n"));
-        assert!(bytes.ends_with(&[17, 85, 170, 7, 8, 9]));
+    fn bare_formats_are_saved_as_qt_does() {
+        let rgba =
+            [0x80, 0x20, 0, 0x80, 0x10, 0x20, 0x30, 0xff, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0x20, 0x20, 0x20, 0x40];
+        let pixels = Pixels { width: 3, height: 2, rgba: rgba.to_vec().into() };
+        let saved = |ext| {
+            let path = std::env::temp_dir().join(format!("dux-grab-{}.{ext}", std::process::id()));
+            save(&pixels, &path).unwrap();
+            let bytes = std::fs::read(&path).unwrap();
+            std::fs::remove_file(path).unwrap();
+            bytes
+        };
+        assert_eq!(saved("ppm"), b"P6\n3 2\n255\n\x80\x20\0\x10\x20\x30\0\0\0\x01\x01\x01\0\0\0\x20\x20\x20");
+        let bmp = b"BM\x4e\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x03\0\0\0\x02\0\0\0\x01\0\x18\0\0\0\0\0\x18\0\0\0\
+            \xc4\x0e\0\0\xc4\x0e\0\0\0\0\0\0\0\0\0\0\x01\x01\x01\0\0\0\x20\x20\x20\0\0\0\0\x20\x80\x30\x20\x10\0\0\0\0\0\0";
+        assert_eq!(saved("bmp"), bmp);
     }
 
     #[test]

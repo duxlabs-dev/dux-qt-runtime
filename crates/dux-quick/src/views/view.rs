@@ -838,8 +838,7 @@ impl State {
         let size = self.end(sh) - self.start(sh) + self.header_size(o, sh) + self.footer_size(o, sh);
         // An offset out of the bounds stays, until there is another size.
         let settles = scroll::content_size(o, sh.axis) != size;
-        scroll::set_content_size(o, &self.track, sh.axis, size);
-        scroll::refresh(o, &self.track, &Part, settles);
+        scroll::resize(o, &self.track, &Part, sh.axis, size, settles);
     }
 
     // Rows that come into sight and go
@@ -1966,7 +1965,7 @@ impl State {
     }
 
     fn follow_scroll(&self, o: &Obj) {
-        if scroll::is_moving(o) {
+        if scroll::is_moving(o) || self.reason.get() == Reason::Current {
             self.forward_cache.set(false);
         }
         let sh = Shape::of(o);
@@ -2063,6 +2062,12 @@ impl State {
         }
     }
 
+    /// Otherwise a jump to the first row moves that row, or the current item to it, and can't wait: code sees their places.
+    fn begins_at_0(&self, o: &Obj) -> bool {
+        let is_current = self.current.borrow().as_ref().is_some_and(|c| c.index.get() == Some(0));
+        !is_current && self.start(&Shape::of(o)) == 0.0
+    }
+
     fn request_position(&self, o: &Obj, index: usize, at: At) {
         if matches!(at, At::Beginning | At::Top)
             && o.is_complete()
@@ -2070,6 +2075,7 @@ impl State {
             && self.can_defer(o)
             && index < self.count_now()
             && self.row(index).is_none()
+            && (index > 0 || self.begins_at_0(o))
             && !self.tells_of_end()
         {
             let sh = Shape::of(o);
@@ -2124,6 +2130,7 @@ impl State {
         // As far as the rows of before tell where the end is.
         let last = self.limits(o, &sh).1 + self.margins(o, &sh)[1];
         if self.row(index).is_none() {
+            self.forward_cache.set(!scroll::is_moving(o));
             // Those in sight may be again, and keep their items until then.
             let start = self.start(&sh);
             let pos = if index == 0 { 0.0 } else { self.position_of(&sh, index) };
