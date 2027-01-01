@@ -428,7 +428,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 k.held.set(held);
             }
             E::Key { serial, time, key, state: WEnum::Value(now) } => {
-                seat.note_input(serial);
+                seat.note_input(serial, k.entering.get().or(k.focus.get()));
                 k.arrive();
                 if let Some(w) = platform.typed_into().filter(|w| !w.is_active()) {
                     platform.focus_windows(Some(&w));

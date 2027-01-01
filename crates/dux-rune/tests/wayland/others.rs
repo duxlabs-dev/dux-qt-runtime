@@ -141,10 +141,17 @@ fn opens_links(name: &str) {
         vec![
             open(&v, "one"),
             shown(&v),
+            act(&v, "a press", |t, _| {
+                let mut s = t.server.get();
+                s.point("one", 5.0, 5.0);
+                s.button(1, LEFT, true);
+            }),
+            until(&v, "arrives", |_, v| v.pressed()),
             act(&v, "a link", |t, _| assert!(t.platform.open_url("https://a.b/c d"))),
-            step("opens", move |_| {
+            step("opens", move |t| {
                 let Ok(text) = std::fs::read_to_string(&opened) else { return false };
-                assert!(text.starts_with("https://a.b/c%20d by "), "{text}");
+                let wanted = format!("https://a.b/c%20d by {}", t.server.get().serial_of_press());
+                assert!(text.starts_with(&wanted), "{text}");
                 true
             }),
         ],
