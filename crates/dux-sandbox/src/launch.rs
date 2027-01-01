@@ -22,7 +22,7 @@ pub struct Mount {
 }
 
 /// The properties of `Sandbox` that count when it starts, as it has them then.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct LaunchRequest {
     /// The QML file the worker runs, as a path in the sandbox.
     pub entry: PathBuf,
@@ -38,8 +38,7 @@ pub struct LaunchRequest {
     pub software_renderer: bool,
     /// A folder of the host that is the worker's home. `None` for one that doesn't last.
     pub home: Option<PathBuf>,
-    /// The device file the worker draws with. `None` to draw on the processor.
-    pub render_node: Option<PathBuf>,
+
     /// In megabytes, 0 for no limit.
     pub memory_limit: u32,
     /// Processes of the worker ask the shell to run them.
@@ -50,6 +49,26 @@ pub struct LaunchRequest {
     pub layer_surfaces: bool,
     /// It draws into memory nobody sees and has no display, for tests.
     pub offscreen: bool,
+}
+
+impl Default for LaunchRequest {
+    fn default() -> Self {
+        Self {
+            entry: PathBuf::new(),
+            read_paths: Vec::new(),
+            write_paths: Vec::new(),
+            device_paths: Vec::new(),
+            mounts: Vec::new(),
+            network: false,
+            network_hosts: Vec::new(),
+            software_renderer: false,
+            home: None,
+            memory_limit: 1024,
+            host_processes: false,
+            host_programs: Vec::new(),
+            layer_surfaces: false,
+        }
+    }
 }
 
 /// Why there can be no workers here. `None` if there can. The first call takes a while, later ones know.
