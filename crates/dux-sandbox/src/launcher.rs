@@ -19,7 +19,7 @@ use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
 use super::{LaunchRequest, MAX_TASKS, Mount, SYSTEM_DIRS, WORKER_ARGUMENT};
 use crate::program::{
-    HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, WORKER_PROGRAM, runtime,
+    HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, Runtime, WORKER_PROGRAM, runtime,
 };
 use crate::spawn::{CONTROL, PROGRAM, WAYLAND};
 
@@ -97,7 +97,7 @@ pub(crate) struct Plan {
 pub(crate) struct Host {
     bubblewrap: PathBuf,
     env: PathBuf,
-    runtime: PathBuf,
+    runtime: Runtime,
 }
 
 /// An error says why there can be no workers. Found out once.
@@ -648,7 +648,7 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     if let Some(path) = std::env::var_os("FONTCONFIG_FILE").map(PathBuf::from).filter(|p| is_clean(p) && p.is_file()) {
         mounts.read(path);
     }
-    mounts.read(&host.runtime);
+    mounts.read(&host.runtime.path);
 
     // None of these was asked for, so one the worker may have replaced is left out. One in a path it can write is there
     // already, and must not become executable.
@@ -740,7 +740,8 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
         }
         all.variable("LP_NUM_THREADS", "1");
     }
-    all.add([&"--", &WORKER_PROGRAM, &host.runtime, &WORKER_ARGUMENT, &CONTROL.to_string(), &WAYLAND.to_string()]);
+    all.add([&"--", &WORKER_PROGRAM, &host.runtime.kind, &host.runtime.path]);
+    all.add([&WORKER_ARGUMENT, &CONTROL.to_string(), &WAYLAND.to_string()]);
 
     // Bubblewrap stays in the sandbox as process 1, and what it was started with can be read there from /proc.
     // systemd-run needs the real environment, so it is dropped in between.
@@ -793,11 +794,8 @@ mod tests {
         fn plan(&self, change: impl FnOnce(&mut LaunchRequest)) -> Result<Plan, String> {
             let mut request = LaunchRequest { entry: self.base.join("plugin/shell.qml"), ..LaunchRequest::default() };
             change(&mut request);
-            let host = Host {
-                bubblewrap: "/usr/bin/bwrap".into(),
-                env: "/usr/bin/env".into(),
-                runtime: std::env::current_exe().unwrap(),
-            };
+            let host =
+                Host { bubblewrap: "/usr/bin/bwrap".into(), env: "/usr/bin/env".into(), runtime: runtime().unwrap() };
             plan_on(&host, None, &request, None)
         }
     }

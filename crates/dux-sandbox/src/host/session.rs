@@ -23,7 +23,7 @@ use super::{
 };
 use crate::channel::{Channel, Closed, Message, Rate, Stream};
 use crate::launch::{MAX_TASKS, is_host_program, limits_enforced, plan};
-use crate::process::{ProcessEvent, Processes, Streams};
+use crate::process::{MAX_QUEUED, ProcessEvent, Processes, Streams};
 use crate::proxy::Proxy;
 use crate::reactor::{Interest, Key, Owner, Reactor, Scope, Timer, Watched, What};
 use crate::server::{Disconnected, Server, ServerEvent, Settings};
@@ -38,8 +38,6 @@ const PROXY: u8 = 4;
 
 /// What a worker may send before it is taken to be flooding.
 const RATE: Rate = Rate { bytes: 16 << 20, messages: 4000 };
-/// Output of its programs waits with them while the worker has this much to take.
-const MAX_QUEUED: usize = 1 << 20;
 const MAX_LOG_LINE: usize = 2048;
 const MAX_LOG_BYTES_PER_SECOND: usize = 64 << 10;
 /// What is read at once of what it prints.

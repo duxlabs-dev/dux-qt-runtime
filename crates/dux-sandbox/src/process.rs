@@ -5,7 +5,8 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
-use std::io;
+use std::io::{self, IoSliceMut};
+use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
@@ -14,6 +15,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use rustix::io::{Errno, read, retry_on_intr, write};
+use rustix::net::{
+    AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SocketFlags, SocketType, recvmsg, socketpair,
+};
 use rustix::pipe::{PipeFlags, pipe_with};
 use rustix::process::{Pid, PidfdFlags, Signal, WaitId, WaitIdOptions, WaitIdStatus, pidfd_open, waitid};
 
@@ -85,6 +89,8 @@ pub struct Processes {
     scope: Scope,
     root: WorkerRoot,
     running: Vec<Program>,
+    /// Detached ones that were given files of the worker.
+    left: Vec<Left>,
     held: bool,
     /// No worker to tell anything.
     ended: bool,
@@ -95,8 +101,12 @@ enum Kind {
     Called(u64),
     /// Ends with the worker, which has nothing else to do with it.
     Tracked(u64),
-    /// Only looked after to take note of its end.
-    Detached,
+}
+
+/// A program that is no child of ours, and the folder to remove once it is over.
+struct Left {
+    process: Watched<OwnedFd>,
+    place: Place,
 }
 
 struct Program {
@@ -106,7 +116,9 @@ struct Program {
     process: Watched<OwnedFd>,
     outputs: [Option<Watched<OwnedFd>>; 2],
     input: Option<Input>,
-    /// When its time or its grace is over.
+    /// When its time is over.
+    limit: Option<Instant>,
+    /// For that, or the end of its grace if it comes first.
     deadline: Timer,
     /// Yet to be told, in this order.
     input_wanted: Option<bool>,
@@ -130,7 +142,7 @@ struct Input {
 
 impl Processes {
     pub fn new(scope: Scope) -> Self {
-        Self { scope, root: WorkerRoot::default(), running: Vec::new(), held: false, ended: false }
+        Self { scope, root: WorkerRoot::default(), running: Vec::new(), left: Vec::new(), held: false, ended: false }
     }
 
     /// The worker runs, as a child of this process. Its files can be opened from now on.
@@ -143,19 +155,16 @@ impl Processes {
         if options.command.first().is_none_or(String::is_empty) || options.command.len() > MAX_ARGUMENTS {
             return Err("no command to run".into());
         }
-        let kind = match (options.detached, options.tracked) {
-            (false, _) => Kind::Called(call),
-            (true, true) => Kind::Tracked(call),
-            (true, false) => Kind::Detached,
-        };
         if self.ended {
             return Err("the worker stopped".into());
         }
-        if kind != Kind::Detached {
-            let counted = self.running.iter().filter(|program| program.kind != Kind::Detached).count();
-            if counted >= MAX_PROCESSES || self.running.iter().any(|program| program.kind == kind) {
-                return Err("too many running processes".into());
-            }
+        let kind = if options.detached { Kind::Tracked(call) } else { Kind::Called(call) };
+        let is_untied = options.detached && !options.tracked;
+        // One with no ties at all isn't counted, as nothing of it is kept.
+        let counts = !is_untied || !options.files.is_empty();
+        let is_full = self.running.len() + self.left.len() >= MAX_PROCESSES;
+        if counts && (is_full || self.running.iter().any(|program| program.kind == kind)) {
+            return Err("too many running processes".into());
         }
         if !files_left() {
             return Err("the shell has too many files open".into());
@@ -164,8 +173,12 @@ impl Processes {
             true => WorkerFiles { open: Vec::new(), place: None },
             false => WorkerFiles::open(&self.root, &options.files, &mut options.command)?,
         };
-        let program = Program::start(&self.scope, kind, &options, streams, files, self.held);
-        let program = program.map_err(|_| "the program could not be started")?;
+        let failed = |_| "the program could not be started";
+        if is_untied {
+            self.left.extend(start_untied(&self.scope, &options, files).map_err(failed)?);
+            return Ok(());
+        }
+        let program = Program::start(&self.scope, kind, &options, streams, files, self.held).map_err(failed)?;
         self.scope.again(program.process.key());
         self.running.push(program);
         Ok(())
@@ -219,10 +232,9 @@ impl Processes {
     /// As [`Processes::stop`] for all that belong to the worker. Nothing more is told of them.
     pub fn stop_all(&mut self) {
         self.ended = true;
+        self.root = WorkerRoot::default();
         for program in &mut self.running {
-            if program.kind != Kind::Detached {
-                program.stop(&self.scope);
-            }
+            program.stop(&self.scope);
         }
     }
 
@@ -241,6 +253,7 @@ impl Processes {
     }
 
     pub fn happened(&mut self, key: Key, what: What, events: &mut Vec<ProcessEvent>) {
+        self.left.retain(|left| left.process.key() != key);
         let before = events.len();
         if let Some(at) = self.running.iter().position(|program| program.has(key)) {
             let program = &mut self.running[at];
@@ -261,10 +274,56 @@ impl Processes {
         }
     }
 
-    /// Whether nothing is left to look after.
+    /// Whether nothing is left to look after. A detached program is only if it has files of the worker, whose place is to
+    /// be removed at its end.
     pub fn is_empty(&self) -> bool {
-        self.running.is_empty()
+        self.running.is_empty() && self.left.is_empty()
     }
+}
+
+impl Drop for Processes {
+    fn drop(&mut self) {
+        // Their programs still look for the files there.
+        for left in &mut self.left {
+            left.place.stay();
+        }
+    }
+}
+
+/// Starts one that has nothing to do with the shell from then on, also not as its child.
+fn start_untied(scope: &Scope, options: &SpawnOptions, files: WorkerFiles) -> io::Result<Option<Left>> {
+    let mut command = command(options)?;
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    if !files.open.is_empty() {
+        spawn::hand_over(&mut command, files.open);
+    }
+    let Some(mut place) = files.place else {
+        spawn::detach(&mut command, None);
+        command.spawn()?.wait()?;
+        return Ok(None);
+    };
+    let (told, tell) = socketpair(AddressFamily::UNIX, SocketType::STREAM, SocketFlags::CLOEXEC, None)?;
+    spawn::detach(&mut command, Some(tell));
+    command.spawn()?.wait()?;
+    // It was sent before the wait was over. Without this to tell its end, the files stay where it looks for them.
+    match received(&told).and_then(|process| scope.watch(process, Interest::READ).ok()) {
+        Some(process) => Ok(Some(Left { process, place })),
+        None => {
+            place.stay();
+            Ok(None)
+        }
+    }
+}
+
+fn received(from: &OwnedFd) -> Option<OwnedFd> {
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+    let mut with = RecvAncillaryBuffer::new(&mut space);
+    let flags = RecvFlags::CMSG_CLOEXEC | RecvFlags::DONTWAIT;
+    recvmsg(from, &mut [IoSliceMut::new(&mut [0])], &mut with, flags).ok()?;
+    with.drain().find_map(|message| match message {
+        RecvAncillaryMessage::ScmRights(mut files) => files.next(),
+        _ => None,
+    })
 }
 
 impl Program {
@@ -317,7 +376,8 @@ impl Program {
             }
         };
         let mut deadline = scope.timer();
-        deadline.set(options.timeout.and_then(|time| Instant::now().checked_add(time)));
+        let limit = options.timeout.and_then(|time| Instant::now().checked_add(time));
+        deadline.set(limit);
         Ok(Self {
             kind,
             pid: child.id(),
@@ -326,6 +386,7 @@ impl Program {
             // Before its start is told, so that a script's input isn't read for a program that gets none.
             input_wanted: input.is_none().then_some(false),
             input,
+            limit,
             deadline,
             started: false,
             input_held: false,
@@ -368,7 +429,8 @@ impl Program {
         self.signal(Signal::TERM.as_raw());
         // One that is stopped gets nothing before this.
         self.signal(Signal::CONT.as_raw());
-        self.deadline.set(Some(Instant::now() + STOP_GRACE));
+        let grace = Instant::now() + STOP_GRACE;
+        self.deadline.set(Some(self.limit.map_or(grace, |limit| limit.min(grace))));
     }
 
     /// Whether its output is read now.
@@ -400,17 +462,23 @@ impl Program {
             return self.signal(Signal::KILL.as_raw());
         }
         input.waiting.extend(bytes);
-        self.feed();
-        let waiting = self.input.as_ref().map_or(0, |input| input.waiting.len());
-        if !self.input_held && waiting >= HOLD_BACKLOG {
+        self.feed(events);
+    }
+
+    /// Gives the program what it takes, and says so if that changes whether the worker is to wait with more.
+    fn feed(&mut self, events: &mut Vec<ProcessEvent>) {
+        self.write_waiting();
+        let Some(waiting) = self.input.as_ref().map(|input| input.waiting.len()) else { return };
+        let held = if self.input_held { waiting > HOLD_BACKLOG / 2 } else { waiting >= HOLD_BACKLOG };
+        if held != self.input_held {
             // Its start comes before all else of it.
             self.tell(events);
-            (self.input_held, self.input_wanted) = (true, Some(false));
+            (self.input_held, self.input_wanted) = (held, Some(!held));
             self.tell(events);
         }
     }
 
-    fn feed(&mut self) {
+    fn write_waiting(&mut self) {
         let Some(input) = &mut self.input else { return };
         let mut open = true;
         while open && !input.waiting.is_empty() {
@@ -432,15 +500,10 @@ impl Program {
     fn happened(&mut self, scope: &Scope, key: Key, what: What, held: bool, events: &mut Vec<ProcessEvent>) {
         self.tell(events);
         if key == self.deadline.key() {
-            self.timed_out |= !self.stopping;
+            self.timed_out |= self.limit.is_some_and(|limit| limit <= Instant::now());
             self.signal(Signal::KILL.as_raw());
         } else if self.input.as_ref().is_some_and(|input| input.file.key() == key) {
-            self.feed();
-            let waiting = self.input.as_ref().map(|input| input.waiting.len());
-            if self.input_held && waiting.is_some_and(|waiting| waiting <= HOLD_BACKLOG / 2) {
-                (self.input_held, self.input_wanted) = (false, Some(true));
-                self.tell(events);
-            }
+            self.feed(events);
         } else if let Some(at) = self.outputs.iter().position(|output| output.as_ref().is_some_and(|o| o.key() == key))
         {
             if self.finished.is_none() && self.reads(held) {
@@ -519,14 +582,8 @@ impl Program {
 
 impl Drop for Program {
     fn drop(&mut self) {
-        if self.kind == Kind::Detached {
-            if let Some(place) = &mut self.place {
-                place.stay();
-            }
-        } else {
-            // Only if the shell ends first.
-            self.signal(Signal::KILL.as_raw());
-        }
+        // Only if the shell ends first.
+        self.signal(Signal::KILL.as_raw());
     }
 }
 
@@ -663,6 +720,14 @@ mod tests {
         stat.rsplit_once(')').is_some_and(|(_, rest)| !rest.starts_with(" Z"))
     }
 
+    fn wait_for(path: &std::path::Path) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !path.exists() {
+            assert!(Instant::now() < end, "{} never came", path.display());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn a_program_answers_with_its_output_and_exit_code() {
         let mut shell = Shell::new();
@@ -737,6 +802,20 @@ mod tests {
         shell.until(|shell| shell.wanted == [false, true]);
         shell.processes.end_input(2);
         assert_eq!(shell.finish(2).0.trim(), (2 << 20).to_string());
+
+        // Also if it takes the last of it just when the worker sends more.
+        shell.wanted.clear();
+        shell.shell(3, "exec cat > /dev/null");
+        shell.write(3, &piece);
+        shell.write(3, &piece);
+        let end = Instant::now() + Duration::from_secs(20);
+        while shell.wanted != [false, true] {
+            shell.write(3, b"");
+            assert!(Instant::now() < end, "the worker waits for ever");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        shell.processes.stop(3);
+        shell.finish(3);
     }
 
     #[test]
@@ -759,6 +838,16 @@ mod tests {
         let limited = SpawnOptions { timeout: Some(Duration::from_millis(100)), ..options(&["sleep", "30"]) };
         shell.processes.spawn(3, limited, ALL).unwrap();
         assert!(shell.finish(3).2.timed_out);
+
+        // To stop it gives it no more time than it had.
+        let command = options(&["sh", "-c", "trap '' TERM; echo up; while :; do sleep 0.05; done"]);
+        let limited = SpawnOptions { timeout: Some(Duration::from_millis(500)), ..command };
+        shell.output.clear();
+        shell.processes.spawn(4, limited, ALL).unwrap();
+        shell.until(|shell| shell.output.contains_key(&4));
+        let began = Instant::now();
+        shell.processes.stop(4);
+        assert!(shell.finish(4).2.timed_out && began.elapsed() < STOP_GRACE);
     }
 
     #[test]
@@ -794,9 +883,14 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("dux-sandbox-detached-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let done = folder.join("done");
-        let script = format!("sleep 0.5; echo > {}", done.display());
-        let detached = SpawnOptions { detached: true, ..options(&["sh", "-c", &script]) };
+        let script = format!("sleep 0.5; cut -d ' ' -f 4 /proc/$$/stat > {0}.new; mv {0}.new {0}", done.display());
+        // The time is for those the shell keeps.
+        let timeout = Some(Duration::from_millis(50));
+        let detached = SpawnOptions { detached: true, timeout, ..options(&["sh", "-c", &script]) };
         shell.processes.spawn(1, detached.clone(), ALL).unwrap();
+        assert!(shell.processes.is_empty());
+        let missing = SpawnOptions { detached: true, ..options(&["/no/such/program"]) };
+        assert!(shell.processes.spawn(1, missing, ALL).is_err());
         let tracked = |time| SpawnOptions { detached: true, tracked: true, ..options(&["sleep", time]) };
         shell.processes.spawn(100, tracked("0"), ALL).unwrap();
         shell.until(|shell| shell.tracked_ended == 1);
@@ -806,11 +900,15 @@ mod tests {
         assert!(shell.processes.spawn(200, options(&["true"]), ALL).unwrap_err().contains("too many"));
         let pids: Vec<_> = shell.processes.running.iter().map(|program| program.pid).collect();
         shell.processes.stop_all();
-        shell.until(|shell| shell.processes.running.len() == 1);
-        assert!(!pids[1..].iter().any(|pid| is_alive(*pid)) && !done.exists());
-        assert!(shell.processes.spawn(1, detached, ALL).is_err());
         shell.until(|shell| shell.processes.is_empty());
-        assert!(done.exists() && shell.finished.is_empty() && shell.tracked_ended == 1);
+        assert!(!pids.iter().any(|pid| is_alive(*pid)));
+        assert!(shell.processes.spawn(1, detached, ALL).is_err());
+        assert!(shell.finished.is_empty() && shell.tracked_ended == 1);
+        drop(shell);
+        wait_for(&done);
+        // Whoever takes note of its end, it isn't the shell.
+        let parent = std::fs::read_to_string(&done).unwrap();
+        assert_ne!(parent.trim(), std::process::id().to_string());
         std::fs::remove_dir_all(folder).unwrap();
     }
 
@@ -840,7 +938,9 @@ mod tests {
             "--tmpfs",
             "/tmp",
         ];
-        let command = [&["bwrap", "--unshare-user", "--unshare-pid"], &sandbox[..], &["sh", "-c", &script]].concat();
+        let command =
+            [&["bwrap", "--unshare-user", "--unshare-pid", "--die-with-parent"], &sandbox[..], &["sh", "-c", &script]]
+                .concat();
         if shell.processes.spawn(1, options(&command), ALL).is_err() {
             return eprintln!("left out: there is no bwrap");
         }
@@ -859,6 +959,26 @@ mod tests {
         shell.run(given(&["sh", "-c", "echo made > \"$1\"", "sh", &made], FileMode::Path));
         assert_eq!(shell.run(given(&["cat", &made], FileMode::Read)), "made\n");
         assert!(!PathBuf::from(&made).exists());
+
+        // A detached one has them for as long as it runs, and no longer.
+        let text = format!("sleep 0.3; echo \"$1\" > {made}.path; cat \"$1\" > {made}.detached");
+        let detached = SpawnOptions { detached: true, ..given(&["sh", "-c", &text, "sh", &file], FileMode::Read) };
+        shell.processes.spawn(2, detached, ALL).unwrap();
+        shell.until(|shell| shell.processes.left.is_empty());
+        let [path, text] = ["path", "detached"].map(|name| {
+            let path = format!("{made}.{name}");
+            let text = std::fs::read_to_string(&path).unwrap();
+            std::fs::remove_file(path).unwrap();
+            text
+        });
+        assert!(text == "plugin\n" && path.contains("/dux-files-"), "{text} {path}");
+        assert!(!PathBuf::from(path.trim()).ancestors().nth(2).unwrap().exists());
+        let waits = ["sh", "-c", "sleep 1", "sh", &*file];
+        let detached = SpawnOptions { detached: true, ..given(&waits, FileMode::Read) };
+        let refused =
+            (0..=MAX_PROCESSES as u64).find_map(|at| shell.processes.spawn(at + 2, detached.clone(), ALL).err());
+        assert!(refused.unwrap().contains("too many"));
+        shell.until(|shell| shell.processes.left.is_empty());
         let refused = shell.processes.spawn(2, given(&["cat", "/proc/1/environ"], FileMode::Read), ALL);
         assert!(refused.unwrap_err().contains("not a regular file"));
         shell.processes.stop(1);
