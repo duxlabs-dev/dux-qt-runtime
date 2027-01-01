@@ -1,5 +1,7 @@
 //! The one GPU device of the process.
 
+#[cfg(target_os = "linux")]
+use std::sync::Condvar;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -99,15 +101,17 @@ pub(crate) fn finish(device: &gpu::Device, within: Duration) -> Result<(), Strin
 /// What waits for a GPU, and whether there is a thread that waits for it.
 #[cfg(target_os = "linux")]
 static LEAVING: Mutex<(Vec<(gpu::Device, Box<dyn Send>)>, bool)> = Mutex::new((Vec::new(), false));
+/// That thread ends.
+#[cfg(target_os = "linux")]
+static ALL_LEFT: Condvar = Condvar::new();
 
 /// Drops `what` once the GPU is done with all it was given so far, or is lost. One thread does that for all, for as long
-/// as there are any. What is given back hangs up then.
+/// as there are any.
 #[cfg(target_os = "linux")]
-pub(crate) fn drop_when_done(device: &gpu::Device, what: impl Send + 'static) -> std::sync::mpsc::Receiver<()> {
-    let (gone, told) = std::sync::mpsc::channel::<()>();
+pub(crate) fn drop_when_done(device: &gpu::Device, what: impl Send + 'static) {
     let all = || LEAVING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut leaving = all();
-    leaving.0.push((device.clone(), Box::new((what, gone))));
+    leaving.0.push((device.clone(), Box::new(what)));
     if !leaving.1 {
         let wait = move || {
             loop {
@@ -116,7 +120,7 @@ pub(crate) fn drop_when_done(device: &gpu::Device, what: impl Send + 'static) ->
                 leaving.1 = !now.is_empty();
                 drop(leaving);
                 if now.is_empty() {
-                    return;
+                    return ALL_LEFT.notify_all();
                 }
                 for (device, what) in now {
                     // However long it takes: until then it may read from that.
@@ -128,7 +132,13 @@ pub(crate) fn drop_when_done(device: &gpu::Device, what: impl Send + 'static) ->
         // Without a thread it waits for the next one.
         leaving.1 = std::thread::Builder::new().name("gpu-done".into()).spawn(wait).is_ok();
     }
-    told
+}
+
+/// Waits for all that [`drop_when_done`] was given. Only for where the process ends.
+#[cfg(target_os = "linux")]
+pub(crate) fn wait_for_leaving() {
+    let leaving = LEAVING.lock().unwrap_or_else(PoisonError::into_inner);
+    _ = ALL_LEFT.wait_timeout_while(leaving, Duration::from_secs(2), |(_, runs)| *runs);
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -159,7 +169,7 @@ mod tests {
                 work.copy_buffer_to_buffer(&b, 0, &a, 0, size);
             }
             g.queue.submit([work.finish()]);
-            _ = drop_when_done(&g.device, Goes(g.device.clone(), tell.clone()));
+            drop_when_done(&g.device, Goes(g.device.clone(), tell.clone()));
         }
         drop(tell);
         assert_eq!(told.iter().last(), Some(true));

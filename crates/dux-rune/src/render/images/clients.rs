@@ -141,6 +141,15 @@ impl Images {
         Ok(())
     }
 
+    /// Lets go of each picture in the GPU's memory that is out of sight while another waits in its place: its owner has
+    /// few to draw into. If what waits turns out to be one that can't be drawn, there is nothing.
+    pub fn forget_unseen(&mut self, g: &Gpu, seen: impl Fn(u64) -> bool) {
+        let waits = |c: &Client| matches!(c.next, Some((_, ClientPicture::Gpu(_) | ClientPicture::Pixels(_))));
+        let all = self.clients.all.iter().filter(|(id, c)| waits(c) && self.shared.contains_key(id) && !seen(**id));
+        let all: Vec<_> = all.map(|(id, _)| *id).collect();
+        all.into_iter().for_each(|id| self.forget_external(g, id));
+    }
+
     pub fn drop_client(&mut self, g: &Gpu, id: u64) {
         self.clients.all.remove(&id);
         self.forget_external(g, id);
@@ -221,7 +230,42 @@ impl Images {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc::{Receiver, channel};
+    use std::time::{Duration, Instant};
+
     use super::*;
+
+    /// A bar would stand still for as long otherwise.
+    #[test]
+    fn only_the_end_of_the_process_waits_for_the_gpu() {
+        struct Slow(Receiver<()>, Arc<AtomicBool>);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                _ = self.0.recv();
+                std::thread::sleep(Duration::from_millis(50));
+                self.1.store(true, Ordering::Relaxed);
+            }
+        }
+        let (go, slow) = channel();
+        let gone = Arc::new(AtomicBool::new(false));
+        let off = crate::Offscreen::default();
+        off.with(|p| {
+            crate::gpu::drop_when_done(&p.gpu.device, Slow(slow, gone.clone()));
+            p.parts.images.importer = Some(SurfaceImporter::new(&p.gpu.device));
+            p.parts.images.retire_importer(&p.gpu);
+            p.parts.images.importer = Some(SurfaceImporter::new(&p.gpu.device));
+        })
+        .unwrap();
+        off.lose_gpu();
+        let since = Instant::now();
+        off.with(|_| ()).unwrap();
+        assert!(since.elapsed() < Duration::from_secs(2));
+        assert!(!gone.load(Ordering::Relaxed));
+        drop(go);
+        drop(off);
+        assert!(gone.load(Ordering::Relaxed));
+    }
 
     #[test]
     fn parts_that_overlap_are_read_once() {

@@ -5,8 +5,6 @@ mod clients;
 
 use std::collections::{BTreeSet, HashMap};
 use std::rc::{Rc, Weak};
-#[cfg(target_os = "linux")]
-use std::sync::mpsc::Receiver;
 
 use dux_scene::{Buffer, DisplayList, Picture, Pixels, Sampling, TextureDef, TextureId, TextureSource, Wrap};
 use rune_gpu as gpu;
@@ -204,9 +202,6 @@ pub(crate) struct Images {
     /// While anything is shared, and then until the GPU is done with it: without this nobody would hear of that.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     importer: Option<SurfaceImporter>,
-    /// Hangs up once the last one is gone.
-    #[cfg(target_os = "linux")]
-    leaving: Option<Receiver<()>>,
     #[cfg(target_os = "linux")]
     clients: clients::Clients,
     /// The external textures the paint asked for, there or not.
@@ -234,16 +229,6 @@ pub(crate) struct Images {
     pub targets_made: usize,
 }
 
-/// The process may end next, which a driver that is in use doesn't survive.
-#[cfg(target_os = "linux")]
-impl Drop for Images {
-    fn drop(&mut self) {
-        if let Some(left) = self.leaving.take() {
-            _ = left.recv_timeout(std::time::Duration::from_secs(2));
-        }
-    }
-}
-
 impl Images {
     pub fn new(g: &Gpu, pipeline: &QuadPipeline) -> Self {
         let texture = make_texture(g, (1, 1), 1, FORMAT, false);
@@ -260,8 +245,6 @@ impl Images {
             shared: HashMap::new(),
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             importer: None,
-            #[cfg(target_os = "linux")]
-            leaving: None,
             #[cfg(target_os = "linux")]
             clients: Default::default(),
             external_used: BTreeSet::new(),
@@ -609,10 +592,16 @@ impl Images {
     /// them is only there for it.
     #[cfg(target_os = "linux")]
     fn retire_importer(&mut self, g: &Gpu) {
-        if self.shared.is_empty()
-            && let Some(importer) = self.importer.take()
-        {
-            self.leaving = Some(crate::gpu::drop_when_done(&g.device, importer));
+        if self.shared.is_empty() {
+            self.end_importer(g);
+        }
+    }
+
+    /// Nobody waits for its threads, nor for the GPU.
+    #[cfg(target_os = "linux")]
+    pub fn end_importer(&mut self, g: &Gpu) {
+        if let Some(importer) = self.importer.take() {
+            crate::gpu::drop_when_done(&g.device, importer);
         }
     }
 

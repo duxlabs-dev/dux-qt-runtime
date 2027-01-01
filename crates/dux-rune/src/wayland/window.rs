@@ -1705,6 +1705,11 @@ impl WlWindow {
         }
     }
 
+    /// Whether the external texture is in what it shows.
+    pub fn shows_external(&self, id: u64) -> bool {
+        self.live.borrow().is_some() && self.external.borrow().contains(&id)
+    }
+
     fn set_density(&self, density: f64) {
         if self.density.replace(density) != density {
             self.repaint.set(true);

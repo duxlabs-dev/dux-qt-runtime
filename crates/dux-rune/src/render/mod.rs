@@ -129,6 +129,13 @@ pub(crate) struct Painter {
     settled: bool,
 }
 
+#[cfg(target_os = "linux")]
+impl Drop for Painter {
+    fn drop(&mut self) {
+        self.parts.images.end_importer(&self.gpu);
+    }
+}
+
 /// What takes long to make and any thread can.
 pub(crate) struct Warm {
     gpu: Gpu,
@@ -204,6 +211,12 @@ impl Painter {
     #[cfg(target_os = "linux")]
     pub(crate) fn set_client(&mut self, id: u64, picture: Option<(u64, ClientPicture)>) -> Result<(), String> {
         self.parts.images.set_client(&self.gpu, id, picture)
+    }
+
+    /// Lets go of what of other processes isn't `seen` and has a picture waiting in its place. Not within a paint.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn forget_unseen(&mut self, seen: impl Fn(u64) -> bool) {
+        self.parts.images.forget_unseen(&self.gpu, seen);
     }
 
     #[cfg(target_os = "linux")]
@@ -490,8 +503,10 @@ impl Painter {
         self.text.restless() || self.scene.lacks
     }
 
-    /// Makes nothing ahead any more.
+    /// Makes nothing ahead any more, and has the threads that wait for the GPU end.
     pub fn cool_down(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.parts.images.end_importer(&self.gpu);
         self.parts.quads.later.stop();
         self.parts.shaders.programs.stop();
     }

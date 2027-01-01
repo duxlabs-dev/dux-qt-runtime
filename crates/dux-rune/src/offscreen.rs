@@ -49,8 +49,8 @@ impl Offscreen {
         self.warming.set(thread::Builder::new().name("warm-up".into()).spawn(|| Warm::new(true)).ok());
     }
 
-    /// Waits for what [`Self::warm_up`] began. The process must not end within it: a graphics driver that is being
-    /// loaded doesn't survive that.
+    /// Waits for what [`Self::warm_up`] began, and for what is let go of. The process must not end within it: a graphics
+    /// driver that is being loaded or in use doesn't survive that.
     pub fn cool_down(&self) {
         if let Some(t) = self.warming.take() {
             _ = t.join();
@@ -58,6 +58,8 @@ impl Offscreen {
         if let Ok(Some(p)) = self.painter.try_borrow_mut().as_deref_mut() {
             p.cool_down();
         }
+        #[cfg(target_os = "linux")]
+        crate::gpu::wait_for_leaving();
     }
 
     /// Lets go of what isn't on show. To call once nothing moves any more: what is needed again is made again.
