@@ -20,6 +20,15 @@ pub(crate) struct Gpu {
     lost: Arc<OnceLock<String>>,
 }
 
+/// What a GPU was opened on. Takes none of its memory.
+pub(crate) struct Card(gpu::Instance, gpu::Adapter);
+
+impl Card {
+    pub fn open(self) -> Result<Gpu, String> {
+        Gpu::on(self.0, self.1)
+    }
+}
+
 impl Gpu {
     pub fn new() -> Result<Self, String> {
         rune_wgsl_gpu::install();
@@ -35,7 +44,11 @@ impl Gpu {
     /// Another device in place of one that was lost. With a second instance NVIDIA's driver crashes where a window still
     /// has a surface of the first.
     pub fn again(&self) -> Result<Self, String> {
-        Self::on(self.instance.clone(), self.adapter.clone())
+        self.card().open()
+    }
+
+    pub fn card(&self) -> Card {
+        Card(self.instance.clone(), self.adapter.clone())
     }
 
     fn on(instance: gpu::Instance, adapter: gpu::Adapter) -> Result<Self, String> {

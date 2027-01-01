@@ -11,7 +11,7 @@ use dux_scene::*;
 use rune_media_surface::native_surface::linux::{DRM_FORMAT_ABGR8888, DRM_FORMAT_ARGB8888, DRM_FORMAT_XRGB8888};
 
 use super::captures::needs_shared_memory;
-use super::client::{Case, Step, Test, run};
+use super::client::{Case, Step, Test, View, run};
 use super::desktops::{Log, heard, once};
 use super::input::{act, hears, until};
 use super::panels::{bar, is, panel};
@@ -32,6 +32,7 @@ pub const CASES: &[Case] = &[
     ("has_the_files_of_a_buffer_once", has_the_files_of_a_buffer_once),
     ("keeps_a_picture_for_the_next_gpu", keeps_a_picture_for_the_next_gpu),
     ("a_commit_without_a_picture_costs_none", a_commit_without_a_picture_costs_none),
+    ("a_small_process_has_no_gpu_while_nothing_moves", a_small_process_has_no_gpu_while_nothing_moves),
     ("tells_the_keyboard_as_it_was_for_each_key", tells_the_keyboard_as_it_was_for_each_key),
     ("tells_of_a_modifier_that_was_let_go_meanwhile", tells_of_a_modifier_that_was_let_go_meanwhile),
 ];
@@ -681,6 +682,53 @@ fn a_commit_without_a_picture_costs_none(name: &str) {
             }),
             wait(Duration::from_millis(500)),
             a.act("nothing goes on", move |t, _| assert_eq!(commits(t), still.get())),
+        ],
+    );
+}
+
+/// What a driver has for each that draws is more than the windows of a plugin take.
+fn a_small_process_has_no_gpu_while_nothing_moves(name: &str) {
+    needs_shared_memory();
+    let v = Kept::default();
+    let frames = |t: &Test| t.server.get().window().map_or(0, |w| w.frames);
+    let before = Rc::new(std::cell::Cell::new(0));
+    let (then, shown_before) = (before.clone(), before.clone());
+    let color = |v: &View, r: f32| {
+        let rect = Rect::new(0.0, 0.0, 400.0, 300.0);
+        let (fill, border_color) = (Paint::Solid(Color::rgba(r, 0.0, 0.0, 1.0)), Color::BLACK);
+        let cmd = RectCmd { rect, radii: [0.0; 4], fill, border: 0.0, border_color, antialias: false };
+        v.list.replace(Rc::new(DisplayList { cmds: vec![Cmd::from(cmd)] }));
+        v.window().request_frame();
+    };
+    run(
+        name,
+        Options::default(),
+        vec![
+            super::input::open(&v, "one"),
+            shown(&v),
+            act(&v, "it is to stay small", move |t, v| {
+                let Some(gpu) = t.platform.client_buffers().unwrap().gpu() else {
+                    super::skip("there is no GPU, which others could draw with as well")
+                };
+                dux_rune::stay_small(Some(gpu.device));
+                color(v, 1.0);
+            }),
+            until(&v, "the GPU goes", |t, _| t.platform.let_gpu_go()),
+            wait(Duration::from_millis(100)),
+            act(&v, "count", move |t, _| then.set(frames(t))),
+            wait(Duration::from_millis(200)),
+            act(&v, "none is open", |_, _| {
+                let files = std::fs::read_dir("/proc/self/fd").unwrap().flatten();
+                let files = files.filter_map(|f| std::fs::read_link(f.path()).ok());
+                let gpus: Vec<_> =
+                    files.filter(|f| f.starts_with("/dev/dri") || f.starts_with("/dev/nvidia")).collect();
+                assert!(gpus.is_empty(), "{gpus:?}");
+            }),
+            act(&v, "something changes", move |t, v| {
+                assert_eq!(frames(t), before.get(), "it was drawn for nothing");
+                color(v, 0.5);
+            }),
+            until(&v, "it is shown", move |t, _| frames(t) > shown_before.get()),
         ],
     );
 }

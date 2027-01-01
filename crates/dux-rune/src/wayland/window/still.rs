@@ -18,11 +18,11 @@ pub(super) const CALM: Duration = Duration::from_secs(1);
 const RESTLESS: Duration = Duration::from_secs(64);
 /// A rest that was worth it.
 const WORTH: Duration = Duration::from_secs(10);
-/// Windows with fewer pixels keep their images.
+/// Windows with fewer pixels keep their images, but for a process that is to stay small.
 const LARGE: u64 = 1 << 19;
 
 fn is_large((width, height): (u32, u32)) -> bool {
-    u64::from(width) * u64::from(height) >= LARGE
+    u64::from(width) * u64::from(height) >= LARGE || crate::small::is_small()
 }
 
 #[derive(Default)]
@@ -148,6 +148,23 @@ impl WlWindow {
         }
         live.kept = Default::default();
         None
+    }
+
+    /// Whether the compositor has all that it is to show until something changes.
+    pub fn needs_no_gpu(&self) -> bool {
+        let live = self.live.borrow();
+        live.as_ref().is_none_or(|live| {
+            let shown = live.on_pixel || matches!(live.still, Still::Shown(..));
+            shown && matches!(live.canvas, Canvas::None) && live.drawn.is_none() && !self.is_due(live)
+        })
+    }
+
+    /// What it shows stays as it is without the GPU that drew it.
+    pub fn outlives_the_gpu(&self, times_lost: u64) {
+        if let Some(live) = self.live.borrow_mut().as_mut() {
+            // The next GPU counts its textures from the start again.
+            (live.made, live.kept) = (times_lost, Default::default());
+        }
     }
 
     pub(super) fn keep_still(&self, frame: &Frame) -> bool {
