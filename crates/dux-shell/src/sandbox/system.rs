@@ -349,10 +349,10 @@ fn happened(o: &Obj, s: &Rc<Session>, event: Event) {
         }
         Event::Confined { landlock } => {
             let text = format!("Worker confined itself, landlock ABI {landlock}");
-            log(o.engine(), SHELL, Level::Debug, &text)
+            log(o.engine(), &SHELL, Level::Debug, &text)
         }
         Event::Ready => o.set(own::READY, true),
-        Event::Log(line) => log(o.engine(), WORKER, Level::Info, &format!("{}: {line}", label(o))),
+        Event::Log(line) => log(o.engine(), &WORKER, Level::Info, &format!("{}: {line}", label(o))),
         Event::Call { call, name, arguments } => called(o, s, call, &name, &arguments),
         Event::Answered { call, error } => answered(o, s, call, error.is_some()),
         Event::Message { name, data } => o.emit(own::MESSAGE, &[name.into(), json::decode(o, &data)]),

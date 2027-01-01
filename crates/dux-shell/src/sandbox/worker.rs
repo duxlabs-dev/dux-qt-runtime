@@ -139,18 +139,18 @@ impl Shell {
                 };
                 if let Err(error) = e.call(&f, &Value::Undefined, &answer) {
                     let text = format!("Error in a SandboxHost.call callback: {error}");
-                    log(e, "quickshell.sandbox.host", Level::Warning, &text)
+                    log(e, &HOST, Level::Warning, &text)
                 }
             }
             Notice::OfProcess { call, report } => self.reported(call, report),
             Notice::CallTarget { target, function, arguments } => {
                 if !ipc::call_with_text(e, &target, &function, &arguments) {
                     let text = format!("IPC call did not fit {target}.{function}");
-                    log(e, "quickshell.sandbox.host", Level::Warning, &text)
+                    log(e, &HOST, Level::Warning, &text)
                 }
             }
             Notice::Closed => {
-                log(e, "quickshell.sandbox.host", Level::Info, "The shell closed the connection, exiting.");
+                log(e, &HOST, Level::Info, "The shell closed the connection, exiting.");
                 e.quit(0)
             }
         }

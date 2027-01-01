@@ -13,6 +13,7 @@ use dux_scene::{
     InputEvent, KeyEvent, Modifiers, Point, WindowRole,
 };
 use dux_services::ipc::{IpcRegistry, IpcValue};
+use dux_services::log::LogConfig;
 use fake::{Fake, Glass};
 use serde_json::{Value as Json, json};
 use std::sync::Arc;
@@ -851,6 +852,27 @@ fn a_worker_opens_no_window_among_the_users_own_without_being_allowed_to() {
     stage.windows(events);
     assert_eq!(stage.glass().len(), 1);
     assert!(stage.told().contains(&"Window(Close { window: Key(1) })".to_owned()));
+}
+
+#[test]
+fn what_a_worker_prints_is_logged_as_the_workers() {
+    #[derive(Clone, Default)]
+    struct Output(Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Output {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let stage = Stage::new(PLAIN);
+    let output = Output::default();
+    let config = LogConfig { color: false, output: Box::new(output.clone()), ..Default::default() };
+    stage.root.engine().provide(Rc::new(Logger::new(&Env::default(), config)));
+    stage.does([Event::Confined { landlock: 6 }, Event::Log("hello".into())]);
+    let text = String::from_utf8(output.0.lock().unwrap().clone()).unwrap();
+    assert_eq!(text, "  INFO quickshell.sandbox.worker: shell.qml: hello\n");
 }
 
 #[test]

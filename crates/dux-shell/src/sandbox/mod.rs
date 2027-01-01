@@ -6,7 +6,9 @@
 //! read right after a call is right at once, and the thread that works for the workers only confirms it.
 use super::*;
 #[cfg(target_os = "linux")]
-use dux_engine::{WeakObj, builtin::Level};
+use dux_engine::{WeakObj, builtin::Level as Said};
+#[cfg(target_os = "linux")]
+use dux_services::log::{Category, Level, Logger};
 
 #[cfg(target_os = "linux")]
 mod input;
@@ -50,16 +52,25 @@ pub fn register(e: &Engine) {
 /// The application id of a worker's windows that the shell shows inside of itself, by their names.
 pub(super) const SURFACE_APP_ID: &str = "dux.sandbox.surface";
 #[cfg(target_os = "linux")]
-const SHELL: &str = "quickshell.sandbox";
+const SHELL: Category = Category::new("quickshell.sandbox", Level::Warning);
 #[cfg(target_os = "linux")]
-const WORKER: &str = "quickshell.sandbox.worker";
+const WORKER: Category = Category::new("quickshell.sandbox.worker", Level::Info);
+/// What a worker says of its own end.
+#[cfg(target_os = "linux")]
+const HOST: Category = Category::new("quickshell.sandbox.host", Level::Warning);
 
 #[cfg(target_os = "linux")]
-fn log(e: &Engine, category: &str, level: Level, text: &str) {
-    match e.provided::<dux_engine::console::Logger>() {
-        Some(logger) => (logger.0)(category, level, text),
-        None => e.log(level, text),
+fn log(e: &Engine, category: &Category, level: Level, text: &str) {
+    if let Some(logger) = e.provided::<Logger>() {
+        return logger.log(category, level, text);
     }
+    let level = match level {
+        Level::Debug => Said::Debug,
+        Level::Info => Said::Info,
+        Level::Warning => Said::Warning,
+        Level::Critical | Level::Fatal => Said::Error,
+    };
+    e.console_log(category.name, level, text)
 }
 
 #[cfg(target_os = "linux")]

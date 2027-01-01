@@ -297,7 +297,7 @@ fn made_for(s: &Session, o: &Obj, w: &Window, made: Result<Obj, String>) -> Opti
             Some(window)
         }
         Err(why) => {
-            log(o.engine(), SHELL, Level::Warning, &format!("Could not open a window for a worker: {why}"));
+            log(o.engine(), &SHELL, Level::Warning, &format!("Could not open a window for a worker: {why}"));
             None
         }
     }
@@ -439,7 +439,7 @@ pub(super) fn add_mark(s: &Session, window: &Obj) {
         }
         Err(why) => {
             let text = format!("Could not put the mark on a worker's window: {why}");
-            log(window.engine(), SHELL, Level::Warning, &text)
+            log(window.engine(), &SHELL, Level::Warning, &text)
         }
     }
 }

@@ -58,7 +58,7 @@ fn open(o: &Obj, s: &Rc<Session>, parent: &Window, w: &Rc<Window>) {
     let window = match made {
         Ok(window) => window,
         Err(why) => {
-            log(o.engine(), SHELL, Level::Warning, &format!("Could not open a popup for a worker: {why}"));
+            log(o.engine(), &SHELL, Level::Warning, &format!("Could not open a popup for a worker: {why}"));
             return s.dismiss(w);
         }
     };

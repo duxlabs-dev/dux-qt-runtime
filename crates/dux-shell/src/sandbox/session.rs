@@ -470,7 +470,7 @@ impl Session {
             }
             ClientTold::Refused(why) => {
                 let Some(o) = self.owner() else { return };
-                log(o.engine(), SHELL, Level::Warning, &format!("Could not show what a worker drew: {why}"));
+                log(o.engine(), &SHELL, Level::Warning, &format!("Could not show what a worker drew: {why}"));
                 self.order(Order::Refused { reason: "the renderer refused a buffer".into() });
             }
         }

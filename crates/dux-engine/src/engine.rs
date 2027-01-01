@@ -1244,7 +1244,8 @@ impl Engine {
         }
     }
 
-    pub(crate) fn console_log(&self, category: &str, level: builtin::Level, text: &str) {
+    /// Logs under a category, if what takes the log knows of those.
+    pub fn console_log(&self, category: &str, level: builtin::Level, text: &str) {
         if let Some(log) = self.provided::<crate::console::Logger>() {
             (log.0)(category, level, text)
         } else if self.0.log.borrow().is_some() {
