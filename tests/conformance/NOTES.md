@@ -276,6 +276,14 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
 - An item that leaves its parent in its own `onVisibleChanged`, when it was
   hidden, stays counted by a binding on the old parent's `visibleChildren`.
   We tell that parent.
+- A `Repeater` that makes or removes several rows tells of its parent's `visibleChildren` once, after all of them
+  ([visible_children_move](quick/visible_children_move.qml)). Qt tells of each, so a binding that looks through all rows
+  runs once more in every row for each of them. Until then, such as in a row's `Component.onCompleted`, a binding on
+  `visibleChildren` has the value from before.
+- A row that comes in between is told of when it is in its place. Qt tells while it is still the last child and not
+  again, so a binding that looks for the last row finds the wrong one, or none. Neither tells of rows that the model moves.
+- An item that is given a hidden parent, or that a handler hides or moves on meanwhile, is counted right by bindings on
+  both parents' `visibleChildren`. Qt can keep counting it in the old one or twice in the new one.
 
 ## Layouts
 

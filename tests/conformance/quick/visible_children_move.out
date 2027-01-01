@@ -1,0 +1,44 @@
+left shows a
+left shows ac
+-- move
+left shows a
+right shows c
+a c
+-- move one that is hidden
+a c
+-- to a hidden parent
+left shows 
+ c
+-- back
+left shows a
+a c
+-- out
+left shows 
+ c
+-- in
+left shows a
+a c
+-- to where nobody listens
+left shows 
+ c
+-- back
+left shows a
+a c
+-- a list
+right shows 
+left shows 
+right shows a
+ a
+hidden on the way out e
+-- made
+left shows n
+n a
+rows 4 ...L
+one more 5 ....L
+two gone 3 .L.
+others 3 .L
+none 1 
+left shows 
+-- destroyed
+right shows 
+ 

@@ -273,6 +273,16 @@ enum Shown {
     WithChildren,
 }
 
+/// Whether an item gains or loses many children at once, for [`together`].
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Many {
+    #[default]
+    No,
+    Yes,
+    /// And `visibleChildren` has changed by now.
+    Changed,
+}
+
 pub struct ItemState {
     // Non-owning edge for native tree walks. The parent slot retains the object.
     visual_parent: RefCell<WeakObj>,
@@ -294,6 +304,7 @@ pub struct ItemState {
     /// `show` is writing `visible`, which went through the filter already.
     showing: Cell<bool>,
     shown: Cell<Shown>,
+    many: Cell<Many>,
     watchers: RefCell<SmallVec<[(u64, Watch); 1]>>,
     /// Low bit for this item, then the number of children with pending polish.
     pub(crate) unpolished: Cell<u32>,
@@ -418,6 +429,7 @@ impl Default for ItemState {
             joined: Cell::default(),
             showing: Cell::default(),
             shown: Cell::default(),
+            many: Cell::default(),
             watchers: RefCell::default(),
             unpolished: Cell::default(),
             pending_anchors: Cell::default(),
@@ -1380,6 +1392,32 @@ fn show(o: &Obj, s: &ItemState, on: bool) -> bool {
     shown != Shown::Asked
 }
 
+/// Tells that an item shows other children than before.
+#[inline]
+fn tell_visible_children(p: &Obj) {
+    if !p.may_be_heard(item::VISIBLE_CHILDREN) {
+        return;
+    }
+    let many = &state(p).many;
+    if many.get() == Many::No {
+        p.announce(item::VISIBLE_CHILDREN);
+    } else {
+        many.set(Many::Changed);
+    }
+}
+
+/// Runs `f`, which changes the children of `p` more than once. Its `visibleChildren` is told of after that, where Qt
+/// tells of each: every row may look through all the others then, and finds them in their places.
+pub(crate) fn together(p: Option<&Obj>, f: impl FnOnce()) {
+    let Some(p) = p.filter(|p| state(p).many.get() == Many::No) else { return f() };
+    let many = &state(p).many;
+    many.set(Many::Yes);
+    f();
+    if many.replace(Many::No) == Many::Changed {
+        p.announce(item::VISIBLE_CHILDREN);
+    }
+}
+
 /// Takes an item that is about to end out of its parent, while its handlers still run.
 pub(crate) fn take_out(o: &Obj) {
     let leaving = &state(o).leaving;
@@ -1670,14 +1708,12 @@ impl dux_engine::Native for ItemState {
                         return Some(Value::Bool(on));
                     }
                     self.showing.set(true);
-                    if show(o, self, on) {
-                        if let Some(p) = &parent {
-                            p.announce(item::VISIBLE_CHILDREN);
-                        }
-                        // A handler can have moved it, which tells nobody of an item that stays visible.
-                        if let Some(p) = self.parent().filter(|p| parent.as_ref() != Some(p) && o.stored_flag(slot)) {
-                            p.announce(item::VISIBLE_CHILDREN);
-                        }
+                    if show(o, self, on)
+                        && let Some(p) = &parent
+                        // Who heard of it may have moved it already, which told them if it was visible.
+                        && (!o.stored_flag(slot) || self.parent().as_ref() == Some(p))
+                    {
+                        tell_visible_children(p);
                     }
                     return None;
                 }
@@ -1785,7 +1821,7 @@ impl dux_engine::Native for ItemState {
                         o.announce(item::VISIBLE_CHILDREN);
                     }
                     if let Some(p) = self.parent() {
-                        p.announce(item::VISIBLE_CHILDREN);
+                        tell_visible_children(&p);
                     }
                 }
             }
@@ -1845,13 +1881,20 @@ impl dux_engine::Native for ItemState {
                 // Moving this branch doesn't invalidate the notification
                 // history of unrelated branches in the same frame.
                 self.notified.set(0);
-                self.joined.set(false);
+                // Handlers may hide the item or move it on, each time from here on. Each parent is told by who gave it the
+                // item or took it.
+                let was_in = self.joined.replace(false);
                 if let Some(p) = old.as_object() {
+                    let was_shown = was_in && p.may_be_heard(item::VISIBLE_CHILDREN) && o.stored_flag(item::VISIBLE);
                     edit_children(&p, |c| c.remove(o));
                     update_children_box(&p, Some(o));
+                    if was_shown {
+                        tell_visible_children(&p);
+                    }
                 }
                 // Its window comes first: who hears that it is visible may ask for it.
                 let entered = scene::reparented(o, old.as_object().as_ref());
+                let mut joined = None;
                 if let Some(p) = self.parent() {
                     if matches!(old, Value::Object(_)) {
                         hide_with_row(o, &p);
@@ -1860,13 +1903,10 @@ impl dux_engine::Native for ItemState {
                     if !self.joined.replace(true) {
                         edit_children(&p, |c| c.push(o.clone()));
                         update_children_box(&p, Some(o));
+                        joined = Some(p);
                     }
                 }
-                if settle_visible(o)
-                    && let Some(p) = self.parent()
-                {
-                    p.announce(item::VISIBLE_CHILDREN);
-                }
+                let settled = settle_visible(o);
                 settle_enabled(o);
                 if o.is_complete() {
                     crate::attached::reparented(o, old.as_object())
@@ -1881,6 +1921,14 @@ impl dux_engine::Native for ItemState {
                     crate::palette::surroundings_changed(o);
                 }
                 self.tell(o, Change::Parent);
+                // Until it was settled, one that is hidden here could be counted.
+                if let Some(p) = joined
+                    && p.may_be_heard(item::VISIBLE_CHILDREN)
+                    && (settled || o.stored_flag(item::VISIBLE))
+                    && self.parent().as_ref() == Some(&p)
+                {
+                    tell_visible_children(&p);
+                }
                 crate::animator::attached(o.engine());
             }
             _ => {}
@@ -2487,4 +2535,39 @@ Item {
     }",
     );
     assert_eq!(o.get_named("seen").unwrap().to_string(), "1");
+}
+
+// Nor these. A row that Qt puts in between never hears that it isn't the last any more, or still believes it. And who
+// hides an item or moves it on in a handler leaves Qt's parents with a wrong count, or has them told twice.
+#[test]
+fn visible_children_are_told_of_when_they_are_in_their_places() {
+    let o = crate::fixture::create(
+        "import QtQuick
+Item {
+        property string seen
+        function look(what) { seen += what + \"; \" }
+        Item { id: column
+            function last() { for (let i = visibleChildren.length - 1; i >= 0; i--) if (visibleChildren[i].name) return visibleChildren[i].name }
+            Repeater { model: ListModel { id: list } Item { required property string name; property string last: column.last() } }
+        }
+        function lasts() { return Array.from(column.children, c => c.last ?? \"\").join(\"\") }
+
+        component Told: Item { property int told: 0; property Item next; onVisibleChildrenChanged: told++ }
+        Item { id: dark; visible: false; property string both: children.length + \"/\" + visibleChildren.length }
+        Told { id: a; onChildrenChanged: if (next) { const i = next; next = null; i.parent = c } Item { id: x; property bool go; onVisibleChanged: if (go) { go = false; parent = b } } }
+        Told { id: b } Told { id: c }
+
+        Component.onCompleted: {
+            list.append([{ name: \"p\" }, { name: \"q\" }])
+            list.insert(0, { name: \"r\" }); list.insert(2, { name: \"s\" })
+            look(lasts())
+            x.parent = dark; look(dark.both)
+            x.parent = a; a.told = 0
+            a.next = x; x.parent = b; look([a.told, b.told, c.told])
+            x.visible = false; x.parent = a; a.told = b.told = 0
+            x.go = true; x.visible = true; look([a.told, b.told])
+        }
+    }",
+    );
+    assert_eq!(o.get_named("seen").unwrap().to_string(), "qqqq; 1/0; 1,0,1; 1,1; ");
 }

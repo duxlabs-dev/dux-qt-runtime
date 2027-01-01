@@ -8,7 +8,7 @@ use dux_engine::models::access::{Access, Shared};
 use dux_engine::models::delegates::{Delegates, Event, Instances, Listener, ModelSource};
 use dux_engine::{Engine, Mode, Native, Obj, Slot, Value, class};
 
-use crate::item::{self, ITEM, is_item, parent_item, place, set_parent_item};
+use crate::item::{self, ITEM, is_item, parent_item, place, set_parent_item, together};
 
 class! {
     pub REPEATER "Repeater": ITEM, mod repeater {
@@ -119,24 +119,31 @@ impl State {
             let after = if before.is_none() { all[at + 1..].iter().flatten().next().cloned() } else { None };
             (before, after)
         };
-        set_parent_item(i, parent_item(o).as_ref());
-        match before {
-            Some(b) => place(i, &b, true),
-            None => place(i, after.as_ref().unwrap_or(o), false),
-        }
+        let p = parent_item(o);
+        // Who listens hears of it when it is in its place.
+        let listened = p.as_ref().filter(|p| p.may_be_heard(item::item::VISIBLE_CHILDREN));
+        together(listened, || {
+            set_parent_item(i, p.as_ref());
+            match before {
+                Some(b) => place(i, &b, true),
+                None => place(i, after.as_ref().unwrap_or(o), false),
+            }
+        });
     }
 
     fn fill(&self, o: &Obj, from: usize, count: usize) {
-        for i in from..from + count {
-            if let Some(item) = self.source().object(i, Mode::Nested) {
-                // One that existed before isn't told of again.
-                if self.items.borrow().get(i).is_some_and(Option::is_none) {
-                    self.take(o, i, item);
-                } else {
-                    self.source().release(&item, false);
+        together(parent_item(o).filter(|_| count > 1).as_ref(), || {
+            for i in from..from + count {
+                if let Some(item) = self.source().object(i, Mode::Nested) {
+                    // One that existed before isn't told of again.
+                    if self.items.borrow().get(i).is_some_and(Option::is_none) {
+                        self.take(o, i, item);
+                    } else {
+                        self.source().release(&item, false);
+                    }
                 }
             }
-        }
+        });
     }
 
     fn clear(&self, o: &Obj) {
@@ -150,9 +157,12 @@ impl State {
             }
         }
         // They leave from the front, which a `StackLayout` shows.
-        for i in all.iter().flatten().filter(|i| !i.is_destroyed()) {
-            set_parent_item(i, None)
-        }
+        let p = all.iter().flatten().find_map(parent_item);
+        together(p.as_ref(), || {
+            for i in all.iter().flatten().filter(|i| !i.is_destroyed()) {
+                set_parent_item(i, None)
+            }
+        });
         self.items.borrow_mut().clear();
     }
 
@@ -210,16 +220,19 @@ impl State {
     }
 
     fn remove(&self, o: &Obj, at: usize, count: usize) {
-        for _ in 0..count {
-            let gone = {
-                let mut all = self.items.borrow_mut();
-                if at < all.len() { all.remove(at) } else { None }
-            };
-            o.emit(repeater::REMOVED, &[Value::from(at), Value::object(gone.clone())]);
-            if let Some(i) = gone {
-                self.let_go(&i);
+        let p = self.items.borrow().get(at).and_then(|i| parent_item(i.as_ref()?));
+        together(p.as_ref(), || {
+            for _ in 0..count {
+                let gone = {
+                    let mut all = self.items.borrow_mut();
+                    if at < all.len() { all.remove(at) } else { None }
+                };
+                o.emit(repeater::REMOVED, &[Value::from(at), Value::object(gone.clone())]);
+                if let Some(i) = gone {
+                    self.let_go(&i);
+                }
             }
-        }
+        });
     }
 
     fn move_items(&self, from: usize, to: usize, count: usize) {
