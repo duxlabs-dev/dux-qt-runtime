@@ -159,11 +159,11 @@ fn shows_pixels_of_another_process(name: &str) {
     );
 }
 
-fn picture(t: &Test, opaque: bool, [r, g, b, a]: [f64; 4]) -> (u32, Arc<dyn ClientDmabuf>) {
+fn picture(t: &Test, [r, g, b, a]: [f64; 4]) -> (u32, Arc<dyn ClientDmabuf>) {
     if t.platform.client_buffers().unwrap().gpu().is_none() {
         super::skip("there is no GPU, which others could draw with as well")
     }
-    let format = if opaque { DRM_FORMAT_XRGB8888 } else { DRM_FORMAT_ARGB8888 };
+    let format = DRM_FORMAT_ARGB8888;
     let clear = Color::rgba(r as f32, g as f32, b as f32, a as f32);
     let frame = Frame { list: Rc::default(), size: Size::new(SIZE.0.into(), SIZE.1.into()), clear };
     (format, t.platform.client_picture(&frame, format, None).expect("a layout").expect("memory to share"))
@@ -232,12 +232,12 @@ fn shows_the_gpu_memory_of_another_process(name: &str) {
         vec![
             a.open(&v, "one"),
             shown(&v),
-            a.act("half red", |t, a| a.memory(1, picture(t, false, [1.0, 0.0, 0.0, 0.5]))),
+            a.act("half red", |t, a| a.memory(1, picture(t, [1.0, 0.0, 0.0, 0.5]))),
             a.tells("it was shown", &[1]),
             a.act("it draws", |t, a| assert_eq!(a.looks(t), [[128, 0, 0, 128]; 2])),
             // What it has in place of alpha says nothing.
             a.act("without alpha", |t, a| {
-                a.memory(2, (DRM_FORMAT_XRGB8888, picture(t, false, [0.0, 0.0, 1.0, 0.5]).1));
+                a.memory(2, (DRM_FORMAT_XRGB8888, picture(t, [0.0, 0.0, 1.0, 0.5]).1));
             }),
             a.tells("it was shown", &[1, 2]),
             a.act("it covers what is behind", |t, a| assert_eq!(a.looks(t), [[0, 0, 128, 255]; 2])),
@@ -264,12 +264,12 @@ fn gives_every_picture_back(name: &str) {
             a.open(&v, "one"),
             shown(&v),
             a.act("a picture", move |t, a| {
-                let p = picture(t, false, RED);
+                let p = picture(t, RED);
                 a.memory(1, p.clone());
                 first.replace(Some(p));
             }),
             a.tells("it was shown", &[1]),
-            a.act("another", |t, a| a.memory(2, picture(t, false, BLUE))),
+            a.act("another", |t, a| a.memory(2, picture(t, BLUE))),
             a.has_back(1),
             a.tells("it was shown", &[1, 2]),
             a.act("the first again", move |_, a| a.memory(3, again.borrow().clone().unwrap())),
@@ -277,25 +277,25 @@ fn gives_every_picture_back(name: &str) {
             a.tells("it was shown", &[1, 2, 3]),
             act(&v, "nobody looks", |_, v| v.window().hide()),
             a.act("two that are never drawn", |t, a| {
-                a.memory(4, picture(t, false, BLUE));
-                a.memory(5, picture(t, false, RED));
+                a.memory(4, picture(t, BLUE));
+                a.memory(5, picture(t, RED));
             }),
             a.has_back(3),
             a.act("nothing any more", |_, a| a.surface().show(None)),
             a.has_back(5),
             act(&v, "look again", |_, v| v.window().show()),
-            a.act("one more", |t, a| a.memory(6, picture(t, false, BLUE))),
+            a.act("one more", |t, a| a.memory(6, picture(t, BLUE))),
             a.tells("it was shown", &[1, 2, 3, 6]),
             // While another process still shows something.
             other.act("another process", move |t, o| {
                 let buffers = t.platform.client_buffers().unwrap();
                 o.surface.replace(Some(buffers.surface(o.told.sink())));
-                o.memory(1, picture(t, false, RED));
+                o.memory(1, picture(t, RED));
                 _ = o.looks(t);
             }),
             a.act("nothing any more", |_, a| a.surface().show(None)),
             a.has_back(6),
-            a.act("one more", |t, a| a.memory(7, picture(t, false, BLUE))),
+            a.act("one more", |t, a| a.memory(7, picture(t, BLUE))),
             a.tells("it was shown", &[1, 2, 3, 6, 7]),
             a.act("the GPU is lost", |t, _| t.platform.lose_gpu()),
             wait(Duration::from_millis(300)),
@@ -345,13 +345,13 @@ fn refuses_what_it_cannot_draw(name: &str) {
     let steps = vec![
         a.open(&v, "one"),
         shown(&v),
-        a.act("red", |t, a| a.memory(1, picture(t, false, RED))),
+        a.act("red", |t, a| a.memory(1, picture(t, RED))),
         a.tells("it was shown", &[1]),
         a.act("a layout nobody has", move |_, a| a.memory(2, fake(0x77))),
         refused(1),
         a.act("no memory of the GPU", move |_, a| a.memory(3, fake(0))),
         refused(2),
-        a.act("an unknown format", |t, a| a.memory(4, (0x3231_564e, picture(t, false, BLUE).1))),
+        a.act("an unknown format", |t, a| a.memory(4, (0x3231_564e, picture(t, BLUE).1))),
         refused(3),
     ];
     run(name, Options::default(), steps);
