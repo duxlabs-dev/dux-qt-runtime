@@ -4,6 +4,7 @@
 #include <qcontainerfwd.h>
 #include <qhash.h>
 #include <qjsengine.h>
+#include <qjsvalue.h>
 #include <qlist.h>
 #include <qobject.h>
 #include <qqmlengine.h>
@@ -249,6 +250,13 @@ public:
 	///
 	/// This function is equivalent to @@Quickshell.Io.Process.startDetached().
 	Q_INVOKABLE static void execDetached(const qs::io::process::ProcessContext& context);
+	/// Requests an xdg-activation token from the most recent input event, for an application that
+	/// is launched or contacted without @@execDetached(). The compositor can focus its window if
+	/// the application activates it with the token.
+	///
+	/// `callback` runs once with the token. If none can be requested it runs immediately with an
+	/// empty string.
+	Q_INVOKABLE void requestActivationToken(const QJSValue& callback);
 
 	/// Returns a string usable for a @@QtQuick.Image.source for a given system icon.
 	///

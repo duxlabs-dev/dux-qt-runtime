@@ -8,12 +8,18 @@
 #include <qguiapplication.h>
 #include <qicon.h>
 #include <qjsengine.h>
+#include <qjsvalue.h>
 #include <qlist.h>
 #include <qlogging.h>
+#include <qnamespace.h>
 #include <qobject.h>
+#include <qobjectdefs.h>
+#include <qpointer.h>
 #include <qprocess.h>
+#include <qqml.h>
 #include <qqmlcontext.h>
 #include <qqmlengine.h>
+#include <qqmlinfo.h>
 #include <qqmllist.h>
 #include <qscreen.h>
 #include <qtenvironmentvariables.h>
@@ -393,6 +399,33 @@ void QuickshellGlobal::execDetached(const qs::io::process::ProcessContext& conte
 #endif
 
 	spawnDetached(context);
+}
+
+void QuickshellGlobal::requestActivationToken(const QJSValue& callback) {
+	if (!callback.isCallable()) {
+		qmlEngine(this)->throwError(
+		    QJSValue::TypeError,
+		    "requestActivationToken: argument must be a function"
+		);
+		return;
+	}
+
+	const auto run = [this, callback](const QString& token) {
+		const auto result = callback.call({token});
+		if (result.isError()) qmlWarning(this) << result.toString();
+	};
+
+#ifdef QS_WAYLAND
+	// queued so that scripts never run inside wayland event dispatch
+	const auto runLater = [self = QPointer(this), run](const QString& token) {
+		if (!self) return;
+		QMetaObject::invokeMethod(self, [run, token] { run(token); }, Qt::QueuedConnection);
+	};
+
+	if (qs::wayland::activation::requestActivationToken(runLater)) return;
+#endif
+
+	run({});
 }
 
 QString QuickshellGlobal::iconPath(const QString& icon) {
