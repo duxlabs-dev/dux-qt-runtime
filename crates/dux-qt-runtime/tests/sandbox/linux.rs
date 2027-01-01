@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use dux_qt_runtime::App;
 use dux_sandbox::host::{Event, Order, SpawnOptions, Start, Worker};
 use dux_sandbox::launch::{LaunchRequest, WORKER_ARGUMENT, unavailable};
+use dux_sandbox::program::RUNTIME_FILE;
 use dux_sandbox::window::{Frame, Memory, WindowEvent, WindowOrder};
 use serde_json::{Value, json};
 
@@ -262,8 +263,10 @@ unshare -U true 2>/dev/null && echo namespaces
 env | grep -i 'secret\|dbus\|session'
 echo done
 "#;
-    let program = std::env::current_exe().unwrap();
-    let script = script.replace("$PROGRAM", program.to_str().unwrap());
+    // One of the system's is where it always is.
+    let program = std::env::current_exe().unwrap().display().to_string().replace('\'', r"'\''");
+    let program = format!("$(test -e {RUNTIME_FILE} && echo {RUNTIME_FILE} || echo '{program}')");
+    let script = script.replace("$PROGRAM", &program);
     let mut plugin = Plugin::running(&script, |at, request| {
         fs::create_dir(at.join("shared")).unwrap();
         fs::write(at.join("given"), "given").unwrap();

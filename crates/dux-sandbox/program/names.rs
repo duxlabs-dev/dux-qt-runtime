@@ -3,6 +3,9 @@
 
 /// The program's path in the sandbox, and so the name of a worker's process.
 pub const WORKER_PROGRAM: &str = "/dux-qt-worker";
+/// Where the runtime is in the sandbox, unless it is one of the system's. Not where the host has it, which can be below
+/// the worker's home: there the worker could have put something else in its place.
+pub const RUNTIME_FILE: &str = "/dux-qt-runtime";
 /// What the runtime is, before its path: a library to open, or a program to become.
 pub const RUNTIME_LIBRARY: &str = "library";
 pub const RUNTIME_PROGRAM: &str = "program";

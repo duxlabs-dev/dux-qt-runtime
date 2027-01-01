@@ -7,6 +7,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::hash::{DefaultHasher, Hasher};
 use std::io::Read;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -19,7 +20,8 @@ use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
 use super::{LaunchRequest, MAX_TASKS, Mount, SYSTEM_DIRS, WORKER_ARGUMENT};
 use crate::program::{
-    HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, Runtime, WORKER_PROGRAM, runtime,
+    HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, RUNTIME_FILE, Runtime, WORKER_PROGRAM,
+    runtime,
 };
 use crate::spawn::{CONTROL, PROGRAM, WAYLAND};
 
@@ -33,6 +35,7 @@ const SHM_SIZE: &str = "16777216";
 /// How long a probe may take.
 const PROBE: Duration = Duration::from_secs(5);
 
+const LIBRARIES: &str = "LD_LIBRARY_PATH";
 /// Of the shell's environment, what a worker gets. It starts from an empty one otherwise: no session bus, no compositor,
 /// no tokens, and not the variable that makes a process a helper of QtMultimedia instead of a worker.
 const VARIABLES: [&str; 39] = [
@@ -49,7 +52,7 @@ const VARIABLES: [&str; 39] = [
     "LC_MEASUREMENT",
     "TZ",
     "NO_COLOR",
-    "LD_LIBRARY_PATH",
+    LIBRARIES,
     "QML_IMPORT_PATH",
     "QML2_IMPORT_PATH",
     "NIXPKGS_QT6_QML_IMPORT_PATH",
@@ -658,6 +661,9 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
             mounts.read(Path::new("/etc").join(name));
         }
     }
+    // A runtime of the system's stays where it is, as it can need libraries that are beside it.
+    let is_the_systems = mounts.covers(&host.runtime.path)
+        && !write_paths.iter().chain([&home]).any(|path| host.runtime.path.starts_with(path));
     // The zone's name is read from where the link points.
     match fs::read_link("/etc/localtime") {
         Ok(target) => all.add([&"--symlink", &target, &"/etc/localtime"]),
@@ -684,7 +690,6 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     if let Some(path) = std::env::var_os("FONTCONFIG_FILE").map(PathBuf::from).filter(|p| is_clean(p) && p.is_file()) {
         mounts.read(path);
     }
-    mounts.read(&host.runtime.path);
 
     // None of these was asked for, so one the worker may have replaced is left out. One in a path it can write is there
     // already, and must not become executable.
@@ -730,6 +735,11 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
 
     all.add([&"--perms", &"0755", &"--ro-bind-data", &PROGRAM.to_string(), &WORKER_PROGRAM]);
     plan.read_paths.push(WORKER_PROGRAM.into());
+    let its_file = if is_the_systems { &host.runtime.path } else { Path::new(RUNTIME_FILE) };
+    if !is_the_systems {
+        all.add([&"--ro-bind", &host.runtime.path, &its_file]);
+        plan.read_paths.push(its_file.into());
+    }
     let host_programs = if request.host_processes { stand_ins(&request.host_programs, &mounts) } else { Vec::new() };
     let has_stand_ins = !host_programs.is_empty();
     all.0.extend(host_programs);
@@ -744,10 +754,12 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     let shared: Vec<_> = write_paths.iter().chain(request.home.as_ref().map(|_| &home)).collect();
     let holds_shared = |path: &PathBuf| shared.iter().any(|other| other.starts_with(path));
     plan.fifo_paths = writable.iter().filter(|path| !holds_shared(path)).cloned().collect();
-    plan.write_paths = writable;
 
     all.add([&"--clearenv"]);
-    let own = |name: &&'static str| std::env::var_os(name).map(|value| (*name, value));
+    let own = |name: &&'static str| {
+        let value = std::env::var_os(name)?;
+        Some((*name, if *name == LIBRARIES { libraries(&value, &writable) } else { value }))
+    };
     for (name, value) in VARIABLES.iter().filter_map(own) {
         all.variable(name, value);
     }
@@ -783,7 +795,7 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
         }
         all.variable("LP_NUM_THREADS", "1");
     }
-    all.add([&"--", &WORKER_PROGRAM, &host.runtime.kind, &host.runtime.path]);
+    all.add([&"--", &WORKER_PROGRAM, &host.runtime.kind, &its_file]);
     all.add([&WORKER_ARGUMENT, &CONTROL.to_string(), &WAYLAND.to_string()]);
 
     // Bubblewrap stays in the sandbox as process 1, and what it was started with can be read there from /proc.
@@ -805,7 +817,21 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     before.add([&"-i", &host.bubblewrap]);
     plan.arguments = before.0;
     plan.arguments.append(&mut all.0);
+    plan.write_paths = writable;
     Ok(plan)
+}
+
+/// Where else a worker looks for libraries, as far as it can't put one there: they are loaded before it confines itself.
+fn libraries(value: &OsStr, writable: &[PathBuf]) -> OsString {
+    let is_writable = |dir: &Path| writable.iter().any(|path| dir.starts_with(path));
+    let safe = |dir: &[u8]| {
+        let dir: PathBuf = Path::new(OsStr::from_bytes(dir)).components().collect();
+        let real = dir.canonicalize().ok().filter(|real| dir.is_absolute() && !is_writable(real))?;
+        // By way of a link that the worker can change, it is named by where that leads now.
+        Some(if is_writable(&dir) || leads_through_link_in(writable, &dir) { real } else { dir })
+    };
+    let kept: Vec<_> = value.as_bytes().split(|byte| b":;".contains(byte)).filter_map(safe).collect();
+    kept.iter().map(|dir| dir.as_os_str()).collect::<Vec<_>>().join(OsStr::new(":"))
 }
 
 #[cfg(test)]
@@ -913,6 +939,39 @@ mod tests {
         // What is made in it is there for the host as well, which a named pipe could hold up.
         assert!(plan.fifo_paths.iter().any(|path| path == Path::new("/dev/shm")));
         assert!(!plan.fifo_paths.contains(outer));
+    }
+
+    #[test]
+    fn what_starts_before_a_worker_is_confined_is_nowhere_it_can_write() {
+        let setting = Setting::new("start");
+        let Setting { base, outer, inner } = &setting;
+        let started = |path: &Path| {
+            let (bubblewrap, env) = ("/usr/bin/bwrap".into(), "/usr/bin/env".into());
+            let host = Host { bubblewrap, env, runtime: Runtime { kind: "program", path: path.into() } };
+            let entry = base.join("plugin/shell.qml");
+            let request = LaunchRequest { entry, home: Some(outer.clone()), ..LaunchRequest::default() };
+            let plan = plan_on(&host, None, &request, None).unwrap();
+            let at = plan.arguments.iter().rposition(|argument| argument == WORKER_PROGRAM).unwrap();
+            let is_mounted = place(&plan, ["--ro-bind".as_ref(), path.as_ref(), RUNTIME_FILE.as_ref()]).is_some();
+            (PathBuf::from(&plan.arguments[at + 2]), is_mounted)
+        };
+        let users = base.join("runtime");
+        fs::write(&users, "").unwrap();
+        assert_eq!(started(&users), (RUNTIME_FILE.into(), true));
+        // Libraries beside it are found there.
+        let systems = Path::new("/usr/bin/env");
+        assert_eq!(started(systems), (systems.into(), false));
+
+        let other = base.join("other");
+        let [to_own, to_other, own_to_other] = [base.join("to-own"), base.join("to-other"), inner.join("link")];
+        for (to, link) in [(inner, &to_own), (&other, &to_other), (&other, &own_to_other)] {
+            symlink(to, link).unwrap();
+        }
+        let [own, other, to_own, to_other, own_to_other] =
+            [inner, &other, &to_own, &to_other, &own_to_other].map(|path| path.to_str().unwrap());
+        let given = format!("{own}:{other}/;{to_own}:relative::{other}/missing:{to_other}:{own_to_other}");
+        let kept = format!("{other}:{to_other}:{other}");
+        assert_eq!(libraries(given.as_ref(), std::slice::from_ref(outer)), *kept);
     }
 
     #[test]
