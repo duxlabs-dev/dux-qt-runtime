@@ -118,7 +118,7 @@ Scope {
         };
         let (wake, woken) = mpsc::channel();
         let wake = Mutex::new(wake);
-        let wake = Arc::new(move || drop(wake.lock().unwrap().send(())));
+        let wake = Arc::new(move || _ = wake.lock().unwrap().send(()));
         let worker = Some(Worker::start(start, wake).unwrap());
         Self { dir, worker, woken, events: Vec::new() }
     }
@@ -127,7 +127,7 @@ Scope {
         self.worker.as_ref().unwrap().order(order);
     }
 
-    /// Waits for something it does.
+    /// Waits for something it does. What else it did is left for the next time.
     fn until<T>(&mut self, mut found: impl FnMut(&Event) -> Option<T>) -> T {
         let end = Instant::now() + LONG;
         let mut looked = 0;
@@ -135,7 +135,7 @@ Scope {
             while let Some(event) = self.events.get(looked) {
                 looked += 1;
                 if let Some(result) = found(event) {
-                    self.events.drain(..looked);
+                    self.events.remove(looked - 1);
                     return result;
                 }
                 assert!(!matches!(event, Event::Ended { .. }), "it ended: {:#?}", self.events);
@@ -168,7 +168,7 @@ Scope {
         let mut lines = Vec::new();
         self.until(|event| {
             let Event::Log(line) = event else { return None };
-            let line = line.rsplit_once(": ").map_or(line.as_str(), |(_, line)| line);
+            let (_, line) = line.split_once("qml: ")?;
             lines.push(line.to_owned());
             (line == "done").then_some(())
         });
@@ -184,8 +184,8 @@ fn exchange() {
     let mut plugin = Plugin::start("import Quickshell\nScope {}", "", |_, _| {});
     // Before it runs, so this waits for it.
     plugin.order(Order::Send { name: "early".into(), data: json!([1, "two"]) });
-    plugin.ready();
     assert_eq!(plugin.message("early"), json!([1, "two"]));
+    plugin.ready();
     plugin.order(Order::Context(json!({ "theme": "light" })));
     for (result, answer) in
         [(Ok(json!({ "fine": true })), json!({ "fine": true })), (Err("no".into()), json!("refused: no"))]
@@ -212,6 +212,10 @@ cat "$base/secret" 2>/dev/null
 cat "$base/given" && echo
 echo x > "$at/new" 2>/dev/null && echo wrote to itself
 echo written > "$base/shared/new" && echo wrote where it may
+cp /usr/bin/true "$base/shared/own" && "$base/shared/own" 2>/dev/null && echo runs what it wrote
+mkfifo "$base/shared/pipe" 2>/dev/null && echo made a pipe where the shell looks
+mkfifo /tmp/pipe && echo made a pipe of its own
+ls / 2>/dev/null
 ln -s "$base/secret" "$base/shared/link"; cat "$base/shared/link" 2>/dev/null
 ls /home /root "$HOME" 2>/dev/null | grep -v '^$' | grep -v :
 ls /proc | grep -c '^[0-9]' | { read count; test "$count" -lt 12 || echo "sees $count processes"; }
@@ -228,7 +232,10 @@ echo done
         request.read_paths.push(at.join("given"));
         request.write_paths.push(at.join("shared"));
     });
-    assert_eq!(plugin.printed(), ["pair", "own files", "given", "wrote where it may", "done"]);
+    assert_eq!(
+        plugin.printed(),
+        ["pair", "own files", "given", "wrote where it may", "made a pipe of its own", "done"]
+    );
     assert_eq!(fs::read_to_string(plugin.at("shared/new")).unwrap(), "written\n");
 }
 
@@ -284,7 +291,9 @@ fn ends() {
 
 /// All below a process.
 fn children(pid: i32) -> Vec<i32> {
-    let list = fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap_or_default();
-    let direct = list.split_whitespace().filter_map(|pid| pid.parse().ok());
-    direct.flat_map(|pid: i32| std::iter::once(pid).chain(children(pid))).collect()
+    let threads = fs::read_dir(format!("/proc/{pid}/task")).into_iter().flatten().flatten();
+    let lists = threads.filter_map(|thread| fs::read_to_string(thread.path().join("children")).ok());
+    let direct: Vec<i32> =
+        lists.flat_map(|list| list.split(' ').filter_map(|pid| pid.parse().ok()).collect::<Vec<_>>()).collect();
+    direct.into_iter().flat_map(|pid: i32| std::iter::once(pid).chain(children(pid))).collect()
 }

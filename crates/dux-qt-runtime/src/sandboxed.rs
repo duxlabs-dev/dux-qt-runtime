@@ -32,7 +32,7 @@ pub fn run(app: crate::App, arguments: &[String]) -> i32 {
     let code =
         crate::app::launch(LaunchRequest { config_path, debug_port: None, logger, daemon: None }, &env, app.types());
     if code != 0 {
-        // Only the first of these counts.
+        // Unless it has said why.
         failed("The sandboxed config could not start.");
     }
     code

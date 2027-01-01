@@ -598,7 +598,8 @@ impl Session {
                 self.ready = true;
                 self.link.push(Event::Ready, 0);
             }
-            "error" => {
+            // The first says what the others come from.
+            "error" if self.error.is_none() => {
                 if let Value::String(error) = take("message") {
                     self.error = Some(error.chars().take(MAX_LOG_LINE).collect());
                 }
@@ -837,7 +838,7 @@ mod tests {
                 },
             };
             let (wake, woken) = mpsc::sync_channel(1);
-            let link = hub::add(parts, Arc::new(move || drop(wake.try_send(())))).unwrap();
+            let link = hub::add(parts, Arc::new(move || _ = wake.try_send(()))).unwrap();
             let played = Self { link, control: its_control, woken };
             assert_eq!(played.told()["t"], "config");
             played
