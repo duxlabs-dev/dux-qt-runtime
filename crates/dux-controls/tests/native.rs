@@ -79,10 +79,9 @@ fn normalized_scroll_position() {
     let e = engine(
         r#"import QtQuick
  import QtQuick.Controls
- Item {
+ Flickable {
     width:100; height:80
-    property real contentHeight:320
-    property real contentY:0
+    contentHeight:320
     property alias bar: scrollbar
     ScrollBar.vertical: ScrollBar {id:scrollbar}
  }"#,
