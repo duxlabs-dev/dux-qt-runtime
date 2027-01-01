@@ -298,10 +298,22 @@ impl Peer {
         shown
     }
 
-    /// Asks for its first configure, and acknowledges all it was sent.
+    /// Asks for its first configure, which the host leaves the size of to the worker, and acknowledges all it was sent.
     pub fn configured(&mut self, shown: Shown) {
         self.commit(shown.surface);
         self.sync();
+        let window = self.events.iter().rev().find_map(|event| match event {
+            ServerEvent::Window(WindowEvent::Toplevel { window, .. }) => Some(*window),
+            _ => None,
+        });
+        if let Some(window) = window.filter(|_| self.over.is_none()) {
+            self.order(WindowOrder::Resize { window, size: None });
+            self.sync();
+        }
+        self.acknowledge(shown);
+    }
+
+    pub fn acknowledge(&mut self, shown: Shown) {
         for configure in self.take(shown.window, xdg_surface::EVT_CONFIGURE_OPCODE) {
             self.send(shown.window, xdg_surface::REQ_ACK_CONFIGURE_OPCODE, &[U(configure.word(0))]);
         }

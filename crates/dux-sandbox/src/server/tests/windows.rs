@@ -52,17 +52,27 @@ fn a_window_is_told_before_it_draws_and_shown_when_it_has() {
     peer.send(shown.role, xdg_toplevel::REQ_SET_MIN_SIZE_OPCODE, &[I(-5), I(1 << 30)]);
     peer.sync();
     assert_eq!(short(&peer.windows()), [""; 0]);
-    peer.configured(shown);
+    peer.commit(shown.surface);
+    peer.commit(shown.surface);
+    peer.sync();
     let events = peer.windows();
     assert_eq!(short(&events), ["toplevel", "title clock", "sizebounds"]);
     let WindowEvent::SizeBounds { minimum, .. } = events[2] else { unreachable!() };
     assert_eq!(minimum, (0, limits::BUFFER_AXIS));
 
     let (window, _) = keys(&events);
-    peer.order(WindowOrder::Resize { window, size: Some((300, 200)) });
+    peer.order(WindowOrder::Activated { window, activated: true });
     peer.sync();
-    let configure = peer.take(shown.role, xdg_toplevel::EVT_CONFIGURE_OPCODE).pop().unwrap();
-    assert_eq!([0, 1, 2, 3].map(|at| configure.word(at)), [300, 200, 4, xdg_toplevel::State::Maximized.into()]);
+    assert!(peer.take(shown.role, xdg_toplevel::EVT_CONFIGURE_OPCODE).is_empty(), "before the shell gave it a size");
+    let sized = [300, 200, 8, xdg_toplevel::State::Activated.into(), xdg_toplevel::State::Maximized.into()];
+    for _ in 0..2 {
+        peer.order(WindowOrder::Resize { window, size: Some((300, 200)) });
+    }
+    peer.sync();
+    let configures = peer.take(shown.role, xdg_toplevel::EVT_CONFIGURE_OPCODE);
+    assert_eq!(configures.len(), 1);
+    assert_eq!([0, 1, 2, 3, 4].map(|at| configures[0].word(at)), sized);
+    peer.acknowledge(shown);
 
     peer.draw(&shell, shown.surface, 30, 20);
     assert_eq!(short(&peer.windows()), ["content 30x20", "mapped true"]);
@@ -70,8 +80,10 @@ fn a_window_is_told_before_it_draws_and_shown_when_it_has() {
     peer.commit(shown.surface);
     peer.sync();
     assert_eq!(short(&peer.windows()), ["content 0x0", "mapped false"]);
-    // It has to begin again.
-    assert_eq!(peer.take(shown.window, xdg_surface::EVT_CONFIGURE_OPCODE).len(), 2);
+    // It has to begin again, with the size it had.
+    let configures = peer.take(shown.role, xdg_toplevel::EVT_CONFIGURE_OPCODE);
+    assert_eq!(configures.len(), 1);
+    assert_eq!([0, 1, 2, 3, 4].map(|at| configures[0].word(at)), sized);
 
     peer.send(shown.surface, wl_surface::REQ_DESTROY_OPCODE, &[]);
     peer.send(shown.role, xdg_toplevel::REQ_SET_TITLE_OPCODE, &[S("after")]);
@@ -80,6 +92,16 @@ fn a_window_is_told_before_it_draws_and_shown_when_it_has() {
     peer.sync();
     assert_eq!(short(&peer.windows()), ["gone", "surfacegone"]);
     assert_eq!(peer.over, None);
+
+    // One that the shell won't show isn't left waiting.
+    let unwanted = peer.new_window(&shell);
+    peer.commit(unwanted.surface);
+    peer.sync();
+    let (window, _) = keys(&peer.windows());
+    peer.order(WindowOrder::Close { window });
+    peer.sync();
+    assert_eq!(peer.take(unwanted.role, xdg_toplevel::EVT_CLOSE_OPCODE).len(), 1);
+    assert_eq!(peer.take(unwanted.role, xdg_toplevel::EVT_CONFIGURE_OPCODE).len(), 1);
 }
 
 #[test]

@@ -22,7 +22,9 @@ pub struct Area {
 /// [`WindowEvent::Gone`] or [`WindowEvent::SurfaceGone`]: what was committed before one of these isn't told after it.
 #[derive(Debug)]
 pub enum WindowEvent {
-    /// A window, before the worker is told a size for it. By its title an item may show it and ask for one.
+    /// A window that waits for its size: the worker can't draw before the user interface has answered with
+    /// [`WindowOrder::Resize`] or [`WindowOrder::Close`], however long that takes. By its title, which comes next if it has
+    /// one, an item may show it.
     Toplevel {
         window: Key,
         surface: Key,
@@ -52,7 +54,7 @@ pub enum WindowEvent {
         window: Key,
         layer: Layer,
     },
-    /// On a window or another popup's window, which is gone or dismissed if it isn't known.
+    /// On a window or a layer, by its window. One on another popup is dismissed by the host and never told.
     Popup {
         window: Key,
         surface: Key,
@@ -234,7 +236,8 @@ pub struct Placement {
 /// What the user interface does with a worker's window. One for a key that is gone does nothing.
 #[derive(Debug)]
 pub enum WindowOrder {
-    /// The size a window is to have, or `None` to leave it to the worker.
+    /// The size a window is to have, or `None` to leave it to the worker. Each [`WindowEvent::Toplevel`] has to be answered
+    /// with this, `None` if no item shows it, or with `Close`.
     Resize {
         window: Key,
         size: Option<(i32, i32)>,
