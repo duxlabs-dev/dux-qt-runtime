@@ -14,7 +14,6 @@ use dux_qt_runtime::App;
 use dux_sandbox::host::{Event, Order, SpawnOptions, Start, Worker};
 use dux_sandbox::launch::{LaunchRequest, WORKER_ARGUMENT, unavailable};
 use dux_sandbox::window::{Frame, Memory, WindowEvent, WindowOrder};
-use dux_sandbox::worker::{Notice, Request, connection, next_call};
 use serde_json::{Value, json};
 
 /// Makes this program do what [`calls`] tries.
@@ -24,7 +23,7 @@ const LONG: Duration = Duration::from_secs(60);
 pub fn main() -> i32 {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).is_some_and(|argument| argument == WORKER_ARGUMENT) {
-        return App::new().register(|_| answer()).run_args(&arguments);
+        return App::new().run_args(&arguments);
     }
     if arguments.get(1).is_some_and(|argument| argument == PROBE) {
         return calls::probe();
@@ -59,44 +58,23 @@ pub fn main() -> i32 {
     0
 }
 
-/// What a plugin does with messages: it sends back `echo`, asks for what `ask` names, and tells the answer.
-fn answer() {
-    let Some(shell) = connection() else { return };
-    shell.on_notice(Arc::new(move || {
-        for notice in shell.take() {
-            match notice {
-                Notice::Message { name, data } if name == "ask" => {
-                    let name = data.as_str().unwrap_or_default().to_owned();
-                    shell.send(Request::Call { call: next_call(), name, arguments: json!({ "of": shell.context() }) });
-                }
-                Notice::Message { name, .. } if name == "flood" => {
-                    std::thread::spawn(move || -> ! {
-                        loop {
-                            for _ in 0..100 {
-                                shell.send(Request::Message { name: "flood".into(), data: json!("x".repeat(1000)) });
-                            }
-                            // With more than the shell takes, the worker would end the connection itself.
-                            shell.finish();
-                        }
-                    });
-                }
-                Notice::Message { name, .. } if name == "print" => {
-                    std::thread::spawn(|| -> ! {
-                        loop {
-                            println!("{}", "x".repeat(1000));
-                        }
-                    });
-                }
-                Notice::Message { name, data } => shell.send(Request::Message { name, data }),
-                Notice::Reply { result, .. } => {
-                    let data = json!(result.map_err(|error| format!("refused: {error}")).unwrap_or_else(Value::from));
-                    shell.send(Request::Message { name: "answer".into(), data });
-                }
-                _ => {}
-            }
+/// A plugin that sends back `echo`, asks for what `ask` names, and tells the answer.
+const ANSWERS: &str = r#"
+import QtQuick
+import Quickshell
+import Quickshell.Sandbox
+Scope {
+    Connections {
+        target: SandboxHost
+        function onMessage(name, data) {
+            if (name === "ask")
+                SandboxHost.call(data, { of: SandboxHost.context },
+                    (result, error) => SandboxHost.send("answer", error ? "refused: " + error : result));
+            else
+                SandboxHost.send(name, data);
         }
-    }));
-}
+    }
+}"#;
 
 struct Plugin {
     dir: tempfile::TempDir,
@@ -231,7 +209,7 @@ Scope {
 }
 
 fn exchange() {
-    let mut plugin = Plugin::start("import Quickshell\nScope {}", "", |_, _| {});
+    let mut plugin = Plugin::start(ANSWERS, "", |_, _| {});
     // Before it runs, so this waits for it.
     plugin.order(Order::Send { name: "early".into(), data: json!([1, "two"]) });
     assert_eq!(plugin.message("early"), json!([1, "two"]));
@@ -385,26 +363,39 @@ Scope {
     shell.arg(library::ARGUMENT).arg(library).arg("--no-color").arg("--path").arg(dir.path());
     let output = shell.env("QT_QPA_PLATFORM", "offscreen").output().unwrap();
     let text = String::from_utf8_lossy(&output.stdout);
-    assert!(text.contains(r#"answer {"result":{"twice":42},"context":{"name":"shell"}}"#), "{text}");
+    assert!(text.contains(r#"answer {"context":{"name":"shell"},"result":{"twice":42}}"#), "{text}");
     assert_eq!(output.status.code(), Some(5));
 }
 
 fn floods() {
-    let plain = || Plugin::start("import Quickshell\nScope {}", "", |_, _| {});
-    let (mut answers, mut sends, prints) = (plain(), plain(), plain());
-    let say = |plugin: &Plugin, name: &str| plugin.order(Order::Send { name: name.into(), data: json!(1) });
+    let start = |qml: &str| Plugin::start(qml, "", |_, _| {});
+    let mut answers = start(ANSWERS);
     answers.ready();
-    say(&sends, "flood");
+    let mut sends = start(
+        r#"
+import QtQuick
+import Quickshell.Sandbox
+Timer {
+    interval: 0; running: true; repeat: true
+    onTriggered: for (let i = 0; i < 50; i++) SandboxHost.send("flood", i)
+}"#,
+    );
     // Nobody takes what this one prints, so it has to wait.
-    say(&prints, "print");
-    let start = Instant::now();
-    for _ in 0..200 {
-        say(&answers, "echo");
-        answers.message("echo");
+    let prints = start(
+        r#"
+import QtQml
+QtObject { Component.onCompleted: while (true) console.warn("x".repeat(1000)) }"#,
+    );
+    let begin = Instant::now();
+    for number in 0..500 {
+        answers.order(Order::Send { name: "echo".into(), data: json!(number) });
+        assert_eq!(answers.message("echo"), json!(number));
     }
-    assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
+    println!("{:?}", begin.elapsed());
+    assert!(begin.elapsed() < Duration::from_secs(10), "{:?}", begin.elapsed());
     let error = sends.until(|event| if let Event::Ended { error, .. } = event { Some(error.clone()) } else { None });
-    assert!(error.contains("too much") || error.contains("too many"), "{error}");
+    assert!(error.contains("too many"), "{error}");
+    drop(prints);
 }
 
 /// Only when asked for, as it needs the internet.
@@ -464,30 +455,20 @@ Scope {
 }
 
 fn restarts() {
-    let start = || {
-        let mut plugin = Plugin::start("import Quickshell\nScope {}", "", |_, _| {});
-        plugin.ready();
-    };
-    (0..3).for_each(|_| start());
-    let settled = |wanted: [usize; 3]| {
-        let end = Instant::now() + LONG;
-        loop {
-            let [files, threads, processes, memory] = left();
-            if [files, threads, processes] == wanted {
-                return memory;
-            }
-            assert!(Instant::now() < end, "{files} files, {threads} threads and {processes} processes are left");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    };
-    std::thread::sleep(Duration::from_secs(1));
-    let [files, threads, processes, _] = left();
-    println!("{:?}", left());
-    let before = settled([files, threads, processes]);
-    let at = Instant::now();
-    (0..50).for_each(|_| start());
-    let after = settled([files, threads, processes]);
-    println!("{:?} {before} {after}", at.elapsed());
+    let start = || Plugin::start("import Quickshell\nScope {}", "", |_, _| {}).ready();
+    // The first leaves what all others use as well.
+    start();
+    let end = Instant::now() + LONG;
+    while left()[2] > 0 || left()[1] > 1 {
+        assert!(Instant::now() < end, "{:?}", left());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let [files, ..] = left();
+    (0..20).for_each(|_| start());
+    while left() != [files, 1, 0] {
+        assert!(Instant::now() < end, "files, threads and processes: {:?}, with {files} files before", left());
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn ends() {
@@ -519,10 +500,8 @@ fn children(pid: i32) -> Vec<i32> {
     direct.into_iter().flat_map(|pid: i32| std::iter::once(pid).chain(children(pid))).collect()
 }
 
-/// Of this process: open files, threads, child processes and megabytes of memory.
-fn left() -> [usize; 4] {
+/// Of this process: open files, threads and child processes.
+fn left() -> [usize; 3] {
     let count = |path: &str| fs::read_dir(path).unwrap().count();
-    let pages = fs::read_to_string("/proc/self/statm").unwrap();
-    let resident: usize = pages.split(' ').nth(1).unwrap().parse().unwrap();
-    [count("/proc/self/fd"), count("/proc/self/task"), children(std::process::id() as i32).len(), resident / 256]
+    [count("/proc/self/fd"), count("/proc/self/task"), children(std::process::id() as i32).len()]
 }
