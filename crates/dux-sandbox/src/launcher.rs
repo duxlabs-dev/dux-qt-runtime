@@ -311,8 +311,23 @@ fn nvidia_devices(address: &OsStr) -> Vec<PathBuf> {
     let information = fs::read_to_string(information).unwrap_or_default();
     let minors = information.lines().filter_map(|line| line.strip_prefix("Device Minor:"));
     let own = minors.map(|minor| PathBuf::from(format!("/dev/nvidia{}", minor.trim())));
-    let shared = ["/dev/nvidiactl", "/dev/nvidia-uvm", "/dev/nvidia-uvm-tools"].map(PathBuf::from);
+    // It presents in no window without the one for mode setting, see `prefers_cpu`.
+    let shared = ["/dev/nvidiactl", "/dev/nvidia-uvm", "/dev/nvidia-uvm-tools", "/dev/nvidia-modeset"];
+    let shared = shared.map(PathBuf::from);
     shared.into_iter().chain(own).filter(|device| device.exists()).collect()
+}
+
+fn is_nvidia(device: &Path) -> bool {
+    fs::read_link(device.join("driver")).is_ok_and(|driver| driver.ends_with("nvidia"))
+}
+
+/// Whether a worker draws on the processor although the shell has this GPU. NVIDIA's driver presents in no window without
+/// its device for mode setting, and who has that can reach for the screens. It also takes twice the memory in every worker
+/// that Mesa's driver for the processor takes, and wakes up all the time. Without that one there is only NVIDIA's.
+pub fn prefers_cpu(node: &Path) -> bool {
+    let Some(name) = node.file_name() else { return false };
+    is_nvidia(&Path::new("/sys/class/drm").join(name).join("device"))
+        && software_driver(&driver_dirs(&home())).is_some()
 }
 
 /// The GPU the shell draws with, and only what a driver needs to know it by: the render node, never the mode setting
@@ -332,7 +347,7 @@ fn show_gpu(node: &Path, arguments: &mut Arguments, read_paths: &mut Vec<PathBuf
 
     // NVIDIA's driver gives up on Wayland unless the device's mode setting node is there to stat. It does not open it,
     // so what is there is not the node.
-    if !fs::read_link(device.join("driver")).is_ok_and(|driver| driver.ends_with("nvidia")) {
+    if !is_nvidia(&device) {
         return;
     }
     for entry in fs::read_dir(device.join("drm")).into_iter().flatten().flatten() {
@@ -349,6 +364,11 @@ fn show_gpu(node: &Path, arguments: &mut Arguments, read_paths: &mut Vec<PathBuf
         arguments.add([&"--ro-bind", &module, &module]);
         read_paths.push(module.into());
     }
+}
+
+/// The user's home directory, which the worker's own is mounted at.
+fn home() -> PathBuf {
+    std::env::home_dir().filter(|home| is_clean(home) && home != "/").unwrap_or_else(|| "/tmp/home".into())
 }
 
 /// Where Vulkan looks for drivers, as its loader and rune's `icd_search_dirs` go about it.
@@ -512,7 +532,7 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
 
     // A home of the worker's own at the real path, so that the paths the shell passes mean the same on both sides. Only
     // fonts and icons are shown from the real one.
-    let home = std::env::home_dir().filter(|home| is_clean(home) && home != "/").unwrap_or_else(|| "/tmp/home".into());
+    let home = home();
 
     // One that may write all of the user's home reaches whatever a link of its would lead to anyway.
     let writes_home = request.write_paths.iter().any(|path| home.starts_with(path));
