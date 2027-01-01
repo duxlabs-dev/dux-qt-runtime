@@ -71,7 +71,7 @@ class! {
         props {
             W "contentWidth": Ty::Real, flag::RESET | flag::FINAL;
             H "contentHeight": Ty::Real, flag::RESET | flag::FINAL;
-            DATA "contentData": Ty::List(""), flag::FINAL;
+            DATA "contentData": Ty::List(""), flag::COMPUTED | flag::FINAL;
             CHILDREN "contentChildren": Ty::List("Item"), flag::COMPUTED | flag::FINAL;
         }
     }
@@ -572,6 +572,23 @@ pub(crate) fn line_height(o: &Obj) -> f64 {
 pub(crate) fn locale(o: &Obj) -> Option<&inherited_locale::Kept> {
     Some(&o.state::<Control>()?.locale)
 }
+/// The item whose `data` is the `contentData` of a pane. The other kinds keep a list and show what they make of it.
+fn body(o: &Obj) -> Option<Obj> {
+    let other = [&crate::scroll::VIEW, &crate::navigation::CONTAINER, &crate::popup::MENU];
+    if other.iter().any(|c| o.is_class(c)) { None } else { o.obj(c::CONTENT) }
+}
+/// The same for a finished pane. Until then its own list has what is declared.
+fn finished(o: &Obj, s: Slot) -> Option<Obj> {
+    let is = s == pane::DATA && o.is_class(&PANE) && o.state::<Control>()?.ready.get();
+    if is { body(o) } else { None }
+}
+fn put_into(body: &Obj, part: &Obj) {
+    if item::is_item(part) && !item::is_laid_out(part) {
+        // A popup.
+        item::set_parent_item(part, Some(body))
+    }
+    item::add_data(body, part)
+}
 pub(crate) fn refresh(o: &Obj) {
     if let Some(c) = o.state::<Control>().filter(|c| c.ready.get()) {
         c.layout(o)
@@ -751,7 +768,21 @@ impl Native for Control {
             self.layout(o)
         }
     }
+    fn append(&self, o: &Obj, s: Slot, part: &Obj) -> bool {
+        finished(o, s).is_some_and(|body| {
+            put_into(&body, part);
+            true
+        })
+    }
+    fn list_cleared(&self, o: &Obj, s: Slot, _: &[Obj]) {
+        if let Some(body) = finished(o, s) {
+            body.objects(i::DATA).iter().for_each(|part| item::take_data(&body, part))
+        }
+    }
     fn read(&self, o: &Obj, s: Slot) -> Value {
+        if o.is_class(&PANE) && s == pane::DATA {
+            return finished(o, s).map_or_else(|| o.stored_list(s), |body| body.get(i::DATA));
+        }
         if s == c::VISUAL_FOCUS {
             return crate::input::has_visual_focus(o).into();
         }
@@ -816,11 +847,19 @@ impl Native for Control {
         if o.is_class(&PANE)
             && let Value::List(list) = o.get(pane::DATA)
         {
+            let body = body(o);
             for part in list.to_vec() {
-                if item::is_item(&part) {
-                    item::set_parent_item(&part, o.obj(c::CONTENT).as_ref());
-                    inherited_font::placed(&part);
+                match &body {
+                    Some(body) => put_into(body, &part),
+                    None if item::is_item(&part) => item::set_parent_item(&part, o.obj(c::CONTENT).as_ref()),
+                    None => {}
                 }
+                if item::is_item(&part) {
+                    inherited_font::placed(&part)
+                }
+            }
+            if body.is_some() {
+                let _moved = list.edit(std::mem::take);
             }
         }
         crate::parts::order(o);

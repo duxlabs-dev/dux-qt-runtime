@@ -1914,6 +1914,11 @@ impl Obj {
         self.read_live(slot)
     }
 
+    /// The list an object itself has for a computed property.
+    pub fn stored_list(&self, slot: Slot) -> Value {
+        self.stored(slot).clone()
+    }
+
     /// The number a property has now, even if a binding still waits to replace it: for code that follows the
     /// property's changes, and must not run bindings before what they name was created.
     pub fn stored_num(&self, slot: Slot) -> f64 {

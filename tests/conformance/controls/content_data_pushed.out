@@ -1,0 +1,20 @@
+[t,a,b][a,b][t,a,b] 30x20
+[t,a][a][t,a] null
+[b][b][b] null true
+TypeError [b][b][b]
+[timer,popup,t,declared,a,b][declared,a,b][timer,popup,t,declared,a,b] 0x0
+[timer,popup,t,declared,a][declared,a][timer,popup,t,declared,a] null
+[b][b][b] null true
+TypeError [b][b][b]
+[t,a,b][a,b][t,a,b] 30x20
+[t,a][a][t,a] null
+[b][b][b] null true
+TypeError [b][b][b]
+[t,a,b][a,b][t,a,b] 30x20
+[t,a][a][t,a] null
+[b][b][b] null true
+TypeError [b][b][b]
+[][][] [b][b][b]
+[b][b][b] [][][]
+[2,3][2,3][2,3]
+[inside,later][inside,later][inside,later] [2,3]
