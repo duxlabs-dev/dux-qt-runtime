@@ -254,15 +254,13 @@ struct Side {
     file: Watched<OwnedFd>,
     /// For it to take.
     waiting: VecDeque<u8>,
-    /// Nothing more comes from it.
-    ended: bool,
     /// It takes nothing more.
     broken: bool,
 }
 
 impl Side {
     fn new(file: Watched<OwnedFd>) -> Self {
-        Self { file, waiting: VecDeque::new(), ended: false, broken: false }
+        Self { file, waiting: VecDeque::new(), broken: false }
     }
 
     fn take(&mut self) {
@@ -280,8 +278,8 @@ impl Side {
     }
 }
 
-/// Carries what comes from either of two sockets to the other. Once one has closed, the other gets what was sent before
-/// that and is closed in turn.
+/// Carries what comes from either of two sockets to the other. Nothing is read, also not the end, before the other side has
+/// taken what came before it. So once one has closed, the other gets all of it and is closed in turn.
 struct Joint([Side; 2]);
 
 impl Joint {
@@ -297,7 +295,7 @@ impl Joint {
         if writable || gone {
             this.take();
         }
-        if (readable || gone) && !this.ended && !other.ended && other.waiting.is_empty() {
+        if (readable || gone) && other.waiting.is_empty() {
             let mut bytes = Vec::with_capacity(CHUNK);
             match retry_on_intr(|| read(&*this.file, spare_capacity(&mut bytes))) {
                 Ok(1..) if other.broken => {}
@@ -306,7 +304,7 @@ impl Joint {
                     other.take();
                 }
                 Err(Errno::AGAIN) if !gone => {}
-                _ => this.ended = true,
+                _ => return false,
             }
         }
         self.update()
@@ -314,11 +312,7 @@ impl Joint {
 
     fn update(&mut self) -> bool {
         let [one, two] = &mut self.0;
-        if (one.ended && two.waiting.is_empty()) || (two.ended && one.waiting.is_empty()) {
-            return false;
-        }
-        let goes_on = !one.ended && !two.ended;
-        let reads = [goes_on && two.waiting.is_empty(), goes_on && one.waiting.is_empty()];
+        let reads = [two.waiting.is_empty(), one.waiting.is_empty()];
         self.0.iter_mut().zip(reads).all(|(side, read)| {
             let write = !side.waiting.is_empty();
             side.file.wait_for(Interest { read, write, end: read || write }).is_ok()
@@ -769,6 +763,7 @@ mod tests {
         for text in [
             "93.184.216.34",
             "8.8.8.8",
+            "::ffff:8.8.8.8",
             "2606:2800:220:1:248:1893:25c8:1946",
             // Next to the private ranges, not in them.
             "172.32.0.1",
@@ -874,6 +869,14 @@ mod tests {
             })
         }
 
+        /// As if the last connection had named a host with these.
+        fn found(&mut self, addresses: VecDeque<SocketAddr>) {
+            let connection = self.proxy.connections.last_mut().unwrap();
+            let State::Asking { worker, .. } = std::mem::replace(&mut connection.state, State::Over) else { panic!() };
+            connection.state = State::LookingUp { worker };
+            connection.looked_up(&self.proxy.scope, Ok(addresses));
+        }
+
         /// What the shell answers a request with.
         fn ask(&mut self) -> Option<UnixStream> {
             let requests = self.requests.try_clone().unwrap();
@@ -955,6 +958,14 @@ mod tests {
         let requests = setting.requests.try_clone().unwrap();
         setting.during(move || while send(&requests, &[0; 100], SendFlags::NOSIGNAL).is_ok() {});
         assert!(setting.proxy.requests.is_none());
+
+        // So is one that reads them and asks far more often than it gets any.
+        let mut setting = self::setting(&["example.com"]);
+        let asked = MAX_CONNECTIONS_PER_MINUTE * 4;
+        assert!((0..asked).filter(|_| setting.ask().is_some()).count() <= MAX_CONNECTIONS_PER_MINUTE as usize);
+        send(&setting.requests, &[0], SendFlags::empty()).unwrap();
+        let requests = setting.requests.try_clone().unwrap();
+        assert_eq!(setting.during(move || recv(&requests, &mut [0; 1][..], RecvFlags::empty()).unwrap().0), 0);
     }
 
     #[test]
@@ -975,14 +986,19 @@ mod tests {
         });
         assert!(setting.relay.as_ref().unwrap().joined.is_empty());
         // Without the shell they end, and don't wait.
-        let (gone, kept) = UnixStream::pair().unwrap();
-        drop(gone);
+        let (mut shell, kept) = UnixStream::pair().unwrap();
         setting.relay = None;
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = listener.local_addr().unwrap();
         let scope = setting.reactor.scope(Owner { worker: 1, part: 1 });
         setting.relay = Some(ProxyRelay::new(scope, listener, kept.into()).unwrap());
-        assert!(setting.during(|| read_all(TcpStream::connect(at).unwrap())).is_empty());
+        let answer = setting.during(move || {
+            let client = TcpStream::connect(at).unwrap();
+            shell.read_exact(&mut [0]).unwrap();
+            drop(shell);
+            read_all(client)
+        });
+        assert!(answer.is_empty());
     }
 
     /// A server may close as soon as it has sent its answer, long before a slow worker has read it.
@@ -995,10 +1011,7 @@ mod tests {
         let nobody = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         let addresses = VecDeque::from([nobody, server.local_addr().unwrap()]);
         let mut socket = setting.ask().unwrap();
-        let connection = &mut setting.proxy.connections[0];
-        let State::Asking { worker, .. } = std::mem::replace(&mut connection.state, State::Over) else { panic!() };
-        connection.state = State::LookingUp { worker };
-        connection.looked_up(&setting.proxy.scope, Ok(addresses));
+        setting.found(addresses);
         let answer = setting.during(|| {
             thread::scope(|scope| {
                 scope.spawn(|| {
@@ -1018,6 +1031,10 @@ mod tests {
         });
         assert!(answer == sent, "{} bytes", answer.len());
         assert!(setting.proxy.connections.is_empty());
+
+        let socket = setting.ask().unwrap();
+        setting.found(VecDeque::from([nobody]));
+        assert!(setting.during(|| read_all(&socket)).starts_with(b"HTTP/1.1 502 "));
     }
 
     #[test]
