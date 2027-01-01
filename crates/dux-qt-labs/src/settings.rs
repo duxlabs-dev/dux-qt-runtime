@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io;
+use std::rc::Weak;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -153,13 +154,38 @@ fn write(file: &Path, ini: &Ini) -> io::Result<Option<Stamp>> {
     result
 }
 type Saved = io::Result<(Ini, Option<Stamp>)>;
+/// What a save adds to a file.
+#[derive(Default)]
+struct Changes {
+    set: Ini,
+    /// Of properties that weren't in the file. Whoever wrote them since knows better.
+    defaults: Ini,
+}
+impl Changes {
+    fn is_empty(&self) -> bool {
+        self.set.is_empty() && self.defaults.is_empty()
+    }
+    fn add(ini: &mut Ini, group: &str, key: &str, text: &str) {
+        ini.entry(group.to_owned()).or_default().insert(key.to_owned(), text.to_owned());
+    }
+}
+/// Adds the values of one that it doesn't have.
+fn fill(ini: &mut Ini, from: &Ini) {
+    for (group, values) in from {
+        let group = ini.entry(group.clone()).or_default();
+        for (key, text) in values {
+            group.entry(key.clone()).or_insert_with(|| text.clone());
+        }
+    }
+}
 /// Adds the changes to what is in the file now, whoever wrote that.
-fn save(file: &Path, changes: &Ini) -> Saved {
+fn save(file: &Path, changes: &Changes) -> Saved {
     let _turn = Turn::of(file);
     let mut ini = read(file)?;
-    for (group, values) in changes {
+    for (group, values) in &changes.set {
         ini.entry(group.clone()).or_default().extend(values.clone())
     }
+    fill(&mut ini, &changes.defaults);
     let stamp = write(file, &ini)?;
     Ok((ini, stamp))
 }
@@ -238,7 +264,7 @@ struct File {
     waiting: RefCell<Vec<Waiting>>,
     timer: Cell<Option<u64>>,
     /// What the next save adds.
-    added: RefCell<Ini>,
+    added: RefCell<Changes>,
     /// A save is due at the next turn of the event loop.
     soon: Cell<bool>,
     writing: RefCell<Option<Writing>>,
@@ -250,20 +276,27 @@ struct Waiting {
     owner: WeakObj,
     due: Instant,
     group: String,
-    changes: BTreeMap<String, (String, Value)>,
+    changes: BTreeMap<String, Changed>,
+}
+struct Changed {
+    text: String,
+    value: Value,
+    is_default: bool,
 }
 /// A save on a thread of its own. The last object on the file waits for it, or else the end of the engine.
 struct Writing {
     owner: WeakObj,
-    changes: Arc<Ini>,
+    changes: Arc<Changes>,
     done: Receiver<Saved>,
 }
 impl File {
     fn text(&self, group: &str, key: &str) -> Option<String> {
         let of = |ini: &Ini| ini.get(group)?.get(key).cloned();
-        of(&self.added.borrow())
-            .or_else(|| of(&self.writing.borrow().as_ref()?.changes))
+        of(&self.added.borrow().set)
+            .or_else(|| of(&self.writing.borrow().as_ref()?.changes.set))
             .or_else(|| of(&self.known.borrow()))
+            .or_else(|| of(&self.added.borrow().defaults))
+            .or_else(|| of(&self.writing.borrow().as_ref()?.changes.defaults))
     }
     fn value(&self, o: &Obj, group: &str, key: &str) -> Option<Value> {
         let text = self.text(group, key);
@@ -295,14 +328,11 @@ impl File {
             })
             .ok()
     }
-    fn add(&self, group: &str, key: &str, text: &str) {
-        self.added.borrow_mut().entry(group.to_owned()).or_default().insert(key.to_owned(), text.to_owned());
-    }
     /// Qt saves what setValue() got at the next turn of the event loop.
     fn set(self: &Rc<Self>, o: &Obj, group: &str, key: &str, v: Value) {
         let Some(text) = self.encode(o, group, key, &v) else { return };
         let key = escaped(key);
-        self.add(group, &key, &text);
+        Changes::add(&mut self.added.borrow_mut().set, group, &key, &text);
         self.values.borrow_mut().insert((group.to_owned(), key), (Some(text), v));
         if !self.soon.replace(true) {
             let (file, engine, owner) = (Rc::downgrade(self), o.engine().downgrade(), o.downgrade());
@@ -315,8 +345,8 @@ impl File {
             })
         }
     }
-    fn property_changed(self: &Rc<Self>, o: &Obj, group: &str, key: &str, v: Value) {
-        let Some(text) = self.encode(o, group, key, &v) else { return };
+    fn property_changed(self: &Rc<Self>, o: &Obj, group: &str, key: &str, value: Value, is_default: bool) {
+        let Some(text) = self.encode(o, group, key, &value) else { return };
         let (e, now) = (o.engine(), Instant::now());
         let mut waiting = self.waiting.borrow_mut();
         let at = waiting.iter().position(|w| w.id == o.id() && w.group == group);
@@ -331,7 +361,7 @@ impl File {
             |at| waiting.remove(at),
         );
         own.due = now + QUIET;
-        own.changes.insert(escaped(key), (text, v));
+        own.changes.insert(escaped(key), Changed { text, value, is_default });
         waiting.push(own);
         match self.timer.get() {
             None => {
@@ -349,12 +379,24 @@ impl File {
             Some(_) => {}
         }
     }
+    /// Whether nobody set or saved a value there since.
+    fn is_default_now(&self, place: &(String, String), default: &str) -> bool {
+        let text = self.text(&place.0, &place.1);
+        let has_value = |(of, _): &(Option<String>, Value)| of.is_none() || *of == text;
+        text.as_deref() == Some(default) && !self.values.borrow().get(place).is_some_and(has_value)
+    }
     /// One save takes what every object on the file has changed.
     fn gather(&self) {
         for w in self.waiting.take() {
-            for (key, (text, v)) in w.changes {
-                self.add(&w.group, &key, &text);
-                self.keep((w.group.clone(), key), Some(text), &v)
+            for (key, Changed { text, value, is_default }) in w.changes {
+                let place = (w.group.clone(), key);
+                let mut added = self.added.borrow_mut();
+                let to = if is_default { &mut added.defaults } else { &mut added.set };
+                Changes::add(to, &place.0, &place.1, &text);
+                drop(added);
+                if !is_default || self.is_default_now(&place, &text) {
+                    self.keep(place, Some(text), &value)
+                }
             }
         }
     }
@@ -407,7 +449,7 @@ impl File {
         let changes = self.added.take();
         if changes.is_empty() { Ok(()) } else { self.saved(&changes, save(path, &changes)) }
     }
-    fn saved(&self, changes: &Ini, result: Saved) -> io::Result<()> {
+    fn saved(&self, changes: &Changes, result: Saved) -> io::Result<()> {
         match result {
             Ok(new) => {
                 self.has(new);
@@ -437,14 +479,10 @@ impl File {
         self.unreadable.set(false);
     }
     /// What couldn't be saved goes with the next save, except where there is something newer.
-    fn put_back(&self, changes: &Ini) {
+    fn put_back(&self, changes: &Changes) {
         let mut added = self.added.borrow_mut();
-        for (group, values) in changes {
-            let group = added.entry(group.clone()).or_default();
-            for (key, text) in values {
-                group.entry(key.clone()).or_insert_with(|| text.clone());
-            }
-        }
+        fill(&mut added.set, &changes.set);
+        fill(&mut added.defaults, &changes.defaults);
     }
     /// Reads the file if it is another one than before. False if that fails: what was known of it stays.
     fn refresh(&self, o: &Obj) -> bool {
@@ -490,6 +528,10 @@ impl File {
             && (self.writing.borrow().is_some() || !self.added.borrow().is_empty() || !self.waiting.borrow().is_empty())
     }
 }
+thread_local! {
+    /// Those of all engines. A reload makes the new config before the old one goes.
+    static ALL: RefCell<Vec<(WeakEngine, Weak<File>)>> = const { RefCell::new(Vec::new()) };
+}
 /// The files of an engine that objects are on, or that have something left to save.
 struct Files {
     engine: WeakEngine,
@@ -504,17 +546,42 @@ impl Files {
     }
     fn open(&self, path: Option<PathBuf>) -> Rc<File> {
         self.tidy();
-        let mut all = self.all.borrow_mut();
-        if let Some(file) = all.iter().find(|f| f.path == path) {
-            return file.clone();
+        let known = |is: &dyn Fn(&File) -> bool| self.all.borrow().iter().find(|f| is(f)).cloned();
+        if let Some(file) = known(&|f| f.path == path) {
+            return file;
         }
         let place = path.as_deref().map(place);
-        if let Some(file) = all.iter().find(|f| f.place == place) {
-            return file.clone();
+        let is_same = |f: &File| f.place == place;
+        if let Some(file) = known(&is_same) {
+            return file;
+        }
+        Self::save_elsewhere(&place);
+        // Somebody who was told that this failed can have opened it.
+        if let Some(file) = known(&is_same) {
+            return file;
         }
         let file = Rc::new(File { path, place, ..File::default() });
-        all.push(file.clone());
+        ALL.with_borrow_mut(|all| all.push((self.engine.clone(), Rc::downgrade(&file))));
+        self.all.borrow_mut().push(file.clone());
         file
+    }
+    /// Writes what another engine hasn't saved yet, so that it is there to be read.
+    fn save_elsewhere(place: &Option<PathBuf>) {
+        let all = ALL.with_borrow_mut(|all| {
+            all.retain(|(_, file)| file.strong_count() > 0);
+            all.clone()
+        });
+        for (engine, file) in all {
+            if let (Some(e), Some(file)) = (engine.upgrade(), file.upgrade())
+                && file.place == *place
+                && file.is_unsaved()
+            {
+                let waiting = file.waiting.borrow().first().map(|w| w.owner.clone());
+                let owner = waiting.or_else(|| Some(file.writing.borrow().as_ref()?.owner.clone()));
+                file.gather_early(&e);
+                file.finish(&e, &owner.unwrap_or_default())
+            }
+        }
     }
     fn tidy(&self) {
         self.all.borrow_mut().retain(|f| Rc::strong_count(f) > 1 || f.is_unsaved())
@@ -612,7 +679,7 @@ impl Store {
             return;
         }
         let (file, group) = self.place(o);
-        file.property_changed(o, &group, o.ty().props[slot].name.str(), o.get(slot))
+        file.property_changed(o, &group, o.ty().props[slot].name.str(), o.get(slot), false)
     }
     /// Only the last object on a file waits for the disk. Gives the file for the caller to let go of.
     fn leave(&self, o: &Obj) -> Option<Rc<File>> {
@@ -648,7 +715,7 @@ impl Store {
                 }
             } else if read {
                 // Over a file that can't be read now, the default could replace what is in it later.
-                file.property_changed(o, &group, key, o.get(slot))
+                file.property_changed(o, &group, key, o.get(slot), true)
             }
         }
         self.loading.set(false);
@@ -905,6 +972,40 @@ QtObject {
         o.engine().invoke(&o, "make", &[]).unwrap().unwrap();
         o.destroy();
         assert_eq!(fs::read_to_string(&file).unwrap(), "[General]\nw=7\nx=42\ny=3\n");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    /// A reload makes the new config while the old one still has changes to save.
+    #[test]
+    fn a_reload_keeps_what_was_just_changed() {
+        let dir = temp_dir("reload");
+        let (old, _) = in_file(&dir, "import QtQml\nimport QtCore\nSettings { property int x: 1 }");
+        let file = file(&old).unwrap();
+        old.set(old.ty().slot(dux_engine::Atom::new("x")).unwrap(), 42);
+        let (new, _) = in_file(
+            &dir,
+            "import QtQml
+import QtCore
+QtObject {
+    property Settings s: Settings {
+        property int x: 1; property int y: 1; property int z: 1
+        property bool no: true
+        property var o: 0
+    }
+    property var own: ({})
+    function change() { s.setValue('z', 3); s.setValue('no', false); s.setValue('o', own) }
+    function values() { return [s.value('z') === 3, s.value('no') === false, s.value('o') === own].join() }
+}",
+        );
+        assert_eq!(part(&new, "s").get_named("x").unwrap().number(), 42.);
+        // What the old one still does as it goes isn't undone by a default of the new one.
+        set(&old, "y", 2);
+        old.destroy();
+        // Nor is what a script sets, which stays what it is.
+        new.engine().invoke(&new, "change", &[]).unwrap().unwrap();
+        new.engine().poll();
+        assert_eq!(&*new.engine().invoke(&new, "values", &[]).unwrap().unwrap().text(), "true,true,true");
+        new.destroy();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "[General]\nno=false\no=@Json({})\nx=42\ny=2\nz=3\n");
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
