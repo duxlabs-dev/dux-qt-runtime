@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{OsStr, OsString};
-use std::fs;
+use std::fs::{self, File};
 use std::hash::{DefaultHasher, Hasher};
 use std::io::Read;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
@@ -399,8 +399,19 @@ fn software_driver(dirs: &[PathBuf]) -> Option<PathBuf> {
             name.strip_prefix("lvp_icd.")
                 .and_then(|rest| rest.strip_suffix("json"))
                 .is_some_and(|arch| arch.is_empty() || arch.strip_suffix('.') == Some(own))
+                && names_a_driver(path)
         })
     })
+}
+
+/// Whether Vulkan could take a driver from this description. It passes over all others.
+fn names_a_driver(path: &Path) -> bool {
+    let text = File::open(path).and_then(|file| {
+        let mut text = Vec::new();
+        file.take(64 << 10).read_to_end(&mut text).map(|_| text)
+    });
+    let json = text.ok().and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok());
+    json.is_some_and(|json| json["ICD"]["library_path"].is_string())
 }
 
 /// The script that is shown in the place of each host program, one for all workers of the user. Named by what is in it, so
@@ -930,5 +941,17 @@ mod tests {
         assert!(!keeps(&|_| {}));
         assert!(keeps(&|request| request.home = Some(setting.inner.clone())));
         assert!(keeps(&|request| request.write_paths = vec![std::env::home_dir().unwrap()]));
+    }
+    #[test]
+    fn a_driver_that_vulkan_would_pass_over_hides_none_behind_it() {
+        let setting = Setting::new("drivers");
+        let dirs = ["mine", "system"].map(|name| setting.base.join(name));
+        let [mine, system] = dirs.each_ref().map(|dir| {
+            fs::create_dir(dir).unwrap();
+            dir.join("lvp_icd.json")
+        });
+        fs::write(&mine, "{").unwrap();
+        fs::write(&system, r#"{ "ICD": { "library_path": "libvulkan_lvp.so" } }"#).unwrap();
+        assert_eq!(software_driver(&dirs), Some(system));
     }
 }
