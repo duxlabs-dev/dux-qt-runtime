@@ -6,6 +6,9 @@ mod ffi;
 /// Begins to read what is installed and its settings on other threads. Text that needs them before they are there waits.
 #[cfg(target_os = "linux")]
 pub fn warm_up() {
+    if crate::small::is_small() {
+        return;
+    }
     // Without a thread they are read when they are needed.
     let begin = |read: fn()| _ = std::thread::Builder::new().name("fonts".into()).spawn(read);
     begin(preferences::warm_up);
