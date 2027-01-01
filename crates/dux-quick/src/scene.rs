@@ -8,7 +8,7 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use dux_engine::{Class, Ending, Engine, Obj, Value, WeakObj, class};
-use dux_scene::{AccessTree, CursorShape, Frame, ImeState, InputEvent, KeyEvent, Point, Size, Window};
+use dux_scene::{AccessTree, CursorShape, Frame, ImeState, InputEvent, KeyEvent, Point, Size, TouchPhase, Window};
 
 use crate::item::{self, Change, ITEM, item as i};
 use crate::{access, clock, focus, keys, pointer, reach};
@@ -116,6 +116,7 @@ pub(crate) struct Inner {
     dirty: Cell<bool>,
     pub(crate) incomplete: Cell<bool>,
     retiring: RefCell<Vec<WeakObj>>,
+    after_frames: RefCell<Vec<(WeakObj, fn(&Obj))>>,
     fallback: Cell<Option<u64>>,
     watchers: RefCell<Vec<(u64, Watch)>>,
     pub focus: focus::Focus,
@@ -394,6 +395,14 @@ pub fn around(o: &Obj) -> Option<Scene> {
     std::iter::successors(o.parent(), Obj::parent).find_map(|p| shown_in(&p))
 }
 
+#[derive(Default)]
+struct Presses(Cell<u64>);
+
+/// How often a key, a button or a finger was pressed in any window of the engine.
+pub fn presses(e: &Engine) -> u64 {
+    e.provided::<Presses>().map_or(0, |count| count.0.get())
+}
+
 /// The scene that has the keyboard.
 pub fn with_keyboard(e: &Engine) -> Option<Scene> {
     all(e).into_iter().find(|s| s.0.keyboard.get())
@@ -547,6 +556,7 @@ impl Scene {
             dirty: Cell::new(true),
             incomplete: Cell::default(),
             retiring: RefCell::default(),
+            after_frames: RefCell::default(),
             fallback: Cell::default(),
             watchers: RefCell::default(),
             focus: focus::Focus::default(),
@@ -886,11 +896,35 @@ impl Scene {
         access::update(self);
     }
 
+    /// Calls `f` after each frame the item's scene draws, as long as the item is in this one.
+    pub fn after_frames(&self, item: &Obj, f: fn(&Obj)) {
+        let mut all = self.0.after_frames.borrow_mut();
+        all.retain(|(o, _)| !o.is(item) && o.upgrade().is_some());
+        all.push((item.downgrade(), f));
+    }
+
+    fn tell_after_frame(&self) {
+        let here = self.downgrade();
+        self.engine().later(move || {
+            let Some(s) = here.upgrade() else { return };
+            s.0.after_frames.borrow_mut().retain(|(o, _)| o.upgrade().is_some_and(|o| of(&o).as_ref() == Some(&s)));
+            let all = s.0.after_frames.borrow().clone();
+            for (o, f) in all {
+                if let Some(o) = o.upgrade().filter(|o| !o.is_ending()) {
+                    f(&o);
+                }
+            }
+        });
+    }
+
     /// The second half.
     pub fn take(&self) -> Option<Frame> {
         let frame = self.0.dirty.replace(false).then(|| self.record()).flatten();
         if self.0.fallback.get().is_some() {
             self.after_frame();
+        }
+        if frame.is_some() && !self.0.after_frames.borrow().is_empty() {
+            self.tell_after_frame();
         }
         frame
     }
@@ -921,6 +955,15 @@ impl Scene {
 
     /// Whether anything used the event.
     pub fn input(&self, e: &InputEvent) -> bool {
+        let presses = match e {
+            InputEvent::PointerPress { .. } | InputEvent::Touch { phase: TouchPhase::Begin, .. } => true,
+            InputEvent::Key(k) => k.pressed && !k.repeat,
+            _ => false,
+        };
+        if presses {
+            let count = self.engine().provided_or(Presses::default);
+            count.0.set(count.0.get() + 1);
+        }
         if let Some(filter) = self.engine().provided::<InputFilter>()
             && (filter.0)(self, e)
         {

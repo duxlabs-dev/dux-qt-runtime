@@ -1,0 +1,827 @@
+//! What a shell and a worker have of each other, without a worker or a shell at the other end.
+use super::session::{Hub, Starter};
+use super::worker::{Line, Link, Shell};
+use super::*;
+use dux_engine::Atom;
+use dux_sandbox::channel::Stream;
+use dux_sandbox::host::{Event, Order, RemoteFunction, RemoteTarget, Start, Taken, Wake};
+use dux_sandbox::process::Finished;
+use dux_sandbox::window::{self as wire, Area, Input, Key, WindowEvent, WindowOrder};
+use dux_sandbox::worker::{Notice, ProcessOrder, ProcessReport, ProcessRequest, Request};
+use dux_scene::{
+    Button, ClientBuffers, ClientFrame, ClientGpu, ClientSurface, ClientTold, Clipboard, ClipboardRead, Hold,
+    InputEvent, KeyEvent, Modifiers, Point, WindowRole,
+};
+use dux_services::ipc::{IpcRegistry, IpcValue};
+use fake::{Fake, Glass};
+use serde_json::{Value as Json, json};
+use std::sync::Arc;
+use std::time::Duration;
+
+#[path = "../../tests/fake/mod.rs"]
+mod fake;
+
+/// A worker that does what a test says.
+#[derive(Default)]
+struct Played {
+    events: RefCell<Vec<Event>>,
+    orders: RefCell<Vec<Order>>,
+}
+impl Hub for Played {
+    fn order(&self, order: Order) {
+        self.orders.borrow_mut().push(order)
+    }
+    fn take(&self) -> Taken {
+        Taken { events: self.events.take(), more: false }
+    }
+}
+
+/// Notes what it is given to show.
+#[derive(Default)]
+struct Pictures(RefCell<Vec<Rc<Picture>>>);
+struct Picture {
+    told: Rc<dyn Fn(ClientTold)>,
+    shows: Cell<Option<u64>>,
+}
+impl ClientBuffers for Pictures {
+    fn gpu(&self) -> Option<ClientGpu> {
+        Some(ClientGpu { node: "/dev/dri/renderD128".into(), ..ClientGpu::default() })
+    }
+    fn surface(&self, told: Rc<dyn Fn(ClientTold)>) -> Rc<dyn ClientSurface> {
+        let picture = Rc::new(Picture { told, shows: Cell::default() });
+        self.0.borrow_mut().push(picture.clone());
+        picture
+    }
+}
+impl ClientSurface for Picture {
+    fn texture(&self) -> u64 {
+        1
+    }
+    fn show(&self, frame: Option<ClientFrame>) {
+        self.shows.set(frame.map(|f| f.commit))
+    }
+}
+
+/// A clipboard whose owner answers when a test says.
+#[derive(Default)]
+struct Slow(RefCell<Vec<ClipboardRead>>);
+impl Clipboard for Slow {
+    fn formats(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn data(&self, _: &str) -> Option<Vec<u8>> {
+        panic!("waited for the clipboard")
+    }
+    fn set(&self, _: Vec<(String, Vec<u8>)>) {}
+    fn read(&self, _: &str, _: usize, _: Duration, done: ClipboardRead) -> Hold {
+        self.0.borrow_mut().push(done);
+        Box::new(())
+    }
+}
+
+type Started = (Rc<Played>, Rc<Start>, Wake);
+/// A shell with one `Sandbox`, whose `id` is `sandbox`.
+struct Stage {
+    root: Obj,
+    sandbox: Obj,
+    platform: Rc<Fake>,
+    started: Rc<RefCell<Vec<Started>>>,
+    warnings: Rc<RefCell<Vec<String>>>,
+    pictures: Rc<Pictures>,
+}
+impl Stage {
+    fn new(body: &str) -> Self {
+        Self::refusing(body, None)
+    }
+    fn refusing(body: &str, why: Option<&'static str>) -> Self {
+        let platform = Fake::new(None, None);
+        let pictures = Rc::new(Pictures::default());
+        platform.pictures.replace(Some(pictures.clone()));
+        let started: Rc<RefCell<Vec<Started>>> = Rc::default();
+        let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
+        let (to, said) = (started.clone(), warnings.clone());
+        let options = ShellConfig { env: Env::default(), ..Default::default() };
+        let body = format!("import Quickshell.Io\nimport Quickshell.Sandbox\n{body}");
+        let root = fake::prepared(&platform, options, &body, move |e| {
+            e.on_warning(move |w| said.borrow_mut().push(w.to_string()));
+            e.provide(Rc::new(Starter(Box::new(move |start, wake| {
+                if let Some(why) = why {
+                    return Err(why.into());
+                }
+                let played = Rc::new(Played::default());
+                to.borrow_mut().push((played.clone(), Rc::new(start), wake));
+                Ok(played)
+            }))));
+        });
+        reload(&root, None);
+        let sandbox = root.get_named("sandbox").and_then(|s| s.as_object()).unwrap();
+        let stage = Self { root, sandbox, platform, started, warnings, pictures };
+        stage.turn();
+        stage
+    }
+    fn turn(&self) {
+        for _ in 0..6 {
+            self.platform.turn();
+            self.root.engine().poll();
+        }
+    }
+    fn worker(&self) -> Rc<Played> {
+        self.started.borrow().last().unwrap().0.clone()
+    }
+    /// The worker that runs now did this.
+    fn does(&self, events: impl IntoIterator<Item = Event>) {
+        let (worker, _, wake) = self.started.borrow().last().cloned().unwrap();
+        worker.events.borrow_mut().extend(events);
+        wake();
+        self.turn();
+    }
+    fn windows(&self, events: impl IntoIterator<Item = WindowEvent>) {
+        self.does(events.into_iter().map(Event::Window))
+    }
+    /// What the worker was told since the last time.
+    fn told(&self) -> Vec<String> {
+        self.worker().orders.take().iter().map(|o| format!("{o:?}")).collect()
+    }
+    /// Of that, the input.
+    fn given(&self) -> Vec<Input> {
+        let input = |order| match order {
+            Order::Window(WindowOrder::Input { input, .. }) => Some(input),
+            _ => None,
+        };
+        self.worker().orders.take().into_iter().filter_map(input).collect()
+    }
+    fn text(&self, name: &str) -> String {
+        self.root.get_named(name).unwrap().text().to_string()
+    }
+    fn set(&self, name: &str, value: impl Into<Value>) {
+        set(&self.sandbox, name, value)
+    }
+    fn is(&self, name: &str) -> String {
+        self.sandbox.get_named(name).unwrap().text().to_string()
+    }
+    fn glass(&self) -> Vec<Rc<Glass>> {
+        self.platform.open_windows()
+    }
+    fn answers(&self) -> Vec<(u64, Result<Json, String>)> {
+        let answer = |order| match order {
+            Order::Answer { call, result } => Some((call, result)),
+            _ => None,
+        };
+        self.worker().orders.take().into_iter().filter_map(answer).collect()
+    }
+}
+impl Drop for Stage {
+    fn drop(&mut self) {
+        self.root.destroy()
+    }
+}
+fn set(o: &Obj, name: &str, value: impl Into<Value>) {
+    o.set(o.ty().slot(Atom::new(name)).unwrap(), value)
+}
+
+fn call(call: u64, name: &str) -> Event {
+    Event::Call { call, name: name.into(), arguments: json!({ "n": call }) }
+}
+fn drawn(surface: u64, size: (i32, i32)) -> WindowEvent {
+    let pixels = wire::Pixels { bytes: Vec::new(), charge: wire::Lease::new(|| {}) };
+    let frame = wire::Frame {
+        serial: 1,
+        size: (size.0 as u32, size.1 as u32),
+        format: 0,
+        memory: wire::Memory::Pixels { bytes: Arc::new(pixels), damage: None },
+    };
+    let content = wire::Content {
+        commit: 1,
+        frame: Some(frame),
+        size,
+        source: [0., 0., size.0.into(), size.1.into()],
+        transform: 0,
+        input: None,
+        wants_presented: true,
+    };
+    WindowEvent::Content { surface: Key(surface), content }
+}
+/// Window `key` with surface `key + 100`, shown inside of the shell by its name.
+fn named(key: u64, name: &str) -> Vec<WindowEvent> {
+    vec![
+        WindowEvent::Toplevel { window: Key(key), surface: Key(key + 100) },
+        WindowEvent::Title { window: Key(key), title: name.into() },
+        drawn(key + 100, (40, 30)),
+        WindowEvent::Mapped { window: Key(key), mapped: true },
+    ]
+}
+fn bar() -> wire::Layer {
+    wire::Layer {
+        screen: Some("DP-1".into()),
+        namespace: "test:bar".into(),
+        size: (0, 40),
+        anchor: 1 | 4 | 8,
+        exclusive_zone: 40,
+        margins: [0; 4],
+        keyboard: 0,
+        layer: 2,
+    }
+}
+fn panel(key: u64, layer: wire::Layer) -> Vec<WindowEvent> {
+    vec![
+        WindowEvent::Layer { window: Key(key), surface: Key(key + 100), layer },
+        drawn(key + 100, (800, 40)),
+        WindowEvent::Mapped { window: Key(key), mapped: true },
+    ]
+}
+fn popup(key: u64, parent: u64) -> WindowEvent {
+    let anchor_rect = Area { x: 5, y: 5, width: 10, height: 10 };
+    let placement = wire::Placement { size: (20, 20), anchor_rect, ..Default::default() };
+    WindowEvent::Popup { window: Key(key), surface: Key(key + 100), parent: Key(parent), placement }
+}
+fn press(glass: &Glass, x: f64, y: f64) {
+    let (pos, button, modifiers, time_ms) = (Point::new(x, y), Button::LEFT, Modifiers(0), 1);
+    glass.handler.input(InputEvent::PointerMove { pos, modifiers, time_ms });
+    glass.handler.input(InputEvent::PointerPress { pos, button, modifiers, time_ms });
+    glass.handler.input(InputEvent::PointerRelease { pos, button, modifiers, time_ms });
+}
+fn key(glass: &Glass, key: char, modifiers: u32) {
+    for pressed in [true, false] {
+        glass.handler.input(InputEvent::Key(KeyEvent {
+            pressed,
+            key: u32::from(key),
+            text: String::new(),
+            modifiers: Modifiers(modifiers),
+            repeat: false,
+            scan_code: 0,
+            plain: 0,
+            time_ms: 1,
+        }));
+    }
+}
+
+const PLAIN: &str = r#"Scope {
+    property Sandbox sandbox: Sandbox { entry: "/app/shell.qml"; running: true }
+}"#;
+const SHOWN: &str = r#"Scope {
+    property Sandbox sandbox: Sandbox { entry: "/app/shell.qml"; running: true }
+    property SandboxSurface surface: item
+    property SandboxSurface other: second
+    FloatingWindow {
+        implicitWidth: 300; implicitHeight: 200
+        SandboxSurface { id: item; x: 10; y: 20; name: "main" }
+        SandboxSurface { id: second; x: 100; y: 20; name: "other" }
+    }
+}"#;
+const LAYERS: &str = r##"Scope {
+    property Sandbox sandbox: Sandbox {
+        entry: "/app/shell.qml"; running: true; layerSurfaces: true
+        layerMark: Item {
+            property bool keyboard
+            property bool atBottom
+            property var window
+        }
+    }
+}"##;
+fn shown() -> Stage {
+    let stage = Stage::new(SHOWN);
+    for item in ["surface", "other"] {
+        let item = stage.root.get_named(item).unwrap().as_object().unwrap();
+        set(&item, "sandbox", stage.sandbox.clone());
+    }
+    stage.turn();
+    stage
+}
+
+#[test]
+fn nothing_of_a_worker_that_was_stopped_reaches_the_next_one() {
+    let stage = Stage::new(
+        r#"Scope {
+            property string heard: ""
+            property Sandbox sandbox: Sandbox {
+                entry: "/app/shell.qml"; running: true; context: ({ color: "red" })
+                onMessage: (name, data) => heard += name + data.n + " "
+                onRequest: request => request.hold()
+                onExited: code => heard += "exited " + code
+            }
+        }"#,
+    );
+    assert_eq!(stage.started.borrow()[0].1.context, json!({ "color": "red" }));
+    assert!(stage.started.borrow()[0].1.gpu.is_some());
+    let message = |n: i32| Event::Message { name: "m".into(), data: json!({ "n": n }) };
+    stage.does([Event::Started { pid: 77 }, Event::Ready, message(1)]);
+    assert_eq!(["processId", "ready", "gpuActive"].map(|n| stage.is(n)), ["77", "true", "true"]);
+
+    // It was on its way when the shell had enough of this worker.
+    let (first, _, wake) = stage.started.borrow()[0].clone();
+    first.events.borrow_mut().extend([message(2), Event::Ended { code: 1, error: "late".into() }]);
+    wake();
+    stage.set("running", false);
+    assert_eq!(["running", "ready", "processId", "gpuActive"].map(|n| stage.is(n)), ["false", "false", "0", "false"]);
+    stage.set("running", true);
+    assert_eq!(stage.started.borrow().len(), 2);
+    stage.turn();
+    wake();
+    stage.does([message(3)]);
+    assert_eq!(stage.text("heard"), "m1 m3 ");
+
+    stage.does([Event::Ended { code: 3, error: "it crashed".into() }, message(4)]);
+    assert_eq!(["running", "error"].map(|n| stage.is(n)), ["false", "it crashed"]);
+    assert_eq!(stage.text("heard"), "m1 m3 exited 3");
+}
+
+#[test]
+fn a_worker_that_cannot_start_says_why() {
+    let stage = Stage::refusing(PLAIN, Some("no bubblewrap"));
+    assert_eq!(["running", "error"].map(|n| stage.is(n)), ["false", "no bubblewrap"]);
+    assert!(stage.warnings.borrow()[0].contains("Could not start the sandboxed worker: no bubblewrap"));
+}
+
+#[test]
+fn each_call_of_a_worker_is_answered_once() {
+    let stage = Stage::new(
+        r#"Scope {
+            id: root
+            property var held: null
+            property Sandbox sandbox: Sandbox {
+                entry: "/app/shell.qml"; running: true
+                onRequest: request => {
+                    if (request.name == "echo") { request.reply(request.args); request.fail("again") }
+                    else if (request.name == "denied") request.fail("not allowed")
+                    else if (request.name == "later") { request.hold(); root.held = request }
+                    else if (request.name == "stops") running = false
+                }
+            }
+        }"#,
+    );
+    stage.does([call(1, "echo"), call(2, "denied"), call(3, "unknown"), call(4, "later")]);
+    let answers = [(1, Ok(json!({ "n": 1 }))), (2, Err("not allowed".into())), (3, Err("not handled".into()))];
+    assert_eq!(stage.answers(), answers);
+
+    let held = stage.root.get_named("held").unwrap().as_object().unwrap();
+    let reply = || _ = held.engine().invoke(&held, "reply", &["late".into()]);
+    reply();
+    reply();
+    assert_eq!(stage.answers(), [(4, Ok(json!("late")))]);
+
+    // One that it gave up is no longer there to be answered.
+    stage.does([call(5, "later"), Event::Answered { call: 5, error: Some("took too long".into()) }]);
+    assert!(stage.text("held").is_empty() || stage.text("held") == "null");
+    stage.does([call(6, "stops"), call(7, "echo")]);
+    assert!(stage.answers().is_empty());
+}
+
+#[test]
+fn programs_that_the_worker_let_go_count_until_they_end() {
+    let stage = Stage::new(
+        r#"Scope {
+            property Sandbox sandbox: Sandbox {
+                entry: "/app/shell.qml"; running: true; hostProcesses: true
+                onRequest: request => request.spawn({ command: ["true"], detached: true, tracked: true })
+            }
+        }"#,
+    );
+    stage.does([call(1, "process"), call(2, "process"), call(3, "spawn")]);
+    assert_eq!(stage.is("trackedPrograms"), "2");
+    assert!(stage.warnings.borrow()[0].contains("Only a `process` request"));
+    stage.does([
+        Event::Answered { call: 1, error: None },
+        Event::Answered { call: 2, error: Some("no such program".into()) },
+    ]);
+    assert_eq!(stage.is("trackedPrograms"), "1");
+
+    stage.worker().orders.take();
+    stage.does((10..80).map(|n| call(n, "process")));
+    assert_eq!(stage.is("trackedPrograms"), "64");
+    let answers = stage.answers();
+    assert_eq!((answers.len(), &answers[0].1), (7, &Err("too many running processes".into())));
+    stage.does([Event::TrackedEnded { call: 1 }]);
+    assert_eq!(stage.is("trackedPrograms"), "63");
+    stage.set("running", false);
+    assert_eq!(stage.is("trackedPrograms"), "0");
+}
+
+#[test]
+fn a_surface_shows_the_window_with_its_name_and_gives_it_the_input_it_gets() {
+    let stage = shown();
+    stage.windows(named(1, "main"));
+    let surface = stage.root.get_named("surface").unwrap().as_object().unwrap();
+    let is = |name: &str| surface.get_named(name).unwrap().text().to_string();
+    assert_eq!(["mapped", "implicitWidth", "implicitHeight"].map(is), ["true", "40", "30"]);
+    assert_eq!(stage.pictures.0.borrow()[0].shows.get(), Some(1));
+    (stage.pictures.0.borrow()[0].told)(ClientTold::Presented(1));
+    assert!(stage.told().iter().any(|o| o.starts_with("Presented")));
+
+    let glass = stage.glass()[0].clone();
+    press(&glass, 200., 150.);
+    key(&glass, 'Q', 0);
+    assert_eq!(stage.given(), []);
+    press(&glass, 15., 30.);
+    key(&glass, 'A', 0);
+    let given = stage.given();
+    assert_eq!(given[0], Input::PointerEnter(5., 10.));
+    assert!(given.contains(&Input::KeyboardEnter));
+    let keys = |pressed| given.iter().any(|i| matches!(i, Input::Key { key: 30, pressed: p, .. } if *p == pressed));
+    assert!(keys(true) && keys(false), "{given:?}");
+
+    // With the name of another window it shows that one, and this one hears that it has neither any more.
+    stage.windows(named(2, "elsewhere"));
+    stage.told();
+    set(&surface, "name", "elsewhere");
+    assert!(stage.given().contains(&Input::KeyboardLeave));
+    stage.windows([WindowEvent::Gone { window: Key(2) }]);
+    assert_eq!(is("mapped"), "false");
+    set(&surface, "name", "main");
+    assert_eq!(is("mapped"), "true");
+    stage.set("running", false);
+    assert_eq!(is("mapped"), "false");
+}
+
+#[test]
+fn a_window_is_as_large_as_the_item_that_fills_with_it() {
+    let stage = shown();
+    let surface = stage.root.get_named("surface").unwrap().as_object().unwrap();
+    for (name, value) in [("width", 200), ("height", 90)] {
+        set(&surface, name, value);
+    }
+    set(&surface, "fill", true);
+    // It is told before it has drawn anything.
+    stage.windows(named(1, "main").into_iter().take(2));
+    let sizes = || stage.told().into_iter().filter(|o| o.contains("Resize")).collect::<Vec<_>>();
+    assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: Some((200, 90)) })"]);
+    set(&surface, "width", 210);
+    assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: Some((210, 90)) })"]);
+    set(&surface, "fill", false);
+    assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: None })"]);
+}
+
+#[test]
+fn a_paste_key_waits_for_the_clipboard_and_what_follows_for_the_key() {
+    const CONTROL: u32 = 0x0400_0000;
+    let stage = shown();
+    let clipboard = Rc::new(Slow::default());
+    stage.platform.clipboard.replace(clipboard.clone());
+    stage.windows(named(1, "main"));
+    let glass = stage.glass()[0].clone();
+    press(&glass, 15., 30.);
+    key(&glass, 'V', 0);
+    assert!(clipboard.0.borrow().is_empty());
+    stage.given();
+
+    key(&glass, 'V', CONTROL);
+    key(&glass, 'B', 0);
+    assert_eq!(stage.given(), []);
+    let done = clipboard.0.borrow_mut().remove(0);
+    std::thread::spawn(move || done(Some(b"secret".to_vec()))).join().unwrap();
+    stage.turn();
+    let given = stage.given();
+    let pasted = |i: &Input| matches!(i, Input::Key { pastes: Some(text), .. } if **text == *"secret");
+    assert!(pasted(&given[0]) && given.len() == 4 && !given[1..].iter().any(pasted), "{given:?}");
+
+    // The focus went elsewhere before the text came.
+    key(&glass, 'V', CONTROL);
+    let surface = stage.root.get_named("surface").unwrap().as_object().unwrap();
+    set(&surface, "focus", false);
+    clipboard.0.borrow_mut().remove(0)(Some(b"secret".to_vec()));
+    stage.turn();
+    let given = stage.given();
+    assert_eq!(given.last(), Some(&Input::KeyboardLeave));
+    assert!(!given.iter().any(pasted));
+}
+
+#[test]
+fn panels_of_a_worker_stand_where_they_may_with_the_shells_mark_on_them() {
+    let stage = Stage::new(LAYERS);
+    assert_eq!(stage.started.borrow()[0].1.screens[0].name, "DP-1");
+    let card = wire::Layer { anchor: 2, margins: [0, 0, 5000, 0], size: (5000, 100), keyboard: 1, ..bar() };
+    stage.windows(panel(1, bar()));
+    stage.windows(panel(2, wire::Layer { exclusive_zone: 5000, ..card.clone() }));
+    let glass = stage.glass();
+    let layers: Vec<_> = glass.iter().map(|g| g.layer.borrow().clone().unwrap()).collect();
+    assert_eq!((glass.len(), layers[0].namespace.as_str(), layers[0].exclusive_zone), (2, "test:bar", 40));
+    // All zones together have a quarter of the screen's 600.
+    assert_eq!((layers[1].exclusive_zone, layers[1].keyboard), (0, 1));
+    assert_eq!(layers[1].margins.bottom, 460.);
+
+    let marks = || -> Vec<[String; 2]> {
+        let session = system::session(&stage.sandbox).unwrap();
+        let marks: Vec<_> = session.marks.borrow().iter().filter_map(there).collect();
+        marks.iter().map(|m| ["keyboard", "atBottom"].map(|n| m.get_named(n).unwrap().text().to_string())).collect()
+    };
+    assert_eq!(marks(), [["true", "false"], ["true", "true"]]);
+    stage.windows([WindowEvent::LayerChanged { window: Key(2), layer: wire::Layer { keyboard: 0, ..card } }]);
+    assert_eq!(marks()[0][0], "false");
+
+    // Eight at most.
+    stage.told();
+    for key in 3..10 {
+        stage.windows(panel(key, bar()));
+    }
+    assert_eq!(stage.glass().len(), 8);
+    assert!(stage.told().contains(&"Window(Close { window: Key(9) })".to_owned()));
+    stage.set("running", false);
+    stage.turn();
+    assert!(stage.glass().is_empty());
+}
+
+#[test]
+fn hidden_windows_get_no_input_and_open_no_popups() {
+    let stage = Stage::new(LAYERS);
+    stage.windows(panel(1, wire::Layer { keyboard: 1, ..bar() }));
+    let popup =
+        |key| [popup(key, 1), drawn(key + 100, (20, 20)), WindowEvent::Mapped { window: Key(key), mapped: true }];
+    stage.windows(popup(2));
+    assert_eq!(stage.glass().len(), 2);
+    stage.told();
+    stage.set("windowsHidden", true);
+    let bar = stage.glass()[0].clone();
+    assert_eq!((bar.region.borrow().clone(), bar.keyboard.get()), (Some(Vec::new()), 0));
+    assert!(stage.told().contains(&"Window(Close { window: Key(2) })".to_owned()));
+    stage.windows(popup(3));
+    assert!(stage.glass().iter().skip(1).all(|g| g.asked.borrow().last().is_some_and(|a| a == "hide")));
+    stage.set("windowsHidden", false);
+    stage.turn();
+    assert_eq!((bar.region.borrow().clone(), bar.keyboard.get()), (None, 1));
+}
+
+#[test]
+fn a_popup_takes_the_keyboard_only_for_the_last_press_there_was() {
+    for is_last in [true, false] {
+        let stage = shown();
+        stage.platform.press.set(Some(7));
+        stage.windows(named(1, "main"));
+        let glass = stage.glass()[0].clone();
+        press(&glass, 15., 30.);
+        let press_of = |i: &Input| if let Input::Button { pressed: true, press, .. } = i { Some(*press) } else { None };
+        let number = stage.given().iter().find_map(press_of);
+        if !is_last {
+            press(&glass, 200., 150.);
+        }
+        stage.windows([
+            popup(2, 1),
+            WindowEvent::PopupGrab { window: Key(2), press: number },
+            drawn(102, (20, 20)),
+            WindowEvent::Mapped { window: Key(2), mapped: true },
+        ]);
+        let opened = stage.glass().last().unwrap().spec.role.clone();
+        let WindowRole::Popup { grab, press, .. } = opened else { panic!("{opened:?}") };
+        assert_eq!((grab, press), if is_last { (true, Some(7)) } else { (false, None) });
+    }
+}
+
+#[test]
+fn a_window_among_the_users_own_is_in_none_of_the_items() {
+    let stage = shown();
+    stage.set("running", false);
+    set(&stage.sandbox, "layerSurfaces", true);
+    stage.set("running", true);
+    let mut events = named(1, "main");
+    events.insert(2, WindowEvent::Floating { window: Key(1) });
+    stage.windows(events);
+    let surface = stage.root.get_named("surface").unwrap().as_object().unwrap();
+    assert_eq!(&*surface.get_named("mapped").unwrap().text(), "false");
+    let glass = stage.glass();
+    assert_eq!((glass.len(), glass[1].spec.title.as_str()), (2, "main"));
+    // Closed by the user.
+    stage.told();
+    glass[1].tell(dux_scene::WindowEvent::CloseRequested);
+    stage.turn();
+    assert!(stage.told().contains(&"Window(Close { window: Key(1) })".to_owned()));
+    assert_eq!(stage.glass().len(), 1);
+}
+
+#[test]
+fn a_target_of_the_shell_is_called_before_one_of_a_worker() {
+    let stage = Stage::new(
+        r#"Scope {
+            property string called: ""
+            property Sandbox sandbox: Sandbox {
+                entry: "/app/shell.qml"; running: true; ipcTargets: true; reservedIpcTargets: ["kept"]
+            }
+            property IpcHandler own: IpcHandler {
+                target: "own"
+                function go(): string { called += "shell"; return "here" }
+            }
+        }"#,
+    );
+    let target = |name: &str| RemoteTarget {
+        name: name.into(),
+        functions: vec![RemoteFunction { name: "go".into(), arguments: vec![("n".into(), "int".into())] }],
+    };
+    stage.does([Event::Targets { policy: 0, targets: ["own", "theirs", "kept"].map(target).into() }]);
+    let mut registry = ipc::ipc_registry(stage.root.engine());
+    let names = |r: &dyn IpcRegistry| r.targets().into_iter().map(|t| t.name).collect::<Vec<_>>();
+    assert_eq!(names(&registry), ["own", "theirs"]);
+    assert_eq!(registry.call("own", "go", Vec::new()), IpcValue::String("here".into()));
+    stage.told();
+    assert_eq!(registry.call("theirs", "go", vec![IpcValue::Int(3)]), IpcValue::Void);
+    assert_eq!(stage.told(), [r#"CallTarget { target: "theirs", function: "go", arguments: ["3"] }"#]);
+
+    // The name stays the shell's while its handler is off.
+    let own = stage.root.get_named("own").unwrap().as_object().unwrap();
+    set(&own, "enabled", false);
+    assert!(registry.target("own").is_none());
+    stage.set("running", false);
+    assert!(names(&registry).is_empty());
+}
+
+/// The shell of a worker, which does what a test says.
+#[derive(Default)]
+struct Told {
+    notices: RefCell<Vec<Notice>>,
+    asked: RefCell<Vec<Request>>,
+    context: RefCell<serde_json::Map<String, Json>>,
+}
+impl Line for Rc<Told> {
+    fn context(&self) -> serde_json::Map<String, Json> {
+        self.context.borrow().clone()
+    }
+    fn on_notice(&self, wake: Wake) {
+        wake()
+    }
+    fn take(&self) -> Vec<Notice> {
+        self.notices.take()
+    }
+    fn send(&self, request: Request) {
+        self.asked.borrow_mut().push(request)
+    }
+    fn relays_any(&self) -> bool {
+        true
+    }
+    fn relays(&self, command: &[String]) -> bool {
+        command[0] != "sh"
+    }
+}
+struct Worker {
+    root: Obj,
+    shell: Rc<Told>,
+    warnings: Rc<RefCell<Vec<String>>>,
+}
+impl Worker {
+    fn new(body: &str) -> Self {
+        let shell = Rc::new(Told::default());
+        let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
+        let (line, said) = (shell.clone(), warnings.clone());
+        let body = format!("import Quickshell.Io\nimport Quickshell.Sandbox\n{body}");
+        let options = ShellConfig { env: Env::current(), ..Default::default() };
+        let root = fake::prepared(&Fake::new(None, None), options, &body, move |e| {
+            e.on_warning(move |w| said.borrow_mut().push(w.to_string()));
+            e.provide(Rc::new(Link(Some(Rc::new(Shell::new(Box::new(line)))))));
+        });
+        reload(&root, None);
+        let worker = Self { root, shell, warnings };
+        worker.hears([]);
+        worker
+    }
+    fn hears(&self, notices: impl IntoIterator<Item = Notice>) {
+        self.shell.notices.borrow_mut().extend(notices);
+        for _ in 0..4 {
+            self.root.engine().poll()
+        }
+    }
+    fn process(&self) -> (u64, ProcessRequest) {
+        let asked = self.shell.asked.take();
+        let found = asked.into_iter().find_map(|r| match r {
+            Request::Process { call, request } => Some((call, request)),
+            _ => None,
+        });
+        found.unwrap()
+    }
+    fn orders(&self) -> Vec<ProcessOrder> {
+        let order = |r| if let Request::ToProcess { order, .. } = r { Some(order) } else { None };
+        self.shell.asked.take().into_iter().filter_map(order).collect()
+    }
+    fn text(&self, name: &str) -> String {
+        self.root.get_named(name).unwrap().text().to_string()
+    }
+}
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.root.destroy()
+    }
+}
+
+#[test]
+fn a_process_of_a_worker_is_the_shells_to_run() {
+    let worker = Worker::new(
+        r#"Scope {
+            property string heard: ""
+            property var process: Process {
+                property list<string> callers: ["file:///plugin.qml"]
+                command: ["notify", "hello"]; running: true; stdinEnabled: true
+                workingDirectory: "/work"
+                environment: ({ A: "1", B: null, C: undefined })
+                stdout: SplitParser { onRead: line => heard += line + " " }
+                onStarted: heard += "started " + processId + " "
+                onExited: (code, status) => heard += "exited " + code + " " + status + " "
+            }
+        }"#,
+    );
+    let (call, request) = worker.process();
+    assert_eq!((request.command, request.working_directory), (vec!["notify".into(), "hello".into()], "/work".into()));
+    assert_eq!(request.environment, [("A".into(), Some("1".into())), ("B".into(), None)].into());
+    assert!(request.streams.input && request.streams.output && !request.streams.errors && !request.detached);
+    assert_eq!(request.callers, ["file:///plugin.qml", "file:///shell.qml"]);
+
+    let report = |report| Notice::OfProcess { call, report };
+    let output = |text: &str| report(ProcessReport::Output { stream: Stream::Output, bytes: text.into() });
+    worker.hears([report(ProcessReport::Started { pid: 9 }), output("one\ntw"), output("o\nthree")]);
+    let process = worker.root.get_named("process").unwrap().as_object().unwrap();
+    _ = process.engine().invoke(&process, "write", &["typed".into()]);
+    set(&process, "stdinEnabled", false);
+    set(&process, "running", false);
+    assert_eq!(
+        worker.orders(),
+        [ProcessOrder::Write(b"typed".to_vec()), ProcessOrder::EndInput, ProcessOrder::Signal(15)]
+    );
+    let end = Finished { exit_code: 4, crashed: false, timed_out: true };
+    worker.hears([report(ProcessReport::Finished(Ok(end)))]);
+    assert_eq!(worker.text("heard"), "started 9 one two three exited 4 1 ");
+    assert_eq!(&*process.get_named("running").unwrap().text(), "false");
+
+    // One that the shell won't run, and one that the plugin lets go.
+    set(&process, "running", true);
+    let (call, _) = worker.process();
+    worker.hears([Notice::OfProcess { call, report: ProcessReport::Finished(Err("not allowed".into())) }]);
+    assert_eq!(&*process.get_named("running").unwrap().text(), "false");
+    assert!(worker.warnings.borrow()[0].contains("Process was not started: not allowed"));
+    set(&process, "running", true);
+    worker.process();
+    process.destroy();
+    assert_eq!(worker.orders(), [ProcessOrder::Forget]);
+}
+
+#[test]
+fn a_process_that_the_shell_does_not_run_says_whose_it_is() {
+    let worker = Worker::new(
+        r#"Scope {
+            property string heard: ""
+            property var process: Process {
+                command: ["sh", "-c", "echo $DUX_SANDBOX_CALLERS"]; running: true
+                stdout: SplitParser { onRead: line => heard = line }
+            }
+        }"#,
+    );
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    while worker.text("heard").is_empty() && std::time::Instant::now() < end {
+        worker.hears([]);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(worker.text("heard"), "file:///shell.qml");
+}
+
+#[test]
+fn a_worker_calls_the_shell_and_hears_of_it() {
+    let worker = Worker::new(
+        r#"Scope {
+            property string heard: ""
+            property string color: SandboxHost.context.color ?? "none"
+            Connections { target: SandboxHost; function onMessage(name, data) { heard += name + data } }
+            Component.onCompleted: {
+                SandboxHost.call("a", { n: 1 }, (result, error) => heard += result + " " + error + " ")
+                SandboxHost.call("b", null, (result, error) => heard += result + " " + error + " ")
+            }
+        }"#,
+    );
+    let calls: Vec<_> = worker.shell.asked.take();
+    let [Request::Call { call: a, arguments, .. }, Request::Call { call: b, .. }, ..] = &calls[..] else {
+        panic!("{calls:?}")
+    };
+    assert_eq!(arguments, &json!({ "n": 1 }));
+    let context = json!({ "color": "red" }).as_object().unwrap().clone();
+    worker.shell.context.replace(context.clone());
+    worker.hears([
+        Notice::Reply { call: *b, result: Err("no".into()) },
+        Notice::Reply { call: *a, result: Ok(json!("yes")) },
+        Notice::Reply { call: *a, result: Ok(json!("twice")) },
+        Notice::Message { name: "m".into(), data: json!(5) },
+        Notice::Context(context),
+    ]);
+    assert_eq!(worker.text("heard"), "undefined no yes undefined m5");
+    assert_eq!(worker.text("color"), "red");
+}
+
+#[test]
+fn a_worker_lists_its_targets_and_is_called_by_them() {
+    let worker = Worker::new(
+        r#"Scope {
+            property string heard: ""
+            property var handler: IpcHandler {
+                target: "player"
+                function seek(to: int, who: string): void { heard += who + (to + 1) + " " }
+            }
+        }"#,
+    );
+    let lists = || {
+        let list = |r| if let Request::Targets(targets) = r { Some(targets) } else { None };
+        worker.shell.asked.take().into_iter().filter_map(list).collect::<Vec<_>>()
+    };
+    let [list] = &lists()[..] else { panic!() };
+    assert_eq!((list[0].name.as_str(), list[0].functions[0].name.as_str()), ("player", "seek"));
+    let call = |to: &str| Notice::CallTarget {
+        target: "player".into(),
+        function: "seek".into(),
+        arguments: vec![to.into(), "me".into()],
+    };
+    worker.hears([call("later"), call("3")]);
+    assert_eq!(worker.text("heard"), "me4 ");
+    let handler = worker.root.get_named("handler").unwrap().as_object().unwrap();
+    set(&handler, "enabled", false);
+    worker.hears([]);
+    assert_eq!(lists(), [Vec::new()]);
+}

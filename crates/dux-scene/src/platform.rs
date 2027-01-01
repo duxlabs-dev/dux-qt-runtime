@@ -10,7 +10,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::{CursorShape, Frame, InputEvent, Insets, Modifiers, Pixels, Point, Rect, Size, TextEngine};
 
@@ -596,7 +596,18 @@ pub trait Clipboard {
     fn formats(&self) -> Vec<String>;
     fn data(&self, mime: &str) -> Option<Vec<u8>>;
     fn set(&self, items: Vec<(String, Vec<u8>)>);
+
+    /// Reads without waiting for the program that has it. `done` gets all there is of `mime`, or `None` if that is more than
+    /// `most` bytes or not there `within` this time from now, however slowly it comes. On any thread, and maybe before this
+    /// returns. Dropping what this returns calls it off, though `done` can be on its way by then.
+    fn read(&self, mime: &str, most: usize, within: Duration, done: ClipboardRead) -> crate::Hold {
+        _ = within;
+        done(self.data(mime).filter(|data| data.len() <= most));
+        Box::new(())
+    }
 }
+
+pub type ClipboardRead = Box<dyn FnOnce(Option<Vec<u8>>) + Send>;
 
 #[derive(Clone, Debug)]
 pub struct DragSpec {

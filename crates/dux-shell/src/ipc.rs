@@ -15,7 +15,40 @@ pub struct IpcSignalHandler(pub Rc<Forward>);
 
 /// The registered ones with their targets, the oldest first: it is the one that is used.
 #[derive(Default)]
-struct Handlers(RefCell<Vec<(Rc<str>, WeakObj)>>);
+struct Handlers(RefCell<Vec<(Rc<str>, WeakObj)>>, RefCell<Vec<Remote>>);
+thread_local! {
+    /// The targets handlers of this process have had. A remote one answers to none of them, also while no handler has it.
+    static OWN: RefCell<std::collections::HashSet<Rc<str>>> = RefCell::default();
+}
+type Ask = dyn Fn(&str, &str, Vec<String>);
+/// Targets that are in another process and called through this one, as a shell does for its workers. Nobody waits for
+/// them, so they return nothing.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+struct Remote {
+    /// The object that lists them, by its number.
+    owner: u64,
+    targets: Vec<WireTarget>,
+    ask: Rc<Ask>,
+}
+/// Replaces what the owner listed before. A name goes to the first to take it.
+#[cfg(target_os = "linux")]
+pub fn set_remote(o: &Obj, mut targets: Vec<WireTarget>, ask: Rc<Ask>) {
+    let handlers = o.engine().provided_or(Handlers::default);
+    remove_remote(o);
+    targets.retain(|t| handlers.remote(&t.name, |_, _| ()).is_none() && !is_own(&t.name));
+    if !targets.is_empty() {
+        handlers.1.borrow_mut().push(Remote { owner: o.id(), targets, ask });
+    }
+}
+#[cfg(target_os = "linux")]
+pub fn remove_remote(o: &Obj) {
+    if let Some(handlers) = o.engine().provided::<Handlers>() {
+        handlers.1.borrow_mut().retain(|r| r.owner != o.id())
+    }
+}
+fn is_own(name: &str) -> bool {
+    OWN.with_borrow(|own| own.contains(name))
+}
 pub fn ipc_registry(e: &Engine) -> impl IpcRegistry {
     Registry(e.provided_or(Handlers::default))
 }
@@ -24,21 +57,42 @@ impl Handlers {
     fn find(&self, name: &str) -> Option<Obj> {
         self.0.borrow().iter().filter(|(t, _)| **t == *name).find_map(|(_, o)| o.upgrade())
     }
+    fn remote<T>(&self, name: &str, found: impl FnOnce(&Remote, &WireTarget) -> T) -> Option<T> {
+        if is_own(name) {
+            return None;
+        }
+        let all = self.1.borrow();
+        let (remote, target) = all.iter().find_map(|r| Some((r, r.targets.iter().find(|t| t.name == name)?)))?;
+        Some(found(remote, target))
+    }
+    fn own_targets(&self) -> Vec<WireTarget> {
+        let handlers: Vec<_> = self.0.borrow().iter().filter_map(|(_, o)| o.upgrade()).collect();
+        let mut targets = handlers.iter().map(metadata).collect::<Vec<_>>();
+        targets.sort_by(|a, b| a.name.cmp(&b.name));
+        targets.dedup_by(|a, b| a.name == b.name);
+        targets
+    }
 }
 impl IpcRegistry for Registry {
     fn targets(&self) -> Vec<WireTarget> {
-        let handlers: Vec<_> = self.0.0.borrow().iter().filter_map(|(_, o)| o.upgrade()).collect();
-        let mut targets = handlers.iter().map(metadata).collect::<Vec<_>>();
+        let mut targets = self.0.own_targets();
+        let remote = self.0.1.borrow();
+        targets.extend(remote.iter().flat_map(|r| &r.targets).filter(|t| !is_own(&t.name)).cloned());
         targets.sort_by(|a, b| a.name.cmp(&b.name));
         targets.dedup_by(|a, b| a.name == b.name);
         targets
     }
     // Queries and calls name one target. Only "show" needs the full catalogue.
     fn target(&self, name: &str) -> Option<WireTarget> {
-        self.0.find(name).as_ref().map(metadata)
+        self.0.find(name).as_ref().map(metadata).or_else(|| self.0.remote(name, |_, target| target.clone()))
     }
     fn call(&mut self, target: &str, function: &str, arguments: Vec<IpcValue>) -> IpcValue {
-        let Some(o) = self.0.find(target) else { return IpcValue::Void };
+        let Some(o) = self.0.find(target) else {
+            if let Some(ask) = self.0.remote(target, |remote, _| remote.ask.clone()) {
+                ask(target, function, arguments.iter().map(ToString::to_string).collect())
+            }
+            return IpcValue::Void;
+        };
         let Some(f) = metadata(&o).functions.into_iter().find(|f| f.name == function) else { return IpcValue::Void };
         let args = arguments.into_iter().map(input).collect::<Vec<_>>();
         match o.engine().invoke(&o, function, &args) {
@@ -55,6 +109,26 @@ impl IpcRegistry for Registry {
         let Some(p) = metadata(&o).properties.into_iter().find(|p| p.name == name) else { return IpcValue::Void };
         output(&p.type_name, &o.get_named(name).unwrap_or_default())
     }
+}
+/// The targets of this process, for the shell that answers for it.
+#[cfg(target_os = "linux")]
+pub fn own_targets(e: &Engine) -> Vec<WireTarget> {
+    e.provided_or(Handlers::default).own_targets()
+}
+/// Calls a function of a target of this process with its arguments as text. False if there is no such function or they
+/// don't fit it.
+#[cfg(target_os = "linux")]
+pub fn call_with_text(e: &Engine, target: &str, function: &str, arguments: &[String]) -> bool {
+    let handlers = e.provided_or(Handlers::default);
+    let found = handlers.find(target).as_ref().map(metadata);
+    let Some(f) = found.and_then(|t| t.functions.into_iter().find(|f| f.name == function)) else { return false };
+    if f.arguments.len() != arguments.len() {
+        return false;
+    }
+    let parse = |((_, kind), text): (&(String, String), &String)| IpcType::from_name(kind)?.parse(text);
+    let Some(arguments) = f.arguments.iter().zip(arguments).map(parse).collect() else { return false };
+    Registry(handlers).call(target, function, arguments);
+    true
 }
 fn input(v: IpcValue) -> Value {
     match v {
@@ -243,7 +317,11 @@ fn read(o: &Obj) {
 }
 fn withdraw(o: &Obj) {
     let handlers = o.engine().provided_or(Handlers::default);
+    let count = handlers.0.borrow().len();
     handlers.0.borrow_mut().retain(|(_, w)| w.upgrade().is_some_and(|h| h != *o));
+    if handlers.0.borrow().len() != count {
+        crate::sandbox::worker::targets_changed(o.engine())
+    }
 }
 /// Registers `o` anew, as the last one of its target.
 fn update(o: &Obj) {
@@ -255,6 +333,8 @@ fn update(o: &Obj) {
     let handlers = o.engine().provided_or(Handlers::default);
     let is_second = handlers.find(&target).is_some();
     handlers.0.borrow_mut().push((target.as_ref().into(), o.downgrade()));
+    OWN.with_borrow_mut(|own| own.insert(target.as_ref().into()));
+    crate::sandbox::worker::targets_changed(o.engine());
     if is_second {
         o.warn(&format!(
             "Handler was registered but will not be used because another handler is registered for target {target}"

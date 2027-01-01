@@ -22,6 +22,7 @@ mod panel;
 mod region;
 mod reload;
 mod retainable;
+mod sandbox;
 mod services;
 #[cfg(target_os = "linux")]
 use services::notifications;
@@ -61,6 +62,9 @@ mod json;
 mod models;
 #[cfg(test)]
 mod tests;
+// What the tests in `tests/` share is used by some in here too.
+#[cfg(all(test, target_os = "linux"))]
+extern crate self as dux_shell;
 
 /// Read when the first config asks for them.
 pub type LazyEntries = Rc<
@@ -127,6 +131,7 @@ pub fn register(e: &Engine) {
     geometry::register(e);
     models::register(e);
     services::register(e);
+    sandbox::register(e);
 }
 
 /// Asks for a token for the application that `done` turns to, which lets it take the focus from here.

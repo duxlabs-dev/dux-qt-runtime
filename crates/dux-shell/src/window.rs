@@ -2,10 +2,13 @@
 use super::{
     Engine, GLOBAL, Native, Obj, RELOADABLE, Rc, RefCell, Slot, Value, arg, class, config, geometry, global, values,
 };
+use crate::sandbox::types::{WINDOW as SANDBOXED, window as sandboxed};
 use dux_engine::{WeakObj, qt_api};
 use dux_quick::item;
 use dux_quick::scene::{Client, Scene, SceneChange, WeakScene};
-use dux_scene::{AccessTree, Frame, InputEvent, Size, WindowEvent, WindowHandler, WindowRole, WindowSpec, WindowState};
+use dux_scene::{
+    AccessTree, Frame, InputEvent, Rect, Size, WindowEvent, WindowHandler, WindowRole, WindowSpec, WindowState,
+};
 use geometry::{ATTACHED, mapped};
 use std::{cell::Cell, time::Instant};
 
@@ -98,6 +101,37 @@ class! {
         }
     }
 }
+/// A window of a worker, which the shell shows by its name where it likes. The shell lays it out by the size its content
+/// asks for, so unlike a floating window it follows that while it shows, except while the shell sizes it.
+#[derive(Default)]
+pub(super) struct Sandboxed {
+    /// The shell says so with the state of a maximized window.
+    filled: Cell<bool>,
+}
+impl Sandboxed {
+    fn follow(o: &Obj) {
+        if o.state::<Self>().is_some_and(|s| !s.filled.get()) {
+            // It can't be empty, and one without a size would leave its last frame showing.
+            let side = |s| Value::from(o.num(s).max(1.));
+            base(o).resize(o, &[(WIDTH, side(IMPLICIT_WIDTH)), (HEIGHT, side(IMPLICIT_HEIGHT))]);
+        }
+    }
+}
+impl Native for Sandboxed {
+    fn begin(&self, o: &Obj) {
+        o.set(COLOR, Value::Color(dux_scene::Color::TRANSPARENT));
+    }
+    fn complete(&self, o: &Obj) {
+        crate::reload::after(o, present)
+    }
+    fn changed(&self, o: &Obj, s: Slot, _: &Value) {
+        if s == sandboxed::NAME
+            && let Some(w) = handle(o)
+        {
+            w.set_title(&o.string(s))
+        }
+    }
+}
 class! {
     HOSTED "HostedWindow": WINDOW, mod hosted {
         qt: "WindowInterface";
@@ -127,6 +161,8 @@ struct Base {
     sized: Cell<bool>,
     screens: RefCell<Option<(WeakObj, u64)>>,
     mask: RefCell<Option<(WeakObj, u64)>>,
+    /// Where it takes input instead of in its `mask`.
+    region: RefCell<Option<Vec<Rect>>>,
     handle: RefCell<Option<Rc<dyn dux_scene::Window>>>,
 }
 pub(super) fn handle(o: &Obj) -> Option<Rc<dyn dux_scene::Window>> {
@@ -322,6 +358,7 @@ impl Native for Base {
             IMPLICIT_WIDTH | IMPLICIT_HEIGHT if handle(o).is_some() && o.is_class(&crate::panel::PANEL) => {
                 crate::panel::implicit_changed(o, s, old.number())
             }
+            IMPLICIT_WIDTH | IMPLICIT_HEIGHT if o.is_class(&SANDBOXED) => Sandboxed::follow(o),
             IMPLICIT_WIDTH => self.resize(o, &[(WIDTH, o.get(s))]),
             IMPLICIT_HEIGHT => self.resize(o, &[(HEIGHT, o.get(s))]),
             WIDTH | HEIGHT => {
@@ -362,21 +399,37 @@ impl Native for Base {
                 }
                 if let Some(r) = o.obj(MASK) {
                     let weak = o.downgrade();
-                    let id = r.on(geometry::region::CHANGED, move |r, _| {
+                    let id = r.on(geometry::region::CHANGED, move |_, _| {
                         if let Some(o) = weak.upgrade()
                             && let Some(w) = handle(&o)
                         {
-                            w.set_input_region(Some(crate::region::rectangles(r)))
+                            w.set_input_region(region(&o))
                         }
                     });
                     self.mask.replace(Some((r.downgrade(), id)));
                 }
                 if let Some(w) = handle(o) {
-                    w.set_input_region(o.obj(MASK).as_ref().map(crate::region::rectangles))
+                    w.set_input_region(region(o))
                 }
             }
             _ => {}
         }
+    }
+}
+fn region(o: &Obj) -> Option<Vec<Rect>> {
+    let own = base(o).region.borrow().clone();
+    own.or_else(|| o.obj(MASK).as_ref().map(crate::region::rectangles))
+}
+/// `None` for what its `mask` says.
+#[cfg(target_os = "linux")]
+pub(super) fn set_region(o: &Obj, to: Option<Vec<Rect>>) {
+    let b = base(o);
+    if *b.region.borrow() == to {
+        return;
+    }
+    b.region.replace(to);
+    if let Some(w) = handle(o) {
+        w.set_input_region(region(o))
     }
 }
 fn some_screen(o: &Obj) -> Value {
@@ -580,7 +633,7 @@ impl Native for Floating {
 }
 
 class! {
-    POPUP "PopupWindow": WINDOW, mod popup {
+    pub(super) POPUP "PopupWindow": WINDOW, mod popup {
         qt: "ProxyPopupWindow";
         state: |_| Rc::new(Popup::default());
         props {
@@ -597,6 +650,15 @@ struct Popup {
     pending: Cell<bool>,
     parent: RefCell<Option<(WeakObj, u64)>>,
     keyboard: RefCell<Option<(WeakScene, u64, bool)>>,
+    press: Cell<Option<u64>>,
+}
+
+/// The press that the popup has its grab from, in the platform's numbers. Without it, it is the last there was.
+#[cfg(target_os = "linux")]
+pub(super) fn set_press(o: &Obj, press: Option<u64>) {
+    if let Some(p) = o.state::<Popup>() {
+        p.press.set(press)
+    }
 }
 
 fn pending_popup(o: &Obj) -> bool {
@@ -772,6 +834,7 @@ impl Base {
             sized: Cell::default(),
             screens: RefCell::default(),
             mask: RefCell::default(),
+            region: RefCell::default(),
         }
     }
 }
@@ -872,7 +935,7 @@ fn spec(o: &Obj) -> Option<WindowSpec> {
                 parent: parent_window(o)?,
                 anchor: geometry::popup_anchor(&o.group(popup::ANCHOR)?),
                 grab: o.flag(popup::GRAB),
-                press: None,
+                press: o.state::<Popup>().and_then(|p| p.press.get()),
             },
             app_id: config(o).app_id.clone(),
             title: String::new(),
@@ -901,6 +964,22 @@ fn spec(o: &Obj) -> Option<WindowSpec> {
             decorations: false,
             own_frame: false,
             transparent: !o.group(window::FORMAT).unwrap().flag(format::OPAQUE),
+            state: WindowState::Normal,
+        });
+    }
+    if o.is_class(&SANDBOXED) {
+        return Some(WindowSpec {
+            role: WindowRole::Toplevel { parent: None },
+            app_id: crate::sandbox::SURFACE_APP_ID.into(),
+            title: o.string(sandboxed::NAME).to_string(),
+            size: size(o),
+            min: Size::default(),
+            max: Size::new(f64::INFINITY, f64::INFINITY),
+            screen: None,
+            flags: 1 | 0x800,
+            decorations: false,
+            own_frame: false,
+            transparent: true,
             state: WindowState::Normal,
         });
     }
@@ -1027,7 +1106,7 @@ pub(super) fn present(o: &Obj) {
         return;
     }
     let Some(w) = handle(o) else { return };
-    w.set_input_region(o.obj(MASK).as_ref().map(crate::region::rectangles));
+    w.set_input_region(region(o));
     if o.is_class(&POPUP)
         && let Some(a) = o.group(popup::ANCHOR)
     {
@@ -1175,6 +1254,10 @@ impl WindowHandler for Surface {
                 tell_screen(&o, screen.into())
             }
             WindowEvent::StateChanged(state) => {
+                if let Some(s) = o.state::<Sandboxed>() {
+                    s.filled.set(state == WindowState::Maximized);
+                    Sandboxed::follow(&o);
+                }
                 if !o.is_class(&FLOATING) {
                     return b.scene.set_visibility(visibility(state));
                 }

@@ -130,6 +130,15 @@ impl Clipboard for Board {
     fn data(&self, mime: &str) -> Option<Vec<u8>> {
         clipboard::clipboard_read_format(mime)
     }
+    fn read(&self, mime: &str, most: usize, _: Duration, done: dux_scene::ClipboardRead) -> dux_scene::Hold {
+        // Rune has a time limit of its own.
+        let mime = mime.to_owned();
+        let work = move || done(clipboard::clipboard_read_format(&mime).filter(|data| data.len() <= most));
+        if let Err(e) = std::thread::Builder::new().name("paste".into()).stack_size(256 << 10).spawn(work) {
+            eprintln!("dux-rune: clipboard: {e}")
+        }
+        Box::new(())
+    }
     fn set(&self, items: Vec<(String, Vec<u8>)>) {
         if let Err(e) = clipboard::clipboard_write_formats(offer(items)) {
             eprintln!("dux-rune: clipboard: {e:?}")
