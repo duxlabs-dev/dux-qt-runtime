@@ -318,7 +318,8 @@ requests! {
         use wl_data_offer::Request as R;
         match r {
             R::Receive { mime_type, fd } if mime_type == "stalls" => {
-                rustix::io::write(&fd, b"half").expect("a reader");
+                // It may have been called off by now.
+                _ = rustix::io::write(&fd, b"half");
                 s.devices.stalled.push(fd);
             }
             // Every other type has its own name for content.

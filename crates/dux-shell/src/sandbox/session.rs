@@ -95,7 +95,8 @@ pub(super) struct Window {
     pub host: RefCell<WeakObj>,
     /// The item that gives it its size, and the last that gave it input.
     sized_by: RefCell<WeakObj>,
-    requested: Cell<Option<(i32, i32)>>,
+    /// `None` until it was answered at all, which its worker waits for before it draws.
+    requested: Cell<Option<Option<(i32, i32)>>>,
     pub last_used: RefCell<WeakObj>,
 }
 
@@ -123,6 +124,13 @@ pub(super) struct Shown {
 impl Surface {
     pub fn viewers(&self) -> Vec<Obj> {
         self.viewers.borrow().iter().filter_map(WeakObj::upgrade).collect()
+    }
+    fn clear(&self) {
+        self.shown.take();
+        let picture = self.picture.borrow().clone();
+        if let Some(picture) = picture {
+            picture.show(None)
+        }
     }
     pub fn texture(&self) -> Option<u64> {
         self.picture.borrow().as_ref().map(|p| p.texture())
@@ -249,8 +257,11 @@ impl Session {
     pub fn happened(self: &Rc<Self>, o: &Obj, event: WindowEvent) {
         match event {
             WindowEvent::Toplevel { window, surface } => {
-                if self.add(window, Kind::Toplevel, surface).is_some() {
+                if let Some(w) = self.add(window, Kind::Toplevel, surface) {
                     self.rebind(o);
+                    if w.requested.get().is_none() {
+                        self.request(&w, None)
+                    }
                 }
             }
             WindowEvent::Title { window, title } => {
@@ -329,6 +340,8 @@ impl Session {
                 for viewer in w.surface.viewers() {
                     surface::unbind(&viewer, &w);
                 }
+                // The worker only then has the buffer back.
+                w.surface.clear();
                 for popup in self.popups(window) {
                     self.dismiss(&popup);
                 }
@@ -501,7 +514,7 @@ impl Session {
     }
     fn request(&self, w: &Window, size: Option<(i32, i32)>) {
         let size = size.filter(|(width, height)| *width > 0 && *height > 0);
-        if w.requested.replace(size) != size {
+        if w.requested.replace(Some(size)) != Some(size) {
             self.order_window(WindowOrder::Resize { window: w.key, size });
         }
     }

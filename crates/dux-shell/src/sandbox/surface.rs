@@ -343,11 +343,11 @@ fn turned(transform: u32, width: f64, height: f64) -> (Affine, (f64, f64)) {
     (Affine(map), if transform % 2 == 1 { (h, w) } else { (w, h) })
 }
 
-/// The pointer's shape over the window, in the numbers of `wp_cursor_shape`.
+/// The pointer's shape over the window, in the numbers of `wp_cursor_shape`, or 0 for none to be seen.
 pub(super) fn set_cursor(o: &Obj, shape: u32) {
     // By Qt's numbers.
     const SHAPES: [u32; 37] = [
-        0, 0, 0, 15, 13, 16, 3, 2, 2, 4, 4, 21, 19, 9, 14, 14, 17, 18, 6, 5, 7, 8, 5, 8, 7, 6, 6, 5, 7, 8, 12, 11, 9,
+        10, 0, 0, 15, 13, 16, 3, 2, 2, 4, 4, 21, 19, 9, 14, 14, 17, 18, 6, 5, 7, 8, 5, 8, 7, 6, 6, 5, 7, 8, 12, 11, 9,
         0, 0, 19, 9,
     ];
     let shape = SHAPES.get(shape as usize).copied().unwrap_or_default();
@@ -461,7 +461,8 @@ impl Input for Forward {
         enter_pointer(o, &s, &w, dux_quick::pointer::to_local(o, e.scene));
         let wheel = dux_sandbox::window::Wheel {
             angle: (e.angle.x, e.angle.y),
-            pixels: e.pixels.map(|p| (p.x, p.y)),
+            // A wheel has them too, by how far it would scroll. Only fingers have a beginning and an end.
+            pixels: e.pixels.filter(|_| e.phase != ScrollPhase::None).map(|p| (p.x, p.y)),
             ended: e.phase == ScrollPhase::End,
         };
         s.wheel(w.surface.key, wheel);
