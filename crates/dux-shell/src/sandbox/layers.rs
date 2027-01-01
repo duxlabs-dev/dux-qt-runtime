@@ -345,7 +345,7 @@ pub(super) fn floating_mapped(s: &Rc<Session>, o: &Obj, w: &Rc<Window>) {
         w.dismissed.set(true);
         s.order_window(WindowOrder::Close { window: w.key });
     };
-    if !has_room(s) {
+    if !s.may_have_layers || !has_room(s) {
         return refuse();
     }
     // No larger than a screen, or the mark at its top could be off it.

@@ -844,6 +844,16 @@ fn a_window_among_the_users_own_is_in_none_of_the_items() {
 }
 
 #[test]
+fn a_worker_opens_no_window_among_the_users_own_without_being_allowed_to() {
+    let stage = shown();
+    let mut events = named(1, "Enter your password");
+    events.insert(1, WindowEvent::Floating { window: Key(1) });
+    stage.windows(events);
+    assert_eq!(stage.glass().len(), 1);
+    assert!(stage.told().contains(&"Window(Close { window: Key(1) })".to_owned()));
+}
+
+#[test]
 fn a_target_of_the_shell_is_called_before_one_of_a_worker() {
     let stage = Stage::new(
         r#"Scope {
