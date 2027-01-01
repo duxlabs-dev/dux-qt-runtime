@@ -298,7 +298,8 @@ impl Clients {
 
     /// Sees to it that a GPU which came in place of a lost one has all pictures.
     pub fn settle(&self, p: &RunePlatform) {
-        if self.all.borrow().is_empty() || self.settled.get() == p.draw.times_lost() || p.draw.with(|_| ()).is_err() {
+        // Whether it was lost shows only once it is used.
+        if self.all.borrow().is_empty() || p.draw.with(|_| ()).is_err() || self.settled.get() == p.draw.times_lost() {
             return;
         }
         self.settled.set(p.draw.times_lost());

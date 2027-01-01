@@ -46,6 +46,8 @@ pub(crate) struct Seat {
     pub activation_serial: Cell<Option<u32>>,
     /// Of the last button or touch, which moves, resizes and drags go on from.
     pub press: Cell<Option<u32>>,
+    /// The last press of a key, a button or a finger: its number in this process and its serial.
+    pub last_press: Cell<Option<(u64, u32)>>,
     pub pointer: Pointer,
     pub keyboard: Keyboard,
     pub text: TextInput,
@@ -117,6 +119,7 @@ impl Seat {
             serial: Cell::new(None),
             activation_serial: Cell::new(None),
             press: Cell::new(None),
+            last_press: Cell::new(None),
             pointer: Pointer::default(),
             keyboard: Keyboard::default(),
             text: TextInput::new(link, &wl),
@@ -131,6 +134,12 @@ impl Seat {
     pub fn note_input(&self, serial: u32) {
         self.serial.set(Some(serial));
         self.activation_serial.set(Some(serial));
+    }
+
+    pub fn note_press(&self, platform: &RunePlatform, serial: u32) {
+        let number = platform.presses.get() + 1;
+        platform.presses.set(number);
+        self.last_press.set(Some((number, serial)));
     }
 
     pub fn release(&self) {
@@ -469,6 +478,9 @@ impl Dispatch<WlPointer, ()> for State {
             }
             return;
         }
+        if let E::Button { serial, state: WEnum::Value(ButtonState::Pressed), .. } = &event {
+            seat.note_press(platform, *serial);
+        }
         let over = || p.over.get().and_then(|of| platform.alive(&of));
         // The compositor knows the menu by the next move, and says when the mouse is on it.
         if over().is_none() || p.held.get() == 0 && matches!(event, E::Motion { .. }) {
@@ -599,6 +611,7 @@ impl Dispatch<WlTouch, ()> for State {
         match event {
             E::Down { serial, time, surface, id, x, y } => {
                 seat.note_input(serial);
+                seat.note_press(platform, serial);
                 seat.press.set(Some(serial));
                 let Some(of) = Of::surface(&surface) else { return };
                 let Some(w) = platform.alive(&of) else { return };

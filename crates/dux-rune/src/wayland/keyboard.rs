@@ -118,13 +118,19 @@ pub(crate) struct Keyboard {
     eaten: RefCell<BTreeSet<u32>>,
     held_back: RefCell<HeldBack>,
     /// What it was for the key that is told late now.
-    back_then: RefCell<Option<KeyboardState>>,
+    back_then: RefCell<Option<Then>>,
+}
+
+/// How things were when a key came that is told later.
+struct Then {
+    keyboard: Option<KeyboardState>,
+    press: Option<u64>,
 }
 
 /// Typed into a panel that gave the keyboard back. Opening it again clears its field, so these come after.
 #[derive(Default)]
 struct HeldBack {
-    events: Vec<(Of, InputEvent, Option<KeyboardState>)>,
+    events: Vec<(Of, InputEvent, Then)>,
     until: Option<Instant>,
     /// Escape went to a panel, which may put off closing.
     escaped: bool,
@@ -153,12 +159,17 @@ impl Keyboard {
     /// As the compositor told of it. While a key is handled, as it was for that one.
     pub fn state(&self) -> Option<KeyboardState> {
         if let Some(then) = &*self.back_then.borrow() {
-            return Some(then.clone());
+            return then.keyboard.clone();
         }
         let keymap = self.keymap.borrow().clone().filter(|_| self.is_there())?;
         let held = self.held.get();
         let modifiers = [held.mods_pressed.0, held.mods_latched.0, held.mods_locked.0, held.group_locked.0];
         Some(KeyboardState { keymap, modifiers, repeat: self.pace.get() })
+    }
+
+    /// The press that was the last for the key that is told late now.
+    pub fn late_press(&self) -> Option<Option<u64>> {
+        self.back_then.borrow().as_ref().map(|then| then.press)
     }
 
     /// The time until a held key is typed again, and from then on.
@@ -221,7 +232,11 @@ impl Keyboard {
             && let Some(of) = w.life()
         {
             back.until.get_or_insert_with(|| Instant::now() + HOLD);
-            back.events.push((of, event, self.state()));
+            back.events.push((
+                of,
+                event,
+                Then { keyboard: self.state(), press: dux_scene::Platform::last_press(platform) },
+            ));
             return;
         }
         back.escaped |= escape && w.takes_keyboard();
@@ -247,7 +262,7 @@ impl Keyboard {
         }
         for (of, event, then) in self.held_back.take().events {
             if let Some(w) = platform.alive(&of) {
-                self.back_then.replace(then);
+                self.back_then.replace(Some(then));
                 w.handler.input(event);
             }
         }
@@ -458,6 +473,9 @@ impl Dispatch<WlKeyboard, ()> for State {
             }
             E::Key { serial, time, key, state: WEnum::Value(now) } => {
                 seat.note_input(serial);
+                if now == KeyState::Pressed {
+                    seat.note_press(platform, serial);
+                }
                 k.arrive();
                 if let Some(w) = platform.typed_into().filter(|w| !w.is_active()) {
                     platform.focus_windows(Some(&w));

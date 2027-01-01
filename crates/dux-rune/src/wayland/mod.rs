@@ -81,6 +81,8 @@ pub struct RunePlatform {
     windows: RefCell<Rc<[Rc<WlWindow>]>>,
     pace: Pace,
     next_id: Cell<u64>,
+    /// How many there were, on all seats.
+    presses: Cell<u64>,
     later: RefCell<VecDeque<Later>>,
     watched: dux_scene::Watched,
     exit: Cell<Option<i32>>,
@@ -129,6 +131,7 @@ impl RunePlatform {
             windows: RefCell::new(Rc::new([])),
             pace: Pace::default(),
             next_id: Cell::new(1),
+            presses: Cell::new(0),
             later: RefCell::default(),
             watched: Default::default(),
             exit: Cell::new(None),
@@ -149,8 +152,10 @@ impl RunePlatform {
             map_keyboard: Cell::default(),
         });
         // Start the portal threads before the driver can hold the loader lock.
-        me.dark();
-        me.draw.warm_up();
+        if !crate::small::is_small() {
+            me.dark();
+            me.draw.warm_up();
+        }
         me
     }
 
@@ -365,6 +370,11 @@ impl Platform for RunePlatform {
 
     fn keyboard(&self) -> Option<dux_scene::KeyboardState> {
         self.seat()?.keyboard.state()
+    }
+
+    fn last_press(&self) -> Option<u64> {
+        let seat = self.seat()?;
+        seat.keyboard.late_press().unwrap_or_else(|| seat.last_press.get().map(|(number, _)| number))
     }
 
     fn graphics_api(&self) -> dux_scene::GraphicsApi {
