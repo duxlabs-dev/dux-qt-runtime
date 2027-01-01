@@ -160,7 +160,9 @@ fn shows_pixels_of_another_process(name: &str) {
 
 fn picture(t: &Test, opaque: bool, colour: [f64; 4]) -> (u32, Arc<dyn ClientDmabuf>) {
     let made = t.platform.client_picture(SIZE, opaque, colour).expect("memory to share");
-    let gpu = t.platform.client_buffers().unwrap().gpu().expect("a GPU to share with");
+    let Some(gpu) = t.platform.client_buffers().unwrap().gpu() else {
+        super::skip("there is no GPU, which others could draw with as well")
+    };
     assert!(gpu.formats.contains(&(made.0, made.1.modifier())), "drawn in a layout that isn't offered");
     made
 }
