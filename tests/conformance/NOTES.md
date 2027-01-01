@@ -276,8 +276,11 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
   the window's own content.
 - `Array.prototype.push.call(item.children, other)` adds the item here. Qt throws a `TypeError`.
 - `pop()` on the `children` of a `Flickable` or the `data` of an `ApplicationWindow` takes out its content item, as in Qt.
-- What a script puts into the `contentData` of a finished `ScrollView` or `Container` (`SwipeView`, `TabBar`) is counted
-  but not shown, and what it takes out stays visible. `addItem` and `removeItem` of a `Container` work.
+- What a script takes out of the `contentData` of a finished `Container` (`SwipeView`, `TabBar`) is gone from it, and an
+  array that is assigned replaces what was there. In Qt the items stay visible and counted. Those of a `ScrollView` stay
+  visible in both, but its `contentData` lists what was put in, where Qt's is always empty.
+- A `Container` doesn't count what a `Repeater` inside its own `contentItem` makes, and a `ListView` as its `contentItem`
+  doesn't show the `contentModel`. In Qt it does both.
 - A script-made item that only its parent shows ends with a script-made parent once no script has that. A JavaScript value
   of the item that leads back to the parent (`property var info: ({ owner: panel })`) keeps both for good. Qt ends them.
   An item that leads back to the script-made window it is in keeps both as well, as in Qt.

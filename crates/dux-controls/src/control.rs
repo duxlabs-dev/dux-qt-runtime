@@ -4,7 +4,7 @@ use crate::{
     hovering::{self, Hovering},
     inherited_font, inherited_locale, register_types,
 };
-use dux_engine::{Engine, Native, Obj, Slot, Value, WeakObj, class};
+use dux_engine::{Engine, Native, Obj, ObjList, SigId, Slot, Value, WeakObj, class};
 use dux_quick::{
     attached,
     item::{self, Change, ITEM, item as i},
@@ -130,6 +130,8 @@ struct Control {
     busy: Cell<bool>,
     /// Its parts, made last, were there when it was completed.
     ready: Cell<bool>,
+    /// The number of the watcher that tells of other `contentChildren`, while someone listens.
+    children_watch: Cell<u64>,
     /// Where the background and the content were put. Each may bind its own size, so nothing but another place, or
     /// one of the control's own sizes changing, gives it that again.
     placed: [Cell<Option<Rect>>; 2],
@@ -244,6 +246,29 @@ impl Control {
             item::unwatch(&child, old.1)
         }
     }
+    /// Has `contentChildrenChanged` follow the content, while someone listens. A container sends it for its own list.
+    fn tell_children(&self, o: &Obj, old: Option<Obj>) {
+        let id = self.children_watch.take();
+        if id != 0
+            && let Some(old) = old
+        {
+            item::unwatch(&shown_in(o, old), id)
+        }
+        if o.is_class(&PANE)
+            && !o.is_class(&crate::navigation::CONTAINER)
+            && o.is_listened(SigId::changed(pane::CHILDREN))
+            && let Some(content) = o.obj(c::CONTENT)
+        {
+            let weak = o.downgrade();
+            self.children_watch.set(item::watch(&shown_in(o, content), move |_, change| {
+                if matches!(change, Change::Children)
+                    && let Some(o) = weak.upgrade().filter(|o| !o.is_ending())
+                {
+                    o.announce(pane::CHILDREN)
+                }
+            }));
+        }
+    }
     fn padding(&self, o: &Obj) {
         for (slot, parent) in [
             (c::H_PADDING, c::PADDING),
@@ -308,6 +333,13 @@ impl Control {
                 && let Some(sizes) = crate::scroll::content_size(o)
             {
                 (cw, ch) = sizes;
+            } else if o.is_class(&crate::navigation::SWIPE) {
+                // As large as its current page.
+                let page = o.obj(crate::navigation::container::ITEM);
+                if let Some(page) = &page {
+                    self.follow(o, page)
+                }
+                (cw, ch) = (implicit(&page, i::IMPLICIT_WIDTH), implicit(&page, i::IMPLICIT_HEIGHT));
             } else if let Some(c) = &content
                 && let [only] = item::children(c).as_slice()
             {
@@ -582,6 +614,11 @@ fn finished(o: &Obj, s: Slot) -> Option<Obj> {
     let is = s == pane::DATA && o.is_class(&PANE) && o.state::<Control>()?.ready.get();
     if is { body(o) } else { None }
 }
+/// The item whose children are the `contentChildren` of a pane that is no container.
+fn shown_in(o: &Obj, content: Obj) -> Obj {
+    let view = o.is_class(&crate::scroll::VIEW).then(|| crate::scroll::viewport_content(&content)).flatten();
+    view.unwrap_or(content)
+}
 fn put_into(body: &Obj, part: &Obj) {
     if item::is_item(part) && !item::is_laid_out(part) {
         // A popup.
@@ -709,6 +746,12 @@ impl Native for Control {
                     || o.is_class(&crate::combo::COMBO) && s == crate::combo::cb::INDICATOR;
                 item::watch_part(&part, o, s, sized, refresh);
             }
+            if s == c::CONTENT {
+                self.tell_children(o, old.as_object());
+                if self.children_watch.get() != 0 && self.ready.get() {
+                    o.announce(pane::CHILDREN)
+                }
+            }
             if s == c::CONTENT && (o.is_class(&crate::combo::COMBO) || crate::ranges::is_spin(o)) {
                 crate::editing::follow(o)
             }
@@ -789,18 +832,20 @@ impl Native for Control {
         if s == c::LOCALE {
             return inherited_locale::read(o);
         }
-        if o.is_class(&PANE)
-            && s == pane::CHILDREN
-            && let Some(c) = o.obj(c::CONTENT)
-        {
-            if o.is_class(&crate::scroll::VIEW)
-                && let Some(content) = crate::scroll::viewport_content(&c)
-            {
-                return content.get(i::CHILDREN);
+        if o.is_class(&PANE) && s == pane::CHILDREN {
+            if o.is_class(&crate::navigation::CONTAINER) {
+                return Value::List(ObjList::copied(o, s, crate::navigation::items(o)));
             }
-            return c.get(i::CHILDREN);
+            if let Some(c) = o.obj(c::CONTENT) {
+                return shown_in(o, c).get(i::CHILDREN);
+            }
         }
         Value::Undefined
+    }
+    fn listened(&self, o: &Obj, signal: SigId, _: bool) {
+        if o.is_class(&PANE) && signal == SigId::changed(pane::CHILDREN) {
+            self.tell_children(o, o.obj(c::CONTENT))
+        }
     }
     fn make_default(&self, o: &Obj, s: Slot) {
         if s == c::CONTENT && o.is_class(&crate::scroll::VIEW) {

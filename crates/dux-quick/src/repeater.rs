@@ -32,6 +32,16 @@ class! {
     }
 }
 
+/// The items it has made or shows of its model, in their order.
+pub fn items(r: &Obj) -> Vec<Obj> {
+    r.state::<State>().map_or_else(Vec::new, |s| s.items.borrow().iter().flatten().cloned().collect())
+}
+
+/// Whether it shows this one.
+pub fn shows(r: &Obj, item: &Obj) -> bool {
+    r.state::<State>().is_some_and(|s| s.items.borrow().iter().rev().flatten().any(|i| i == item))
+}
+
 struct State {
     models: ModelSource,
     own: Delegates,

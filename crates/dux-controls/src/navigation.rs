@@ -5,11 +5,12 @@ use crate::{
     control::{CONTROL, PANE, c, pane},
     done, index_at, number, register_types,
 };
-use dux_engine::{Atom, Engine, Error, Making, Native, Obj, SigId, Slot, Value, class};
+use dux_engine::{Atom, Ends, Engine, Error, Making, Native, Obj, ObjList, SigId, Slot, Value, WeakObj, class};
 use dux_quick::item::{self, item as i};
 use dux_scene::Rect;
 use std::{
     cell::{Cell, RefCell},
+    collections::HashMap,
     rc::Rc,
 };
 pub fn register(e: &Engine) {
@@ -214,19 +215,25 @@ impl Native for SplitChild {
 /// Repeaters stay in contentData, while their delegates participate in selection.
 /// QML can insert rows synchronously while reading currentItem.
 pub(crate) fn follow_repeaters(o: &Obj) {
-    use dux_quick::repeater::{REPEATER, repeater};
+    use dux_quick::repeater::{self as repeaters, REPEATER, repeater};
     let Value::List(data) = o.get(pane::DATA) else { return };
     for r in data.to_vec().into_iter().filter(|c| c.is_class(&REPEATER)) {
-        if let Some(content) = item::parent_item(&r) {
-            let initial = item::children(&content).into_iter().filter(|c| c.parent().as_ref() == Some(&r));
+        if item::parent_item(&r).is_some() {
+            let initial = repeaters::items(&r);
             data.edit(|v| {
                 let at = v.iter().position(|c| *c == r).unwrap_or(v.len());
                 v.insert_many(at, initial);
             });
         }
+        if let Some(container) = o.state::<Container>() {
+            container.repeaters.borrow_mut().push(r.downgrade())
+        }
         let owner = o.downgrade();
         r.on(repeater::ADDED, move |r, args| {
             let (Some(o), Some(child)) = (owner.upgrade(), args.get(1).and_then(Value::as_object)) else { return };
+            if let Some(container) = o.state::<Container>() {
+                container.hold(&o, &child)
+            }
             if let Value::List(data) = o.get(pane::DATA) {
                 let index = number(args, 0) as usize;
                 data.edit(|v| {
@@ -244,6 +251,9 @@ pub(crate) fn follow_repeaters(o: &Obj) {
         let owner = o.downgrade();
         r.on(repeater::REMOVED, move |_, args| {
             let (Some(o), Some(child)) = (owner.upgrade(), args.get(1).and_then(Value::as_object)) else { return };
+            if let Some(container) = o.state::<Container>() {
+                container.forget(&child)
+            }
             if let Value::List(data) = o.get(pane::DATA) {
                 data.edit(|v| v.retain(|m| *m != child));
                 o.list_changed(pane::DATA);
@@ -251,12 +261,13 @@ pub(crate) fn follow_repeaters(o: &Obj) {
         });
     }
 }
+fn with_items<R>(o: &Obj, f: impl FnOnce(&mut dyn Iterator<Item = &Obj>) -> R) -> Option<R> {
+    let Value::List(l) = o.get(pane::DATA) else { return None };
+    let is_one = |m: &&Obj| item::is_item(m) && !m.is_class(&dux_quick::repeater::REPEATER);
+    Some(l.edit(|v| f(&mut v.iter().filter(is_one))))
+}
 pub(crate) fn items(o: &Obj) -> Vec<Obj> {
-    if let Value::List(l) = o.get(pane::DATA) {
-        l.to_vec().into_iter().filter(|m| item::is_item(m) && !m.is_class(&dux_quick::repeater::REPEATER)).collect()
-    } else {
-        vec![]
-    }
+    with_items(o, |all| all.cloned().collect()).unwrap_or_default()
 }
 fn item_at(o: &Obj, a: &[Value]) -> Option<Obj> {
     items(o).get(index_at(a, 0)?).cloned()
@@ -275,7 +286,10 @@ pub(crate) fn insert(o: &Obj, to: usize, m: Option<&Value>) {
             v.retain(|x| *x != m);
             v.insert(to.min(v.len()), m.clone())
         });
-        item::set_parent_item(&m, o.obj(c::CONTENT).as_ref());
+        if let Some(state) = o.state::<Container>() {
+            state.hold(o, &m)
+        }
+        show(o, &m);
         o.list_changed(pane::DATA)
     }
 }
@@ -290,14 +304,29 @@ pub(crate) fn remove(o: &Obj, m: &Obj) -> bool {
     if !held {
         return false;
     }
+    if let Some(state) = o.state::<Container>() {
+        state.forget(m)
+    }
+    let_go(m);
+    o.list_changed(pane::DATA);
+    true
+}
+fn let_go(m: &Obj) {
     if item::is_item(m) {
         item::set_parent_item(m, None)
     }
     if let Some(tab) = m.attached_if(&TAB_ATT) {
         tab.set_together(&[(tab_att::INDEX, (-1).into()), (tab_att::BAR, Value::Null)])
     }
-    o.list_changed(pane::DATA);
-    true
+}
+/// What a script puts at the end of `contentData` or `contentChildren`.
+fn add(o: &Obj, m: &Obj) {
+    if item::is_item(m) {
+        insert(o, usize::MAX, Some(&m.clone().into()))
+    } else if let Value::List(l) = o.get(pane::DATA) {
+        l.push(m.clone());
+        o.list_changed(pane::DATA)
+    }
 }
 /// To the end when there is no such place.
 pub(crate) fn move_item(o: &Obj, a: &[Value]) {
@@ -314,7 +343,96 @@ pub(crate) fn move_item(o: &Obj, a: &[Value]) {
     o.list_changed(pane::DATA)
 }
 #[derive(Default)]
-struct Container(Cell<bool>, RefCell<Vec<Obj>>);
+struct Container {
+    /// It is being arranged.
+    busy: Cell<bool>,
+    /// How often it was. One that a handler causes is done at once, and the one around it has nothing left to do.
+    turn: Cell<u32>,
+    handles: RefCell<Vec<Obj>>,
+    repeaters: RefCell<Vec<WeakObj>>,
+    /// Those that [`show`] gives their parent.
+    arriving: RefCell<Vec<Obj>>,
+    /// What was declared is in its place.
+    ready: Cell<bool>,
+    /// The number of its watcher on the content item, and how many children that had last.
+    watch: Cell<u64>,
+    children: Cell<usize>,
+    /// The watchers on its items, by the numbers of these.
+    held: RefCell<HashMap<u64, u64>>,
+}
+impl Container {
+    /// An item that ends or is left without a parent is no longer one of its items. One that another item takes stays,
+    /// as in Qt.
+    fn hold(&self, o: &Obj, m: &Obj) {
+        // A popup has such a parent only while it is open.
+        if !item::is_laid_out(m) || self.held.borrow().contains_key(&m.id()) {
+            return;
+        }
+        let weak = o.downgrade();
+        let id = item::watch(m, move |m, change| {
+            let left = match change {
+                item::Change::Destroyed => true,
+                item::Change::Parent => item::parent_item(m).is_none(),
+                _ => false,
+            };
+            if left && let Some(o) = weak.upgrade().filter(|o| !o.is_ending()) {
+                remove(&o, m);
+            }
+        });
+        self.held.borrow_mut().insert(m.id(), id);
+    }
+    fn forget(&self, m: &Obj) {
+        let id = self.held.borrow_mut().remove(&m.id());
+        if let Some(id) = id {
+            item::unwatch(m, id)
+        }
+    }
+    /// An item that gets the content item as its parent joins too. What the content item had before doesn't, nor what a
+    /// Repeater makes, and a view has children of its own, like its bars.
+    fn follow(&self, o: &Obj, old: &Value) {
+        let id = self.watch.take();
+        if id != 0
+            && let Value::Object(old) = old
+        {
+            item::unwatch(old, id)
+        }
+        let Some(content) = o.obj(c::CONTENT).filter(|c| !c.is_class(&dux_quick::flickable::FLICKABLE)) else { return };
+        self.children.set(children(&content).len());
+        let weak = o.downgrade();
+        self.watch.set(item::watch(&content, move |content, change| {
+            if matches!(change, item::Change::Children)
+                && let Some(o) = weak.upgrade().filter(|o| !o.is_ending())
+            {
+                o.state::<Self>().expect("it has its state").join(&o, content)
+            }
+        }));
+    }
+    /// Takes in the children that came last.
+    fn join(&self, o: &Obj, content: &Obj) {
+        let all = children(content);
+        for at in self.children.replace(all.len())..all.len() {
+            let Some(m) = all.get(at).filter(|m| !self.arriving.borrow().contains(m) && !self.is_made(m)) else {
+                continue;
+            };
+            let Value::List(data) = o.get(pane::DATA) else { return };
+            if !data.edit(|v| v.contains(&m)) {
+                self.hold(o, &m);
+                data.push(m);
+                o.list_changed(pane::DATA)
+            }
+        }
+    }
+    fn is_made(&self, m: &Obj) -> bool {
+        use dux_quick::repeater::{REPEATER, shows};
+        m.is_class(&REPEATER)
+            || m.parent().is_some_and(|p| p.is_class(&REPEATER))
+            || self.repeaters.borrow().iter().filter_map(WeakObj::upgrade).any(|r| shows(&r, m))
+    }
+}
+fn children(content: &Obj) -> ObjList {
+    let Value::List(all) = content.get(i::CHILDREN) else { unreachable!("an item has children") };
+    all
+}
 impl Native for Container {
     fn begin(&self, o: &Obj) {
         if o.is_class(&SWIPE) {
@@ -324,9 +442,41 @@ impl Native for Container {
     }
     fn complete(&self, o: &Obj) {
         follow_repeaters(o);
-        sync(o)
+        items(o).iter().for_each(|m| self.hold(o, m));
+        sync(o);
+        self.ready.set(true);
+        self.follow(o, &Value::Undefined)
     }
-    fn changed(&self, o: &Obj, s: Slot, _: &Value) {
+    fn ends(&self, s: Slot) -> Option<&'static Ends> {
+        let open = matches!(s, pane::DATA | pane::CHILDREN);
+        open.then_some(&Ends::Open { add, take: |o, m| _ = remove(o, m) })
+    }
+    /// An array that is assigned adds to the items, as in Qt.
+    fn list_cleared(&self, o: &Obj, s: Slot, before: &[Obj]) {
+        if s == pane::DATA
+            && o.is_complete()
+            && let Value::List(data) = o.get(s)
+        {
+            data.edit(|v| v.extend(before.iter().filter(|m| item::is_item(m)).cloned()))
+        }
+    }
+    fn append(&self, o: &Obj, s: Slot, m: &Obj) -> bool {
+        if s != pane::DATA || !o.is_complete() || !item::is_item(m) {
+            return false;
+        }
+        let Value::List(data) = o.get(s) else { return false };
+        if data.edit(|v| v.contains(m)) {
+            return true;
+        }
+        data.push(m.clone());
+        self.hold(o, m);
+        show(o, m);
+        true
+    }
+    fn changed(&self, o: &Obj, s: Slot, old: &Value) {
+        if s == c::CONTENT && self.ready.get() {
+            self.follow(o, old)
+        }
         if o.is_complete()
             && matches!(
                 s,
@@ -343,20 +493,47 @@ impl Native for Container {
     }
     fn list_changed(&self, o: &Obj, s: Slot) {
         if s == pane::DATA && o.is_complete() {
-            if let Some(prev) = o.obj(container::ITEM)
-                && let Some(index) = items(o).iter().position(|m| *m == prev)
-            {
-                o.set(container::CURRENT, index)
-            }
-            sync(o)
+            relist(o);
+            run(o)
         }
     }
 }
-fn sync(o: &Obj) {
-    let state = o.state::<Container>().unwrap();
-    if state.0.replace(true) {
-        return;
+/// Gives an item the content item as its parent, for who also puts it into the list.
+pub(crate) fn show(o: &Obj, m: &Obj) {
+    let arriving = &o.state::<Container>().expect("a container has its state").arriving;
+    arriving.borrow_mut().push(m.clone());
+    item::set_parent_item(m, o.obj(c::CONTENT).as_ref());
+    let _shown = arriving.borrow_mut().pop();
+}
+/// The list has changed, and the current item may have another place in it.
+fn relist(o: &Obj) {
+    if let Some(prev) = o.obj(container::ITEM)
+        && let Some(index) = with_items(o, |all| all.enumerate().find(|(_, m)| **m == prev).map(|(at, _)| at)).flatten()
+    {
+        o.set(container::CURRENT, index)
     }
+}
+fn sync(o: &Obj) {
+    if !o.state::<Container>().unwrap().busy.get() {
+        run(o)
+    }
+}
+/// Also while it is being arranged.
+fn run(o: &Obj) {
+    let busy = &o.state::<Container>().unwrap().busy;
+    let was = busy.replace(true);
+    let is_other = arrange(o);
+    busy.set(was);
+    if is_other && !o.is_destroyed() {
+        o.announce(pane::CHILDREN)
+    }
+}
+/// Whether it has other items than before.
+fn arrange(o: &Obj) -> bool {
+    let turn = &o.state::<Container>().unwrap().turn;
+    let now = turn.get().wrapping_add(1);
+    turn.set(now);
+    let is_over = || turn.get() != now || o.is_destroyed();
     let all = items(o);
     let count = all.len();
     if o.is_class(&TAB_BAR) || o.is_class(&crate::popup::BAR) {
@@ -370,19 +547,33 @@ fn sync(o: &Obj) {
     } else if index >= count as i32 {
         index = count as i32 - 1
     }
+    let (before, current) = (o.obj(container::ITEM), all.get(index as usize).cloned());
     o.set_together(&[
         (container::COUNT, count.into()),
         (container::CURRENT, index.into()),
-        (container::ITEM, Value::object(all.get(index as usize).cloned())),
+        (container::ITEM, Value::object(current.clone())),
     ]);
-    if !matches!(o.get(container::MODEL), Value::List(list) if list.to_vec()==all) {
-        o.set(container::MODEL, Value::List(dux_engine::ObjList::detached(all.clone())))
+    if is_over() {
+        return false;
+    }
+    if o.is_class(&SWIPE) && before != current {
+        crate::control::refresh(o);
+        if is_over() {
+            return false;
+        }
+    }
+    let (is_other, is_first) = match o.get(container::MODEL) {
+        Value::List(before) => (before.edit(|v| v[..] != all[..]), false),
+        _ => (!all.is_empty(), true),
+    };
+    if is_other || is_first {
+        o.set(container::MODEL, Value::List(ObjList::detached(all.clone())))
     }
     let w = o.num(c::AVAILABLE_W);
     let h = o.num(c::AVAILABLE_H);
     let spacing = o.num(c::SPACING);
-    if o.is_class(&SPLIT) {
-        split_items(o, &all, w, h)
+    if o.is_class(&SPLIT) && !is_over() {
+        split_items(o, &all, w, h, &is_over)
     }
     if o.is_class(&SWIPE) {
         let vertical = o.num(swipe::ORIENTATION) == 2.;
@@ -390,6 +581,9 @@ fn sync(o: &Obj) {
         o.set(swipe::HORIZONTAL, !vertical)
     }
     for (idx, m) in all.iter().enumerate() {
+        if is_over() {
+            break;
+        }
         let selected = idx as i32 == index;
         if o.is_class(&TAB_BAR) && m.is_class(&TAB) {
             let a = m.attached(&TAB_ATT);
@@ -427,9 +621,9 @@ fn sync(o: &Obj) {
             item::set_geometry(m, Rect::new(x, y, w, h))
         }
     }
-    state.0.set(false)
+    is_other
 }
-fn split_items(o: &Obj, all: &[Obj], w: f64, h: f64) {
+fn split_items(o: &Obj, all: &[Obj], w: f64, h: f64, is_over: &dyn Fn() -> bool) {
     let vertical = o.num(split::ORIENTATION) == 2.;
     let axis = usize::from(vertical);
     let mut parts = Vec::new();
@@ -451,15 +645,13 @@ fn split_items(o: &Obj, all: &[Obj], w: f64, h: f64) {
         parts.push((m, len, min, max))
     }
     let fill = fill.unwrap_or(parts.len().saturating_sub(1));
-    let state = o.state::<Container>().unwrap();
-    let mut handles = state.1.take();
+    let kept = &o.state::<Container>().unwrap().handles;
     let required = parts.len().saturating_sub(1);
-    while handles.len() > required {
-        if let Some(h) = handles.pop() {
-            h.destroy_later()
-        }
+    while kept.borrow().len() > required {
+        let more = kept.borrow_mut().pop();
+        more.iter().for_each(Obj::destroy_later)
     }
-    while handles.len() < required {
+    while kept.borrow().len() < required {
         let handle = if let Some(c) = o.obj(split::HANDLE) {
             let result = dux_engine::builtin::recipe(&c)
                 .and_then(|recipe| Making::start(o.engine(), &recipe, Some(o), None, None))
@@ -480,17 +672,24 @@ fn split_items(o: &Obj, all: &[Obj], w: f64, h: f64) {
             item::set_implicit_size(&h, 6., 6.);
             h
         };
-        item::set_parent_item(&handle, o.obj(c::CONTENT).as_ref());
+        show(o, &handle);
         scene::set_input(&handle, &Resize);
         scene::set_buttons(&handle, 1);
         scene::set_hovers(&handle, true);
-        handles.push(handle)
+        kept.borrow_mut().push(handle);
+        if is_over() {
+            return;
+        }
     }
+    let handles = kept.borrow().clone();
     for h in &handles {
         space -= h.num(i::IMPLICIT_WIDTH + axis)
     }
     let mut pos = 0.;
     for (idx, (m, len, min, max)) in parts.into_iter().enumerate() {
+        if is_over() {
+            return;
+        }
         let size = if idx == fill { (len + space).clamp(min, max) } else { len };
         item::set_geometry(m, if vertical { Rect::new(0., pos, w, size) } else { Rect::new(pos, 0., size, h) });
         pos += size;
@@ -503,7 +702,6 @@ fn split_items(o: &Obj, all: &[Obj], w: f64, h: f64) {
             pos += size
         }
     }
-    state.1.replace(handles);
 }
 
 class! {
@@ -911,7 +1109,7 @@ impl scene::Input for Resize {
     }
     fn moved(&self, h: &Obj, e: &Pointer) {
         let Some(o) = h.parent().filter(|o| o.is_class(&SPLIT)) else { return };
-        let Some(index) = o.state::<Container>().unwrap().1.borrow().iter().position(|p| p == h) else { return };
+        let Some(index) = o.state::<Container>().unwrap().handles.borrow().iter().position(|p| p == h) else { return };
         let parts: Vec<_> = items(&o).into_iter().filter(item::wants_visible).collect();
         if index + 1 >= parts.len() {
             return;

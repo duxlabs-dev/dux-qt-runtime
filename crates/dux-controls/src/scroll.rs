@@ -4,11 +4,12 @@ use crate::{
     done, register_types,
     scroll_fade::Fade,
 };
-use dux_engine::{Atom, Engine, Native, Obj, SigId, Slot, Value, WeakObj, class};
+use dux_engine::{Atom, Ends, Engine, Items, Native, Obj, SigId, Slot, Value, WeakObj, class};
 use dux_quick::flickable::{self, FLICKABLE, flickable as f};
 use dux_quick::item::{self, item as i};
 use std::{
     cell::{Cell, RefCell},
+    collections::HashSet,
     rc::Rc,
 };
 pub fn register(e: &Engine) {
@@ -565,6 +566,8 @@ struct View {
     ready: Cell<bool>,
     /// Which bars are the style's: the horizontal one, and the vertical one.
     styled: Cell<[bool; 2]>,
+    /// The numbers of the items whose size it follows.
+    followed: RefCell<HashSet<u64>>,
 }
 
 pub(crate) fn viewport_content(f: &Obj) -> Option<Obj> {
@@ -587,6 +590,20 @@ pub(crate) fn content_size(o: &Obj) -> Option<(f64, f64)> {
     })
 }
 
+/// What is taken out stays in the view, as in Qt.
+const DATA: Ends = Ends::Open {
+    add: |o, part| {
+        View::take_late(o, part);
+        change_data(o, |v| v.push(part.clone()))
+    },
+    take: |o, part| change_data(o, |v| v.retain(|p| p != part)),
+};
+fn change_data(o: &Obj, f: impl FnOnce(&mut Items)) {
+    if let Value::List(data) = o.get(pane::DATA) {
+        data.edit(f);
+        o.list_changed(pane::DATA)
+    }
+}
 impl View {
     fn make_flickable(&self, o: &Obj) -> Obj {
         let f = crate::child(o, &FLICKABLE);
@@ -632,6 +649,36 @@ impl View {
             }
         }
     }
+    /// Puts an item into what it scrolls, and follows the size that it would like.
+    fn take(&self, o: &Obj, f: &Obj, content: &Obj, part: &Obj) {
+        item::set_parent_item(part, Some(content));
+        if part.is_class(&crate::fields::AREA) {
+            crate::fields::attach(f, part)
+        }
+        if !self.followed.borrow_mut().insert(part.id()) {
+            return;
+        }
+        let weak = o.downgrade();
+        item::watch(part, move |part, change| {
+            let Some(o) = weak.upgrade() else { return };
+            match change {
+                item::Change::ImplicitWidth | item::Change::ImplicitHeight => crate::control::refresh(&o),
+                item::Change::Destroyed => _ = o.state::<Self>().unwrap().followed.borrow_mut().remove(&part.id()),
+                _ => {}
+            }
+        });
+    }
+    /// The same for what a script put into the finished view.
+    fn take_late(o: &Obj, part: &Obj) {
+        if let Some(view) = o.state::<Self>().filter(|view| view.ready.get())
+            && item::is_item(part)
+            && let Some(f) = o.obj(c::CONTENT).filter(|f| f != part)
+            && let Some(content) = viewport_content(&f)
+        {
+            view.take(o, &f, &content, part);
+            crate::control::refresh(o)
+        }
+    }
     /// Gives what it scrolls the size that the view has for it, in one direction.
     fn update(o: &Obj, s: Slot) {
         let Some(f) = o.obj(c::CONTENT) else { return };
@@ -670,18 +717,7 @@ impl Native for View {
         let f = existing.unwrap_or_else(|| self.make_flickable(o));
         if let Some(content) = viewport_content(&f) {
             for part in children.to_vec().iter().filter(|p| **p != f && item::is_item(p)) {
-                item::set_parent_item(part, Some(&content));
-                if part.is_class(&crate::fields::AREA) {
-                    crate::fields::attach(&f, part)
-                }
-                let weak = o.downgrade();
-                item::watch(part, move |_, change| {
-                    if matches!(change, item::Change::ImplicitWidth | item::Change::ImplicitHeight)
-                        && let Some(o) = weak.upgrade()
-                    {
-                        crate::control::refresh(&o)
-                    }
-                });
+                self.take(o, &f, &content, part)
             }
         }
         self.scrolled.replace(f.downgrade());
@@ -690,6 +726,15 @@ impl Native for View {
         if !self.made.borrow().is(&f) || viewport_content(&f).is_some_and(|c| !item::children(&c).is_empty()) {
             effective_bars(o)
         }
+    }
+    fn ends(&self, s: Slot) -> Option<&'static Ends> {
+        (s == pane::DATA).then_some(&DATA)
+    }
+    fn append(&self, o: &Obj, s: Slot, part: &Obj) -> bool {
+        if s == pane::DATA {
+            Self::take_late(o, part)
+        }
+        false
     }
     fn changed(&self, o: &Obj, s: Slot, _: &Value) {
         if self.ready.get() && matches!(s, pane::W | pane::H) {
