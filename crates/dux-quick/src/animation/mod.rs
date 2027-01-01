@@ -291,6 +291,14 @@ impl Animation {
         self.on.borrow().as_ref()?.0.upgrade()
     }
     fn play(&self, o: &Obj, notify: bool) {
+        // Without loops it does nothing and runs until it is stopped, as in Qt. In a group, a Behavior or a Transition it
+        // is over at once instead.
+        if o.num(a::LOOPS) == 0. {
+            if notify {
+                o.announce(a::RUNNING);
+            }
+            return;
+        }
         let mut changes = Vec::new();
         let source = self.on.borrow().clone();
         if let Some((weak, slot)) = source

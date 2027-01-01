@@ -478,6 +478,9 @@ Not seen, only in the order of signals or in numbers:
   one loop a frame, in Qt every second or third. Differs: with a SmoothedAnimation Qt runs the scripts of all but the
   first and last loop twice, and an endless one with a `from` moves only once. A group with a spring of `loops: 0` stands
   still forever in Qt.
+- An animation with `loops: 0` that plays by itself does nothing and runs until it is stopped. In a group, a Behavior or
+  a Transition it is over at once ([loops_none_whole](animation/loops_none_whole.qml)). Differs: a Behavior with a
+  SmoothedAnimation or SpringAnimation of `loops: 0` stays `running` in Qt. None of them moves the value.
 - The busy bars of Fusion and Material and all BusyIndicators rest while they or an item they are in is hidden. Differs:
   in a hidden Window they go on as long as another window of the engine is shown. Of these only the bar of Fusion does so
   in Qt.
