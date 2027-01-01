@@ -2212,3 +2212,24 @@ fn record_fields_never_calls_an_accessor() {
         })
         .unwrap();
 }
+
+/// Each state of a growing text, kept, shares its start with the next: a collection must not make a copy of each.
+#[test]
+fn kept_states_of_a_growing_text_stay_shared() {
+    let mut session = Runtime::make()
+        .live_session(
+            r#"(() => {
+              let text = "the text begins as a short one, number " + 1
+              const block = "x".repeat(4096)
+              globalThis.kept = []
+              for (let i = 0; i < 256; i++) kept.push(text += block)
+            })()"#,
+            &ProgramOptions::new(),
+        )
+        .unwrap();
+    session.collect_garbage();
+    let held = session.allocated_bytes().total();
+    assert!(held < 8 << 20, "{held} bytes for a text of 1 MB");
+    let outcome = session.eval_module("return kept.every((t, i) => t.length === 40 + 4096 * (i + 1))", "after.js");
+    assert_eq!(outcome.json().unwrap(), serde_json::json!(true));
+}

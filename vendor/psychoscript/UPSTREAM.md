@@ -322,6 +322,9 @@ Changes in this copy are listed here.
   Upstream, a call from a `LiveSession` keeps everything it makes until it returns. Only the session's own entry can
   allow it, for the values of an entry around it have no roots.
 - Short strings go on in another buffer after 64 KB (`next_arena`) instead of in one that doubles.
+- A long text doesn't go on in the short strings' buffer (`Strings::extends`), from which a collection copies each text
+  that shares its start there. Reported as https://github.com/anomalyco/psychoscript/issues/568; drop this once it is
+  fixed there.
 - `HostCtx::instantiate_literal` gives a field the string that the `LiteralTemplate` had there last if the text is the
   same.
 - What the host lets go of (`Releases`) waits in the thread's `LiveStore`, not behind a mutex: a pin cannot leave its

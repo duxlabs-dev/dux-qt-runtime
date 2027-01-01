@@ -399,6 +399,8 @@ pub fn external_text(s: String) -> String {
 }
 /// Concatenations shorter than this copy into a plain string.
 const GROW_MIN: usize = 64;
+/// A text that began in the short strings' buffer goes on there up to this length.
+const SHARED_MAX: usize = 256;
 
 /// Formats common JS numbers (`NaN`, `0`, `±Infinity`, safe integers) into a stack buffer with
 /// zero heap allocation, matching `crate::value::write_num` bit-for-bit.
@@ -1233,16 +1235,19 @@ impl Strings {
         self.push_entry(StrBuf::from_grow(g as u32, start as u32, len, flags))
     }
 
-    /// Whether a concatenation starting with `first` appends to its buffer in place (`concat`), copying only the rest.
-    pub(crate) fn appends_in_place(&self, first: StrId) -> bool {
-        if first < self.base_bufs {
-            return false;
-        }
-        match &self.bufs[(first - self.base_bufs) as usize].repr {
-            StrRepr::Grow { grow, off, len, .. } => {
-                self.grow[*grow as usize].len() == (*off + *len) as usize
+    /// The buffer of `first` and where it starts there, if a concatenation of `total` bytes starting with it appends to
+    /// that buffer in place (`concat`), copying only the rest. In the short strings' buffer only a short result does:
+    /// the collector copies each survivor out of that one, so long texts that share their start there would each get
+    /// the whole of it. Only there a text starts further on than at 0, or is short.
+    pub(crate) fn extends(&self, first: StrId, total: usize) -> Option<(usize, usize)> {
+        match &self.buf(first).repr {
+            StrRepr::Grow { grow, off, len, .. }
+                if (total < SHARED_MAX || *off == 0 && *len as usize >= SHARED_MAX)
+                    && self.grow[*grow as usize].len() == (*off + *len) as usize =>
+            {
+                Some((*grow as usize, *off as usize))
             }
-            StrRepr::Static { .. } | StrRepr::Inline { .. } | StrRepr::Owned { .. } => false,
+            _ => None,
         }
     }
 
@@ -1287,15 +1292,7 @@ impl Strings {
         }
         // The first part ends its buffer: the result extends it. Otherwise a long result starts a buffer of its own,
         // and a short one goes at the end of the short strings' buffer.
-        let extend = match &self.buf(first).repr {
-            StrRepr::Grow { grow, off, len, .. }
-                if self.grow[*grow as usize].len() == (*off + *len) as usize =>
-            {
-                Some((*grow as usize, *off as usize))
-            }
-            _ => None,
-        };
-        let (g, start, rest) = if let Some((g, start)) = extend {
+        let (g, start, rest) = if let Some((g, start)) = self.extends(first, total) {
             (g, start, rest)
         } else if total >= GROW_MIN {
             (self.new_grow(String::with_capacity(total * 2)), 0, parts)
