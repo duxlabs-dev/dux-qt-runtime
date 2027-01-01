@@ -334,6 +334,7 @@ impl Native for Follows {
     }
     fn list_changed(&self, o: &Obj, _: Slot) {
         if self.0.get() {
+            item::update(o);
             resize(o)
         }
     }
@@ -423,6 +424,7 @@ mod tests {
             r#"import QtQuick
 import QtQuick.Shapes
 Shape{
+    width: 40; height: 40
     preferredRendererType: Shape.CurveRenderer
     ShapePath{
         strokeWidth: 3
@@ -445,6 +447,12 @@ Shape{
         let before = item::tree(&o);
         p.set(style::WIDTH, 2.);
         assert!(!Rc::ptr_eq(&before, &item::tree(&o)));
+        // Code takes the path out and puts it back.
+        for change in [item::take_data, item::add_data] {
+            let before = item::tree(&o);
+            change(&o, &p);
+            assert!(!Rc::ptr_eq(&before, &item::tree(&o)));
+        }
     }
 
     #[test]
