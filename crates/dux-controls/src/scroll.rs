@@ -310,7 +310,7 @@ const OFFSETS: [Slot; 2] = [f::CONTENT_X, f::CONTENT_Y];
 
 /// What a bar's place and size are parts of: where the view can go along `axis`, and how long that is with what it shows.
 fn range(view: &Obj, axis: usize) -> (f64, f64) {
-    let to = flickable::bounds(view, axis);
+    let to = flickable::reach(view, axis);
     (to.min, to.max - to.min + view.num([i::WIDTH, i::HEIGHT][axis]))
 }
 

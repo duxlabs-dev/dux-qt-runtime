@@ -96,6 +96,11 @@ impl<S: Scroll> Content for Bridge<S> {
         })
     }
 
+    fn reach(&self, o: &Obj, axis: usize) -> Option<Bounds> {
+        let axis = Axis::from(axis);
+        self.0.bounds(o, axis, margins(o, axis))
+    }
+
     fn snap(&self, o: &Obj, axis: usize, from: f64, projected: f64) -> Option<f64> {
         self.0.snap(o, Axis::from(axis), from, projected)
     }
