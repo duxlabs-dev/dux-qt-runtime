@@ -13,8 +13,8 @@ use serde_json::Value;
 use crate::launch::LaunchRequest;
 use crate::window::{Gpu, Keyboard, Screen, WindowEvent, WindowOrder};
 
-/// A name in a call or a message.
-pub const MAX_NAME: usize = 256;
+/// A name in a call or a message, in UTF-16 units.
+pub const MAX_NAME: usize = 128;
 /// Calls that wait for an answer, and the bytes of all of them.
 pub const MAX_PENDING: usize = 256;
 pub const MAX_PENDING_BYTES: usize = 8 << 20;
@@ -27,18 +27,23 @@ pub struct Start {
     pub request: LaunchRequest,
     /// What `SandboxHost.context` is at first: an object.
     pub context: Value,
-    /// Set if it draws on the GPU.
+    /// The GPU it may draw on, which is mounted for it and whose buffers are taken from it. `None` for the processor. Has to
+    /// be that with `software_renderer`.
     pub gpu: Option<Gpu>,
     pub screens: Vec<Screen>,
     pub keyboard: Option<Keyboard>,
     /// Of the shell's windows, for a worker's surface that isn't shown yet.
     pub scale: f64,
     pub windows_hidden: bool,
+    /// By policy 0.
     pub ipc_targets: bool,
     pub reserved_targets: Vec<String>,
 }
 
 /// What the shell wants of a worker. They are done in the order they are sent.
+///
+/// `call` is a number the host gave it, in [`Event::Call`], and no other call gets: never the one the worker sent, which
+/// it could use again while an answer is on its way.
 #[derive(Debug)]
 pub enum Order {
     /// For `SandboxHost.message`.
@@ -53,7 +58,7 @@ pub enum Order {
         result: Result<Value, String>,
     },
     /// Runs a program for a call named `process`. [`Event::Answered`] follows when the program is over, or started if it
-    /// is detached, or couldn't be.
+    /// is detached, or couldn't be. Nothing is run if the worker has given the call up by then.
     Spawn {
         call: u64,
         options: SpawnOptions,
@@ -64,8 +69,10 @@ pub enum Order {
         function: String,
         arguments: Vec<String>,
     },
-    /// Applies to what the worker lists from then on.
+    /// Applies to what the worker lists from then on. `policy` comes back with the lists made by it: those of an older one
+    /// are to be ignored.
     Targets {
+        policy: u64,
         allowed: bool,
         reserved: Vec<String>,
     },
@@ -85,7 +92,7 @@ pub enum Order {
 }
 
 /// What the shell runs for a worker. Checked against nothing but its form: whoever fills it in has decided.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct SpawnOptions {
     pub command: Vec<String>,
     /// `None` takes a variable away, or with `clear_environment` keeps the shell's.
@@ -101,12 +108,28 @@ pub struct SpawnOptions {
     pub tracked: bool,
 }
 
+impl Default for SpawnOptions {
+    fn default() -> Self {
+        Self {
+            command: Vec::new(),
+            environment: BTreeMap::new(),
+            clear_environment: false,
+            working_directory: None,
+            timeout: None,
+            input: true,
+            files: Vec::new(),
+            detached: false,
+            tracked: false,
+        }
+    }
+}
+
 /// An argument that names a file as the worker sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileArgument {
     /// Its place in the command.
     pub argument: usize,
-    /// The byte of the argument where the path begins.
+    /// The byte of the argument where the path begins. QML counts in UTF-16 units, which its side converts.
     pub from: usize,
     pub mode: FileMode,
 }
@@ -143,18 +166,25 @@ pub enum Event {
         name: String,
         arguments: Value,
     },
-    /// The host has answered this one, or the worker doesn't wait for it any more.
+    /// The host has answered this one, or the worker doesn't wait for it any more. With an error if it failed: a detached
+    /// program without one runs.
     Answered {
         call: u64,
+        error: Option<String>,
     },
     Message {
         name: String,
         data: Value,
     },
-    /// How many programs run that were asked for with `detached` and `tracked`.
-    Tracked(usize),
+    /// A program that was asked for with `detached` and `tracked` in this call is over. After its [`Event::Answered`].
+    TrackedEnded {
+        call: u64,
+    },
     /// Names and sizes are checked, and the ones it can't have are left out.
-    Targets(Vec<RemoteTarget>),
+    Targets {
+        policy: u64,
+        targets: Vec<RemoteTarget>,
+    },
     /// The user copied this in one of its windows.
     Copied(String),
     Window(WindowEvent),

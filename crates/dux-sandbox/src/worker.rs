@@ -114,14 +114,13 @@ pub enum Notice {
 #[derive(Clone, Debug, Default)]
 pub struct Config {
     pub entry: String,
-    pub context: Map<String, Value>,
     pub host_processes: bool,
     /// Empty for all.
     pub host_programs: Vec<String>,
     /// Of the proxy on the worker's loopback.
     pub proxy_port: Option<u16>,
-    /// A render node is there.
-    pub gpu: bool,
+    /// The device number of the render node that is there for it.
+    pub gpu: Option<u64>,
 }
 
 /// The connection to the shell, for as long as the process runs. Any thread may use it.
@@ -141,7 +140,13 @@ impl Connection {
         &self.config
     }
 
-    /// Calls `wake` on any thread when there is something to take, not again until it was taken.
+    /// The latest the shell set, also if a [`Notice::Context`] of it is still to be taken or was taken by another engine.
+    pub fn context(&self) -> Map<String, Value> {
+        Map::new()
+    }
+
+    /// Calls `wake` on any thread when there is something to take, not again until it was taken. Replaces the one before,
+    /// and is called for what is there already.
     pub fn on_notice(&self, _wake: crate::host::Wake) {}
 
     /// What came since the last time, in order.

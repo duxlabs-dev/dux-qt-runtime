@@ -56,7 +56,7 @@ pub enum ProcessEvent {
         stream: Stream,
         bytes: Vec<u8>,
     },
-    /// Whether it keeps up with its input.
+    /// Whether it keeps up with its input. False before [`ProcessEvent::Started`] for one that gets none.
     InputWanted {
         call: u64,
         wanted: bool,
@@ -66,8 +66,10 @@ pub enum ProcessEvent {
         call: u64,
         result: Result<Finished, String>,
     },
-    /// How many run that were started detached and tracked.
-    Tracked(usize),
+    /// One that was started detached and tracked is over.
+    TrackedEnded {
+        call: u64,
+    },
 }
 
 /// The exit code of one that crashed is the signal that ended it.
@@ -78,7 +80,7 @@ pub struct Finished {
     pub timed_out: bool,
 }
 
-/// The programs of one worker.
+/// The programs of one worker, by the numbers the host gave the calls.
 pub struct Processes {
     scope: Scope,
     root: WorkerRoot,
@@ -86,15 +88,13 @@ pub struct Processes {
     held: bool,
     /// No worker to tell anything.
     ended: bool,
-    /// Never set: gives its turn to say how many are tracked.
-    counted: Timer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Called(u64),
     /// Ends with the worker, which has nothing else to do with it.
-    Tracked,
+    Tracked(u64),
     /// Only looked after to take note of its end.
     Detached,
 }
@@ -130,8 +130,7 @@ struct Input {
 
 impl Processes {
     pub fn new(scope: Scope) -> Self {
-        let counted = scope.timer();
-        Self { scope, root: WorkerRoot::default(), running: Vec::new(), held: false, ended: false, counted }
+        Self { scope, root: WorkerRoot::default(), running: Vec::new(), held: false, ended: false }
     }
 
     /// The worker runs, as a child of this process. Its files can be opened from now on.
@@ -146,7 +145,7 @@ impl Processes {
         }
         let kind = match (options.detached, options.tracked) {
             (false, _) => Kind::Called(call),
-            (true, true) => Kind::Tracked,
+            (true, true) => Kind::Tracked(call),
             (true, false) => Kind::Detached,
         };
         if self.ended {
@@ -154,9 +153,7 @@ impl Processes {
         }
         if kind != Kind::Detached {
             let counted = self.running.iter().filter(|program| program.kind != Kind::Detached).count();
-            if counted >= MAX_PROCESSES
-                || self.running.iter().any(|program| program.kind == kind && kind != Kind::Tracked)
-            {
+            if counted >= MAX_PROCESSES || self.running.iter().any(|program| program.kind == kind) {
                 return Err("too many running processes".into());
             }
         }
@@ -171,9 +168,6 @@ impl Processes {
         let program = program.map_err(|_| "the program could not be started")?;
         self.scope.again(program.process.key());
         self.running.push(program);
-        if kind == Kind::Tracked {
-            self.scope.again(self.counted.key());
-        }
         Ok(())
     }
 
@@ -181,10 +175,10 @@ impl Processes {
         self.running.iter_mut().find(|program| program.kind == Kind::Called(call))
     }
 
-    pub fn write(&mut self, call: u64, bytes: &[u8]) {
-        let scope = self.scope.clone();
+    /// Says at once if it is more than the program keeps up with.
+    pub fn write(&mut self, call: u64, bytes: &[u8], events: &mut Vec<ProcessEvent>) {
         if let Some(program) = self.of(call) {
-            program.write(&scope, bytes);
+            program.write(bytes, events);
         }
     }
 
@@ -248,9 +242,7 @@ impl Processes {
 
     pub fn happened(&mut self, key: Key, what: What, events: &mut Vec<ProcessEvent>) {
         let before = events.len();
-        if key == self.counted.key() {
-            events.push(self.tracked());
-        } else if let Some(at) = self.running.iter().position(|program| program.has(key)) {
+        if let Some(at) = self.running.iter().position(|program| program.has(key)) {
             let program = &mut self.running[at];
             program.happened(&self.scope, key, what, self.held, events);
             if program.is_over() {
@@ -259,7 +251,7 @@ impl Processes {
                     (Kind::Called(call), Some(finished)) => {
                         events.push(ProcessEvent::Finished { call, result: Ok(finished) });
                     }
-                    (Kind::Tracked, _) => events.push(self.tracked()),
+                    (Kind::Tracked(call), _) => events.push(ProcessEvent::TrackedEnded { call }),
                     _ => {}
                 }
             }
@@ -267,10 +259,6 @@ impl Processes {
         if self.ended {
             events.truncate(before);
         }
-    }
-
-    fn tracked(&self) -> ProcessEvent {
-        ProcessEvent::Tracked(self.running.iter().filter(|program| program.kind == Kind::Tracked).count())
     }
 
     /// Whether nothing is left to look after.
@@ -404,7 +392,7 @@ impl Program {
         }
     }
 
-    fn write(&mut self, scope: &Scope, bytes: &[u8]) {
+    fn write(&mut self, bytes: &[u8], events: &mut Vec<ProcessEvent>) {
         let Some(input) = self.input.as_mut().filter(|input| !input.ends) else { return };
         // What the program doesn't read is kept here, in the shell.
         if self.finished.is_none() && input.waiting.len() + bytes.len() > MAX_BACKLOG {
@@ -415,8 +403,10 @@ impl Program {
         self.feed();
         let waiting = self.input.as_ref().map_or(0, |input| input.waiting.len());
         if !self.input_held && waiting >= HOLD_BACKLOG {
+            // Its start comes before all else of it.
+            self.tell(events);
             (self.input_held, self.input_wanted) = (true, Some(false));
-            scope.again(self.process.key());
+            self.tell(events);
         }
     }
 
@@ -596,7 +586,7 @@ mod tests {
         finished: BTreeMap<u64, Finished>,
         pids: BTreeMap<u64, u32>,
         wanted: Vec<bool>,
-        tracked: usize,
+        tracked_ended: usize,
     }
 
     impl Shell {
@@ -604,13 +594,17 @@ mod tests {
             let reactor = Reactor::new().unwrap();
             let processes = Processes::new(reactor.scope(Owner { worker: 1, part: 1 }));
             let (output, finished, pids) = Default::default();
-            Self { reactor, processes, output, finished, pids, wanted: Vec::new(), tracked: 0 }
+            Self { reactor, processes, output, finished, pids, wanted: Vec::new(), tracked_ended: 0 }
         }
 
         fn turn(&mut self) {
             let happened = self.reactor.wait().unwrap();
             let mut events = Vec::new();
             self.processes.happened(happened.key, happened.what, &mut events);
+            self.note(events);
+        }
+
+        fn note(&mut self, events: Vec<ProcessEvent>) {
             for event in events {
                 match event {
                     ProcessEvent::Started { call, pid } => drop(self.pids.insert(call, pid)),
@@ -620,7 +614,7 @@ mod tests {
                     }
                     ProcessEvent::InputWanted { wanted, .. } => self.wanted.push(wanted),
                     ProcessEvent::Finished { call, result } => drop(self.finished.insert(call, result.unwrap())),
-                    ProcessEvent::Tracked(count) => self.tracked = count,
+                    ProcessEvent::TrackedEnded { .. } => self.tracked_ended += 1,
                 }
             }
         }
@@ -633,6 +627,12 @@ mod tests {
                 self.turn();
                 assert!(Instant::now() < end, "it takes too long");
             }
+        }
+
+        fn write(&mut self, call: u64, bytes: &[u8]) {
+            let mut events = Vec::new();
+            self.processes.write(call, bytes, &mut events);
+            self.note(events);
         }
 
         fn shell(&mut self, call: u64, script: &str) {
@@ -655,11 +655,7 @@ mod tests {
     }
 
     fn options(command: &[&str]) -> SpawnOptions {
-        SpawnOptions {
-            command: command.iter().map(|&part| part.to_owned()).collect(),
-            input: true,
-            ..SpawnOptions::default()
-        }
+        SpawnOptions { command: command.iter().map(|&part| part.to_owned()).collect(), ..SpawnOptions::default() }
     }
 
     fn is_alive(pid: u32) -> bool {
@@ -671,8 +667,8 @@ mod tests {
     fn a_program_answers_with_its_output_and_exit_code() {
         let mut shell = Shell::new();
         shell.shell(1, "cat; echo err >&2; exit 3");
-        shell.processes.write(1, b"typed in ");
-        shell.processes.write(1, b"the sandbox");
+        shell.write(1, b"typed in ");
+        shell.write(1, b"the sandbox");
         shell.processes.end_input(1);
         let finished = Finished { exit_code: 3, crashed: false, timed_out: false };
         assert_eq!(shell.finish(1), ("typed in the sandbox".into(), "err\n".into(), finished));
@@ -688,11 +684,16 @@ mod tests {
         assert_eq!(lines, ["OWN=yes".to_owned(), format!("PATH={path}")]);
         given.clear_environment = false;
         let lines = shell.run(given);
-        assert!(lines.contains("OWN=yes") && !lines.contains("PATH=") && lines.contains("HOME="), "{lines}");
+        assert!(
+            lines.contains("OWN=yes")
+                && !lines.lines().any(|line| line.starts_with("PATH="))
+                && lines.contains("HOME="),
+            "{lines}"
+        );
 
         shell.wanted.clear();
         shell.processes.spawn(2, SpawnOptions { input: false, ..options(&["cat"]) }, ALL).unwrap();
-        shell.processes.write(2, b"nobody reads this");
+        shell.write(2, b"nobody reads this");
         assert_eq!(shell.finish(2).0, "");
         assert_eq!(shell.wanted, [false]);
         assert!(shell.processes.spawn(3, options(&["no-such-program"]), ALL).is_err());
@@ -721,21 +722,21 @@ mod tests {
         let mut shell = Shell::new();
         shell.shell(1, "exec sleep 30");
         let piece = vec![b'x'; 1 << 20];
-        shell.processes.write(1, &piece);
-        shell.processes.write(1, &piece);
-        shell.until(|shell| shell.wanted == [false]);
+        shell.write(1, &piece);
+        shell.write(1, &piece);
+        assert_eq!((shell.wanted.clone(), shell.pids.len()), (vec![false], 1));
         for _ in 0..8 {
-            shell.processes.write(1, &piece);
+            shell.write(1, &piece);
         }
         assert!(shell.finish(1).2.crashed);
 
         shell.wanted.clear();
         shell.shell(2, "sleep 0.2; wc -c");
-        shell.processes.write(2, &piece);
-        shell.processes.write(2, &piece);
+        shell.write(2, &piece);
+        shell.write(2, &piece);
+        shell.until(|shell| shell.wanted == [false, true]);
         shell.processes.end_input(2);
         assert_eq!(shell.finish(2).0.trim(), (2 << 20).to_string());
-        assert_eq!(shell.wanted, [false, true]);
     }
 
     #[test]
@@ -778,7 +779,8 @@ mod tests {
         let mut shell = Shell::new();
         let mut other = Command::new("sh").args(["-c", "exit 6"]).spawn().unwrap();
         shell.shell(1, "exec sleep 30");
-        let listed = shell.run(options(&["sh", "-c", "for f in /proc/$$/fd/*; do echo ${f##*/}; done"]));
+        let listed =
+            shell.run(options(&["sh", "-c", "for f in /proc/$$/fd/*; do [ -L $f ] && echo ${f##*/}; done; :"]));
         assert_eq!(listed, "0\n1\n2\n");
         assert_eq!(other.wait().unwrap().code(), Some(6));
         shell.processes.stop(1);
@@ -794,19 +796,20 @@ mod tests {
         let script = format!("sleep 0.5; echo > {}", done.display());
         let detached = SpawnOptions { detached: true, ..options(&["sh", "-c", &script]) };
         shell.processes.spawn(1, detached.clone(), ALL).unwrap();
-        for _ in 0..MAX_PROCESSES {
-            let tracked = SpawnOptions { detached: true, tracked: true, ..options(&["sleep", "30"]) };
-            shell.processes.spawn(1, tracked, ALL).unwrap();
+        let tracked = |time| SpawnOptions { detached: true, tracked: true, ..options(&["sleep", time]) };
+        shell.processes.spawn(100, tracked("0"), ALL).unwrap();
+        shell.until(|shell| shell.tracked_ended == 1);
+        for call in 0..MAX_PROCESSES as u64 {
+            shell.processes.spawn(call, tracked("30"), ALL).unwrap();
         }
-        shell.until(|shell| shell.tracked == MAX_PROCESSES);
-        assert!(shell.processes.spawn(1, options(&["true"]), ALL).unwrap_err().contains("too many"));
+        assert!(shell.processes.spawn(200, options(&["true"]), ALL).unwrap_err().contains("too many"));
         let pids: Vec<_> = shell.processes.running.iter().map(|program| program.pid).collect();
         shell.processes.stop_all();
         shell.until(|shell| shell.processes.running.len() == 1);
         assert!(!pids[1..].iter().any(|pid| is_alive(*pid)) && !done.exists());
         assert!(shell.processes.spawn(1, detached, ALL).is_err());
         shell.until(|shell| shell.processes.is_empty());
-        assert!(done.exists() && shell.finished.is_empty());
+        assert!(done.exists() && shell.finished.is_empty() && shell.tracked_ended == 1);
         std::fs::remove_dir_all(folder).unwrap();
     }
 
@@ -814,7 +817,26 @@ mod tests {
     fn a_program_works_on_the_files_of_the_sandbox() {
         let mut shell = Shell::new();
         let script = "echo plugin > /tmp/file; echo up; exec sleep 30";
-        let sandbox = ["--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"];
+        let sandbox = [
+            "--ro-bind",
+            "/usr",
+            "/usr",
+            "--symlink",
+            "usr/bin",
+            "/bin",
+            "--symlink",
+            "usr/lib",
+            "/lib",
+            "--ro-bind-try",
+            "/lib64",
+            "/lib64",
+            "--proc",
+            "/proc",
+            "--dev",
+            "/dev",
+            "--tmpfs",
+            "/tmp",
+        ];
         let command = [&["bwrap", "--unshare-user", "--unshare-pid"], &sandbox[..], &["sh", "-c", script]].concat();
         if shell.processes.spawn(1, options(&command), ALL).is_err() {
             return eprintln!("left out: there is no bwrap");
