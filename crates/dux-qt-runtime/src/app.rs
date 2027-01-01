@@ -22,6 +22,7 @@ use dux_shell::{ipc_registry, post_reload, reload_finished};
 use crate::ahead::Ahead;
 use crate::generation::{Failed, Generation, Setup};
 use crate::hands::Hands;
+use crate::sandboxed;
 use crate::watch::Watch;
 
 const FAILURE: i32 = -1;
@@ -79,9 +80,10 @@ pub fn launch(request: LaunchRequest, env: &Env, mut app: crate::App) -> i32 {
         log!(logger, DEFAULT, Warning, "Qt's QML debugger can't connect to this runtime.");
     }
 
+    let worker = sandboxed::is_worker();
     match launch.paths.instance_run_dir() {
-        Some(dir) => logger.init_files(&dir),
-        None => logger.end_files(),
+        Some(dir) if !worker => logger.init_files(&dir),
+        _ => logger.end_files(),
     }
     if app.package.is_none() {
         for path in app.replaced_nowhere() {
@@ -89,7 +91,7 @@ pub fn launch(request: LaunchRequest, env: &Env, mut app: crate::App) -> i32 {
         }
     }
     #[cfg(target_os = "linux")]
-    let _guard = dux_services::crash::install(launch.paths.instance(), env, &logger);
+    let _guard = (!worker).then(|| dux_services::crash::install(launch.paths.instance(), env, &logger)).flatten();
     let platform: Rc<dyn Platform> = if let Some(mode) = offscreen {
         let name = if mode == "headless" { "HEADLESS-1" } else { "" };
         let desktop = if env.get("DUX_PROFILE_NO_DRAW") == Some("1") {
@@ -110,7 +112,7 @@ pub fn launch(request: LaunchRequest, env: &Env, mut app: crate::App) -> i32 {
         platform.unwrap_or_else(make_platform)
     };
     platform.set_app_id(&launch.pragmas.app_id);
-    let lock = launch.paths.create_lock();
+    let lock = if worker { None } else { launch.paths.create_lock() };
     let wake = platform.waker();
     let mut theme = launch.pragmas.icon_theme.as_str();
     // Linux sessions without a desktop theme (including nested Wayland)
@@ -135,7 +137,7 @@ pub fn launch(request: LaunchRequest, env: &Env, mut app: crate::App) -> i32 {
         desktop: Rc::new(desktop),
         ahead,
         cwd: std::env::current_dir().unwrap_or_default(),
-        server: listen(&launch, &logger, wake.clone()),
+        server: if worker { None } else { listen(&launch, &logger, wake.clone()) },
         launch,
         logger: logger.clone(),
         wake,
@@ -231,9 +233,18 @@ impl App {
                     reload_finished(&new.engine, Ok(()));
                 }
                 self.generation = Some(new);
-                self.watch.look();
+                // Files of a plugin change with the plugin, which the shell starts again.
+                if !sandboxed::is_worker() {
+                    self.watch.look();
+                }
+                if !reloading {
+                    sandboxed::ready();
+                }
             }
-            Err(_) if !reloading => self.end(FAILURE),
+            Err(Failed { message, .. }) if !reloading => {
+                sandboxed::failed(&message);
+                self.end(FAILURE);
+            }
             Err(Failed { message, files }) => {
                 if let Some(running) = &self.generation {
                     reload_finished(&running.engine, Err(&message));
