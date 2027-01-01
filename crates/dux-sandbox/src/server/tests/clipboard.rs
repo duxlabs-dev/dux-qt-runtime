@@ -126,6 +126,17 @@ fn a_worker_copies_only_when_the_user_did_something_and_only_so_much() {
 }
 
 #[test]
+fn what_the_worker_copied_is_not_pasted_once_the_user_copied_something_else() {
+    let mut clicked = clicked();
+    let source = clicked.copy(clicked.serial);
+    drop(clicked.peer.files.pop());
+    std::thread::sleep(Duration::from_millis(2100));
+    // That isn't text.
+    clicked.paste("");
+    assert_eq!(clicked.peer.take(source, wl_data_source::EVT_CANCELLED_OPCODE).len(), 1);
+}
+
+#[test]
 fn what_is_pasted_can_be_read_for_a_while_and_the_shell_waits_for_no_reader() {
     let mut clicked = clicked();
     let text = "x".repeat(500_000);

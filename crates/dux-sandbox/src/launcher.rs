@@ -404,14 +404,19 @@ fn software_driver(dirs: &[PathBuf]) -> Option<PathBuf> {
     })
 }
 
-/// Whether Vulkan could take a driver from this description. It passes over all others.
+/// Whether rune would take a driver from this description. It passes over all others.
 fn names_a_driver(path: &Path) -> bool {
     let text = File::open(path).and_then(|file| {
         let mut text = Vec::new();
         file.take(64 << 10).read_to_end(&mut text).map(|_| text)
     });
     let json = text.ok().and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok());
-    json.is_some_and(|json| json["ICD"]["library_path"].is_string())
+    let Some(json) = json else { return false };
+    let of_driver = &json["ICD"];
+    let width = if cfg!(target_pointer_width = "64") { "64" } else { "32" };
+    of_driver["library_path"].as_str().is_some_and(|path| !path.is_empty())
+        && of_driver.get("library_arch").is_none_or(|arch| arch == width)
+        && of_driver.get("is_portability_driver").is_none_or(|is| is == false)
 }
 
 /// The script that is shown in the place of each host program, one for all workers of the user. Named by what is in it, so
@@ -945,12 +950,15 @@ mod tests {
     #[test]
     fn a_driver_that_vulkan_would_pass_over_hides_none_behind_it() {
         let setting = Setting::new("drivers");
-        let dirs = ["mine", "system"].map(|name| setting.base.join(name));
-        let [mine, system] = dirs.each_ref().map(|dir| {
+        let dirs = ["broken", "foreign", "system"].map(|name| setting.base.join(name));
+        let [broken, foreign, system] = dirs.each_ref().map(|dir| {
             fs::create_dir(dir).unwrap();
             dir.join("lvp_icd.json")
         });
-        fs::write(&mine, "{").unwrap();
+        fs::write(&broken, "{").unwrap();
+        let width = if cfg!(target_pointer_width = "64") { 32 } else { 64 };
+        let text = format!(r#"{{ "ICD": {{ "library_path": "libvulkan_lvp.so", "library_arch": "{width}" }} }}"#);
+        fs::write(&foreign, text).unwrap();
         fs::write(&system, r#"{ "ICD": { "library_path": "libvulkan_lvp.so" } }"#).unwrap();
         assert_eq!(software_driver(&dirs), Some(system));
     }

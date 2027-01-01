@@ -28,7 +28,7 @@ pub fn hand_over(command: &mut Command, files: Vec<OwnedFd>) {
 }
 
 /// Has the system ask the program to end when the thread that starts it is gone, however the shell ends. It can still save
-/// what it has, as one that records the screen does.
+/// what it has, as one that records the screen does. One that ignores it stays: nobody is left to wait for it.
 pub fn end_with_us(command: &mut Command) {
     let us = getpid();
     let follow = move || {
