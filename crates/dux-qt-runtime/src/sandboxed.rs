@@ -25,6 +25,8 @@ pub fn run(app: crate::App, arguments: &[String]) -> i32 {
         Ok(worker) => worker,
         Err(code) => return code,
     };
+    // The one GPU the shell has mounted for it, if any.
+    dux_rune::stay_small(worker.config().gpu);
     let env = Env::current();
     // The shell has these lines in its own log.
     let logger = Logger::new(&env, LogConfig { color: false, sparse: true, ..LogConfig::default() });
