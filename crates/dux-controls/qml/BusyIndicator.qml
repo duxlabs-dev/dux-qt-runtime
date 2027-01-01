@@ -1,4 +1,5 @@
 import QtQuick
+import Dux.Controls.Parts
 import QtQuick.Templates as T
 T.Control {
     id: root
@@ -18,7 +19,7 @@ T.Control {
             color: "#0066cc"
         }
         RotationAnimation on rotation {
-            running: root.running && root.visible && !(root.Window.window && root.Window.visibility === Window.Hidden)
+            running: root.running && root.visible && !(root.Window.window ? root.Window.visibility === Window.Hidden : Sight.isUnopened(root))
             from: 0
             to: 360
             duration: 850

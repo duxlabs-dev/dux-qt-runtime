@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Fusion
+import Dux.Controls.Parts
 import QtQuick.Templates as T
 
 T.ProgressBar {
@@ -31,7 +32,7 @@ T.ProgressBar {
                 GradientStop { position: 1; color: progress.palette.highlight }
             }
             NumberAnimation on way {
-                running: progress.indeterminate && progress.visible && !(progress.Window.window && progress.Window.visibility === Window.Hidden)
+                running: progress.indeterminate && progress.visible && !(progress.Window.window ? progress.Window.visibility === Window.Hidden : Sight.isUnopened(progress))
                 from: 0
                 to: 1
                 duration: 1300

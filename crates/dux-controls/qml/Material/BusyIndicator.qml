@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import QtQuick.Controls.Material
+import Dux.Controls.Parts
 import QtQuick.Templates as T
 
 T.BusyIndicator {
@@ -29,7 +30,7 @@ T.BusyIndicator {
                     startAngle: -90
                     sweepAngle: 90
                     SequentialAnimation on sweepAngle {
-                        running: control.running && control.visible && !(control.Window.window && control.Window.visibility === Window.Hidden)
+                        running: control.running && control.visible && !(control.Window.window ? control.Window.visibility === Window.Hidden : Sight.isUnopened(control))
                         loops: Animation.Infinite
                         NumberAnimation { from: 12; to: 284; duration: 660; easing.type: Easing.InOutQuad }
                         NumberAnimation { from: 284; to: 12; duration: 660; easing.type: Easing.InOutQuad }
@@ -37,7 +38,7 @@ T.BusyIndicator {
                 }
             }
             RotationAnimation on rotation {
-                running: control.running && control.visible && !(control.Window.window && control.Window.visibility === Window.Hidden)
+                running: control.running && control.visible && !(control.Window.window ? control.Window.visibility === Window.Hidden : Sight.isUnopened(control))
                 from: 0
                 to: 360
                 duration: 1100

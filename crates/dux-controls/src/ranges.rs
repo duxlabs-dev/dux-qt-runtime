@@ -28,6 +28,7 @@ pub fn register(e: &Engine) {
             ("Dial", &DIAL),
         ],
     );
+    e.register("Dux.Controls.Parts", &[], &[("Sight", &SIGHT)]);
 }
 
 class! {
@@ -187,6 +188,13 @@ impl Native for Single {
     }
 }
 
+class! {SIGHT "Sight":dux_engine::builtin::QT_OBJECT,mod sight{
+    kind: Kind::Singleton;
+    props{}
+    methods{
+        "isUnopened(QQuickItem*)"=>|_,a|Ok(a.first().and_then(Value::as_object).is_some_and(|o|dux_quick::scene::is_unopened(&o)).into());
+    }
+}}
 /// The blocks that run through an indeterminate bar. As in Qt, drawing them asks for the next frame, so they rest when
 /// nobody draws the bar any more: while it, an item around it or its window is hidden.
 #[derive(Default)]

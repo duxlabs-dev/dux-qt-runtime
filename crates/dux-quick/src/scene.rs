@@ -381,6 +381,13 @@ pub fn all(e: &Engine) -> Vec<Scene> {
     e.provided_or(Scenes::default).all.borrow().iter().filter_map(WeakScene::upgrade).collect()
 }
 
+/// Whether an item is in a window that was never opened or was put away. One in no window at all is not: a
+/// ShaderEffectSource may show it. A binding that asks runs again when the item or one around it moves.
+pub fn is_unopened(o: &Obj) -> bool {
+    let top = || std::iter::successors(Some(o.clone()), |o| o.read(i::PARENT).as_object()).last();
+    item::is_item(o) && of(o).is_none() && top().is_some_and(|top| all(o.engine()).iter().any(|s| *s.content() == top))
+}
+
 /// The scene a window object shows.
 pub fn owned_by(o: &Obj) -> Option<Scene> {
     all(o.engine()).into_iter().find(|s| s.owner().as_ref() == Some(o))

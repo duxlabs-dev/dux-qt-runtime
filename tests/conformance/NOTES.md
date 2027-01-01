@@ -532,10 +532,10 @@ Not seen, only in the order of signals or in numbers:
   values are there, each once a step. On the way back what lies behind the new place keeps its value, where Qt puts it to
   its `from`. Back from the end Qt begins anew and runs the scripts before `progress`, and here those behind it run. With
   an endless animation inside a group Qt's controller does nothing, and here that one counts as one loop.
-- Busy bars and BusyIndicators rest while they, an item they are in or their window is hidden. A bar that is only clipped
-  or scrolled away goes on. Differs: the bar of Fusion goes on in a hidden Window in Qt. Here those of Fusion and Material
-  and all BusyIndicators go on in a PanelWindow, PopupWindow or FloatingWindow that was never shown, as long as another
-  window is. In Qt only the bar of Fusion does.
+- Busy bars and BusyIndicators rest while they, an item they are in or their window is hidden, also in a window that was
+  never shown. A bar that is only clipped or scrolled away goes on. Differs: the bar of Fusion goes on in a hidden or
+  never shown window in Qt. A ShaderEffectSource here also shows an item of another window, where Qt refuses, and
+  one that rests stands still in it.
 - Another state that is asked for while one is being applied is refused with a warning
   ([state_write_refused](animation/state_write_refused.qml)). For an item's own `state` it names the item and its place,
   where Qt says `<Unknown File>`. An item without `states` takes it here, and Qt refuses that too.

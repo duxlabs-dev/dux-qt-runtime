@@ -53,6 +53,27 @@ fn root() {
     assert_eq!(&*o.get_named("copy").unwrap().text(), "copy");
 }
 #[test]
+fn a_busy_ring_rests_until_its_window_is_opened() {
+    let e = Engine::new(source(
+        "import QtQuick.Controls.Basic
+        FloatingWindow { visible: false; BusyIndicator {} }",
+    ));
+    dux_quick::register(&e);
+    dux_controls::register(&e);
+    register(&e);
+    let o = e.create("file:///tmp/Test.qml").unwrap_or_else(|es| panic!("{es:?}"));
+    reload(&o, None);
+    let moves = || dux_quick::clock::active(&e);
+    assert!(!moves());
+    let visible = o.ty().slot(dux_engine::Atom::new("visible")).unwrap();
+    o.write(visible, true.into()).unwrap();
+    assert!(moves());
+    o.write(visible, false.into()).unwrap();
+    assert!(!moves());
+    o.destroy();
+    e.shut_down();
+}
+#[test]
 fn written_size_is_the_implicit_one() {
     let o = make(
         "FloatingWindow { implicitWidth: 400; property string sizes: [width, height, implicitWidth, implicitHeight].join() }",
