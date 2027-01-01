@@ -186,6 +186,8 @@ pub struct Server {
     /// In that second, and what counts as some.
     commits: u32,
     memory: Held,
+    /// Of its buffers.
+    files: Held,
 
     regions: BTreeMap<window::Key, region::Region>,
     surfaces: BTreeMap<window::Key, Surface>,
@@ -196,7 +198,8 @@ pub struct Server {
     next_output: u32,
     layer_surfaces: bool,
     gpu: Option<Gpu>,
-    scale: f64,
+    /// What a new surface is told, in 120ths.
+    scale: u32,
 }
 
 impl Server {
@@ -218,6 +221,7 @@ impl Server {
             second: 0,
             commits: 0,
             memory: Held::default(),
+            files: Held::default(),
             regions: BTreeMap::new(),
             surfaces: BTreeMap::new(),
             pools: BTreeMap::new(),
@@ -391,7 +395,11 @@ impl Server {
 
     fn dispatch(&mut self, request: &Request) -> Done {
         let Some(Entry { object, version }) = self.objects.get(request.object) else {
-            return wrong(objects::DISPLAY, wl_display::Error::InvalidObject, "a request to an object that isn't there");
+            return wrong(
+                objects::DISPLAY,
+                wl_display::Error::InvalidObject,
+                "a request to an object that isn't there",
+            );
         };
         let interface = object.interface();
         let invalid = |text| wrong(request.object, wl_display::Error::InvalidMethod, text);

@@ -150,7 +150,11 @@ mod tests {
         for step in 0..2000 {
             let area = Area { x: next(20), y: next(20), width: 1 + next(4), height: 1 + next(4) };
             let add = next(5) > 1;
-            if add { region.add(area) } else { region.subtract(area) }
+            if add {
+                region.add(area)
+            } else {
+                region.subtract(area)
+            }
             for y in area.y..area.y + area.height {
                 for x in area.x..area.x + area.width {
                     points[y as usize][x as usize] = add;

@@ -237,3 +237,19 @@ pub fn since(interface: &Interface, opcode: u16) -> u32 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The newest request the table has is that of the interface's version, or the table misses some.
+    #[test]
+    fn requests_newer_than_a_worker_asked_for_are_known() {
+        let newest = |interface: &Interface| (0..interface.requests.len()).map(|at| since(interface, at as u16)).max();
+        assert_eq!(newest(&wl_surface::WL_SURFACE_DESC), Some(7));
+        assert_eq!(newest(&wl_shm::WL_SHM_DESC), Some(2));
+        assert_eq!(newest(&xdg_positioner::XDG_POSITIONER_DESC), Some(3));
+        assert_eq!(newest(&zwp_linux_dmabuf_v1::ZWP_LINUX_DMABUF_V1_DESC), Some(4));
+        assert_eq!(since(&wl_surface::WL_SURFACE_DESC, wl_surface::REQ_COMMIT_OPCODE), 1);
+    }
+}

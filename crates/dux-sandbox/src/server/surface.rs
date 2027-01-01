@@ -1,0 +1,425 @@
+//! Surfaces, and what a commit of one leaves it with.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::Duration;
+
+use rune_wayland::__bindings::all::{
+    wl_compositor, wl_output, wl_region, wl_surface, wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
+    wp_viewport, wp_viewporter,
+};
+
+use super::objects::Object;
+use super::region::{Region, around, near};
+use super::shm::{Change, Copies};
+use super::{Call, Deadline, Done, Fault, Server, fresh, limits, time};
+use crate::window::{Area, Content, Frame, Key, Memory, WindowEvent};
+
+/// Copies nobody shows any more are for the next frame, which soon comes of a worker that animates.
+const SPARES_LAST: Duration = Duration::from_secs(1);
+
+pub struct Surface {
+    pub id: u32,
+    version: u32,
+    /// The user interface knows it.
+    pub told: bool,
+    /// The output it is on.
+    pub output: Option<u32>,
+    viewport: bool,
+    fractional: Option<u32>,
+    /// In 120ths, as it is sent.
+    preferred: u32,
+
+    pending: Pending,
+    /// The number of the last commit.
+    commit: u64,
+    /// The last commit left it with a buffer.
+    pub attached: bool,
+    buffer_size: (i32, i32),
+    scale: i32,
+    destination: Option<(i32, i32)>,
+    input: Option<Arc<[Area]>>,
+    /// That wait to be answered, by the commit they came with.
+    callbacks: VecDeque<(u64, u32)>,
+
+    /// What there is to show, which can be older than the last commit.
+    state: State,
+    picture: Option<Picture>,
+    pub copies: Copies,
+    /// The shell showed a frame since it last copied contents.
+    pub seen: bool,
+}
+
+/// What changes with the next commit.
+struct Pending {
+    /// `Some(None)` takes the one there is away.
+    buffer: Option<Option<Key>>,
+    /// In pixels of the buffer, unless it is all.
+    damage: Option<Area>,
+    damage_all: bool,
+    callbacks: Vec<u32>,
+    input: Option<Option<Arc<[Area]>>>,
+    scale: i32,
+    destination: Option<Option<(i32, i32)>>,
+}
+
+impl Default for Pending {
+    fn default() -> Self {
+        Self {
+            buffer: None,
+            damage: None,
+            damage_all: false,
+            callbacks: Vec::new(),
+            input: None,
+            scale: 1,
+            destination: None,
+        }
+    }
+}
+
+/// What belongs to one commit, besides its picture.
+#[derive(Clone, Default)]
+struct State {
+    commit: u64,
+    size: (i32, i32),
+    input: Option<Arc<[Area]>>,
+}
+
+struct Picture {
+    serial: u64,
+    /// What changed since the last time it was told. `None` for all.
+    damage: Option<Option<Area>>,
+}
+
+/// In 120ths, as a fractional scale travels.
+pub fn preferred(scale: f64) -> u32 {
+    let scale = if scale.is_finite() { scale.clamp(0.5, 8.0) } else { 1.0 };
+    (scale * 120.0).round() as u32
+}
+
+impl Server {
+    pub(super) fn compositor(&mut self, call: &mut Call) -> Done {
+        match call.opcode {
+            wl_compositor::REQ_CREATE_SURFACE_OPCODE => {
+                if self.surfaces.len() >= limits::SURFACES {
+                    return Err(Fault::Limit("too many surfaces"));
+                }
+                let (key, id) = (Key(fresh()), call.uint()?);
+                self.create(id, Object::Surface(key), call.version)?;
+                let surface = Surface {
+                    id,
+                    version: call.version,
+                    told: false,
+                    output: None,
+                    viewport: false,
+                    fractional: None,
+                    preferred: self.scale,
+                    pending: Pending::default(),
+                    commit: 0,
+                    attached: false,
+                    buffer_size: (0, 0),
+                    scale: 1,
+                    destination: None,
+                    input: None,
+                    callbacks: VecDeque::new(),
+                    state: State::default(),
+                    picture: None,
+                    copies: Copies::default(),
+                    seen: false,
+                };
+                self.surfaces.insert(key, surface);
+                self.send_scale(key);
+            }
+            wl_compositor::REQ_CREATE_REGION_OPCODE => {
+                if self.regions.len() >= limits::REGIONS {
+                    return Err(Fault::Limit("too many regions"));
+                }
+                let key = Key(fresh());
+                self.create(call.uint()?, Object::Region(key), call.version)?;
+                self.regions.insert(key, Region::default());
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    pub(super) fn region(&mut self, key: Key, call: &mut Call) -> Done {
+        if call.opcode == wl_region::REQ_DESTROY_OPCODE {
+            self.regions.remove(&key);
+            return Ok(());
+        }
+        let area = near(call.int()?, call.int()?, call.int()?, call.int()?);
+        let Some((region, area)) = self.regions.get_mut(&key).zip(area) else { return Ok(()) };
+        if call.opcode == wl_region::REQ_ADD_OPCODE {
+            region.add(area)
+        } else {
+            region.subtract(area)
+        }
+        if region.is_too_complex() {
+            return Err(Fault::Limit("region too complex"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn surface(&mut self, key: Key, call: &mut Call) -> Done {
+        let Some(surface) = self.surfaces.get_mut(&key) else { return Ok(()) };
+        let pending = &mut surface.pending;
+        match call.opcode {
+            wl_surface::REQ_DESTROY_OPCODE => self.surface_gone(key),
+            wl_surface::REQ_ATTACH_OPCODE => {
+                pending.buffer = Some(match call.object(&self.objects)? {
+                    Some(Object::Buffer(buffer)) => Some(buffer),
+                    _ => None,
+                });
+            }
+            wl_surface::REQ_DAMAGE_OPCODE => {
+                let (_, _, width, height) = (call.int()?, call.int()?, call.int()?, call.int()?);
+                pending.damage_all |= width > 0 && height > 0;
+            }
+            wl_surface::REQ_DAMAGE_BUFFER_OPCODE => {
+                if let Some(area) = near(call.int()?, call.int()?, call.int()?, call.int()?) {
+                    pending.damage = Some(pending.damage.map_or(area, |damage| around(damage, area)));
+                }
+            }
+            wl_surface::REQ_FRAME_OPCODE => {
+                if surface.callbacks.len() + pending.callbacks.len() >= limits::FRAME_CALLBACKS {
+                    return Err(Fault::Limit("too many frame callbacks"));
+                }
+                let id = call.uint()?;
+                pending.callbacks.push(id);
+                self.create(id, Object::Callback, 1)?;
+            }
+            wl_surface::REQ_SET_INPUT_REGION_OPCODE => {
+                pending.input = Some(match call.object(&self.objects)? {
+                    Some(Object::Region(region)) => self.regions.get(&region).map(|region| region.areas().into()),
+                    _ => None,
+                });
+            }
+            wl_surface::REQ_COMMIT_OPCODE => self.commit(key)?,
+            wl_surface::REQ_SET_BUFFER_TRANSFORM_OPCODE => {
+                if call.int()? != u32::from(wl_output::Transform::Normal) as i32 {
+                    return call.wrong(wl_surface::Error::InvalidTransform, "buffer transforms are not supported");
+                }
+            }
+            wl_surface::REQ_SET_BUFFER_SCALE_OPCODE => {
+                let scale = call.int()?;
+                if !(1..=8).contains(&scale) {
+                    return call.wrong(wl_surface::Error::InvalidScale, "invalid buffer scale");
+                }
+                pending.scale = scale;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn surface_gone(&mut self, key: Key) {
+        let Some(surface) = self.surfaces.remove(&key) else { return };
+        for id in surface.callbacks.iter().map(|(_, id)| *id).chain(surface.pending.callbacks) {
+            self.forget(id);
+        }
+        if surface.told {
+            self.say(WindowEvent::SurfaceGone { surface: key });
+        }
+    }
+
+    fn commit(&mut self, key: Key) -> Done {
+        self.count(1)?;
+        let Some(surface) = self.surfaces.get_mut(&key) else { return Ok(()) };
+        let scale = surface.pending.scale;
+        let pending = std::mem::replace(&mut surface.pending, Pending { scale, ..Pending::default() });
+        surface.commit += 1;
+        let commit = surface.commit;
+        let requested = !pending.callbacks.is_empty();
+        surface.callbacks.extend(pending.callbacks.into_iter().map(|id| (commit, id)));
+
+        let mut changed = std::mem::replace(&mut surface.scale, scale) != scale;
+        if let Some(destination) = pending.destination {
+            changed |= std::mem::replace(&mut surface.destination, destination) != destination;
+        }
+        if let Some(input) = pending.input {
+            changed |= surface.input != input;
+            surface.input = input;
+        }
+        if let Some(buffer) = pending.buffer {
+            changed = true;
+            // One that was destroyed since is none.
+            let buffer = buffer.and_then(|buffer| Some((buffer, self.buffers.get(&buffer)?.picture.clone())));
+            surface.attached = buffer.is_some();
+            match buffer {
+                Some((buffer, picture)) => {
+                    surface.buffer_size = picture.size;
+                    let damage = (!pending.damage_all).then_some(pending.damage);
+                    let change = self.copy(key, &picture, damage)?;
+                    // The copy is the shell's, so the worker can have its buffer back right away.
+                    self.release(buffer);
+                    self.picture_changed(key, change);
+                }
+                None => {
+                    surface.picture = None;
+                    surface.copies.clear();
+                }
+            }
+        }
+
+        let Some(surface) = self.surfaces.get_mut(&key) else { return Ok(()) };
+        let (width, height) = surface.buffer_size;
+        let own = ((width + scale - 1) / scale, (height + scale - 1) / scale);
+        let size = if surface.attached { surface.destination.unwrap_or(own) } else { (0, 0) };
+        surface.state = State { commit, size, input: surface.input.clone() };
+        if changed || requested {
+            self.tell_content(key);
+        }
+        Ok(())
+    }
+
+    fn picture_changed(&mut self, key: Key, change: Change) {
+        let Some(surface) = self.surfaces.get_mut(&key) else { return };
+        if let Change::Some(_, damage) = change {
+            // Of one that wasn't told yet all is new.
+            let damage = match surface.picture.take().map(|picture| picture.damage) {
+                Some(Some(before)) => damage.map(|area| Some(before.map_or(area, |before| around(before, area)))),
+                _ => None,
+            };
+            surface.picture = Some(Picture { serial: fresh(), damage });
+        }
+    }
+
+    pub(super) fn tell_content(&mut self, key: Key) {
+        let Some(surface) = self.surfaces.get_mut(&key) else { return };
+        let frame = surface.picture.as_mut().zip(surface.copies.newest()).map(|(picture, bytes)| Frame {
+            serial: picture.serial,
+            size: (surface.copies.size.0 as u32, surface.copies.size.1 as u32),
+            format: surface.copies.format,
+            memory: Memory::Pixels {
+                bytes,
+                damage: picture.damage.replace(None).map(|area| area.into_iter().collect()),
+            },
+        });
+        let State { commit, size, input } = surface.state.clone();
+        let (width, height) = frame.as_ref().map_or((0, 0), |frame| frame.size);
+        let content = Content {
+            commit,
+            size,
+            source: [0.0, 0.0, width.into(), height.into()],
+            transform: 0,
+            input,
+            wants_presented: !surface.callbacks.is_empty() || (frame.is_some() && !surface.seen),
+            frame,
+        };
+        self.say(WindowEvent::Content { surface: key, content });
+    }
+
+    pub(super) fn frames_done(&mut self, key: Key, commit: u64) -> Done {
+        let Some(surface) = self.surfaces.get_mut(&key) else { return Ok(()) };
+        surface.seen = true;
+        let time = time();
+        let count = surface.callbacks.partition_point(|(with, _)| *with <= commit);
+        for (_, id) in surface.callbacks.drain(..count).collect::<Vec<_>>() {
+            self.call_back(id, time);
+        }
+        Ok(())
+    }
+
+    pub(super) fn keep_spares_for_now(&mut self) {
+        self.set_deadline(Deadline::Spares, Some(SPARES_LAST));
+    }
+
+    pub(super) fn drop_spares(&mut self) {
+        for surface in self.surfaces.values_mut() {
+            surface.copies.drop_spares();
+        }
+    }
+
+    pub(super) fn viewporter(&mut self, call: &mut Call) -> Done {
+        if call.opcode != wp_viewporter::REQ_GET_VIEWPORT_OPCODE {
+            return Ok(());
+        }
+        let (id, key) = (call.uint()?, call.surface(&self.objects)?);
+        let Some(surface) = self.surfaces.get_mut(&key) else { return Ok(()) };
+        if std::mem::replace(&mut surface.viewport, true) {
+            return call.wrong(wp_viewporter::Error::ViewportExists, "the surface already has a viewport");
+        }
+        self.create(id, Object::Viewport(key), call.version)
+    }
+
+    pub(super) fn viewport(&mut self, key: Key, call: &mut Call) -> Done {
+        let surface = self.surfaces.get_mut(&key);
+        match call.opcode {
+            wp_viewport::REQ_SET_SOURCE_OPCODE => {
+                // Only to take it back: what is cut off here the worker needn't draw.
+                let unset = -256;
+                for _ in 0..4 {
+                    if call.int()? != unset {
+                        return call.wrong(wp_viewport::Error::BadValue, "source rectangles are not supported");
+                    }
+                }
+            }
+            wp_viewport::REQ_SET_DESTINATION_OPCODE => {
+                let Some(surface) = surface else {
+                    return call.wrong(wp_viewport::Error::NoSurface, "the surface is gone");
+                };
+                let size = (call.int()?, call.int()?);
+                let axis = 1..=limits::BUFFER_AXIS;
+                surface.pending.destination = Some(if size == (-1, -1) {
+                    None
+                } else if axis.contains(&size.0) && axis.contains(&size.1) {
+                    Some(size)
+                } else {
+                    return call.wrong(wp_viewport::Error::BadValue, "invalid destination size");
+                });
+            }
+            _ => {
+                if let Some(surface) = surface {
+                    surface.viewport = false;
+                    surface.pending.destination = Some(None);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn scales(&mut self, call: &mut Call) -> Done {
+        if call.opcode != wp_fractional_scale_manager_v1::REQ_GET_FRACTIONAL_SCALE_OPCODE {
+            return Ok(());
+        }
+        let (id, key) = (call.uint()?, call.surface(&self.objects)?);
+        self.create(id, Object::Scale(key), call.version)?;
+        let Some(surface) = self.surfaces.get_mut(&key) else { return Ok(()) };
+        if surface.fractional.replace(id).is_some() {
+            let code = wp_fractional_scale_manager_v1::Error::FractionalScaleExists;
+            return call.wrong(code, "the surface already has a fractional scale object");
+        }
+        self.send_scale(key);
+        Ok(())
+    }
+
+    pub(super) fn scale_gone(&mut self, key: Key) {
+        if let Some(surface) = self.surfaces.get_mut(&key) {
+            surface.fractional = None;
+        }
+    }
+
+    pub(super) fn set_scale(&mut self, key: Key, scale: f64) -> Done {
+        let scale = preferred(scale);
+        if let Some(surface) = self.surfaces.get_mut(&key)
+            && surface.preferred != scale
+        {
+            surface.preferred = scale;
+            self.send_scale(key);
+        }
+        Ok(())
+    }
+
+    fn send_scale(&mut self, key: Key) {
+        let Some(surface) = self.surfaces.get(&key) else { return };
+        if let Some(id) = surface.fractional {
+            let event = self.out.event(id, wp_fractional_scale_v1::EVT_PREFERRED_SCALE_OPCODE);
+            event.uint(surface.preferred).done();
+        }
+        if surface.version >= wl_surface::EVT_PREFERRED_BUFFER_SCALE_SINCE {
+            let event = self.out.event(surface.id, wl_surface::EVT_PREFERRED_BUFFER_SCALE_OPCODE);
+            event.uint(surface.preferred.div_ceil(120)).done();
+        }
+    }
+}
