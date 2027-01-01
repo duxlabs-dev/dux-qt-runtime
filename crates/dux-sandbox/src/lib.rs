@@ -11,6 +11,7 @@ pub mod channel;
 pub mod host;
 pub mod launch;
 pub mod process;
+pub mod program;
 pub mod proxy;
 pub mod reactor;
 pub mod relay;
