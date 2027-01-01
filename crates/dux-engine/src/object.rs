@@ -1339,6 +1339,11 @@ impl WeakObj {
     pub fn is(&self, o: &Obj) -> bool {
         std::ptr::eq(self.0.as_ptr(), Rc::as_ptr(&o.0))
     }
+
+    /// No other object gets it while this is held.
+    pub(crate) fn address(&self) -> usize {
+        self.0.as_ptr().addr()
+    }
 }
 
 /// An object, whether it was destroyed or not.
@@ -1479,6 +1484,10 @@ impl Obj {
 
     pub fn id(&self) -> u64 {
         self.0.id
+    }
+
+    pub(crate) fn address(&self) -> usize {
+        Rc::as_ptr(&self.0).addr()
     }
 
     pub(crate) fn js_handle(&self) -> &Cell<u32> {
@@ -2917,15 +2926,15 @@ impl Obj {
         id as u32
     }
 
-    /// Whether a binding reads a slot. No answer if that takes looking at more than `limit` others.
-    pub(crate) fn is_reader(&self, slot: Slot, b: &Record, limit: usize) -> Option<bool> {
+    /// Whether a binding reads a slot. No answer if that takes looking at more than a few others.
+    pub(crate) fn is_reader(&self, slot: Slot, b: &Record) -> Option<bool> {
         let Some(m) = self.0.members.get() else { return Some(false) };
         let all = m.listeners.borrow();
         let Ok(i) = m.signal_index(&all, SigId::changed(slot)) else { return Some(false) };
         // Who read it just now is the last.
         let find = |len: usize, is: &dyn Fn(usize) -> bool| {
-            let near = (0..len).rev().take(limit.max(1)).any(is);
-            (near || len <= limit).then_some(near)
+            let near = (0..len).rev().take(LONG).any(is);
+            (near || len <= LONG).then_some(near)
         };
         match &all[i] {
             Subscribers::Readers(_, list) => find(list.len(), &|i| list[i].is(b)),

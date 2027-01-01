@@ -15,7 +15,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use crate::atom::Atom;
-use crate::binding::{Handle, WeakHandle};
+use crate::binding::{Handle, Known, WeakHandle};
 use crate::builtin;
 use crate::context::{Ctx, Scope, TypeRef};
 use crate::create::{Making, Recipe};
@@ -88,6 +88,8 @@ struct Inner {
     sound: RefCell<FxHashSet<Atom>>,
     /// The binding being evaluated, which depends on what is read.
     running: RefCell<Option<Handle>>,
+    /// What the running binding read, if it takes long to go through.
+    known: Cell<Option<Box<Known>>>,
     /// Only the active reads need a guard against a notification while they settle.
     reads: RefCell<Vec<(Handle, u64, Slot)>>,
     scopes: RefCell<Scopes>,
@@ -223,6 +225,7 @@ impl Engine {
             mistakes: RefCell::default(),
             sound: RefCell::default(),
             running: RefCell::default(),
+            known: Cell::default(),
             reads: RefCell::default(),
             scopes: RefCell::default(),
             libraries: RefCell::default(),
@@ -937,9 +940,15 @@ impl Engine {
 
     pub(crate) fn capture<T>(&self, b: &Handle, f: impl FnOnce() -> T) -> T {
         let before = self.0.running.replace(Some(b.clone()));
+        let known = self.0.known.take();
         let r = f();
         *self.0.running.borrow_mut() = before;
+        self.0.known.set(known);
         r
+    }
+
+    pub(crate) fn known_inputs(&self) -> &Cell<Option<Box<Known>>> {
+        &self.0.known
     }
 
     /// Runs `f` without its reads counting for the binding that runs now.

@@ -3,6 +3,7 @@
 mod inputs;
 mod long;
 mod shared;
+pub(crate) use inputs::Known;
 use inputs::{Dependency, Inputs};
 pub(crate) use long::{LONG, Long, from_ends, place};
 pub(crate) use shared::{Readers, Shared};
@@ -1275,6 +1276,8 @@ impl Handle {
     }
 
     fn depend_as(&self, record: &Record, obj: &Obj, slot: Slot) {
+        // How many inputs at either end of a long list are looked at before all the others.
+        const NEAR: usize = 4;
         if record.state.get() == State::Stopped {
             return;
         }
@@ -1291,14 +1294,29 @@ impl Handle {
                     }
                     return;
                 }
-                // It is among the source's readers if it read this before. Theirs
-                // is the shorter list when a binding goes through a whole model.
-                let reads = if at > LONG { obj.is_reader(slot, record, at) } else { None };
-                if reads == Some(true) && at == deps.len() {
-                    return;
-                }
-                let before = |deps: &Inputs| from_ends(at.min(deps.len()), |i| deps.at(i, is) == Some(true)).is_some();
-                if reads != Some(false) && before(deps) {
+                let read = |i: usize| deps.at(i, is) == Some(true);
+                let before = if at <= LONG {
+                    from_ends(at.min(deps.len()), read).is_some()
+                } else if (0..NEAR).chain(at - NEAR..at).any(read) {
+                    // The list that a loop goes through is read before the loop or at each step.
+                    true
+                } else {
+                    // It is among the source's readers if it read this before. The newest of them tell at once when a
+                    // binding goes through a whole model.
+                    let inputs = obj.engine().known_inputs();
+                    let known = inputs.take();
+                    match if known.is_none() { obj.is_reader(slot, record) } else { None } {
+                        Some(false) => false,
+                        Some(true) if at == deps.len() => true,
+                        _ => {
+                            let mut known = known.unwrap_or_default();
+                            let before = known.has(deps, at, obj, slot32);
+                            inputs.set(Some(known));
+                            before
+                        }
+                    }
+                };
+                if before {
                     return;
                 }
                 deps.truncate(at, record);
