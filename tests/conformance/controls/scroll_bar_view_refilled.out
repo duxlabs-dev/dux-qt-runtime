@@ -1,0 +1,32 @@
+end list 9800 of 10000 bar 0.980 0.020
+end grid 4800 of 5000 bar 0.960 0.040
+50 others list 0 of 1000 bar 0.000 0.200
+50 others grid 300 of 500 bar 0.600 0.400
+500 more list 0 of 11000 bar 0.000 0.018
+500 more grid 300 of 5500 bar 0.055 0.036
+end list 10800 of 11000 bar 0.982 0.018
+end grid 5300 of 5500 bar 0.964 0.036
+the last 300 go list 0 of 5000 bar 0.000 0.040
+the last 300 go grid 2300 of 2500 bar 0.920 0.080
+bar to the middle list 2500 of 5000 bar 0.500 0.040
+bar to the middle grid 1250 of 2500 bar 0.500 0.080
+5 others list 0 of 100 bar 0.000 1.000
+5 others grid 0 of 60 bar 0.000 1.000
+pages end  800 of 2000 bar 0.400 0.100
+pages bar end  800 of 3000 bar 0.267 0.067
+margins below  850 of 1000 bar 0.779 0.177
+margins shorter  700 of 800 bar 0.785 0.215
+margins bar  -30 of 800 bar 0.000 0.215
+margins, no height  -30 of -1 bar 0.000 0.606
+bound  200 of 1000 bar 0.223 0.194
+bound start  0 of 1000 bar 0.029 0.194
+fixed down  140 of 160 bar 0.737 0.263
+fixed margin  140 of 160 bar 0.700 0.250
+fixed bar  40 of 160 bar 0.200 0.250
+late  100 of 400 bar 0.250 0.250
+late to the start  0 of 400 bar 0.000 0.250
+led  0 of 400 bar 0.000 0.250
+led by its bar  200 of 400 bar 0.500 0.250
+reversed 700 of 1200 bar 0.549 0.150
+reversed margin 700 of 1200 bar 0.562 0.146
+reversed bar 615 of 1200 bar 0.500 0.146

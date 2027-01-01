@@ -111,10 +111,11 @@ impl Default for PamHelper {
 
 /// One attempt to authenticate, which dropping this aborts.
 pub struct PamConversation {
+    /// Dropped before the connection, so that its end isn't reported as an error.
+    events: Receiver<PamEvent>,
     connection: Option<Connection>,
     response_required: Arc<AtomicBool>,
     logger: Logger,
-    events: Receiver<PamEvent>,
 }
 
 impl PamConversation {
