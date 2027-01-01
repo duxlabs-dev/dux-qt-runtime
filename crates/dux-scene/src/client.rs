@@ -44,6 +44,9 @@ pub struct ClientGpu {
 pub struct ClientFrame {
     /// Goes up with each. Comes back in [`ClientTold::Presented`].
     pub commit: u64,
+    /// The same as that of the frame before if the picture is the same: there is nothing to read then, only a frame to
+    /// draw so that `commit` can be told.
+    pub serial: u64,
     pub size: (u32, u32),
     /// A DRM format. Alpha is premultiplied, in sRGB.
     pub format: u32,
@@ -53,7 +56,7 @@ pub struct ClientFrame {
 pub enum ClientMemory {
     Pixels {
         /// In rows without a gap.
-        bytes: Arc<Vec<u8>>,
+        bytes: Arc<dyn AsRef<[u8]> + Send + Sync>,
         /// What changed since the picture shown before, in pixels. `None` for all of it.
         damage: Option<Arc<[Rect]>>,
     },
@@ -74,7 +77,7 @@ pub trait ClientDmabuf: Send + Sync {
     fn planes(&self) -> Vec<(std::os::fd::BorrowedFd<'_>, u32, u32)>;
 }
 
-/// The user's keyboard as the compositor told of it.
+/// The user's keyboard as the compositor told of it. While a key is handled it is as it was for that key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyboardState {
     /// In xkb's text format, without the NUL.

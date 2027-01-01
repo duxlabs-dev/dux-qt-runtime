@@ -17,9 +17,13 @@ pub struct Area {
 }
 
 /// What a worker did with its windows. Each comes after the one that made its key known.
+///
+/// Contents that replace others come at their own, later place, and never move across a [`WindowEvent::Mapped`],
+/// [`WindowEvent::Gone`] or [`WindowEvent::SurfaceGone`]: what was committed before one of these isn't told after it.
 #[derive(Debug)]
 pub enum WindowEvent {
-    /// A window to show by its title, or, `floating`, one of the worker's own among the user's.
+    /// A window to show by its title, or, `floating`, one of the worker's own among the user's. Comes when it is about to be
+    /// shown first, as only then it is settled which, and before its title and bounds.
     Toplevel {
         window: Key,
         surface: Key,
@@ -57,9 +61,12 @@ pub enum WindowEvent {
         window: Key,
         placement: Placement,
     },
-    /// It wants the keyboard while it is open, for a press it was given just now. Comes before it is mapped.
+    /// It wants the keyboard while it is open, for the press with this number, which it was given just now. `None` if it
+    /// doesn't any more, or that is too long ago. Comes before it is mapped. Whether it gets it is up to the user
+    /// interface, which knows if the user has done something else since.
     PopupGrab {
         window: Key,
+        press: Option<u64>,
     },
     /// It has contents from now on, or none any more.
     Mapped {
@@ -69,6 +76,15 @@ pub enum WindowEvent {
     /// Last for this key.
     Gone {
         window: Key,
+    },
+    /// Last for this key, and after that of its window.
+    SurfaceGone {
+        surface: Key,
+    },
+    /// The pointer's shape over a surface that has it, in the numbers of `wp_cursor_shape`. The usual one after it left.
+    Cursor {
+        surface: Key,
+        shape: u32,
     },
     /// What the surface shows from now on. Of several that weren't taken yet only the newest comes, with the damage of all.
     Content {
@@ -111,12 +127,26 @@ pub struct Frame {
 pub enum Memory {
     /// The shell's own copy, in rows without a gap.
     Pixels {
-        bytes: Arc<Vec<u8>>,
+        bytes: Arc<Pixels>,
         /// What changed since the frame taken before. `None` for all of it.
         damage: Option<Arc<[Area]>>,
     },
     /// Memory of the GPU. Nothing writes to it any more when this is told.
     Gpu(Arc<GpuFrame>),
+}
+
+/// Counts against what the worker may make the shell hold until the last that has it lets it go.
+#[derive(Debug)]
+pub struct Pixels {
+    pub bytes: Vec<u8>,
+    /// Takes it off the count.
+    pub charge: Lease,
+}
+
+impl AsRef<[u8]> for Pixels {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes
+    }
 }
 
 /// One use of a buffer in the GPU's memory. When the last of it is dropped, on any thread, the worker gets the buffer
@@ -242,9 +272,12 @@ pub enum Input {
     PointerMove(f64, f64),
     PointerLeave,
     /// A button by its number in Linux's `input-event-codes.h`.
+    /// `press` is a number of the user interface's own, which comes back with what the worker does on account of it, as in
+    /// [`WindowEvent::PopupGrab`].
     Button {
         button: u32,
         pressed: bool,
+        press: u64,
     },
     Wheel(Wheel),
     KeyboardEnter,
@@ -253,6 +286,7 @@ pub enum Input {
     Key {
         key: u32,
         pressed: bool,
+        press: u64,
         /// The user pastes with it, and this is the text on the clipboard.
         pastes: Option<Arc<str>>,
     },
@@ -302,7 +336,8 @@ pub struct Screen {
 /// What the shell's renderer can take from a worker's GPU.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Gpu {
-    /// Of the render node.
+    /// The render node and its device number.
+    pub node: std::path::PathBuf,
     pub device: u64,
     /// Formats with their modifiers.
     pub formats: Vec<(u32, u64)>,

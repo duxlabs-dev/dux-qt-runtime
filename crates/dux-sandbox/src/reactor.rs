@@ -1,16 +1,16 @@
 //! Waits for files, deadlines and other threads, for a thread that does nothing else.
 //!
 //! Whatever is waited for belongs to a part of one worker, and [`Reactor::wait`] says for which something happened. Each
-//! has one turn in a round, so one worker that always has more can't keep the others waiting.
+//! worker has its turn after the one before, however many things happened for one of them.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io;
 use std::mem::MaybeUninit;
 use std::ops::{Deref, DerefMut};
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Instant;
 
 use rustix::event::epoll::{self, EventData, EventFlags};
@@ -36,7 +36,8 @@ pub struct Key(u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum What {
-    /// A file can be read or written, or has no other end any more. Comes again as long as that is so.
+    /// A file can be read or written, or has no other end any more. Comes again as long as that is so. The other side of
+    /// a socket that only stopped writing isn't `gone`: a read of nothing tells that.
     Ready { readable: bool, writable: bool, gone: bool },
     /// A deadline is over.
     Due,
@@ -76,16 +77,27 @@ struct Post {
 
 struct Shared {
     epoll: OwnedFd,
-    owners: RefCell<HashMap<Key, Owner>>,
+    entries: RefCell<HashMap<Key, (Owner, Interest)>>,
     due: RefCell<BTreeSet<(Instant, Key)>>,
     again: RefCell<BTreeSet<Key>>,
     last: Cell<u64>,
     post: Arc<Post>,
 }
 
+/// What was found in a round, and has to hold still when its turn comes.
+enum Found {
+    Ready { readable: bool, writable: bool, gone: bool },
+    Due(Instant),
+    Again,
+    Told(u64),
+}
+
 pub struct Reactor {
     shared: Rc<Shared>,
-    round: VecDeque<(Key, What)>,
+    /// By worker.
+    round: BTreeMap<u32, VecDeque<(Key, Found)>>,
+    /// Whose turn was the last.
+    turn: u32,
 }
 
 impl Reactor {
@@ -96,13 +108,13 @@ impl Reactor {
         let post = Arc::new(Post { told: Mutex::default(), event });
         let shared = Shared {
             epoll,
-            owners: RefCell::default(),
+            entries: RefCell::default(),
             due: RefCell::default(),
             again: RefCell::default(),
             last: Cell::new(TOLD),
             post,
         };
-        Ok(Self { shared: Rc::new(shared), round: VecDeque::new() })
+        Ok(Self { shared: Rc::new(shared), round: BTreeMap::new(), turn: 0 })
     }
 
     pub fn scope(&self, owner: Owner) -> Scope {
@@ -112,8 +124,21 @@ impl Reactor {
     /// The next thing that happened, after a wait if there is none. What is for something that is gone by now is left out.
     pub fn wait(&mut self) -> io::Result<Happened> {
         loop {
-            while let Some((key, what)) = self.round.pop_front() {
-                if let Some(owner) = self.shared.owners.borrow().get(&key).copied() {
+            while let Some((key, found)) = self.pop() {
+                let Some((owner, interest)) = self.shared.entries.borrow().get(&key).copied() else { continue };
+                let what = match found {
+                    // What came before it in the round may have changed what it waits for.
+                    Found::Ready { readable, writable, gone } => What::Ready {
+                        readable: readable && interest.read,
+                        writable: writable && interest.write,
+                        gone: gone && interest != Interest::NONE,
+                    },
+                    Found::Due(at) if !self.shared.due.borrow_mut().remove(&(at, key)) => continue,
+                    Found::Due(_) => What::Due,
+                    Found::Again => What::Again,
+                    Found::Told(value) => What::Told(value),
+                };
+                if what != (What::Ready { readable: false, writable: false, gone: false }) {
                     return Ok(Happened { owner, key, what });
                 }
             }
@@ -121,8 +146,25 @@ impl Reactor {
         }
     }
 
+    fn pop(&mut self) -> Option<(Key, Found)> {
+        let next = self.round.range(self.turn.saturating_add(1)..).next().or_else(|| self.round.first_key_value());
+        self.turn = *next?.0;
+        let list = self.round.get_mut(&self.turn)?;
+        let found = list.pop_front();
+        if list.is_empty() {
+            self.round.remove(&self.turn);
+        }
+        found
+    }
+
+    fn push(&mut self, key: Key, found: Found) {
+        if let Some((owner, _)) = self.shared.entries.borrow().get(&key) {
+            self.round.entry(owner.worker).or_default().push_back((key, found));
+        }
+    }
+
     fn collect(&mut self) -> io::Result<()> {
-        let shared = &self.shared;
+        let shared = self.shared.clone();
         let first = shared.due.borrow().first().map(|(at, _)| *at);
         let left = if shared.again.borrow().is_empty() {
             first.map(|at| at.saturating_duration_since(Instant::now()))
@@ -137,6 +179,12 @@ impl Reactor {
             Err(Errno::INTR) => return Ok(()),
             Err(error) => return Err(error.into()),
         };
+        let now = Instant::now();
+        // First, so that much else doesn't put them off.
+        let due: Vec<_> = shared.due.borrow().iter().take_while(|(at, _)| *at <= now).copied().collect();
+        for (at, key) in due {
+            self.push(key, Found::Due(at));
+        }
         let mut told = false;
         for event in events.iter() {
             let (data, flags) = (event.data.u64(), event.flags);
@@ -144,26 +192,25 @@ impl Reactor {
                 told = true;
                 continue;
             }
-            let what = What::Ready {
+            let found = Found::Ready {
                 readable: flags.contains(EventFlags::IN),
                 writable: flags.contains(EventFlags::OUT),
                 gone: flags.intersects(EventFlags::HUP | EventFlags::ERR),
             };
-            self.round.push_back((Key(data), what));
+            self.push(Key(data), found);
         }
         if told {
             // Emptied before the list is taken, so what is added after that wakes this thread again.
             let _ = retry_on_intr(|| read(&shared.post.event, &mut [0; 8]));
             let list = std::mem::take(&mut *shared.post.told.lock().unwrap_or_else(PoisonError::into_inner));
-            self.round.extend(list.into_iter().map(|(key, value)| (key, What::Told(value))));
+            for (key, value) in list {
+                self.push(key, Found::Told(value));
+            }
         }
-        let now = Instant::now();
-        let mut due = shared.due.borrow_mut();
-        while let Some(&(at, key)) = due.first().filter(|(at, _)| *at <= now) {
-            due.remove(&(at, key));
-            self.round.push_back((key, What::Due));
+        let again = std::mem::take(&mut *shared.again.borrow_mut());
+        for key in again {
+            self.push(key, Found::Again);
         }
-        self.round.extend(std::mem::take(&mut *shared.again.borrow_mut()).into_iter().map(|key| (key, What::Again)));
         Ok(())
     }
 }
@@ -179,7 +226,7 @@ impl Scope {
     fn entry(&self) -> Entry {
         let key = Key(self.shared.last.get() + 1);
         self.shared.last.set(key.0);
-        self.shared.owners.borrow_mut().insert(key, self.owner);
+        self.shared.entries.borrow_mut().insert(key, (self.owner, Interest::NONE));
         Entry { key, shared: self.shared.clone() }
     }
 
@@ -213,7 +260,7 @@ struct Entry {
 
 impl Drop for Entry {
     fn drop(&mut self) {
-        self.shared.owners.borrow_mut().remove(&self.key);
+        self.shared.entries.borrow_mut().remove(&self.key);
         self.shared.again.borrow_mut().remove(&self.key);
     }
 }
@@ -245,6 +292,9 @@ impl<F: AsFd> Watched<F> {
             epoll::modify(epoll, &self.file, data, flags)?;
         }
         self.interest = interest;
+        if let Some(entry) = self.entry.shared.entries.borrow_mut().get_mut(&self.entry.key) {
+            entry.1 = interest;
+        }
         Ok(())
     }
 }
@@ -310,25 +360,27 @@ impl Listener {
     }
 
     pub fn teller(&self) -> Teller {
-        Teller { key: self.entry.key, post: self.entry.shared.post.clone() }
+        Teller { key: self.entry.key, post: Arc::downgrade(&self.entry.shared.post) }
     }
 }
 
-/// Sends values to a [`Listener`] from any thread, in order. Once that is gone they are dropped.
+/// Sends values to a [`Listener`] from any thread, in order. Once that is gone they are dropped. Whoever has one sees to
+/// it that only so many can be on their way: nothing here holds it up.
 #[derive(Clone)]
 pub struct Teller {
     key: Key,
-    post: Arc<Post>,
+    post: Weak<Post>,
 }
 
 impl Teller {
     pub fn tell(&self, value: u64) {
-        let mut told = self.post.told.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(post) = self.post.upgrade() else { return };
+        let mut told = post.told.lock().unwrap_or_else(PoisonError::into_inner);
         let first = told.is_empty();
         told.push((self.key, value));
         drop(told);
         if first {
-            let _ = retry_on_intr(|| write(&self.post.event, &1u64.to_ne_bytes()));
+            let _ = retry_on_intr(|| write(&post.event, &1u64.to_ne_bytes()));
         }
     }
 }
@@ -343,17 +395,39 @@ mod tests {
     const ONE: Owner = Owner { worker: 1, part: 0 };
     const TWO: Owner = Owner { worker: 2, part: 0 };
 
+    /// Streams that can always be read, each with its other end.
+    fn streams(scope: &Scope, count: usize) -> Vec<(Watched<UnixStream>, UnixStream)> {
+        let stream = |_| {
+            let (ours, theirs) = UnixStream::pair().unwrap();
+            write(&theirs, b"more than is ever read").unwrap();
+            (scope.watch(ours, Interest::READ).unwrap(), theirs)
+        };
+        (0..count).map(stream).collect()
+    }
+
     #[test]
     fn a_busy_worker_leaves_the_others_their_turn() {
         let mut reactor = Reactor::new().unwrap();
-        let mut streams = Vec::new();
-        for owner in [ONE, TWO] {
-            let (ours, theirs) = UnixStream::pair().unwrap();
-            write(&theirs, b"more than is ever read").unwrap();
-            streams.push((reactor.scope(owner).watch(ours, Interest::READ).unwrap(), theirs));
+        let _many = streams(&reactor.scope(ONE), 30);
+        let _one = streams(&reactor.scope(TWO), 1);
+        let turns: Vec<_> = (0..2).map(|_| reactor.wait().unwrap().owner.worker).collect();
+        assert!(turns.contains(&2), "{turns:?}");
+    }
+
+    #[test]
+    fn what_was_called_off_in_the_same_round_does_not_come() {
+        let mut reactor = Reactor::new().unwrap();
+        let scope = reactor.scope(ONE);
+        let mut streams = streams(&scope, 2);
+        let mut timers = [scope.timer(), scope.timer()];
+        timers.iter_mut().for_each(|timer| timer.set(Some(Instant::now())));
+        let first = reactor.wait().unwrap();
+        assert_eq!(first, Happened { owner: ONE, key: timers[0].key(), what: What::Due });
+        timers[1].set(Some(Instant::now() + Duration::from_secs(600)));
+        streams[0].0.wait_for(Interest::END).unwrap();
+        for _ in 0..3 {
+            assert_eq!(reactor.wait().unwrap().key, streams[1].0.key());
         }
-        let turns: Vec<_> = (0..6).map(|_| reactor.wait().unwrap().owner.worker).collect();
-        assert_eq!(turns.iter().filter(|worker| **worker == 1).count(), 3, "{turns:?}");
     }
 
     #[test]

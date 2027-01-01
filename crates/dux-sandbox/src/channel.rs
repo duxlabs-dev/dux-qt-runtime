@@ -9,7 +9,8 @@ use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use std::time::{Duration, Instant};
 
-use rustix::io::{Errno, read, retry_on_intr};
+use rustix::buffer::spare_capacity;
+use rustix::io::{Errno, FdFlags, fcntl_setfd, read, retry_on_intr};
 use rustix::net::{SendFlags, send};
 use serde_json::{Map, Value};
 
@@ -20,6 +21,11 @@ pub const MAX_MESSAGE: usize = 4 << 20;
 pub const MAX_QUEUED: usize = 16 << 20;
 /// What is read in one turn.
 const CHUNK: usize = 64 << 10;
+/// What is sent in one.
+const FLUSH: usize = 256 << 10;
+/// Values in one message. Each takes far more memory here than the two bytes it can be sent as.
+const MAX_VALUES: usize = 128 << 10;
+const VALUE: usize = 64;
 
 const JSON: u8 = 0;
 const INPUT: u8 = 1;
@@ -57,6 +63,7 @@ pub struct Rate {
 }
 
 pub struct Channel {
+    scope: Scope,
     file: Watched<OwnedFd>,
     received: Vec<u8>,
     /// Where in `received` the next message begins.
@@ -72,7 +79,9 @@ pub struct Channel {
 impl Channel {
     pub fn new(scope: &Scope, file: OwnedFd, rate: Option<Rate>) -> io::Result<Self> {
         rustix::io::ioctl_fionbio(&file, true)?;
+        fcntl_setfd(&file, FdFlags::CLOEXEC)?;
         Ok(Self {
+            scope: scope.clone(),
             file: scope.watch(file, Interest::READ)?,
             received: Vec::new(),
             from: 0,
@@ -94,14 +103,23 @@ impl Channel {
         self.queue.len()
     }
 
-    /// Whether [`Channel::take`] may have a message without reading. Ask the reactor for another turn then.
-    pub fn has_more(&self) -> bool {
-        matches!(head(&self.received[self.from..]), Ok(Some(length)) if self.received.len() - self.from >= 4 + length)
+    /// Whether [`Channel::take`] has something to say without reading.
+    fn has_more(&self) -> bool {
+        let rest = &self.received[self.from..];
+        head(rest).map_or(true, |length| length.is_some_and(|length| rest.len() >= 4 + length))
+    }
+
+    /// Nothing else would tell of what is here already.
+    fn ask_for_turn(&self) {
+        if self.reads && self.has_more() {
+            self.scope.again(self.file.key());
+        }
     }
 
     /// Leaves what the other side sends where it is, so that it has to wait.
     pub fn hold(&mut self, hold: bool) -> io::Result<()> {
         self.reads = !hold;
+        self.ask_for_turn();
         self.interest()
     }
 
@@ -110,40 +128,43 @@ impl Channel {
         self.file.wait_for(interest)
     }
 
-    /// The next message with the bytes it was sent as, if all of it is here. Reads once at most.
+    /// The next message with about the bytes it takes here, if all of it is here and the channel isn't held. Reads once at
+    /// most, and asks for another turn if there is more. To be called whenever something happened to its key.
     pub fn take(&mut self) -> Result<Option<(Message, usize)>, Closed> {
+        if !self.reads {
+            return Ok(None);
+        }
         if !self.has_more() {
             self.receive()?;
         }
         let rest = &self.received[self.from..];
         let Some(length) = head(rest)? else { return Ok(None) };
         let Some(body) = rest.get(4..4 + length) else { return Ok(None) };
-        let message = parse(body).ok_or(Closed::Broken("a message that is none"))?;
-        self.from += 4 + length;
-        if self.from == self.received.len() {
-            self.received.clear();
-            self.from = 0;
-            // One large message isn't a reason to keep the room for ever.
-            self.received.shrink_to(CHUNK);
-        }
         self.messages += 1;
         if self.rate.is_some_and(|rate| self.messages > rate.messages) {
             return Err(Closed::Broken("too many messages"));
         }
-        Ok(Some((message, 4 + length)))
+        let values = if body.first() == Some(&JSON) { values(body) } else { 0 };
+        if values > MAX_VALUES {
+            return Err(Closed::Broken("a message of too many values"));
+        }
+        let message = parse(body).ok_or(Closed::Broken("a message that is none"))?;
+        self.from += 4 + length;
+        if self.received.len() - self.from < CHUNK {
+            self.received.drain(..self.from);
+            self.from = 0;
+            // One large message isn't a reason to keep the room for ever.
+            self.received.shrink_to(CHUNK / 16);
+        }
+        self.ask_for_turn();
+        Ok(Some((message, length + values * VALUE)))
     }
 
     fn receive(&mut self) -> Result<(), Closed> {
-        if !self.reads {
-            return Ok(());
-        }
         self.received.drain(..self.from);
         self.from = 0;
-        let before = self.received.len();
-        self.received.resize(before + CHUNK, 0);
-        let count = retry_on_intr(|| read(&*self.file, &mut self.received[before..]));
-        self.received.truncate(before + count.unwrap_or(0));
-        let count = match count {
+        self.received.reserve(CHUNK);
+        let count = match retry_on_intr(|| read(&*self.file, spare_capacity(&mut self.received))) {
             Ok(0) => return Err(Closed::Gone),
             Ok(count) => count,
             Err(Errno::AGAIN) => return Ok(()),
@@ -163,19 +184,23 @@ impl Channel {
     /// Sends what it can at once and the rest when the other side takes it. An error if too much waits already.
     pub fn send(&mut self, message: &Message) -> Result<(), Closed> {
         let bytes = encode(message).ok_or(Closed::Broken("a message that is too long"))?;
-        self.queue.extend(bytes);
-        self.flush()?;
-        if self.queue.len() > MAX_QUEUED {
+        if self.queue.len() + bytes.len() > MAX_QUEUED {
             return Err(Closed::Broken("it doesn't take what is sent to it"));
         }
-        Ok(())
+        self.queue.extend(bytes);
+        self.flush().map(drop)
     }
 
     /// For when the file can be written. True once nothing is left.
     pub fn flush(&mut self) -> Result<bool, Closed> {
-        while !self.queue.is_empty() {
-            match retry_on_intr(|| send(&*self.file, self.queue.as_slices().0, SendFlags::NOSIGNAL)) {
-                Ok(count) => drop(self.queue.drain(..count)),
+        let mut left = FLUSH;
+        while left > 0 && !self.queue.is_empty() {
+            let next = self.queue.as_slices().0;
+            match retry_on_intr(|| send(&*self.file, &next[..next.len().min(left)], SendFlags::NOSIGNAL)) {
+                Ok(count) => {
+                    left -= count;
+                    self.queue.drain(..count);
+                }
                 Err(Errno::AGAIN) => break,
                 Err(_) => return Err(Closed::Gone),
             }
@@ -195,6 +220,21 @@ fn head(bytes: &[u8]) -> Result<Option<usize>, Closed> {
         length @ 1..=MAX_MESSAGE => Ok(Some(length)),
         _ => Err(Closed::Broken("a message with no length it can have")),
     }
+}
+
+/// At most how many values a JSON text has, counted without making any.
+fn values(text: &[u8]) -> usize {
+    let (mut count, mut inside, mut escaped) = (1, false, false);
+    for byte in text {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' => escaped = inside,
+            b'"' => inside = !inside,
+            b',' | b'[' | b'{' if !inside => count += 1,
+            _ => {}
+        }
+    }
+    count
 }
 
 fn parse(body: &[u8]) -> Option<Message> {
@@ -298,6 +338,43 @@ mod tests {
             rustix::io::write(&peer, &length.to_le_bytes()).unwrap();
             assert!(matches!(channel.take(), Err(Closed::Broken(_))), "{length}");
         }
+    }
+
+    #[test]
+    fn a_held_channel_gives_what_it_has_once_it_is_let_go() {
+        let (mut reactor, mut channel, peer) = pair(None);
+        for name in ["one", "two"] {
+            write_blocking(&peer, &message(name)).unwrap();
+        }
+        assert_eq!(channel.take().unwrap().unwrap().0, message("one"));
+        channel.hold(true).unwrap();
+        assert!(channel.take().unwrap().is_none());
+        channel.hold(false).unwrap();
+        // The socket is empty by now, so only the channel can ask for the turn.
+        assert_eq!(reactor.wait().unwrap().key, channel.key());
+        assert_eq!(channel.take().unwrap().unwrap().0, message("two"));
+    }
+
+    #[test]
+    fn a_small_message_can_not_become_a_large_one_here() {
+        let (_reactor, mut channel, peer) = pair(None);
+        let text = format!("\0{{\"a\":[{}0]}}", "0,".repeat(1 << 20));
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                rustix::io::write(&peer, &(text.len() as u32).to_le_bytes()).unwrap();
+                let mut rest = text.as_bytes();
+                while let Ok(count @ 1..) = send(&peer, rest, SendFlags::NOSIGNAL) {
+                    rest = &rest[count..];
+                }
+            });
+            let end = loop {
+                match channel.take() {
+                    Ok(None) => std::thread::yield_now(),
+                    other => break other.map(|_| ()),
+                }
+            };
+            assert!(matches!(end, Err(Closed::Broken("a message of too many values"))), "{end:?}");
+        });
     }
 
     #[test]

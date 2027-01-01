@@ -31,8 +31,8 @@ impl Relay {
 
     pub fn happened(&mut self, _key: Key, _what: What, _events: &mut Vec<RelayEvent>) {}
 
-    /// What the shell said of a call. False if it isn't one of a script's.
-    pub fn report(&mut self, _call: u64, _report: &ProcessReport) -> bool {
+    /// What the shell said of a call, which may have to wait from here on. False if it isn't one of a script's.
+    pub fn report(&mut self, _call: u64, _report: &ProcessReport, _events: &mut Vec<RelayEvent>) -> bool {
         false
     }
 

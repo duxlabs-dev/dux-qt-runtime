@@ -25,7 +25,7 @@ pub enum ProcessEvent {
         stream: Stream,
         bytes: Vec<u8>,
     },
-    /// Whether it keeps up with its input.
+    /// Whether it keeps up with its input. False before [`ProcessEvent::Started`] for one that gets none.
     InputWanted {
         call: u64,
         wanted: bool,
@@ -35,8 +35,10 @@ pub enum ProcessEvent {
         call: u64,
         result: Result<Finished, String>,
     },
-    /// How many run that were started detached and tracked.
-    Tracked(usize),
+    /// One that was started detached and tracked is over.
+    TrackedEnded {
+        call: u64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +48,7 @@ pub struct Finished {
     pub timed_out: bool,
 }
 
-/// The programs of one worker.
+/// The programs of one worker, by the numbers the host gave the calls.
 pub struct Processes {
     _scope: Scope,
     running: BTreeMap<u64, ()>,
@@ -65,7 +67,8 @@ impl Processes {
         Err("not there yet".into())
     }
 
-    pub fn write(&mut self, _call: u64, _bytes: &[u8]) {}
+    /// Says at once if it is more than the program keeps up with.
+    pub fn write(&mut self, _call: u64, _bytes: &[u8], _events: &mut Vec<ProcessEvent>) {}
 
     pub fn end_input(&mut self, _call: u64) {}
 
