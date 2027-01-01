@@ -176,7 +176,7 @@ fn a_popup_takes_the_keyboard_only_for_a_press_just_now() {
     let (_, surface) = keys(&peer.windows());
     let positioner = peer.positioner(&shell, 60, 40);
     peer.order(WindowOrder::Input { surface, input: Input::PointerEnter(1.0, 1.0) });
-    let mut press = |peer: &mut Peer, pressed| {
+    let press = |peer: &mut Peer, pressed| {
         peer.order(WindowOrder::Input { surface, input: Input::Button { button: 0x110, pressed, press: 77 } });
         peer.sync();
         peer.take(pointer, wl_pointer::EVT_BUTTON_OPCODE).pop().unwrap().word(0)
@@ -229,7 +229,7 @@ fn a_layer_is_shown_with_the_size_the_shell_gives_it() {
         peer.configured(popup);
         popup
     };
-    let mut configured = |peer: &mut Peer, window| {
+    let configured = |peer: &mut Peer, window| {
         for _ in 0..2 {
             peer.order(WindowOrder::LayerSize { window, size: (2560, 30) });
         }

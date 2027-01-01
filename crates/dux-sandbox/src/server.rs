@@ -1,5 +1,6 @@
 //! The Wayland server a worker's windows are on. Each worker has one of its own, on the host's thread.
 
+mod clipboard;
 mod layer;
 pub mod limits;
 mod objects;
@@ -23,6 +24,7 @@ use std::time::{Duration, Instant};
 use rune_wayland::__bindings::ArgType;
 use rune_wayland::__bindings::all::{wl_callback, wl_display, wl_fixes, wl_registry};
 
+use self::clipboard::{Clipboard, Source};
 use self::layer::LayerWindow;
 use self::objects::{Entry, Object, Objects};
 use self::output::Output;
@@ -158,6 +160,14 @@ impl Call {
 enum Deadline {
     /// The copies that no surface shows are dropped.
     Spares,
+    /// What the worker copied is read, which was too soon before.
+    Copy,
+    /// The worker had its time to write what it copied.
+    Reading,
+    /// The worker had its time to read some of what was pasted.
+    Writing,
+    /// What was pasted can't be asked for any more.
+    Pasted,
 }
 
 /// A number no surface, window or picture had before, of any worker.
@@ -206,6 +216,8 @@ pub struct Server {
     layers: BTreeMap<window::Key, LayerWindow>,
     windows_hidden: bool,
     seat: Seat,
+    sources: BTreeMap<window::Key, Source>,
+    clipboard: Clipboard,
     outputs: Vec<Output>,
     /// The name the next screen gets.
     next_output: u32,
@@ -246,6 +258,8 @@ impl Server {
             layers: BTreeMap::new(),
             windows_hidden: settings.windows_hidden,
             seat: Seat::default(),
+            sources: BTreeMap::new(),
+            clipboard: Clipboard::default(),
             outputs: Vec::new(),
             next_output: objects::OUTPUTS,
             layer_surfaces: settings.layer_surfaces,
@@ -264,6 +278,7 @@ impl Server {
         } else if key == self.timer.key() {
             self.due()
         } else {
+            self.piped(key);
             Ok(())
         };
         self.finish(done, events)
@@ -287,7 +302,7 @@ impl Server {
             WindowOrder::Close { window } => self.close(window),
             WindowOrder::Scale { surface, scale } => self.set_scale(surface, scale),
             WindowOrder::Entered { surface, screen } => done = self.enter(surface, screen.as_deref()),
-            WindowOrder::Input { surface, input } => self.input(surface, input),
+            WindowOrder::Input { surface, input } => done = self.input(surface, input),
         }
         // Sent in a turn of its own, together with what else is ordered before that.
         self.soon();
@@ -417,6 +432,10 @@ impl Server {
         for (_, what) in Vec::from_iter::<Vec<_>>(due) {
             match what {
                 Deadline::Spares => self.drop_spares(),
+                Deadline::Copy => self.read_copy(),
+                Deadline::Reading => self.stop_reading(),
+                Deadline::Writing => self.stop_writing(),
+                Deadline::Pasted => self.withdraw(),
             }
         }
         self.timer.set(self.deadlines.iter().map(|(at, _)| *at).min());
@@ -481,6 +500,10 @@ impl Server {
             Object::Popup(key) => self.popup(key, call)?,
             Object::Layers => self.layers(call)?,
             Object::Layer(key) => self.layer(key, call)?,
+            Object::Transfers => self.transfers(call)?,
+            Object::Clipboard => self.clipboard(call)?,
+            Object::Source(key) => self.source(key, call)?,
+            Object::Offer(paste) => self.data_offer(paste, call)?,
             // Nothing but releasing them.
             Object::Output(_) | Object::Callback | Object::Keyboard => {}
             _ => {}

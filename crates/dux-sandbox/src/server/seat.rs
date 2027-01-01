@@ -188,9 +188,9 @@ impl Server {
         }
     }
 
-    pub(super) fn input(&mut self, key: Key, input: Input) {
+    pub(super) fn input(&mut self, key: Key, input: Input) -> Done {
         if !self.surfaces.contains_key(&key) {
-            return;
+            return Ok(());
         }
         let (on_pointer, on_keyboard) = (self.seat.pointer == Some(key), self.seat.focus == Some(key));
         match input {
@@ -228,7 +228,7 @@ impl Server {
                 self.keyboard_entered(key, &keyboards);
             }
             Input::KeyboardLeave if on_keyboard => self.keyboard_left(),
-            Input::Key { key, pressed, press, .. } if on_keyboard => {
+            Input::Key { key, pressed, press, pastes } if on_keyboard => {
                 // The press of a release that comes alone went somewhere else: it would confuse the worker.
                 let keys = &mut self.seat.keys;
                 match keys.iter().position(|held| *held == key) {
@@ -236,7 +236,10 @@ impl Server {
                     Some(at) if !pressed => {
                         keys.remove(at);
                     }
-                    _ => return,
+                    _ => return Ok(()),
+                }
+                if let Some(text) = pastes.filter(|_| pressed) {
+                    self.paste(text)?;
                 }
                 let serial = self.next_serial();
                 self.seat.give(serial, pressed.then_some(press));
@@ -247,6 +250,7 @@ impl Server {
             }
             _ => {}
         }
+        Ok(())
     }
 
     fn end_frame(&mut self, pointer: u32, version: u32) {
