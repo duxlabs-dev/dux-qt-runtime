@@ -519,10 +519,13 @@ pub(crate) mod compile {
         /// The value a `switch` tests has none.
         name: Option<String>,
         constant: bool,
+        /// Where it was given a text, if it was declared with one.
+        text: Option<u32>,
     }
 
     /// What `break` leaves.
     struct Exit {
+        start: u32,
         /// How many locals there are outside.
         locals: usize,
         tries: usize,
@@ -546,6 +549,8 @@ pub(crate) mod compile {
         reason: &'static str,
         /// No expression statement is the value of the whole.
         function: bool,
+        /// Whether a text grew in the loop at hand, all of which is the bytecode's then.
+        grows: bool,
     }
 
     pub(crate) fn expression(
@@ -591,7 +596,7 @@ pub(crate) mod compile {
         let mut c = Compiler::new(free, intern);
         // On the stack from the start. A default can name only the parameters before its own.
         for _ in &params.items {
-            c.locals.push(Local { name: None, constant: false });
+            c.locals.push(Local { name: None, constant: false, text: None });
         }
         for (i, param) in params.items.iter().enumerate() {
             let BindingPattern::BindingIdentifier(id) = &param.pattern else {
@@ -636,6 +641,17 @@ pub(crate) mod compile {
 
     fn is_reserved(name: &str) -> bool {
         matches!(name, "undefined" | "Math" | "Qt" | AS)
+    }
+
+    /// Whether it is a text whatever its parts are.
+    fn is_text(value: &Expression) -> bool {
+        match value.without_parentheses() {
+            Expression::StringLiteral(_) | Expression::TemplateLiteral(_) => true,
+            Expression::BinaryExpression(it) if it.operator == BinaryOperator::Addition => {
+                is_text(&it.left) || is_text(&it.right)
+            }
+            _ => false,
+        }
     }
 
     /// Whether a run that did this can't start over.
@@ -779,6 +795,7 @@ pub(crate) mod compile {
                 places: Vec::new(),
                 reason: "unsupported operand",
                 function: false,
+                grows: false,
             }
         }
 
@@ -818,7 +835,7 @@ pub(crate) mod compile {
             }
             let bound = self.local(&bound.name)?;
             self.op(Op::Counted(bound, 0));
-            self.locals.push(Local { name: Some(id.name.to_string()), constant: true });
+            self.locals.push(Local { name: Some(id.name.to_string()), constant: true, text: None });
             self.statement(&it.body, false)?;
             self.locals.pop();
             let end = self.here();
@@ -1034,7 +1051,7 @@ pub(crate) mod compile {
                 self.reason = "shadowed name";
                 return None;
             }
-            self.locals.push(Local { name: Some(name.to_owned()), constant });
+            self.locals.push(Local { name: Some(name.to_owned()), constant, text: None });
             Some(())
         }
 
@@ -1059,6 +1076,8 @@ pub(crate) mod compile {
                 } else {
                     self.name_local(name, it.kind != VariableDeclarationKind::Let)?;
                 }
+                let at = self.local(name)? as usize;
+                self.locals[at].text = declarator.init.as_ref().is_some_and(is_text).then(|| self.here());
             }
             Some(())
         }
@@ -1110,16 +1129,17 @@ pub(crate) mod compile {
                     None => None,
                 })
             };
-            let mut out = if first { None } else { test_at(self)? };
             self.exits.push(Exit {
+                start,
                 locals: self.locals.len(),
                 tries: self.tries,
                 breaks: Vec::new(),
                 continues: Some(Vec::new()),
             });
+            let mut out = if first { None } else { test_at(self)? };
             self.statement(body, false)?;
-            let exit = self.exits.pop()?;
-            self.patch(exit.continues?);
+            let continues = self.exits.last_mut()?.continues.replace(Vec::new())?;
+            self.patch(continues);
             if let Some(update) = update {
                 self.expression(update)?;
                 self.op(Op::Pop);
@@ -1127,6 +1147,7 @@ pub(crate) mod compile {
             if first {
                 out = test_at(self)?;
             }
+            let exit = self.exits.pop()?;
             self.op(Op::Loop(start));
             let end = self.here();
             if let Some(out) = out {
@@ -1166,6 +1187,10 @@ pub(crate) mod compile {
             if let Some(returns) = self.compiled(statement, last) {
                 return Some(returns);
             }
+            if self.grows && self.exits[..state.1].iter().any(|e| e.continues.is_some()) {
+                return None;
+            }
+            self.grows = false;
             let before = &self.program.ops[..ops];
             let sometimes = before.iter().any(|op| {
                 matches!(
@@ -1234,8 +1259,9 @@ pub(crate) mod compile {
         fn switch(&mut self, it: &SwitchStatement) -> Option<bool> {
             self.expression(&it.discriminant)?;
             let outside = self.locals.len();
-            self.locals.push(Local { name: None, constant: true });
-            self.exits.push(Exit { locals: outside + 1, tries: self.tries, breaks: Vec::new(), continues: None });
+            self.locals.push(Local { name: None, constant: true, text: None });
+            let (start, tries) = (self.here(), self.tries);
+            self.exits.push(Exit { start, locals: outside + 1, tries, breaks: Vec::new(), continues: None });
             let mut jumps = Vec::new();
             for case in &it.cases {
                 let Some(test) = &case.test else { continue };
@@ -1393,6 +1419,14 @@ pub(crate) mod compile {
             match &it.left {
                 AssignmentTarget::AssignmentTargetIdentifier(id) if self.local(&id.name).is_some() => {
                     let local = self.variable(&id.name)?;
+                    // The VM lets it grow in place. Here every round would copy all of it.
+                    let text = self.locals[local as usize].text.filter(|_| op == Some(Op::Add));
+                    let grows = |at: u32| self.exits.iter().any(|e| e.continues.is_some() && e.start >= at);
+                    if text.is_some_and(grows) {
+                        self.reason = "text that grows in a loop";
+                        self.grows = true;
+                        return None;
+                    }
                     if op.is_some() {
                         self.op(Op::Local(local));
                     }

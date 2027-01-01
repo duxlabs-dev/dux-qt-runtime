@@ -8,7 +8,7 @@ use input::Input;
 use std::sync::Arc;
 
 use dux_engine::{Atom, Engine, Value};
-use dux_qml::unit::{Tree, Unit};
+use dux_qml::unit::{Op, Tree, Unit};
 
 fn compile(url: &str, source: &str) -> Result<Tree, Vec<dux_qml::Diagnostic>> {
     dux_qml::compile(url, source).map(|unit| unit.tree().expect("a unit can be read"))
@@ -1212,6 +1212,39 @@ fn a_long_text_that_code_adds_to_stays_the_same_for_others() {
             assert_eq!(&*o.get_named("text").unwrap().text(), text);
             e.poll();
         }
+        o.destroy();
+        e.shut_down();
+    }
+}
+
+/// The VM lets such a text grow in place. Compiled, each round would copy all of it.
+#[test]
+fn a_text_that_grows_in_a_loop_is_left_to_the_vm() {
+    let loops = "for (let i = 0; i < rounds; i++)";
+    for (body, how, expected) in [
+        (format!("let s = ''; {loops} s += 12; result = s"), "vm", "12".repeat(1000)),
+        ("let s = ''; while ((s += 12).length < rounds); result = s".into(), "vm", "12".repeat(500)),
+        (format!("if (rounds > 5) {{ let s = ''; {loops} s += 12; result = s }}"), "partly", "12".repeat(1000)),
+        // These stay short.
+        (format!("let s = 0; {loops} s += 12; result = s"), "compiled", "12000".into()),
+        (format!("let s; {loops} {{ let row = 'r'; row += i; s = row }} result = s"), "compiled", "r999".into()),
+        (format!("let s; {loops} {{ var row = 'r'; row += i; s = row }} result = s"), "compiled", "r999".into()),
+    ] {
+        let source = format!(
+            "import QtQml
+            QtObject {{ property int rounds; property string result; onRoundsChanged: {{ {body} }} }}"
+        );
+        let unit = compile(URL, &source).unwrap();
+        let ran = match &unit.functions[0].native {
+            None => "vm",
+            Some(n) if n.ops.contains(&Op::Leave) => "partly",
+            Some(_) => "compiled",
+        };
+        assert_eq!(ran, how, "{body}");
+        let e = engine(unit, true);
+        let o = e.create(URL).unwrap();
+        o.set(o.ty().slot(Atom::new("rounds")).unwrap(), 1000);
+        assert_eq!(&*o.get_named("result").unwrap().text(), expected, "{body}");
         o.destroy();
         e.shut_down();
     }

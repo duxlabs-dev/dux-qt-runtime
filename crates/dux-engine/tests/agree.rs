@@ -120,7 +120,10 @@ impl Side {
     }
 }
 
-/// How many calls gave the same, and how many of the functions were compiled.
+/// What a loop that is the VM's begins with.
+const GROWS: &str = "let s = 'a'; for";
+
+/// How many calls gave the same, and how many of the functions were compiled, without those in which a text grows.
 fn compare(functions: &[String], calls: &[[usize; 2]]) -> (usize, usize) {
     let mut source = format!("import QtQuick\nQtObject {{ id: root{AROUND}");
     for (i, body) in functions.iter().enumerate() {
@@ -130,7 +133,8 @@ fn compare(functions: &[String], calls: &[[usize; 2]]) -> (usize, usize) {
     let unit = dux_qml::compile(URL, &source).unwrap_or_else(|e| panic!("{e:?}\n{source}"));
     let mut tree = unit.tree().unwrap();
     let compiled = tree.functions.iter().filter(|f| f.name.starts_with('f') && f.native.is_some());
-    let compiled = compiled.filter(|f| f.name[1..].parse::<u32>().is_ok()).count();
+    let counts = |i: usize| !functions[i].contains(GROWS);
+    let compiled = compiled.filter(|f| f.name[1..].parse().is_ok_and(counts)).count();
     tree.functions.iter_mut().for_each(|f| f.native = None);
     let mut ran = 0;
     let mut failed = Vec::new();
@@ -267,6 +271,14 @@ fn after_an_effect_only_the_operation_at_hand_is_left_to_the_vm() {
     assert!(compiled + loops > bodies.len(), "{compiled} of {}, {loops} loops", bodies.len());
 }
 
+#[test]
+fn a_text_is_added_to_as_it_was_before_the_right_side() {
+    let source =
+        "import QtQml\nQtObject { function f() { let s = 'a'; for (let i = 0; i < 2; i++) s += (s = 'b'); return s } }";
+    let side = Side::new(dux_qml::compile(URL, source).unwrap());
+    assert_eq!(side.text("f", &[]), "abb");
+}
+
 struct Random(u64);
 
 impl Random {
@@ -376,7 +388,7 @@ impl Random {
             return format!("{e}; ");
         }
         let one = self.statement(depth - 1);
-        match self.next(14) {
+        match self.next(15) {
             0 => format!("x = {e}; "),
             1 => format!("y = {e}; "),
             2 => format!("any = {e}; "),
@@ -394,6 +406,7 @@ impl Random {
             10 => format!("return {e}; "),
             11 => format!("{{ let x = {e}; {one} }} "),
             12 => format!("if ({}) throw {e}; ", self.expression(1)),
+            13 => format!("{{ {GROWS} (let i = 0; i < 3; i++) {{ s += {e}; {one} }} x = s }} "),
             _ => format!("{one}\n{}", self.statement(depth - 1)),
         }
     }
@@ -415,7 +428,7 @@ fn generated_functions_agree() {
             .collect();
         let calls: Vec<_> = (0..6).map(|_| [r.next(ARGUMENTS), r.next(ARGUMENTS)]).collect();
         compiled += compare(&bodies, &calls).1;
-        all += bodies.len();
+        all += bodies.iter().filter(|b| !b.contains(GROWS)).count();
     }
     assert!(compiled * 10 > all * 6, "{compiled} of {all} are compiled");
 }
