@@ -497,7 +497,7 @@ impl WlWindow {
             WindowRole::Layer(layer) => Kind::Layer(RefCell::new(layer)),
             _ if link.wm.is_none() => return Err("the compositor has no xdg_wm_base".into()),
             WindowRole::Toplevel { parent } => Kind::Toplevel { parent: parent.map(|p| p.id()) },
-            WindowRole::Popup { parent, anchor, grab } => {
+            WindowRole::Popup { parent, anchor, grab, .. } => {
                 let parent = platform.window(parent.id()).ok_or("the popup's parent is closed")?;
                 Kind::Popup { parent: Rc::downgrade(&parent), anchor: Cell::new(anchor), grab }
             }

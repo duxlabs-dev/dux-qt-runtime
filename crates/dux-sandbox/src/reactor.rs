@@ -10,8 +10,9 @@ use std::mem::MaybeUninit;
 use std::ops::{Deref, DerefMut};
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rustix::event::epoll::{self, EventData, EventFlags};
 use rustix::event::{EventfdFlags, Timespec, eventfd};
@@ -20,6 +21,8 @@ use rustix::io::{Errno, read, retry_on_intr, write};
 /// Of the event that other threads wake this one with.
 const TOLD: u64 = 0;
 const EVENTS: usize = 64;
+/// Turns between two looks at what else there is. Without them one worker's many files would come before all that is new.
+const TURNS: u32 = 8;
 
 /// Whose something is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -43,8 +46,8 @@ pub enum What {
     Due,
     /// Asked for with [`Scope::again`].
     Again,
-    /// Another thread said it, with [`Teller::tell`].
-    Told(u64),
+    /// Another thread has something, since the last time this came: [`Teller::tell`].
+    Told,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,7 +74,7 @@ impl Interest {
 }
 
 struct Post {
-    told: Mutex<Vec<(Key, u64)>>,
+    told: Mutex<Vec<Key>>,
     event: OwnedFd,
 }
 
@@ -79,25 +82,31 @@ struct Shared {
     epoll: OwnedFd,
     entries: RefCell<HashMap<Key, (Owner, Interest)>>,
     due: RefCell<BTreeSet<(Instant, Key)>>,
+    /// Those that are over and have their turn to come.
+    over: RefCell<BTreeSet<Key>>,
     again: RefCell<BTreeSet<Key>>,
     last: Cell<u64>,
     post: Arc<Post>,
 }
 
 /// What was found in a round, and has to hold still when its turn comes.
+#[derive(Clone, Copy)]
 enum Found {
-    Ready { readable: bool, writable: bool, gone: bool },
-    Due(Instant),
+    Ready,
+    Due,
     Again,
-    Told(u64),
+    Told,
 }
 
 pub struct Reactor {
     shared: Rc<Shared>,
     /// By worker.
     round: BTreeMap<u32, VecDeque<(Key, Found)>>,
+    /// Of files in `round`, so that each is in there once: readable, writable, gone.
+    ready: HashMap<Key, [bool; 3]>,
     /// Whose turn was the last.
     turn: u32,
+    turns: u32,
 }
 
 impl Reactor {
@@ -110,11 +119,12 @@ impl Reactor {
             epoll,
             entries: RefCell::default(),
             due: RefCell::default(),
+            over: RefCell::default(),
             again: RefCell::default(),
             last: Cell::new(TOLD),
             post,
         };
-        Ok(Self { shared: Rc::new(shared), round: BTreeMap::new(), turn: 0 })
+        Ok(Self { shared: Rc::new(shared), round: BTreeMap::new(), ready: HashMap::new(), turn: 0, turns: 0 })
     }
 
     pub fn scope(&self, owner: Owner) -> Scope {
@@ -124,31 +134,36 @@ impl Reactor {
     /// The next thing that happened, after a wait if there is none. What is for something that is gone by now is left out.
     pub fn wait(&mut self) -> io::Result<Happened> {
         loop {
-            while let Some((key, found)) = self.pop() {
-                let Some((owner, interest)) = self.shared.entries.borrow().get(&key).copied() else { continue };
-                let what = match found {
-                    // What came before it in the round may have changed what it waits for.
-                    Found::Ready { readable, writable, gone } => What::Ready {
-                        readable: readable && interest.read,
-                        writable: writable && interest.write,
-                        gone: gone && interest != Interest::NONE,
-                    },
-                    Found::Due(at) if !self.shared.due.borrow_mut().remove(&(at, key)) => continue,
-                    Found::Due(_) => What::Due,
-                    Found::Again => What::Again,
-                    Found::Told(value) => What::Told(value),
-                };
-                if what != (What::Ready { readable: false, writable: false, gone: false }) {
-                    return Ok(Happened { owner, key, what });
-                }
+            if self.round.is_empty() || self.turns >= TURNS {
+                self.collect()?;
             }
-            self.collect()?;
+            let Some((key, found)) = self.pop() else { continue };
+            let ready = if let Found::Ready = found { self.ready.remove(&key) } else { None };
+            let Some((owner, interest)) = self.shared.entries.borrow().get(&key).copied() else { continue };
+            let what = match found {
+                Found::Ready => {
+                    // What came before it in the round may have changed what it waits for.
+                    let [readable, writable, gone] = ready.unwrap_or_default();
+                    let (readable, writable) = (readable && interest.read, writable && interest.write);
+                    let gone = gone && interest != Interest::NONE;
+                    if !(readable || writable || gone) {
+                        continue;
+                    }
+                    What::Ready { readable, writable, gone }
+                }
+                Found::Due if !self.shared.over.borrow_mut().remove(&key) => continue,
+                Found::Due => What::Due,
+                Found::Again => What::Again,
+                Found::Told => What::Told,
+            };
+            return Ok(Happened { owner, key, what });
         }
     }
 
     fn pop(&mut self) -> Option<(Key, Found)> {
         let next = self.round.range(self.turn.saturating_add(1)..).next().or_else(|| self.round.first_key_value());
         self.turn = *next?.0;
+        self.turns += 1;
         let list = self.round.get_mut(&self.turn)?;
         let found = list.pop_front();
         if list.is_empty() {
@@ -157,19 +172,23 @@ impl Reactor {
         found
     }
 
-    fn push(&mut self, key: Key, found: Found) {
-        if let Some((owner, _)) = self.shared.entries.borrow().get(&key) {
+    fn push(&mut self, key: Key, found: Found) -> bool {
+        let owner = self.shared.entries.borrow().get(&key).map(|(owner, _)| *owner);
+        if let Some(owner) = owner {
             self.round.entry(owner.worker).or_default().push_back((key, found));
         }
+        owner.is_some()
     }
 
+    /// Adds what there is to the round, and waits for it if that is empty.
     fn collect(&mut self) -> io::Result<()> {
+        self.turns = 0;
         let shared = self.shared.clone();
         let first = shared.due.borrow().first().map(|(at, _)| *at);
-        let left = if shared.again.borrow().is_empty() {
+        let left = if self.round.is_empty() && shared.again.borrow().is_empty() {
             first.map(|at| at.saturating_duration_since(Instant::now()))
         } else {
-            Some(std::time::Duration::ZERO)
+            Some(Duration::ZERO)
         };
         let left = left
             .map(|left| Timespec { tv_sec: left.as_secs().min(1 << 30) as i64, tv_nsec: left.subsec_nanos().into() });
@@ -179,11 +198,12 @@ impl Reactor {
             Err(Errno::INTR) => return Ok(()),
             Err(error) => return Err(error.into()),
         };
-        let now = Instant::now();
         // First, so that much else doesn't put them off.
-        let due: Vec<_> = shared.due.borrow().iter().take_while(|(at, _)| *at <= now).copied().collect();
-        for (at, key) in due {
-            self.push(key, Found::Due(at));
+        let now = Instant::now();
+        let later = shared.due.borrow_mut().split_off(&(now, Key(u64::MAX)));
+        for (_, key) in shared.due.replace(later) {
+            shared.over.borrow_mut().insert(key);
+            self.push(key, Found::Due);
         }
         let mut told = false;
         for event in events.iter() {
@@ -192,19 +212,18 @@ impl Reactor {
                 told = true;
                 continue;
             }
-            let found = Found::Ready {
-                readable: flags.contains(EventFlags::IN),
-                writable: flags.contains(EventFlags::OUT),
-                gone: flags.intersects(EventFlags::HUP | EventFlags::ERR),
-            };
-            self.push(Key(data), found);
+            let (key, gone) = (Key(data), flags.intersects(EventFlags::HUP | EventFlags::ERR));
+            let ready = [flags.contains(EventFlags::IN), flags.contains(EventFlags::OUT), gone];
+            if self.ready.contains_key(&key) || self.push(key, Found::Ready) {
+                self.ready.insert(key, ready);
+            }
         }
         if told {
             // Emptied before the list is taken, so what is added after that wakes this thread again.
             let _ = retry_on_intr(|| read(&shared.post.event, &mut [0; 8]));
             let list = std::mem::take(&mut *shared.post.told.lock().unwrap_or_else(PoisonError::into_inner));
-            for (key, value) in list {
-                self.push(key, Found::Told(value));
+            for key in list {
+                self.push(key, Found::Told);
             }
         }
         let again = std::mem::take(&mut *shared.again.borrow_mut());
@@ -241,9 +260,9 @@ impl Scope {
         Timer { entry: self.entry(), at: None }
     }
 
-    /// What other threads send values to.
+    /// What other threads can wake this one for.
     pub fn listen(&self) -> Listener {
-        Listener { entry: self.entry() }
+        Listener { entry: self.entry(), waits: Arc::default() }
     }
 
     /// Gives `key` a turn in the next round, for what it still has to do without a file that says so. Once, however
@@ -340,6 +359,7 @@ impl Timer {
         if let Some(at) = at {
             due.insert((at, self.entry.key));
         }
+        self.entry.shared.over.borrow_mut().remove(&self.entry.key);
         self.at = at;
     }
 }
@@ -352,6 +372,8 @@ impl Drop for Timer {
 
 pub struct Listener {
     entry: Entry,
+    /// A wake is on its way.
+    waits: Arc<AtomicBool>,
 }
 
 impl Listener {
@@ -359,36 +381,40 @@ impl Listener {
         self.entry.key
     }
 
+    /// To be called before looking at what the other threads left, so that what they add after it wakes this one again.
+    pub fn heard(&self) {
+        self.waits.store(false, Ordering::SeqCst);
+    }
+
     pub fn teller(&self) -> Teller {
-        Teller { key: self.entry.key, post: Arc::downgrade(&self.entry.shared.post) }
+        let post = Arc::downgrade(&self.entry.shared.post);
+        Teller { key: self.entry.key, waits: Arc::downgrade(&self.waits), post }
     }
 }
 
-/// Sends values to a [`Listener`] from any thread, in order. Once that is gone they are dropped. Whoever has one sees to
-/// it that only so many can be on their way: nothing here holds it up.
+/// Wakes the one with the [`Listener`] from any thread, once until it has [heard](Listener::heard) it. What there is to
+/// tell is kept elsewhere, by whoever has both and limits it. Does nothing once the listener is gone.
 #[derive(Clone)]
 pub struct Teller {
     key: Key,
+    waits: Weak<AtomicBool>,
     post: Weak<Post>,
 }
 
 impl Teller {
-    pub fn tell(&self, value: u64) {
-        let Some(post) = self.post.upgrade() else { return };
-        let mut told = post.told.lock().unwrap_or_else(PoisonError::into_inner);
-        let first = told.is_empty();
-        told.push((self.key, value));
-        drop(told);
-        if first {
-            let _ = retry_on_intr(|| write(&post.event, &1u64.to_ne_bytes()));
+    pub fn tell(&self) {
+        let Some((waits, post)) = self.waits.upgrade().zip(self.post.upgrade()) else { return };
+        if waits.swap(true, Ordering::SeqCst) {
+            return;
         }
+        post.told.lock().unwrap_or_else(PoisonError::into_inner).push(self.key);
+        let _ = retry_on_intr(|| write(&post.event, &1u64.to_ne_bytes()));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::UnixStream;
-    use std::time::Duration;
 
     use super::*;
 
@@ -410,8 +436,8 @@ mod tests {
         let mut reactor = Reactor::new().unwrap();
         let _many = streams(&reactor.scope(ONE), 30);
         let _one = streams(&reactor.scope(TWO), 1);
-        let turns: Vec<_> = (0..2).map(|_| reactor.wait().unwrap().owner.worker).collect();
-        assert!(turns.contains(&2), "{turns:?}");
+        let turns: Vec<_> = (0..60).map(|_| reactor.wait().unwrap().owner.worker).collect();
+        assert!(turns.chunks(TURNS as usize + 2).all(|few| few.contains(&2)), "{turns:?}");
     }
 
     #[test]
@@ -442,14 +468,17 @@ mod tests {
         let mut late = one.timer();
         late.set(Some(Instant::now()));
         write(&theirs, b"x").unwrap();
-        listener.teller().tell(7);
+        listener.teller().tell();
         one.again(late.key());
         drop((ours, listener, late));
 
         let listener = two.listen();
         let teller = listener.teller();
-        std::thread::spawn(move || teller.tell(8)).join().unwrap();
-        assert_eq!(reactor.wait().unwrap(), Happened { owner: TWO, key: listener.key(), what: What::Told(8) });
+        std::thread::spawn(move || (0..3).for_each(|_| teller.tell())).join().unwrap();
+        assert_eq!(reactor.wait().unwrap(), Happened { owner: TWO, key: listener.key(), what: What::Told });
+        listener.heard();
+        listener.teller().tell();
+        assert_eq!(reactor.wait().unwrap().what, What::Told);
     }
 
     #[test]

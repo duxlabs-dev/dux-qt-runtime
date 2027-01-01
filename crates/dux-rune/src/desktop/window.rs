@@ -151,7 +151,7 @@ impl Win {
         let p = platform.upgrade().ok_or("the platform is gone")?;
         let (popup, owner) = match &spec.role {
             WindowRole::Toplevel { parent } => (None, parent.as_ref().and_then(|w| p.window(w.id()))),
-            WindowRole::Popup { parent, anchor, grab } => {
+            WindowRole::Popup { parent, anchor, grab, .. } => {
                 let parent = p.window(parent.id()).ok_or("the popup's parent is closed")?;
                 let popup = Popup {
                     parent: Rc::downgrade(&parent),

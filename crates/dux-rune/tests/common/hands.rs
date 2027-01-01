@@ -461,7 +461,7 @@ impl Test {
         let rect = Rect::new(10.0, 10.0, 40.0, 20.0);
         // Below its left corner.
         let anchor = PopupAnchor { rect, edges: 8 | 2, gravity: 8 | 4, adjustment: 1 | 2 };
-        let role = WindowRole::Popup { parent: self.view().window(), anchor, grab: true };
+        let role = WindowRole::Popup { parent: self.view().window(), anchor, grab: true, press: None };
         self.popup = Some(self.open(Rc::default(), role, Size::new(80.0, 60.0)));
     }
 
