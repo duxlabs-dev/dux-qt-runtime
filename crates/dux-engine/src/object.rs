@@ -2690,6 +2690,41 @@ impl Obj {
         Some(old)
     }
 
+    /// Changes the values of a document's `list<int>` or the like where they are, as a loop that writes to a long one
+    /// can't copy it at each step. `f` tells whether it changed any. It comes back from a property that takes more.
+    pub(crate) fn edit_values<F: FnOnce(&mut Vec<Value>) -> bool>(&self, slot: Slot, f: F) -> Result<(), F> {
+        let brief = self.0.ty.brief(slot);
+        let PropTy::Native(Ty::Seq(of)) = &self.ty().props[slot].ty else { return Err(f) };
+        if !brief.declared()
+            || brief.has(flag::ALWAYS)
+            || **of == Ty::Var
+            || self.is_destroyed()
+            || !self.takes_as_is(brief)
+            || self.0.ty.filters(slot) != 0
+        {
+            return Err(f);
+        }
+        let changed = {
+            let Some(mut held) = self.0.value_mut(slot) else {
+                let mut all = Vec::new();
+                if f(&mut all) {
+                    self.put(slot, all.into());
+                }
+                return Ok(());
+            };
+            let Value::Array(all) = &mut *held else { return Err(f) };
+            let all = Rc::make_mut(all);
+            // A NaN is always news, wherever it is.
+            f(all) || !matches!(of, Ty::Int | Ty::Bool | Ty::String) && all.iter().any(|v| !v.same(v))
+        };
+        if changed {
+            self.invalidate_shared(slot);
+            // No class looks at what a property of a document held.
+            self.changed(slot, &Value::Undefined);
+        }
+        Ok(())
+    }
+
     /// An array of a document's property. A `list<var>` keeps what a script owns as a list of objects does.
     #[inline(never)]
     fn replace_array(&self, slot: Slot, new: Value, always: bool) -> Option<Value> {

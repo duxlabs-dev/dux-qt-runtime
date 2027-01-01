@@ -351,54 +351,117 @@ impl Seq {
         }
     }
 
-    fn edit(&self, engine: &Engine, f: impl FnOnce(&mut Vec<Value>, &dyn Fn(Value) -> Value)) -> Result<(), Error> {
-        let change = || {
-            let mut items = (*self.now()).clone();
-            f(&mut items, &|v| crate::coerce::pushed(engine, self.of, v));
-            Value::from(items)
-        };
+    /// `f` tells whether it changed anything.
+    fn edit(&self, f: impl FnOnce(&mut Vec<Value>) -> bool) -> Result<(), Error> {
         let (o, slot) = match &self.from {
             Owner::Property(o, slot) => match o.upgrade() {
                 Some(o) => (o, *slot),
                 None => return Ok(()),
             },
             Owner::Own(b) => {
-                let items = change();
-                b.value.replace(items);
+                if let Value::Array(all) = &mut *b.value.borrow_mut() {
+                    f(Rc::make_mut(all));
+                }
                 return Ok(());
             }
         };
-        let items = change();
         if o.ty().brief(slot).has(flag::READONLY) {
             return Err(Error::new("TypeError: Cannot insert into a readonly container"));
         }
         // Not an assignment: a binding stays.
-        o.write(slot, items)
+        let Err(f) = o.edit_values(slot, f) else { return Ok(()) };
+        let mut all = (*self.now()).clone();
+        f(&mut all);
+        o.write(slot, all.into())
+    }
+
+    fn fit(&self, engine: &Engine, v: Value) -> Value {
+        crate::coerce::pushed(engine, self.of, v)
+    }
+
+    /// Converting an object runs its `valueOf`, which may change the list. As in Qt that change is lost: what comes
+    /// back with the values is the list from before it, if there was one.
+    fn fit_all(&self, engine: &Engine, all: Vec<Value>) -> (Vec<Value>, Option<Vec<Value>>) {
+        let before = all.iter().any(|v| matches!(v, Value::Js(_))).then(|| self.now());
+        let new = all.into_iter().map(|v| self.fit(engine, v)).collect();
+        (new, before.filter(|b| !Rc::ptr_eq(b, &self.now())).map(|b| (*b).clone()))
+    }
+
+    fn put(&self, engine: &Engine, i: usize, v: Value) -> Result<(), Error> {
+        let (mut new, before) = self.fit_all(engine, vec![v]);
+        let (Some(v), blank) = (new.pop(), self.blank()) else { return Ok(()) };
+        self.edit(|all| {
+            let is_back = before.is_some();
+            if let Some(before) = before {
+                *all = before
+            }
+            let more = all.len() <= i;
+            if more {
+                all.resize(i + 1, blank);
+            }
+            let same = all[i].same(&v);
+            // A zero keeps its sign, as nobody hears of another one.
+            if !same {
+                all[i] = v
+            }
+            is_back || more || !same
+        })
+    }
+
+    fn resize(&self, len: usize) -> Result<(), Error> {
+        let blank = self.blank();
+        self.edit(|all| {
+            let before = all.len();
+            all.resize(len, blank);
+            before != len
+        })
     }
 
     /// `delete list[i]`
-    fn clear(&self, engine: &Engine, i: usize) -> Result<(), Error> {
+    fn clear(&self, i: usize) -> Result<(), Error> {
         let blank = self.blank();
-        if i < self.now().len() { self.edit(engine, |all, _| all[i] = blank) } else { Ok(()) }
+        if i >= self.now().len() {
+            return Ok(());
+        }
+        self.edit(|all| {
+            let same = all[i].same(&blank);
+            if !same {
+                all[i] = blank
+            }
+            !same
+        })
     }
 
     /// The methods that aren't an array's. All but `splice` change the property once.
     fn call(&self, engine: &Engine, name: &str, mut a: Vec<Value>) -> Result<Value, Error> {
-        let len = self.now().len();
+        let old = self.now();
+        let len = old.len();
+        // Held, it would be copied for the change.
+        let old = (name == "splice").then_some(old);
         match name {
             // Its text, where an array gives itself.
             "valueOf" => Ok(Value::from(Value::Array(self.now()).text())),
             "push" | "unshift" => {
                 let (at, more) = (if name == "push" { len } else { 0 }, a.len());
                 if more > 0 {
-                    self.edit(engine, |all, fit| drop(all.splice(at..at, a.into_iter().map(fit))))?
+                    let (new, before) = self.fit_all(engine, a);
+                    self.edit(|all| {
+                        if let Some(before) = before {
+                            *all = before
+                        }
+                        drop(all.splice(at..at, new));
+                        true
+                    })?
                 }
                 Ok(Value::from((len + more) as f64))
             }
             "pop" | "shift" if len == 0 => Ok(Value::Undefined),
             "pop" | "shift" => {
                 let mut gone = Value::Undefined;
-                self.edit(engine, |all, _| gone = all.remove(if name == "pop" { len - 1 } else { 0 }))?;
+                self.edit(|all| {
+                    gone = all.remove(if name == "pop" { len - 1 } else { 0 });
+                    true
+                })?;
                 Ok(gone)
             }
             _ => {
@@ -414,36 +477,26 @@ impl Seq {
                     _ => whole(a.get(1)).clamp(0., (len - start) as f64) as usize,
                 };
                 let items = a.split_off(a.len().min(2));
-                let old = self.now();
+                let old = old.unwrap_or_default();
                 let gone = old[start..start + count].to_vec();
-                let put = |at: usize, v: Value| {
-                    let blank = self.blank();
-                    self.edit(engine, |all, fit| {
-                        if all.len() <= at {
-                            all.resize(at + 1, blank)
-                        }
-                        all[at] = fit(v)
-                    })
-                };
                 // One element after the other, as an array's own does it.
                 let more = items.len();
                 if more < count {
                     for i in start + count..len {
-                        put(i + more - count, old[i].clone())?
+                        self.put(engine, i + more - count, old[i].clone())?
                     }
                     for i in (len - count + more..len).rev() {
-                        self.clear(engine, i)?
+                        self.clear(i)?
                     }
                 } else if more > count {
                     for i in (start + count..len).rev() {
-                        put(i + more - count, old[i].clone())?
+                        self.put(engine, i + more - count, old[i].clone())?
                     }
                 }
                 for (i, v) in items.into_iter().enumerate() {
-                    put(start + i, v)?
+                    self.put(engine, start + i, v)?
                 }
-                let blank = self.blank();
-                self.edit(engine, |all, _| all.resize(len - count + more, blank))?;
+                self.resize(len - count + more)?;
                 Ok(Value::from(gone))
             }
         }
@@ -2909,8 +2962,7 @@ impl HostClass for Bridge {
                     js.warn_here(ctx, &js.engine(), Error::new("Index out of range during length set"));
                     return Ok(true);
                 };
-                let blank = s.blank();
-                let r = ctx.with_reentry(|| s.edit(&js.engine(), |v, _| v.resize(len, blank)));
+                let r = ctx.with_reentry(|| s.resize(len));
                 r.map(|()| true).map_err(|e| js.throw(ctx, &e))
             }
             // Lost.
@@ -2944,15 +2996,7 @@ impl HostClass for Bridge {
         let js = self.js(ctx)?;
         if self.kind == Kind::Seq {
             let (Some(s), v) = (js.0.seqs.get(handle), js.from_js(ctx, value)) else { return Ok(false) };
-            let (i, blank) = (index as usize, s.blank());
-            let r = ctx.with_reentry(|| {
-                s.edit(&js.engine(), |items, fit| {
-                    if items.len() <= i {
-                        items.resize(i + 1, blank);
-                    }
-                    items[i] = fit(v);
-                })
-            });
+            let r = ctx.with_reentry(|| s.put(&js.engine(), index as usize, v));
             return r.map(|()| true).map_err(|e| js.throw(ctx, &e));
         }
         let Some(l) = js.0.lists.get(handle) else { return Ok(false) };
@@ -3080,7 +3124,7 @@ impl HostClass for Bridge {
         }
         let index = name.str().parse::<usize>().ok().filter(|_| self.kind == Kind::Seq);
         match index.and_then(|i| Some((i, js.0.seqs.get(handle)?))) {
-            Some((i, s)) => ctx.with_reentry(|| s.clear(&js.engine(), i)).map(|()| true).map_err(|e| js.throw(ctx, &e)),
+            Some((i, s)) => ctx.with_reentry(|| s.clear(i)).map(|()| true).map_err(|e| js.throw(ctx, &e)),
             None => Ok(!self.has(ctx, handle, key)?),
         }
     }
