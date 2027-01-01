@@ -305,7 +305,7 @@ class! {
             THEME "iconTheme": Ty::String;
             REV "iconThemeRevision": Ty::Int, flag::READONLY;
             INDEX "iconIndexRevision": Ty::Int, flag::READONLY;
-            CLIP "clipboardText": Ty::String;
+            CLIP "clipboardText": Ty::String, flag::COMPUTED;
             DATA "dataDir": Ty::String, flag::CONSTANT | flag::COMPUTED;
             STATE "stateDir": Ty::String, flag::CONSTANT | flag::COMPUTED;
             CACHE "cacheDir": Ty::String, flag::CONSTANT | flag::COMPUTED;
@@ -385,6 +385,8 @@ struct Global {
     data: OnceCell<Value>,
     state: OnceCell<Value>,
     cache: OnceCell<Value>,
+    /// The text on the clipboard, once something read it.
+    copied: RefCell<Option<Value>>,
 }
 impl Native for Global {
     fn read(&self, o: &Obj, slot: Slot) -> Value {
@@ -398,6 +400,15 @@ impl Native for Global {
             global::DATA => self.data.get_or_init(|| directory(ShellPaths::shell_data_dir)),
             global::STATE => self.state.get_or_init(|| directory(ShellPaths::shell_state_dir)),
             global::CACHE => self.cache.get_or_init(|| directory(ShellPaths::shell_cache_dir)),
+            // Another program has to answer, and one that hangs holds the reader up. On macOS the desktop only answers
+            // once the system has let this one in.
+            global::CLIP => {
+                let text = || {
+                    let from = c.platform.as_ref().map(|p| p.clipboard(dux_scene::ClipboardKind::Clipboard));
+                    Value::str(from.map_or_else(String::new, |f| dux_quick::field::clipboard_text(&*f)))
+                };
+                return self.copied.borrow_mut().get_or_insert_with(text).clone();
+            }
             _ => return Value::Undefined,
         }
         .clone()
@@ -428,17 +439,8 @@ impl Native for Global {
         }
         icon::install(o.engine(), &c.env, &o.string(THEME), c.platform.as_deref());
         if let Some(p) = &c.platform {
-            // Read by whoever asks first, as other processes have to answer. On macOS the desktop only does once the system
-            // has let this one in.
-            let (weak, of) = (o.downgrade(), Rc::downgrade(p));
-            o.delay(CLIP, move || {
-                if let (Some(o), Some(p)) = (weak.upgrade(), of.upgrade()) {
-                    o.set_quiet(
-                        CLIP,
-                        dux_quick::field::clipboard_text(&*p.clipboard(dux_scene::ClipboardKind::Clipboard)),
-                    );
-                }
-            });
+            // X11 tells of changes only once the clipboard was asked for. This doesn't read it.
+            p.clipboard(dux_scene::ClipboardKind::Clipboard);
             let (weak, p) = (o.downgrade(), Rc::downgrade(p));
             o.delay(SCREENS, move || {
                 if let (Some(o), Some(p)) = (weak.upgrade(), p.upgrade()) {
@@ -466,11 +468,8 @@ impl Native for Global {
                         icon::install(o.engine(), &config(&o).env, &o.string(THEME), Some(&**p));
                     }
                     AppEvent::ClipboardChanged => {
-                        let text = dux_quick::field::clipboard_text(&*p.clipboard(dux_scene::ClipboardKind::Clipboard));
-                        if o.string(CLIP).as_ref() != text {
-                            o.set_quiet(CLIP, text);
-                            o.announce(CLIP)
-                        }
+                        o.state::<Self>().expect("it has its state").copied.take();
+                        o.announce(CLIP)
                     }
                     _ => {}
                 }
@@ -493,12 +492,18 @@ impl Native for Global {
             });
         }
     }
-    fn changed(&self, o: &Obj, s: Slot, _: &Value) {
-        if s == global::CLIP
-            && let Some(p) = &config(o).platform
-        {
-            p.clipboard(dux_scene::ClipboardKind::Clipboard).set_text(&o.string(s))
+    // Written without a look at what another program has there. What was copied before can be copied again.
+    dux_engine::filter_slots!(|self, o, s, v| {
+        global::CLIP => {
+            self.copied.replace(Some(v.clone()));
+            if let Some(p) = &config(o).platform {
+                p.clipboard(dux_scene::ClipboardKind::Clipboard).set_text(&v.text())
+            }
+            o.announce(s);
+            return None;
         }
+    });
+    fn changed(&self, o: &Obj, s: Slot, _: &Value) {
         if matches!(s, global::THEME | global::INDEX) {
             let c = config(o);
             icon::install(o.engine(), &c.env, &o.string(global::THEME), c.platform.as_deref());

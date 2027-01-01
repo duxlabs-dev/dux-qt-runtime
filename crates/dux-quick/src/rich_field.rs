@@ -282,7 +282,10 @@ pub fn copy(o: &Obj, to: &dyn Clipboard) {
 
 /// Whether there was formatted text to paste.
 pub fn paste(o: &Obj, from: &dyn Clipboard) -> bool {
-    let Some(html) = from.data("text/html").filter(|h| is_rich(o) && !h.is_empty()) else { return false };
+    // Another program has to answer, so it is only asked for what the field can take.
+    let Some(html) = is_rich(o).then(|| from.data("text/html")).flatten().filter(|h| !h.is_empty()) else {
+        return false;
+    };
     let new = parse(o, Format::Html, &String::from_utf8_lossy(&html));
     insert(o, read(o, Editor::selection), new, How::Paste, false);
     true

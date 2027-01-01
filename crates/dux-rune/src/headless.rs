@@ -10,9 +10,9 @@ use std::time::{Duration, Instant};
 
 use crate::text::RuneText;
 use dux_scene::{
-    AccessTree, App, Buffer, Clipboard, ClipboardKind, CursorShape, DragSpec, FileDialog, Frame, GraphicsApi, ImeState,
-    InputEvent, LayerSpec, MenuItem, MenuPlace, Modifiers, Pixels, Platform, Point, PopupAnchor, Rect, Screen,
-    ShaderMaker, Size, StyleHints, TextEngine, TrayIcon, Waker, Window, WindowEvent, WindowHandler, WindowRole,
+    AccessTree, App, AppEvent, Buffer, Clipboard, ClipboardKind, CursorShape, DragSpec, FileDialog, Frame, GraphicsApi,
+    ImeState, InputEvent, LayerSpec, MenuItem, MenuPlace, Modifiers, Pixels, Platform, Point, PopupAnchor, Rect,
+    Screen, ShaderMaker, Size, StyleHints, TextEngine, TrayIcon, Waker, Window, WindowEvent, WindowHandler, WindowRole,
     WindowSpec, WindowState,
 };
 
@@ -478,6 +478,9 @@ impl Platform for Desktop {
         app.start();
         while self.exit.get().is_none() {
             self.turn();
+            if self.clipboard.changed.take() {
+                app.event(AppEvent::ClipboardChanged);
+            }
             app.collect();
             app.wake();
             // As on the desktop, let the first window draw before spare work.
@@ -489,6 +492,9 @@ impl Platform for Desktop {
             }
             if self.exit.get().is_some() {
                 break;
+            }
+            if self.clipboard.changed.get() {
+                continue;
             }
             // An unpark before park leaves a token, so a worker cannot miss the wait.
             match self.next_due().into_iter().chain(app.deadline()).min() {
@@ -510,24 +516,29 @@ impl Platform for Desktop {
 }
 
 #[derive(Default)]
-pub(crate) struct Memory(RefCell<Vec<(String, Vec<u8>)>>);
+pub(crate) struct Memory {
+    items: RefCell<Vec<(String, Vec<u8>)>>,
+    /// Since the loop last told of it.
+    changed: Cell<bool>,
+}
 
 impl Clipboard for Memory {
     fn formats(&self) -> Vec<String> {
-        self.0.borrow().iter().map(|(f, _)| f.clone()).collect()
+        self.items.borrow().iter().map(|(f, _)| f.clone()).collect()
     }
 
     fn data(&self, mime: &str) -> Option<Vec<u8>> {
-        self.0.borrow().iter().find(|(f, _)| f == mime).map(|(_, d)| d.clone())
+        self.items.borrow().iter().find(|(f, _)| f == mime).map(|(_, d)| d.clone())
     }
 
     fn set(&self, items: Vec<(String, Vec<u8>)>) {
-        self.0.replace(items);
+        self.items.replace(items);
+        self.changed.set(true);
     }
 }
 
 #[test]
-fn wakes_from_a_worker_and_a_deadline() {
+fn wakes_from_a_worker_a_deadline_and_the_clipboard() {
     struct Loop(Rc<Desktop>, u8);
     impl App for Loop {
         fn start(&mut self) {}
@@ -538,13 +549,17 @@ fn wakes_from_a_worker_and_a_deadline() {
                 std::thread::spawn(move || wake());
             }
             if self.1 == 3 {
-                self.0.exit(7)
+                self.0.clipboard(ClipboardKind::Clipboard).set_text("copied")
             }
         }
         fn deadline(&self) -> Option<Instant> {
             (self.1 == 2).then(|| Instant::now() + Duration::from_millis(1))
         }
-        fn event(&mut self, _: dux_scene::AppEvent) {}
+        fn event(&mut self, event: AppEvent) {
+            if event == AppEvent::ClipboardChanged {
+                self.0.exit(7)
+            }
+        }
     }
     let desktop = Desktop::with_renderer(Rc::new(RuneText::new()), 1., GraphicsApi::Software);
     assert_eq!(desktop.clone().run(Box::new(Loop(desktop, 0))), 7);

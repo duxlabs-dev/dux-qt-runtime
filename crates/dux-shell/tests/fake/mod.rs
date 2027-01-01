@@ -56,7 +56,9 @@ pub struct Fake {
     pub screens: RefCell<Vec<u64>>,
     pub windows: RefCell<Vec<Rc<Glass>>>,
     pub text: RefCell<Rc<dyn TextEngine>>,
-    pub clipboard: RefCell<Rc<dyn Clipboard>>,
+    pub board: Rc<Board>,
+    /// In place of the board.
+    pub clipboard: RefCell<Option<Rc<dyn Clipboard>>>,
     pub pictures: RefCell<Option<Rc<dyn ClientBuffers>>>,
     pub keys: RefCell<Option<KeyboardState>>,
     /// The number of the last press in any window.
@@ -75,7 +77,8 @@ impl Fake {
             screens,
             windows: RefCell::default(),
             text: RefCell::new(Rc::new(NoText)),
-            clipboard: RefCell::new(Rc::new(NoClipboard)),
+            board: Rc::default(),
+            clipboard: RefCell::default(),
             pictures: RefCell::default(),
             keys: RefCell::default(),
             press: Cell::default(),
@@ -262,7 +265,7 @@ impl Platform for Fake {
         Ok(window)
     }
     fn clipboard(&self, _: ClipboardKind) -> Rc<dyn Clipboard> {
-        self.clipboard.borrow().clone()
+        self.clipboard.borrow().clone().unwrap_or_else(|| self.board.clone())
     }
     fn dark_mode(&self) -> Option<bool> {
         None
@@ -288,19 +291,23 @@ impl Platform for Fake {
     }
 }
 
-struct NoClipboard;
-impl Clipboard for NoClipboard {
-    fn text(&self) -> String {
-        String::new()
-    }
-    fn set_text(&self, _: &str) {}
+#[derive(Default)]
+pub struct Board {
+    pub text: RefCell<String>,
+    /// How often another program had to answer.
+    pub asked: Cell<u32>,
+}
+impl Clipboard for Board {
     fn formats(&self) -> Vec<String> {
-        Vec::new()
+        vec!["text/plain".into()]
     }
     fn data(&self, _: &str) -> Option<Vec<u8>> {
-        None
+        self.asked.set(self.asked.get() + 1);
+        Some(self.text.borrow().as_bytes().into())
     }
-    fn set(&self, _: Vec<(String, Vec<u8>)>) {}
+    fn set(&self, items: Vec<(String, Vec<u8>)>) {
+        self.text.replace(String::from_utf8(items[0].1.clone()).unwrap());
+    }
 }
 
 struct NoText;

@@ -276,6 +276,10 @@ pub trait Content {
     fn bounds(&self, view: &Obj, axis: usize) -> Option<Bounds> {
         None
     }
+    /// What the visible area and the edges are parts of, where that isn't how far the content goes.
+    fn reach(&self, view: &Obj, axis: usize) -> Option<Bounds> {
+        self.bounds(view, axis)
+    }
     /// Where a movement comes to rest that began at `from` and would end at `projected`.
     fn snap(&self, view: &Obj, axis: usize, from: f64, projected: f64) -> Option<f64> {
         None
@@ -383,9 +387,16 @@ fn size_content(o: &Obj, x: &Axis) {
 
 /// How far the content can be moved.
 pub fn bounds(o: &Obj, axis: usize) -> Bounds {
-    if let Some(b) = state(o).content.get().and_then(|c| c.bounds(o, axis)) {
-        return b;
-    }
+    state(o).content.get().and_then(|c| c.bounds(o, axis)).unwrap_or_else(|| between_margins(o, axis))
+}
+
+/// What the visible area, the edges and a scroll bar are parts of: of a view also the margins beside its rows, which it
+/// isn't moved over.
+pub fn reach(o: &Obj, axis: usize) -> Bounds {
+    state(o).content.get().and_then(|c| c.reach(o, axis)).unwrap_or_else(|| between_margins(o, axis))
+}
+
+fn between_margins(o: &Obj, axis: usize) -> Bounds {
     let x = &AXES[axis];
     let min = o.num(x.origin) - o.num(x.before);
     let max = o.num(x.origin) + content_size(o, x) + o.num(x.after) - o.num(x.size);
@@ -423,7 +434,7 @@ fn place(o: &Obj, axis: usize, wanted: f64, tells_overshoot: bool) {
     if let Some(c) = content_item(o) {
         c.set(x.place, -now);
     }
-    let b = bounds(o, axis);
+    let b = reach(o, axis);
     let (beginning, end) = (now <= b.min, now >= b.max);
     let edges = [(x.at_beginning, beginning), (x.at_end, end)];
     if edges.iter().any(|(slot, on)| o.flag(*slot) != *on) {
@@ -431,7 +442,7 @@ fn place(o: &Obj, axis: usize, wanted: f64, tells_overshoot: bool) {
         edges.iter().for_each(|(slot, on)| o.set(*slot, *on));
     }
     if tells_overshoot {
-        o.set(x.overshoot, b.overshoot(wanted));
+        o.set(x.overshoot, bounds(o, axis).overshoot(wanted));
     }
     if o.has_group(flickable::VISIBLE_AREA) {
         tell_visible(o, axis);
@@ -443,7 +454,7 @@ fn place(o: &Obj, axis: usize, wanted: f64, tells_overshoot: bool) {
 
 /// Where the visible part begins and how large it is, of the whole content.
 fn visible(o: &Obj, axis: usize) -> [f64; 2] {
-    let (x, b) = (&AXES[axis], bounds(o, axis));
+    let (x, b) = (&AXES[axis], reach(o, axis));
     let size = o.num(x.size);
     let whole = b.max - b.min + size;
     if whole > 0.0 { [(o.num(x.offset) - b.min) / whole, size / whole] } else { [0.0; 2] }

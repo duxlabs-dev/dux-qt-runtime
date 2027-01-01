@@ -594,7 +594,7 @@ fn a_paste_key_waits_for_the_clipboard_and_what_follows_for_the_key() {
     const CONTROL: u32 = 0x0400_0000;
     let stage = shown();
     let clipboard = Rc::new(Slow::default());
-    stage.platform.clipboard.replace(clipboard.clone());
+    stage.platform.clipboard.replace(Some(clipboard.clone()));
     stage.windows(named(1, "main"));
     let glass = stage.glass()[0].clone();
     press(&glass, 15., 30.);

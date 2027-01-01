@@ -17,6 +17,13 @@ Window {
     // The view that it made for its content gives way to one that was scrolled before.
     ScrollView { id: made; x: 200; width: 100; height: 100; Item { implicitHeight: 300 } }
     Flickable { id: sized; contentWidth: 100; contentHeight: 400; contentY: 50 }
+    // Its rows have margins beside them, which the bar across them shows.
+    ListView {
+        id: sides; width: 100; height: 20; leftMargin: 60; rightMargin: 60; model: 3
+        delegate: Item { width: 60; height: 20 }
+        ScrollBar.horizontal: ScrollBar { }
+        function tell() { console.log(contentX.toFixed(), ScrollBar.horizontal.size.toFixed(3), ScrollBar.horizontal.position.toFixed(3), visibleArea.xPosition.toFixed(3), atXBeginning, atXEnd) }
+    }
     Timer {
         interval: 65; running: true
         onTriggered: {
@@ -35,6 +42,12 @@ Window {
             made.contentItem = sized
             const its = made.ScrollBar.vertical
             console.log(sized.contentHeight, sized.contentY, its.position, its.size)
+            for (const x of [-10, -60, 60]) {
+                sides.contentX = x
+                sides.tell()
+            }
+            sides.ScrollBar.horizontal.position = 0.1
+            sides.tell()
             Qt.quit()
         }
     }
