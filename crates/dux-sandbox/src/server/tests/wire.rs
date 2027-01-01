@@ -132,19 +132,23 @@ fn a_worker_that_floods_gets_short_turns_and_one_that_stops_reading_none() {
 #[test]
 fn a_held_worker_waits_and_one_that_hangs_up_is_gone_without_an_error() {
     let mut peer = Peer::new(settings());
-    let server = peer.server.as_mut().unwrap();
-    server.hold(true).unwrap();
-    peer.raw(&message(1, SYNC, &[U(peer.next)]), &[]);
-    let (object, what) = (peer.next, crate::reactor::What::Again);
-    peer.next += 1;
-    let server = peer.server.as_mut().unwrap();
-    let key = server.socket.key();
-    server.happened(key, what, &mut vec![]).unwrap();
+    // More than it does in one turn, so that the rest waits in the server when it is held.
+    let asked = 500;
+    let syncs: Vec<u8> = (0..asked).flat_map(|at| message(1, SYNC, &[U(peer.next + at)])).collect();
+    peer.next += asked;
+    peer.raw(&syncs, &[]);
+    let answers = |peer: &Peer| peer.heard.iter().filter(|heard| heard.object != 1).count();
+    peer.heard.clear();
+    peer.until(|peer| answers(peer) > 0);
+    let before = answers(&peer);
+    assert!(before < asked as usize);
+    peer.server.as_mut().unwrap().hold(true).unwrap();
+    // The turn it had asked for.
+    peer.step();
     peer.read();
-    assert!(!peer.heard.iter().any(|heard| heard.object == object));
+    assert_eq!(answers(&peer), before);
     peer.server.as_mut().unwrap().hold(false).unwrap();
-    peer.sync();
-    assert!(peer.heard.iter().any(|heard| heard.object == object));
+    peer.until(|peer| answers(peer) == asked as usize);
 
     peer.server.as_mut().unwrap().hold(true).unwrap();
     peer.socket = None;
