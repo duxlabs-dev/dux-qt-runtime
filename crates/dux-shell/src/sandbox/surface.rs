@@ -258,6 +258,8 @@ fn scene_changed(o: &Obj) {
     }
     follow_frames(o);
     take_scale(o);
+    // A panel's contents can come into it after it is on the screen.
+    ask_for_size(o);
     showing_changed(o);
 }
 fn take_scale(o: &Obj) {
