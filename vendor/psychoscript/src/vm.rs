@@ -7946,7 +7946,7 @@ impl Vm {
                         }
                         self.stack.truncate(start);
                         let len: usize = parts.iter().map(|p| self.atoms.get(*p).len()).sum();
-                        let v = if len <= crate::ops::MAX_STRING_LEN {
+                        let v = if !self.joins_too_long(parts.first().copied(), len) {
                             self.concat_strs_checked(&parts)
                         } else {
                             Value::Uninit
@@ -7975,7 +7975,7 @@ impl Vm {
                                 if sa != sb && self.atoms.is_builder(sa) =>
                             {
                                 let added = self.atoms.get(sb).len();
-                                if self.atoms.get(sa).len() + added > crate::ops::MAX_STRING_LEN {
+                                if self.joins_too_long(Some(sa), self.atoms.get(sa).len() + added) {
                                     throw!(self.range_error("Invalid string length"));
                                 }
                                 self.atoms.push_in_place(sa, sb);

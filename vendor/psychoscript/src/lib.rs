@@ -139,7 +139,7 @@ pub use native_stack::with_stack;
 pub use live_session::{LiveSession, Look, Pinned, Root, SessionHandle, SharedSession, Waiting};
 pub use mem_stats::AllocatedBytes;
 pub use module_bytes::DecodeError;
-pub use ops::DEFAULT_MAX_ARRAY_LENGTH;
+pub use ops::{DEFAULT_MAX_ARRAY_LENGTH, MAX_JOINED_LEN};
 pub use positions::PositionMap;
 pub use program::{Program, RunOutcome, RunningCall, SuspendError, Suspended, Suspender};
 pub use providers::{

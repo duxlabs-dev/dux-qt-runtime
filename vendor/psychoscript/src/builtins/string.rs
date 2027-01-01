@@ -1534,6 +1534,9 @@ fn s_concat(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
         let mut out = vm.text(s).to_owned();
         for i in 0..args.len() {
             let t = arg_str(vm, "concat", &args, i)?;
+            if vm.joins_too_long(None, out.len() + vm.text(t).len()) {
+                return Err(vm.range_error("Invalid string length"));
+            }
             out.push_str(vm.text(t));
         }
         Ok(vm.string_val(out))

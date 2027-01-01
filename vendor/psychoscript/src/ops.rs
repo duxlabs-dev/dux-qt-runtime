@@ -15,6 +15,9 @@ fn refused(sloppy: bool, error: impl FnOnce() -> Value) -> Result<(), Value> {
 }
 
 pub const MAX_STRING_LEN: usize = 1 << 24;
+/// The same for `+`, templates and `concat` in a live session, whose host hands over longer texts than a program may
+/// make: a clipboard's picture of 50 MB is 67 MB of base64, and becomes a `data:` URL by these.
+pub const MAX_JOINED_LEN: usize = 1 << 27;
 const UNAWAITED: &str =
     "This value is an un-awaited Promise; await it first - e.g. `const result = await load(...)`.";
 /// [`Limits::max_array_length`](crate::Limits::max_array_length)'s default.
@@ -3249,8 +3252,22 @@ impl Vm {
         self.atoms.concat_num(s, n, num_first).map(Value::Str)
     }
 
+    /// Whether `+`, a template or `concat` may not make a text of this length, which starts with `first`. The collector
+    /// counts one that only a live session may make.
+    #[inline(always)]
+    pub(crate) fn joins_too_long(&mut self, first: Option<StrId>, len: usize) -> bool {
+        if len <= MAX_STRING_LEN {
+            return false;
+        }
+        let refused = self.live.is_none() || len > MAX_JOINED_LEN;
+        if !refused {
+            self.gc_long_text(first, len);
+        }
+        refused
+    }
+
     fn concat(&mut self, x: &str, y: &str) -> Res {
-        if x.len() + y.len() > MAX_STRING_LEN {
+        if self.joins_too_long(None, x.len() + y.len()) {
             return Err(self.range_error("Invalid string length"));
         }
         let mut s = String::with_capacity(x.len() + y.len());
@@ -3263,7 +3280,7 @@ impl Vm {
     }
 
     fn concat_ids(&mut self, x: StrId, y: StrId) -> Res {
-        if self.atoms.get(x).len() + self.atoms.get(y).len() > MAX_STRING_LEN {
+        if self.joins_too_long(Some(x), self.atoms.get(x).len() + self.atoms.get(y).len()) {
             return Err(self.range_error("Invalid string length"));
         }
         let v = self.concat_strs_checked(&[x, y]);

@@ -14,6 +14,12 @@ Changes in this copy are listed here.
 ## Strings
 
 - String.fromCodePoint accepts surrogate code points, including unpaired ones.
+- In a live session `+`, templates and `concat` make texts of up to 128 MiB (`MAX_JOINED_LEN`), as the host hands over
+  longer ones than a program may make. `concat` had no limit, and has that of 16 MiB elsewhere. `replace` and
+  `replaceAll` of a text have none.
+- The collector counts the bytes of the texts longer than 16 MiB that these make (`Vm::gc_long_text`), not only their
+  slots. A cycle starts after 64 MiB of them in a call that may collect, and after 4 MiB between two entries, or more
+  if the last cycle left many.
 
 ## Local dates
 

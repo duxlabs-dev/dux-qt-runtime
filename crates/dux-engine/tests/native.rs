@@ -1719,6 +1719,36 @@ fn a_url_reads_decoded_and_keeps_what_it_is() {
     }
 }
 
+/// The clipboard keeps pictures of up to 50 MB. A text that is added to itself still has to end.
+#[test]
+fn a_url_holds_the_base64_of_a_large_picture() {
+    let unit = compile(
+        URL,
+        r#"import QtQml
+        QtObject {
+            function length() {
+                return (() => {
+                    const data = "x".repeat(6 << 20)
+                    let s = data + data
+                    s += data
+                    return ("data:image/png;base64," + s).length + `${data}${s}`.length + data.concat(s).length
+                })()
+            }
+            function endless() {
+                return (() => { let s = "x"; try { while (true) s += s } catch (e) { return e.toString() } })()
+            }
+        }"#,
+    )
+    .unwrap();
+    let e = engine(unit, true);
+    let o = e.create(URL).unwrap();
+    let call = |name| e.invoke(&o, name, &[]).unwrap().unwrap().text();
+    assert_eq!(&*call("length"), (22 + 11 * (6 << 20)).to_string());
+    assert_eq!(&*call("endless"), "RangeError: Invalid string length");
+    o.destroy();
+    e.shut_down();
+}
+
 #[test]
 fn linked_reads_keep_their_instance_and_follow_branches() {
     let unit = compile(

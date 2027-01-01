@@ -89,6 +89,8 @@ const HOST_ROOM: usize = 32 * 1024;
 const IDLE_MAX: usize = 256 * 1024;
 /// Allocations between steps.
 const STEP: usize = 256;
+/// So many bytes of joined texts longer than `MAX_STRING_LEN` start a cycle while the program runs, at the least.
+const LONG_TEXTS: usize = 64 << 20;
 /// Work units per allocation: enough to finish a cycle before the heap grows by about half. A unit is about what
 /// tracing one slot costs, a nanosecond or so.
 const MUL: usize = 128;
@@ -1494,6 +1496,9 @@ pub struct Gc {
     live: usize,
     /// Allocations not yet paid for with collector work.
     debt: usize,
+    /// Bytes of joined texts longer than `MAX_STRING_LEN`: made since the last cycle began, and left by it.
+    long_bytes: usize,
+    long_live: usize,
     /// A step is due at the next safe point.
     requested: bool,
     /// The collector set `suspend_wanted` to reach a safe point; nobody else wants the run to stop.
@@ -1663,6 +1668,8 @@ impl Gc {
             trigger: first_limit(),
             live: 0,
             debt: 0,
+            long_bytes: 0,
+            long_live: 0,
             requested: false,
             owns_suspend: false,
             floating: false,
@@ -2662,7 +2669,7 @@ impl Vm {
             return;
         }
         let used = self.gc_used();
-        if used >= self.gc.trigger {
+        if used >= self.gc.trigger || self.gc.long_bytes >= LONG_TEXTS.max(self.gc.long_live).max(used * 256) {
             self.gc.obj_limit = 0;
             self.gc.cell_limit = 0;
             self.atoms.gc_limit = 0;
@@ -2677,6 +2684,21 @@ impl Vm {
         self.gc.cell_limit = limit(self.cells.len(), !self.gc.cell_free.is_empty());
         let strings_free = !self.atoms.gc.free.is_empty() || !self.atoms.gc.atom_free.is_empty();
         self.atoms.gc_limit = limit(self.atoms.bufs.len(), strings_free);
+    }
+
+    /// Counts a text longer than `MAX_STRING_LEN` that is about to be joined, as its slot says nothing of its size: all
+    /// of it, or what is added to `first`, if that is as long and grows in place.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn gc_long_text(&mut self, first: Option<StrId>, len: usize) {
+        let kept = first.filter(|f| self.atoms.extends(*f, len).is_some()).map_or(0, |f| self.atoms.byte_len(f));
+        let made = if kept > crate::ops::MAX_STRING_LEN { len - kept } else { len };
+        self.gc.long_bytes += made;
+        if self.gc.phase != Phase::Idle {
+            // So the running cycle ends before many more are made.
+            self.gc.debt += (made >> 20) * self.gc_used().max(FLOOR) / 1024;
+        }
+        self.gc_poll();
     }
 
     fn gc_request(&mut self) {
@@ -4000,6 +4022,7 @@ impl Vm {
     /// Whether enough was made since the last cycle for another between two entries.
     fn gc_is_worth_it(&self, used: usize) -> bool {
         used >= self.gc.live + LIVE_EXIT_ROOM.max(self.gc.live / 2) || self.atoms.gc.large_bytes >= 4 << 20
+            || self.gc.long_bytes >= (4 << 20).max(self.gc.long_live / 2).max(used * 32)
     }
 
     /// One step of a cycle that is running or worth it, if `go`. Says whether there is more to do. From the first call
@@ -4281,6 +4304,7 @@ impl Vm {
     fn gc_start(&mut self) {
         // What was allocated while idle reused freed slots; this cycle pays for none of it.
         self.gc.debt = 0;
+        self.gc.long_live += std::mem::take(&mut self.gc.long_bytes);
         self.gc.starting = false;
         self.gc.wanted = false;
         self.gc.floating = !self.stack.is_empty() || !self.frames.is_empty();
@@ -4724,6 +4748,10 @@ impl Vm {
         self.gc.phase = Phase::Idle;
         self.gc.cycles = self.gc.cycles.wrapping_add(1);
         self.gc.shrink_mode = GcShrinkMode::Compute;
+        if self.gc.long_live > 0 {
+            let long = self.atoms.grow.iter().map(String::len).filter(|n| *n > crate::ops::MAX_STRING_LEN);
+            self.gc.long_live = long.sum::<usize>().saturating_sub(self.gc.long_bytes);
+        }
         self.gc.trigger = if stress() {
             0
         } else {
@@ -9151,5 +9179,27 @@ mod tests {
         let key_atom = vm.atoms.lookup(&text).expect("interned property key atom");
         assert_eq!(vm.atoms.text(key_atom), text);
         assert_eq!(vm.atoms.gc.color.get(d), Some(WHITE));
+    }
+
+    /// Each makes ten texts of 18 MiB in one call, in few slots.
+    #[cfg(feature = "compiler")]
+    #[test]
+    fn long_joined_texts_are_collected_inside_a_call() {
+        for body in ["s = big + big", "let t = 'x'; t += big; t += big; s = t.length"] {
+            let rt = crate::Runtime::make();
+            let mut session = rt.live_session("undefined;", &crate::ProgramOptions::new()).unwrap();
+            session.defer_first_gc();
+            let code = format!("const big = 'x'.repeat(9 << 20); let s;
+                return () => {{ for (let i = 0; i < 10; i++) {{ {body} }} }}");
+            session
+                .enter(|c| {
+                    let f = c.eval_module(&code, "long.js").unwrap();
+                    c.collect_in_next_call();
+                    c.call(f, crate::Val::undefined(), &[]).unwrap();
+                })
+                .unwrap();
+            let long = session.vm().atoms.grow.iter().filter(|b| b.len() > crate::ops::MAX_STRING_LEN).count();
+            assert!(long <= 7, "{long} texts are left: {body}");
+        }
     }
 }
