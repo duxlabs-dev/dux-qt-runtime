@@ -104,6 +104,29 @@ fn a_surface_that_nobody_sees_can_be_drawn_for_as_long_as_it_likes() {
 }
 
 #[test]
+fn a_large_round_window_takes_input_where_it_is_round() {
+    let (mut peer, shell) = Peer::with_shell(settings());
+    let window = peer.window(&shell, "round");
+    let region = peer.make(shell.compositor, wl_compositor::REQ_CREATE_REGION_OPCODE, &[]);
+    let radius = 540;
+    for y in 0..radius * 2 {
+        let from_middle = f64::from(y - radius) + 0.5;
+        let half = (f64::from(radius).powi(2) - from_middle.powi(2)).sqrt().round() as i32;
+        peer.send(region, wl_region::REQ_ADD_OPCODE, &[I(radius - half), I(y), I(half * 2), I(1)]);
+        if y % 100 == 0 {
+            peer.sync();
+        }
+    }
+    peer.send(window.surface, wl_surface::REQ_SET_INPUT_REGION_OPCODE, &[U(region)]);
+    peer.draw(&shell, window.surface, 8, 8);
+    assert_eq!(peer.over, None);
+    let input = contents(peer.windows()).last().unwrap().input.clone().unwrap();
+    let rows: i32 = input.iter().map(|area| area.height).sum();
+    assert_eq!(rows, radius * 2);
+    assert!(input.len() > 256, "{}", input.len());
+}
+
+#[test]
 fn a_buffer_outside_of_its_memory_is_refused() {
     use wl_shm::Error;
     let cases = [
@@ -182,6 +205,9 @@ fn a_worker_over_a_limit_is_disconnected() {
             let region = peer.make(shell.compositor, wl_compositor::REQ_CREATE_REGION_OPCODE, &[]);
             for at in 0..=limits::REGION_RECTS as i32 {
                 peer.send(region, wl_region::REQ_ADD_OPCODE, &[I(at * 2), I(at * 2), I(1), I(1)]);
+                if at % 100 == 0 {
+                    peer.sync();
+                }
             }
         }),
         ("too many buffers", &|peer, shell| {

@@ -51,11 +51,13 @@ struct Band {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Region {
     bands: Vec<Band>,
+    /// Of all bands together.
+    spans: usize,
 }
 
 impl Region {
     pub fn is_too_complex(&self) -> bool {
-        self.bands.iter().map(|band| band.spans.len()).sum::<usize>() > limits::REGION_RECTS
+        self.spans > limits::REGION_RECTS
     }
 
     pub fn areas(&self) -> Vec<Area> {
@@ -81,7 +83,12 @@ impl Region {
     fn change(&mut self, area: Area, add: bool) {
         let (top, bottom) = (area.y, area.y + area.height);
         let span = (area.x, area.x + area.width);
-        let mut bands: Vec<Band> = Vec::with_capacity(self.bands.len() + 2);
+        // What is above stays. Most regions come from the top to the bottom, so that is nearly all of it.
+        let mut bands = std::mem::take(&mut self.bands);
+        let above = bands.partition_point(|band| band.to < top);
+        let others = bands.split_off(above);
+        let count = |bands: &[Band]| bands.iter().map(|band| band.spans.len()).sum::<usize>();
+        self.spans -= count(&others);
         let mut push = |from: i32, to: i32, spans: Vec<(i32, i32)>| {
             if from >= to || spans.is_empty() {
                 return;
@@ -94,7 +101,7 @@ impl Region {
         let new = |spans: &[(i32, i32)]| if add { with(spans, span) } else { without(spans, span) };
         // How far down the area is done with.
         let mut done = top;
-        for Band { from, to, spans } in std::mem::take(&mut self.bands) {
+        for Band { from, to, spans } in others {
             if to <= top || from >= bottom {
                 if from >= bottom {
                     push(done, bottom, new(&[]));
@@ -110,6 +117,7 @@ impl Region {
             done = to.min(bottom);
         }
         push(done, bottom, new(&[]));
+        self.spans += count(&bands[above..]);
         self.bands = bands;
     }
 }
@@ -169,6 +177,7 @@ mod tests {
                 }
             }
             assert_eq!(count, points.map(|row| row.map(i32::from)), "after {step} steps");
+            assert_eq!(region.spans, region.areas().len());
         }
     }
 }

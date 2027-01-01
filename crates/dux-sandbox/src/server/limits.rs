@@ -2,7 +2,8 @@
 
 pub const SURFACES: usize = 64;
 pub const REGIONS: usize = 256;
-pub const REGION_RECTS: usize = 256;
+/// A round shape has about one for each row at its top and bottom: this is enough for one as large as a 4K screen.
+pub const REGION_RECTS: usize = 2048;
 pub const FRAME_CALLBACKS: usize = 32;
 pub const BUFFER_AXIS: i32 = 8192;
 pub const BUFFER_PIXELS: i64 = 16 << 20;
