@@ -298,7 +298,8 @@ impl Server {
 
     fn wheel(&mut self, wheel: Wheel) {
         let none = wheel.angle == (0.0, 0.0);
-        let pixels = wheel.pixels.filter(|pixels| *pixels != (0.0, 0.0));
+        // Only fingers have pixels, which are none for less than half of one.
+        let pixels = wheel.pixels;
         let fingers = pixels.is_some() || (none && wheel.ended);
         // Wayland scrolls down and right on positive values, Qt the other way around.
         let angle = (-wheel.angle.0.round() as i32, -wheel.angle.1.round() as i32);

@@ -4,7 +4,7 @@ use rune_wayland::__bindings::all::*;
 
 use super::peer::*;
 use crate::server::{Settings, limits};
-use crate::window::{Input, Key, Screen, WindowEvent, WindowOrder};
+use crate::window::{Input, Key, Screen, Wheel, WindowEvent, WindowOrder};
 
 /// Events in short, with the keys of windows and surfaces left out.
 fn short(events: &[WindowEvent]) -> Vec<String> {
@@ -468,6 +468,30 @@ fn a_worker_has_a_keyboard_before_the_users_is_known() {
     peer.server.as_mut().unwrap().set_keyboard(Some(users)).unwrap();
     peer.sync();
     assert_eq!(told(&mut peer), ("the user's".into(), [30, 200]));
+}
+
+#[test]
+fn slow_fingers_do_not_scroll_as_a_wheel_does() {
+    let (mut peer, shell) = Peer::with_shell(settings());
+    let seat = peer.bind("wl_seat", 9);
+    let pointer = peer.make(seat, wl_seat::REQ_GET_POINTER_OPCODE, &[]);
+    let window = peer.window(&shell, "one");
+    peer.draw(&shell, window.surface, 8, 8);
+    let (_, surface) = keys(&peer.windows());
+    peer.order(WindowOrder::Input { surface, input: Input::PointerEnter(1.0, 1.0) });
+    let mut scrolled = |pixels, angle| {
+        let wheel = Wheel { angle: (0.0, angle), pixels, ended: false };
+        peer.order(WindowOrder::Input { surface, input: Input::Wheel(wheel) });
+        peer.sync();
+        let [source, far, turned] =
+            [wl_pointer::EVT_AXIS_SOURCE_OPCODE, wl_pointer::EVT_AXIS_OPCODE, wl_pointer::EVT_AXIS_VALUE120_OPCODE]
+                .map(|opcode| peer.take(pointer, opcode));
+        (source[0].word(0), far.len(), turned.len())
+    };
+    let [fingers, wheel] = [wl_pointer::AxisSource::Finger, wl_pointer::AxisSource::Wheel].map(u32::from);
+    assert_eq!(scrolled(Some((0.0, 0.0)), -4.0), (fingers, 0, 0));
+    assert_eq!(scrolled(Some((0.0, -1.0)), -4.0), (fingers, 1, 0));
+    assert_eq!(scrolled(None, -120.0), (wheel, 1, 1));
 }
 
 #[test]
