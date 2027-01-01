@@ -11,8 +11,7 @@ use dux_quick::pointer::{Hover, Pointer, Wheel};
 use dux_quick::scene::{self, Input, SceneChange, WeakScene};
 use dux_sandbox::window::WindowOrder;
 use dux_scene::{
-    Affine, Cmd, Color, CursorShape, DisplayList, ImageCmd, KeyEvent, Point, Rect, Sampling, ScrollPhase, Size,
-    TextureSource,
+    Cmd, Color, CursorShape, DisplayList, ImageCmd, KeyEvent, Point, Rect, Sampling, ScrollPhase, Size, TextureSource,
 };
 
 /// What the item shows.
@@ -166,6 +165,9 @@ pub(super) fn bind(o: &Obj, to: Option<(Rc<Session>, Rc<Window>)>) {
     }
     let Some((s, w)) = to.filter(|_| !o.is_ending()) else {
         item.bound.take();
+        if let Some(scene) = scene::of(o) {
+            scene.forget_frames(o)
+        }
         return content_changed(o);
     };
     item.bound.replace(Some(Bound { session: Rc::downgrade(&s), window: w.clone() }));
@@ -281,10 +283,10 @@ fn take_scale(o: &Obj) {
 fn follow_frames(o: &Obj) {
     if let Some(scene) = scene::of(o).filter(|_| bound(o).is_some()) {
         scene.after_frames(o, |o| {
-            let Some(item) = state(o) else { return };
+            let Some(item) = state(o).filter(|_| o.flag(own::MAPPED)) else { return };
             let (now, drawn) = (to_grid(o), item.offset.get());
             let is_off = (now.x - drawn.x).abs() > 0.01 || (now.y - drawn.y).abs() > 0.01;
-            if is_off && o.flag(own::MAPPED) && item.is_drawn.replace(false) {
+            if is_off && item.is_drawn.replace(false) {
                 item::update(o)
             }
         });
@@ -308,20 +310,15 @@ impl Visual for Picture {
         let offset = to_grid(o);
         item.offset.set(offset);
         item.is_drawn.set(true);
-        let (width, height) = (f64::from(shown.size.0), f64::from(shown.size.1));
-        let (map, upright) = turned(shown.transform, width, height);
-        let Affine([a, b, c, d, x, y]) = map;
         let [sx, sy, sw, sh] = shown.source;
-        to.cmds.push(Cmd::Save { transform: Affine([a, b, c, d, x + offset.x, y + offset.y]), opacity: 1. });
         to.cmds.push(Cmd::from(ImageCmd {
             source: TextureSource::External(texture),
             src: Rect { x: sx, y: sy, w: sw, h: sh },
-            dst: Rect { x: 0., y: 0., w: upright.0, h: upright.1 },
+            dst: Rect { x: offset.x, y: offset.y, w: shown.size.0.into(), h: shown.size.1.into() },
             radii: [0.; 4],
             sampling: Sampling::default(),
             tint: Color::WHITE,
         }));
-        to.cmds.push(Cmd::Restore);
     }
     fn contains(&self, o: &Obj, at: Point) -> bool {
         if !item::local_rect(o).reaches(at) {
@@ -334,23 +331,6 @@ impl Visual for Picture {
         let input = w.surface.input.borrow();
         input.as_ref().is_none_or(|areas| areas.iter().any(|a| within(a.x, a.width, x) && within(a.y, a.height, y)))
     }
-}
-
-/// What puts a buffer that the worker drew with this `wl_output.transform` upright in a window of this size, and the size
-/// it is drawn at before that.
-fn turned(transform: u32, width: f64, height: f64) -> (Affine, (f64, f64)) {
-    let (w, h) = (width, height);
-    let map = match transform {
-        1 => [0., 1., -1., 0., w, 0.],
-        2 => [-1., 0., 0., -1., w, h],
-        3 => [0., -1., 1., 0., 0., h],
-        4 => [-1., 0., 0., 1., w, 0.],
-        5 => [0., 1., 1., 0., 0., 0.],
-        6 => [1., 0., 0., -1., 0., h],
-        7 => [0., -1., -1., 0., w, h],
-        _ => [1., 0., 0., 1., 0., 0.],
-    };
-    (Affine(map), if transform % 2 == 1 { (h, w) } else { (w, h) })
 }
 
 /// The pointer's shape over the window, in the numbers of `wp_cursor_shape`, or 0 for none to be seen.

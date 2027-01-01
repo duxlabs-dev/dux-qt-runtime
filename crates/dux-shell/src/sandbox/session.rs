@@ -120,7 +120,6 @@ pub(super) struct Shown {
     pub size: (i32, i32),
     pub buffer: (u32, u32),
     pub source: [f64; 4],
-    pub transform: u32,
 }
 
 impl Surface {
@@ -402,7 +401,10 @@ impl Session {
     fn show(self: &Rc<Self>, o: &Obj, s: &Rc<Surface>, content: Content) {
         let has_picture = content.frame.is_some();
         let is_new = s.picture.borrow().is_none() && has_picture;
-        if is_new && let Some(renderer) = &self.renderer {
+        if is_new {
+            let Some(renderer) = &self.renderer else {
+                return self.order(Order::Refused { reason: "only a Wayland session can show them".into() });
+            };
             let (session, surface) = (Rc::downgrade(self), Rc::downgrade(s));
             s.picture.replace(Some(renderer.surface(Rc::new(move |told| {
                 if let (Some(session), Some(surface)) = (session.upgrade(), surface.upgrade()) {
@@ -428,8 +430,7 @@ impl Session {
         }
         let is_finite = content.source.iter().all(|n| n.is_finite());
         let source = if is_finite { content.source } else { [0., 0., f64::from(buffer.0), f64::from(buffer.1)] };
-        let (size, transform) = (content.size, content.transform);
-        let before = s.shown.replace(Shown { has_picture, size, buffer, source, transform });
+        let before = s.shown.replace(Shown { has_picture, size: content.size, buffer, source });
         let input = s.input.replace(content.input);
         if input != *s.input.borrow() {
             layers::take_region(self, s);

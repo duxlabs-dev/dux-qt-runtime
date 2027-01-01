@@ -124,8 +124,6 @@ pub struct Config {
     pub host_processes: bool,
     /// Empty for all.
     pub host_programs: Vec<String>,
-    /// Of the proxy on the worker's loopback.
-    pub proxy_port: Option<u16>,
     /// The device number of the render node that is there for it.
     pub gpu: Option<u64>,
 }

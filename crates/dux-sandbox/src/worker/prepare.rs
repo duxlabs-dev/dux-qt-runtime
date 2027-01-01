@@ -117,7 +117,6 @@ fn confine(
         entry: entry.to_owned(),
         host_processes: is("hostProcesses"),
         host_programs: texts("hostPrograms"),
-        proxy_port: port,
         gpu: told.get("gpu").and_then(Value::as_u64),
     };
     let scripts = config.host_processes && !config.host_programs.is_empty();

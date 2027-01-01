@@ -903,6 +903,11 @@ impl Scene {
         all.push((item.downgrade(), f));
     }
 
+    /// The end of [`Self::after_frames`].
+    pub fn forget_frames(&self, item: &Obj) {
+        self.0.after_frames.borrow_mut().retain(|(o, _)| !o.is(item));
+    }
+
     fn tell_after_frame(&self) {
         let here = self.downgrade();
         self.engine().later(move || {

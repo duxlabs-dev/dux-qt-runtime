@@ -62,6 +62,7 @@ pub(crate) struct Shell {
     host: RefCell<WeakObj>,
     /// A later turn tells it of the IPC targets.
     targets_wait: Cell<bool>,
+    has_told_targets: Cell<bool>,
 }
 #[derive(Clone)]
 enum Waiting {
@@ -71,7 +72,14 @@ enum Waiting {
 impl Shell {
     pub fn new(line: Box<dyn Line>) -> Self {
         let context = RefCell::new(line.context());
-        Self { line, context, calls: RefCell::default(), host: RefCell::default(), targets_wait: Cell::default() }
+        Self {
+            line,
+            context,
+            calls: RefCell::default(),
+            host: RefCell::default(),
+            targets_wait: Cell::default(),
+            has_told_targets: Cell::default(),
+        }
     }
 }
 fn shell(e: &Engine) -> Option<Rc<Shell>> {
@@ -87,6 +95,10 @@ pub(super) fn register(e: &Engine) {
         if let Some(shell) = shell(e) {
             e.on_poll(listen);
             shell.line.on_notice(e.waker());
+            // The configuration before this one can have had some.
+            if !shell.has_told_targets.get() {
+                targets_changed(e)
+            }
         }
     });
 }
@@ -335,6 +347,7 @@ fn callers(e: &Engine, owner: Option<&Obj>) -> Vec<String> {
 /// The IPC handlers of this process are others now. The shell, if it lets them, answers for them: a worker has no server.
 pub(crate) fn targets_changed(e: &Engine) {
     let Some(shell) = shell(e).filter(|shell| !shell.targets_wait.replace(true)) else { return };
+    shell.has_told_targets.set(true);
     let weak = e.downgrade();
     e.later(move || {
         shell.targets_wait.set(false);

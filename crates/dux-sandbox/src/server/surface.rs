@@ -409,7 +409,6 @@ impl Server {
             commit,
             size,
             source: [0.0, 0.0, width.into(), height.into()],
-            transform: 0,
             input,
             wants_presented: asked || (copied && !surface.seen),
             frame,

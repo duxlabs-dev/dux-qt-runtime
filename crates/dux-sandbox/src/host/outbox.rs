@@ -161,7 +161,6 @@ mod tests {
             frame: Some(Frame { serial: commit, size: (9, 9), format: 0, memory }),
             size: (9, 9),
             source: [0., 0., 9., 9.],
-            transform: 0,
             input: None,
             wants_presented: commit == 1,
         };

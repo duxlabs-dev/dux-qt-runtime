@@ -204,7 +204,6 @@ fn committed(surface: u64, size: (i32, i32), commit: u64) -> WindowEvent {
         frame: Some(frame),
         size,
         source: [0., 0., size.0.into(), size.1.into()],
-        transform: 0,
         input: None,
         wants_presented: true,
     };
@@ -436,16 +435,20 @@ fn a_worker_that_starts_while_another_stops_has_its_own_state() {
     let stage = Stage::new(
         r#"Scope {
             property string pids: ""
+            property string heard: ""
             property bool again: true
+            property var asked: null
             property Sandbox sandbox: Sandbox {
                 entry: "/app/shell.qml"; running: true
                 onProcessIdChanged: pids += processId + " "
+                onRunningChanged: heard += running + " "
+                onRequest: request => { request.hold(); asked = request }
             }
             property SandboxSurface surface: item
             FloatingWindow {
                 SandboxSurface {
                     id: item; name: "main"
-                    onMappedChanged: if (!mapped && again) { again = false; sandbox.running = true }
+                    onMappedChanged: if (!mapped && again) { again = false; heard = asked.pending + " "; sandbox.running = true }
                 }
             }
         }"#,
@@ -453,7 +456,9 @@ fn a_worker_that_starts_while_another_stops_has_its_own_state() {
     set(&stage.surface(), "sandbox", stage.sandbox.clone());
     stage.does([Event::Started { pid: 77 }, Event::Ready]);
     stage.windows(named(1, "main"));
+    stage.does([call(1, "wait")]);
     stage.does([Event::Ended { code: 1, error: "it crashed".into() }]);
+    assert_eq!(stage.text("heard"), "false true ");
     assert_eq!(stage.started.borrow().len(), 2);
     let state = ["running", "ready", "gpuActive", "processId", "error"].map(|n| stage.is(n));
     assert_eq!(state, ["true", "false", "true", "0", ""]);
@@ -465,7 +470,12 @@ fn a_worker_that_starts_while_another_stops_has_its_own_state() {
 fn a_worker_gets_each_context_once() {
     let stage = Stage::new(
         r#"Scope {
-            property Sandbox sandbox: Sandbox { entry: "/app/shell.qml"; running: true }
+            property bool again: false
+            property Sandbox sandbox: Sandbox {
+                entry: "/app/shell.qml"; running: true
+                onContextChanged: if (again) { again = false; running = false; running = true }
+            }
+            function restartOnChange() { again = true; sandbox.context = { n: 3 } }
             function restart() { sandbox.context = { n: 1 }; sandbox.running = false; sandbox.running = true }
             function change() { restart(); sandbox.context = { n: 2 } }
         }"#,
@@ -477,6 +487,9 @@ fn a_worker_gets_each_context_once() {
     stage.run("change");
     stage.turn();
     assert_eq!(contexts(), 1);
+    stage.run("restartOnChange");
+    stage.turn();
+    assert_eq!((stage.started.borrow().last().unwrap().1.context.clone(), contexts()), (json!({ "n": 3 }), 0));
 }
 
 #[test]
@@ -995,4 +1008,8 @@ fn a_worker_lists_its_targets_and_is_called_by_them() {
     set(&handler, "enabled", false);
     worker.hears([]);
     assert_eq!(lists(), [Vec::new()]);
+
+    // One that has none says so: the configuration before it may have had some.
+    let reloaded = Worker::new("Scope {}");
+    assert!(matches!(&reloaded.shell.asked.take()[..], [Request::Targets(none)] if none.is_empty()));
 }

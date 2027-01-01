@@ -114,8 +114,6 @@ pub struct Content {
     pub size: (i32, i32),
     /// The part of the buffer that is shown, in the buffer's pixels: x, y, width, height.
     pub source: [f64; 4],
-    /// `wl_output.transform` of the buffer.
-    pub transform: u32,
     /// `None` if all of it takes input.
     pub input: Option<Arc<[Area]>>,
     /// The worker wants to know when it was shown, with [`Order::Presented`](crate::host::Order::Presented).

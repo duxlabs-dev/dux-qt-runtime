@@ -29,6 +29,8 @@ pub struct Sandbox {
     context: RefCell<Map<String, Json>>,
     pid: Cell<u32>,
     session: RefCell<Option<Rc<Session>>>,
+    /// How often it was started or stopped.
+    turn: Cell<u64>,
     /// The items that look for its windows.
     viewers: RefCell<Vec<WeakObj>>,
     hears: Cell<bool>,
@@ -130,9 +132,12 @@ fn set_context(o: &Obj, sandbox: &Sandbox, value: Value) {
         return;
     }
     sandbox.context.replace(new);
+    // A worker that starts after this has it from its start.
+    let before = session(o);
     o.announce(own::CONTEXT);
-    // Several changes of one turn are one. A worker that starts after this has it from its start.
-    let Some(s) = session(o).filter(|s| !o.is_ending() && !s.context_waits.replace(true)) else { return };
+    let is_same = |s: &Rc<Session>| before.as_ref().is_some_and(|before| Rc::ptr_eq(before, s));
+    // Several changes of one turn are one.
+    let Some(s) = session(o).filter(|s| is_same(s) && !o.is_ending() && !s.context_waits.replace(true)) else { return };
     let s = Rc::downgrade(&s);
     o.engine().later(move || {
         let Some(s) = s.upgrade() else { return };
@@ -213,13 +218,13 @@ fn start(o: &Obj) {
     let s = Session::new(o, id, hub, may_have_layers, o.obj(own::MARK));
     s.input.starts_with(keyboard);
     sandbox.session.replace(Some(s));
+    let turn = next_turn(sandbox);
     hear(o, sandbox);
     let mut changed = Vec::new();
     replace(o, own::GPU_ACTIVE, has_gpu, &mut changed);
     replace(o, own::ERROR, "", &mut changed);
     announce(o, &changed);
-    tell_session(o);
-    announce(o, &[own::RUNNING]);
+    tell_session(o, sandbox, turn);
 }
 
 /// Each of them may start or stop a worker, so all is as it is to be before the first is told, and nothing is set after.
@@ -256,13 +261,24 @@ fn hear(o: &Obj, sandbox: &Sandbox) {
     });
 }
 
-/// The worker is another one now, or gone.
-fn tell_session(o: &Obj) {
+/// The worker is another one from here on, or gone.
+fn next_turn(sandbox: &Sandbox) -> u64 {
+    sandbox.turn.set(sandbox.turn.get() + 1);
+    sandbox.turn.get()
+}
+/// Tells of it, until someone who hears of it starts or stops a worker. That has told of the new one.
+fn tell_session(o: &Obj, sandbox: &Sandbox, turn: u64) {
+    let is_last = || sandbox.turn.get() == turn && !o.is_ending();
     for viewer in viewers(o) {
-        surface::rebind(&viewer)
+        if is_last() {
+            surface::rebind(&viewer)
+        }
     }
-    if !o.is_ending() {
+    if is_last() {
         o.emit(own::SESSION, &[])
+    }
+    if is_last() {
+        o.announce(own::RUNNING)
     }
 }
 
@@ -270,6 +286,7 @@ fn tell_session(o: &Obj) {
 fn stop(o: &Obj, error: &str) {
     let Some(sandbox) = state(o) else { return };
     let Some(s) = sandbox.session.take() else { return };
+    let turn = next_turn(sandbox);
     sandbox.wanted.set(false);
     ipc::remove_remote(o);
     let mut changed = Vec::new();
@@ -282,22 +299,20 @@ fn stop(o: &Obj, error: &str) {
     if !error.is_empty() {
         replace(o, own::ERROR, error, &mut changed);
     }
-    let requests = s.requests.take();
+    let requests: Vec<_> = s.requests.take().iter().filter_map(|(_, request)| there(request)).collect();
+    requests.iter().for_each(|request| request.set_quiet(request::PENDING, false));
 
     // From here on something may start it again.
     s.end(o);
-    for (_, request) in requests {
-        if let Some(request) = there(&request) {
-            request.set(request::PENDING, false);
-            request.destroy_later();
-        }
+    for request in requests.iter().filter(|request| !request.is_ending()) {
+        request.announce(request::PENDING);
+        request.destroy_later();
     }
     if !error.is_empty() && !o.is_ending() {
         o.warn(&format!("Sandboxed worker stopped: {error}"));
     }
-    tell_session(o);
     announce(o, &changed);
-    announce(o, &[own::RUNNING]);
+    tell_session(o, sandbox, turn);
 }
 
 /// Takes what the worker did. It is the one with this number, or nothing of it counts any more.
