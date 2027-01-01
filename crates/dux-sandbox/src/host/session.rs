@@ -40,6 +40,8 @@ const PROXY: u8 = 4;
 const RATE: Rate = Rate { bytes: 16 << 20, messages: 4000 };
 const MAX_LOG_LINE: usize = 2048;
 const MAX_LOG_BYTES_PER_SECOND: usize = 64 << 10;
+/// What is over that isn't logged. With more than this it isn't even read before the second is over.
+const MAX_PRINTED_PER_SECOND: usize = 4 << 20;
 /// What is read at once of what it prints.
 const CHUNK: usize = 16 << 10;
 const MAX_TARGETS: usize = 16;
@@ -188,6 +190,8 @@ pub struct Session {
     process: Option<(Child, Watched<OwnedFd>)>,
     output: Option<Watched<OwnedFd>>,
     lines: Lines,
+    /// When more of its output is read.
+    print_later: Timer,
     channel: Option<Channel>,
     server: Option<Server>,
     proxy: Option<Proxy>,
@@ -229,7 +233,7 @@ impl Session {
         let process = watch(&main, child).map_err(failed)?;
         link.push(Event::Started { pid }, 0);
 
-        let soon = main.timer();
+        let (soon, print_later) = (main.timer(), main.timer());
         let told = channel.send(&config);
         let mut session = Self {
             link: link.clone(),
@@ -237,6 +241,7 @@ impl Session {
             process: Some(process),
             output: Some(output),
             lines: Lines::default(),
+            print_later,
             channel: Some(channel),
             server: Some(server),
             proxy,
@@ -271,6 +276,7 @@ impl Session {
         self.link.push(Event::Ended { code, error }, 0);
         self.calls.clear();
         self.soon.set(None);
+        self.print_later.set(None);
         self.processes.stop_all();
         self.output = None;
         self.channel = None;
@@ -293,8 +299,7 @@ impl Session {
         let held = self.link.is_full();
         if held != self.held {
             self.held = held;
-            let wanted = if held { Interest::NONE } else { Interest::READ };
-            let output = self.output.as_mut().map_or(Ok(()), |output| output.wait_for(wanted));
+            let output = self.wait_for_output();
             let channel = self.channel.as_mut().map_or(Ok(()), |channel| channel.hold(held));
             let server = self.server.as_mut().map_or(Ok(()), |server| server.hold(held));
             if let Err(error) = output.and(channel).and(server) {
@@ -302,6 +307,13 @@ impl Session {
             }
         }
         false
+    }
+
+    fn wait_for_output(&mut self) -> std::io::Result<()> {
+        let Some(output) = &mut self.output else { return Ok(()) };
+        let later = self.lines.until();
+        self.print_later.set(later);
+        output.wait_for(if self.held || later.is_some() { Interest::NONE } else { Interest::READ })
     }
 
     pub fn happened(&mut self, part: u8, key: Key, what: What) {
@@ -323,6 +335,11 @@ impl Session {
                 self.end(-1, reason);
             }
             _ if self.process.as_ref().is_some_and(|(_, ended)| ended.key() == key) => self.ended(),
+            _ if key == self.print_later.key() => {
+                if self.wait_for_output().is_err() {
+                    self.output = None;
+                }
+            }
             _ => drop(self.print()),
         }
     }
@@ -376,6 +393,9 @@ impl Session {
             Ok(count) if count > 0 => {
                 for line in self.lines.add(&bytes[..count]) {
                     self.log(line);
+                }
+                if self.lines.until().is_some() && self.wait_for_output().is_err() {
+                    self.output = None;
                 }
                 return true;
             }
@@ -812,6 +832,12 @@ impl Lines {
         }
         self.rest = rest[from..].to_vec();
         lines
+    }
+
+    /// Until when nothing more is to be read, if it printed far too much.
+    fn until(&self) -> Option<Instant> {
+        let end = self.second? + Duration::from_secs(1);
+        (self.bytes > MAX_PRINTED_PER_SECOND && end > Instant::now()).then_some(end)
     }
 
     fn last(&mut self) -> Option<String> {

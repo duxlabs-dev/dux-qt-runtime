@@ -376,8 +376,8 @@ fn floods() {
 import QtQuick
 import Quickshell.Sandbox
 Timer {
-    interval: 0; running: true; repeat: true
-    onTriggered: { for (let i = 0; i < 50; i++) SandboxHost.send("flood", i) }
+    interval: 1; running: true; repeat: true
+    onTriggered: { for (let i = 0; i < 100; i++) SandboxHost.send("flood", i) }
 }"#,
     );
     // Nobody takes what this one prints, so it has to wait.
