@@ -39,7 +39,14 @@ const PROXY: u8 = 4;
 /// What a worker may send before it is taken to be flooding.
 const RATE: Rate = Rate { bytes: 16 << 20, messages: 4000 };
 const MAX_LOG_LINE: usize = 2048;
-const MAX_LOG_BYTES_PER_SECOND: usize = 64 << 10;
+/// What a worker can have logged at once, and how much of that comes back each second: some 40 MB in a day. The logs are in
+/// memory on most systems, and only end with the shell.
+const LOG_ROOM: usize = 1 << 20;
+const LOG_BACK_PER_SECOND: u64 = 512;
+/// What a line takes besides its text: the time, where it is from, and the work.
+const LOG_LINE: usize = 128;
+/// Once all is used up nothing is logged before this much is back, so that what is left isn't a line here and there.
+const LOG_ENOUGH: usize = 64 << 10;
 /// What is over that isn't logged. With more than this it isn't even read before the second is over.
 const MAX_PRINTED_PER_SECOND: usize = 4 << 20;
 /// What is read at once of what it prints.
@@ -838,22 +845,32 @@ struct Lines {
     rest: Vec<u8>,
     second: Option<Instant>,
     bytes: usize,
+    /// Of the room in the log, as of then.
+    used: usize,
+    then: Option<Instant>,
+    is_full: bool,
 }
 
 impl Lines {
     fn add(&mut self, bytes: &[u8]) -> Vec<String> {
-        let mut lines = Vec::new();
-        let now = Instant::now();
+        self.add_at(bytes, Instant::now())
+    }
+
+    fn add_at(&mut self, bytes: &[u8], now: Instant) -> Vec<String> {
         if self.second.is_none_or(|second| now - second >= Duration::from_secs(1)) {
-            if self.bytes > MAX_LOG_BYTES_PER_SECOND {
-                lines.push("output dropped".into());
-            }
             (self.second, self.bytes) = (Some(now), 0);
         }
         self.bytes += bytes.len();
-        if self.bytes > MAX_LOG_BYTES_PER_SECOND {
-            return lines;
+        let seconds = (now - *self.then.get_or_insert(now)).as_secs();
+        if seconds > 0 {
+            self.then = self.then.map(|then| then + Duration::from_secs(seconds));
+            self.used = self.used.saturating_sub(usize::try_from(seconds * LOG_BACK_PER_SECOND).unwrap_or(usize::MAX));
         }
+        self.is_full &= self.used > LOG_ROOM - LOG_ENOUGH;
+        if self.is_full {
+            return Vec::new();
+        }
+        let mut lines = Vec::new();
         self.rest.extend_from_slice(bytes);
         let rest = std::mem::take(&mut self.rest);
         let mut from = 0;
@@ -865,7 +882,14 @@ impl Lines {
                 None if next.len() >= MAX_LOG_LINE => (MAX_LOG_LINE, MAX_LOG_LINE),
                 None => break,
             };
-            lines.push(printable(&String::from_utf8_lossy(&next[..length])));
+            let line = printable(&String::from_utf8_lossy(&next[..length]));
+            self.used += line.len() + LOG_LINE;
+            if self.used > LOG_ROOM {
+                self.is_full = true;
+                lines.push("output dropped: it prints too much".into());
+                return lines;
+            }
+            lines.push(line);
             from += all;
         }
         self.rest = rest[from..].to_vec();
@@ -1066,8 +1090,18 @@ mod tests {
         assert_eq!(lines.last().unwrap(), "xxxxx");
         let long = [&[b'x'; MAX_LOG_LINE + 5][..], b"\nnext\n"].concat();
         assert_eq!(lines.add(&long), ["x".repeat(MAX_LOG_LINE), "next".into()]);
-        let printed: usize = (0..1000).map(|_| lines.add(&[b'\n'; 1000]).len()).sum();
-        assert!(printed <= MAX_LOG_BYTES_PER_SECOND, "{printed}");
+
+        // Empty lines take room as well, and what was dropped is told once.
+        let start = Instant::now();
+        let after = |seconds| start + Duration::from_secs(seconds);
+        let mut lines = Lines::default();
+        let printed: Vec<_> = (0..100).flat_map(|_| lines.add_at(&[b'\n'; 1000], start)).collect();
+        assert_eq!(printed.len(), LOG_ROOM / LOG_LINE + 1);
+        assert!(printed.last().unwrap().starts_with("output dropped"));
+        assert!(lines.add_at(b"too soon\n", after(60)).is_empty());
+        assert_eq!(lines.add_at(b"later\n", after(200)), ["later"]);
+        let day = (200..86_400).flat_map(|second| lines.add_at(&[b'x'; 4096], after(second)));
+        assert!(day.map(|line| line.len() + LOG_LINE).sum::<usize>() < 50_000_000);
     }
 
     #[test]
