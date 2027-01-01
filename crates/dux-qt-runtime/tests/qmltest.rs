@@ -5,6 +5,7 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{env, fs, thread};
 
 fn comparable(output: &str, dir: &str) -> String {
@@ -84,9 +85,13 @@ fn prints_what_qt_prints() {
     let mut tests: Vec<_> = fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().path()).collect();
     tests.retain(|path| path.extension().is_some_and(|e| e == "txt"));
     assert!(!tests.is_empty());
-    for some in tests.chunks(4) {
-        thread::scope(|s| some.iter().for_each(|test| _ = s.spawn(|| check(test))));
-    }
+    let next = AtomicUsize::new(0);
+    let take = || {
+        while let Some(test) = tests.get(next.fetch_add(1, Ordering::Relaxed)) {
+            check(test);
+        }
+    };
+    thread::scope(|s| (0..4).for_each(|_| _ = s.spawn(take)));
 }
 
 #[test]

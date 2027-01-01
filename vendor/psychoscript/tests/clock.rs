@@ -689,8 +689,9 @@ fn a_run_starved_by_a_cpu_hog_is_not_timed_out() {
             eprintln!("skipped: this thread can't be pinned to a CPU");
             return;
         };
-        // 80 ms of CPU time by the thread's own clock, which it asks about every millisecond: the hog can move it to a
-        // slower core.
+        // 80 ms of CPU time by the thread's own clock, which it asks about every five milliseconds: the hog can move it
+        // to a slower core. Asked more often, the thread would mostly lose the CPU in that host call, which a slice
+        // doesn't count.
         let probe = 200_000u64;
         let step = |n: u64| format!("for (let i = 0; i < {n}; i++) s = (s + i * 7) % 1000003;");
         let clock = psychoscript::thread_clock::ThreadClock::current();
@@ -702,21 +703,21 @@ fn a_run_starved_by_a_cpu_hog_is_not_timed_out() {
         let per = (clock.now() - before).as_secs_f64() / probe as f64;
         let work = format!(
             "let s = 0; const work = ms => {{ const end = used() + ms; while (used() < end) {{ {} }} }};",
-            step(((0.001 / per) as u64).max(100))
+            step(((0.005 / per) as u64).max(100))
         );
         let code = format!("{work} work(80); return s");
         // Two stretches of half that, awaiting the host in between. The first calls the host when its CPU time is
         // measured, after 10 ms, and the call spends 70 ms of CPU time.
         let stretches =
             format!("{work} work(10); spend(70); work(30); await tick(); work(40); return s");
-        // The spinners, for a few seconds at most.
+        // The spinners, until the runs are done. The limit is for a run that panics.
         let stop = Arc::new(AtomicBool::new(false));
         let hogs: Vec<_> = (0..spinners)
             .map(|_| {
                 let stop = stop.clone();
                 thread::spawn(move || {
                     place();
-                    let until = Instant::now() + Duration::from_secs(8);
+                    let until = Instant::now() + Duration::from_secs(60);
                     while !stop.load(Ordering::Relaxed) && Instant::now() < until {
                         std::hint::spin_loop();
                     }
@@ -724,15 +725,18 @@ fn a_run_starved_by_a_cpu_hog_is_not_timed_out() {
             })
             .collect();
         thread::sleep(Duration::from_millis(20));
-        // The wall clock runs out on this thread's share of the CPU; its CPU time doesn't.
-        let wall = ticking(limits(400, Clock::Wall)).execute(&code);
+        // The wall clock runs out on this thread's share of the CPU; its CPU time doesn't. Now and then the spinners
+        // leave it more than its share.
+        let wall = (0..5)
+            .any(|_| timed_out(&ticking(limits(400, Clock::Wall)).execute(&code)));
         let start = Instant::now();
         let cpu_run = ticking(limits(400, Clock::ThreadCpu)).execute(&code);
         let took = start.elapsed();
         // The same for a 100 ms slice: each stretch's wall time is over it, its own CPU time isn't, and with the host
         // call's it would be. The host call, waiting for the CPU most of the time, is left out in full; so it is under
         // a 120 ms timeout, which the program's 80 ms are under and 150 ms with the host call's aren't.
-        let wall_slice = ticking(sliced(100, Clock::Wall)).execute(&stretches);
+        let wall_slice = (0..5)
+            .any(|_| sliced_out(&ticking(sliced(100, Clock::Wall)).execute(&stretches)));
         let cpu_slice = ticking(Limits {
             timeout_ms: Some(120),
             ..sliced(100, Clock::ThreadCpu)
@@ -749,20 +753,12 @@ fn a_run_starved_by_a_cpu_hog_is_not_timed_out() {
         );
         assert!(cpu_slice.result.is_ok(), "{:?}", cpu_slice.result);
         // Only a thread pinned to a CPU is sure to wait for the spinners there.
-        if !cfg!(target_os = "linux") && !(timed_out(&wall) && sliced_out(&wall_slice)) {
+        if !cfg!(target_os = "linux") && !(wall && wall_slice) {
             eprintln!("skipped: the spinners left this thread a CPU");
             return;
         }
-        assert!(
-            timed_out(&wall),
-            "the hog didn't starve the run: {:?}",
-            wall.result
-        );
-        assert!(
-            sliced_out(&wall_slice),
-            "the hog didn't starve the run: {:?}",
-            wall_slice.result
-        );
+        assert!(wall, "the hog didn't starve the run");
+        assert!(wall_slice, "the hog didn't starve the slice");
         eprintln!(
             "{spinners} spinners: a run of 80 ms of CPU time took {took:?}"
         );

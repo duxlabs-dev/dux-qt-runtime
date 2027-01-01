@@ -19,7 +19,7 @@ use super::{DirectoryScores, ScanDirs};
 /// Directories that link to each other are reachable by a factorial number of paths.
 const MAX_WALKS_PER_LINK_TARGET: u32 = 32;
 /// A directory that changed so shortly before it was read may change again without its time telling.
-const CERTAIN: Duration = Duration::from_secs(2);
+pub(super) const CERTAIN: Duration = Duration::from_millis(if cfg!(test) { 50 } else { 2000 });
 /// Images of a system can give all files the same time, near 1970, and a later image the same again.
 const FIRST_TIME: Duration = Duration::from_secs(24 * 60 * 60);
 /// So many files are asked for one by one in a directory that is not part of the walk before all of it is read.

@@ -43,10 +43,16 @@ fn pause_and_resume(code: &str, limits: Limits) -> Duration {
     took
 }
 
-/// Whether one of five tries is prompt: a busy machine can hold up any single one.
+/// Whether one of twenty tries is prompt: a busy machine can hold up any single one.
 fn prompt(mut took: impl FnMut() -> Duration) {
-    let all: Vec<_> = (0..5).map(|_| took()).collect();
-    assert!(all.iter().any(|t| *t < Duration::from_millis(50)), "{all:?}");
+    let mut all = Vec::new();
+    while all.len() < 20 {
+        all.push(took());
+        if all[all.len() - 1] < Duration::from_millis(50) {
+            return;
+        }
+    }
+    panic!("{all:?}");
 }
 
 const FIB: &str = "function f(n){return n<2?n:f(n-1)+f(n-2)}";

@@ -1,0 +1,82 @@
+name: Memory
+
+on:
+  push:
+    branches: [master, rust-beta]
+    paths: [.github/workflows/memory.yml, Cargo.lock, crates/**, vendor/psychoscript/**, xtask/src/**]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  CARGO_UNSTABLE_GIT: shallow-deps
+  RUSTUP_MAX_RETRIES: 10
+
+jobs:
+  # Undefined behaviour in our own code. It can't call C.
+  miri:
+    strategy:
+      fail-fast: false
+      matrix:
+        # All the tests would take hours, so each run does the next part of them.
+        include:
+          - { name: qml, packages: -p dux-scene -p dux-qml -p dux-qsb, parts: 4 }
+          - { name: engine, packages: -p dux-quick -p dux-engine, parts: 20 }
+          - { name: psychoscript, packages: -p psychoscript, parts: 40 }
+    name: Miri (${{ matrix.name }})
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    env:
+      # The engine's names stay for good, which Miri would call a leak.
+      MIRIFLAGS: -Zmiri-disable-isolation -Zmiri-tree-borrows -Zmiri-ignore-leaks -Zmiri-deterministic-floats
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          nightly=$(sed -n 's/^pub const NIGHTLY.*"\(.*\)";/\1/p' xtask/src/tools.rs)
+          echo "RUSTUP_TOOLCHAIN=$nightly" >> "$GITHUB_ENV"
+          rustup toolchain install "$nightly" --profile minimal -c miri -c rust-src
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - name: Build
+        run: cargo miri nextest run --locked --no-run ${{ matrix.packages }}
+      - name: Test
+        run: |
+          part=$((GITHUB_RUN_NUMBER % ${{ matrix.parts }} + 1))
+          cargo miri nextest run --locked --profile miri-part --status-level all --final-status-level slow \
+            --partition "hash:$part/${{ matrix.parts }}" ${{ matrix.packages }}
+
+  # Memory errors, also where we call C and C calls us.
+  address:
+    name: AddressSanitizer
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Programs the tests use
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qqy --no-install-recommends \
+            dbus-daemon fonts-dejavu-core libfontconfig1 libpam0g libwayland-client0 libxkbcommon0 mesa-vulkan-drivers pipewire pipewire-bin
+      - name: Install Rust
+        run: |
+          nightly=$(sed -n 's/^pub const NIGHTLY.*"\(.*\)";/\1/p' xtask/src/tools.rs)
+          rustup toolchain install
+          rustup toolchain install "$nightly" --profile minimal -c miri -c rust-src -c llvm-tools
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: cargo xtask sanitize address

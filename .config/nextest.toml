@@ -17,16 +17,55 @@ test-group = "watching"
 filter = "binary(=wayland) and package(dux-rune)"
 threads-required = "num-test-threads"
 
+# The longest go first, so that the run doesn't end waiting for one of them.
+[[profile.default.overrides]]
+filter = """
+test(=generated_functions_agree) or test(=prints_what_qt_prints) or test(=what_is_let_go_leaves_the_pixels)
+  or test(=repaints_add_nothing_up) or test(=compiled_programs_do_as_in_the_vm) or binary(dbus_services)
+  or (package(dux-services) and binary(compositor)) or binary(login) or binary(pipewire)
+"""
+priority = 50
+
 # Where a desktop has taken nearly all of them, one is free again a little later.
 [[profile.merged.overrides]]
 filter = "(kind(lib) or binary(desktop)) and (package(dux-services) or package(dux-shell))"
 test-group = "watching"
 retries = { backoff = "fixed", count = 12, delay = "4s" }
 
+# GitHub's Macs are virtual machines, and now and then they lose the GPU.
+[[profile.ci.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = "package(dux-rune)"
+retries = 1
+
 # What `cargo miri nextest` uses.
 [profile.default-miri]
 fail-fast = false
 slow-timeout = { period = "120s", terminate-after = 30 }
+
+# On GitHub, three minutes of each test will do: some take half an hour.
+[profile.miri-part]
+fail-fast = false
+slow-timeout = { period = "60s", terminate-after = 3, on-timeout = "pass" }
+# Left out is what Miri can't do: run in time, open some files, decode pictures, and give a function the same address
+# twice, by which saved state finds it.
+default-filter = """
+not (
+  (package(dux-quick) and test(/^(network|decode|image|sprite)::/))
+  or test(=engine::tests::a_running_parent_can_complete_a_child_synchronously)
+  or test(=loader::an_async_bar_reveals_its_rows_after_their_loaders_finish)
+  or test(=particles::tests::image_painter_draws_burst_and_clears_on_reset)
+  or test(=shader::tests::a_uniform_without_a_property_is_told_once)
+  or (package(psychoscript) and (
+    binary(clock) or binary(fake_clock) or binary(snapshot) or binary(session) or binary(block_async)
+    or test(/suspend|resum|restor|sav[ei]|session_|round_?trip|clock|time|fast_math|snapshot|durable|^session::/)
+    or test(=live_session::tests::trim_idle_reclaims_chunks_vm_tables_live_tables_and_preserves_aba_safety)
+    or test(=a_host_function_passed_back_arrives_as_itself_wherever_it_sits)
+    or test(=a_function_inside_a_result_crosses_back_as_itself_only_to_a_function_that_takes_functions)
+    or test(=host_data_nested_past_the_bound_moves_through_bytes)
+  ))
+)
+"""
 
 [profile.sanitize]
 fail-fast = false

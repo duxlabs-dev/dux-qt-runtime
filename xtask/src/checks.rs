@@ -16,7 +16,9 @@ const FUZZ_TARGETS: [&str; 6] = ["qml", "unit_bytes", "native", "qsb", "js", "si
 const PURE: [(&[&str], &str); 3] =
     [(&["dux-scene", "dux-qml", "dux-qsb"], "1/1"), (&["dux-quick", "dux-engine"], "1/8"), (&["psychoscript"], "1/40")];
 /// psychoscript apart, as in [`check`].
-const SANITIZED: [&[&str]; 2] = [&["dux-services", "dux-qml", "dux-engine", "dux-quick"], &["psychoscript"]];
+const SANITIZED: [&[&str]; 3] = [&["dux-services"], &["dux-qml", "dux-engine", "dux-quick"], &["psychoscript"]];
+/// The C ABI.
+const FFI: &[&str] = &["dux-qt-runtime"];
 /// psychoscript measures its stack by the addresses of locals, which AddressSanitizer would move to the heap.
 const ASAN_STACK: &str = "detect_stack_use_after_return=0";
 
@@ -252,16 +254,14 @@ pub fn miri(model: Option<&str>) -> Result {
 }
 
 fn miri_model(model: &str) -> Result {
-    // The tests read files and clocks.
-    let flags = match model {
-        "tree" => "-Zmiri-disable-isolation -Zmiri-tree-borrows",
-        _ => "-Zmiri-disable-isolation",
-    };
+    // The tests read files and clocks. The engine's names stay for good.
+    let tree = if model == "tree" { " -Zmiri-tree-borrows" } else { "" };
+    let flags = format!("-Zmiri-disable-isolation -Zmiri-ignore-leaks -Zmiri-deterministic-floats{tree}");
     let slice = std::env::var("DUX_MIRI_SLICE").ok();
     let run = |(packages, part): (&[&str], &str)| {
         let part = slice.as_deref().filter(|_| part != "1/1").unwrap_or(part);
         let mut command = nightly("miri", ["miri", "nextest", "run", "--test-threads", &jobs()?.to_string()])?;
-        command.env("MIRIFLAGS", flags).args(["--partition", &format!("hash:{part}")]);
+        command.env("MIRIFLAGS", &flags).args(["--partition", &format!("hash:{part}")]);
         for package in packages {
             command.args(["--package", package]);
         }
@@ -281,7 +281,8 @@ pub fn sanitize(sanitizer: Option<&str>) -> Result {
 }
 
 fn sanitize_with(sanitizer: &str) -> Result {
-    every(SANITIZED.iter().map(|packages| sanitize_packages(sanitizer, packages)).collect())
+    let ffi = (sanitizer == "address").then_some(FFI);
+    every(SANITIZED.into_iter().chain(ffi).map(|packages| sanitize_packages(sanitizer, packages)).collect())
 }
 
 fn sanitize_packages(sanitizer: &str, packages: &[&str]) -> Result {
@@ -290,12 +291,14 @@ fn sanitize_packages(sanitizer: &str, packages: &[&str]) -> Result {
     // The standard library too: ThreadSanitizer would miss what it synchronizes.
     let arguments =
         ["nextest", "run", "--profile", "sanitize", "-Zbuild-std", "--target", &target, "--test-threads", &jobs];
+    // The engine's names stay for good, also those of threads that have ended.
+    let leaks = cfg!(target_os = "linux") && matches!(packages, ["dux-services" | "psychoscript"]);
     let mut command = nightly(sanitizer, arguments)?;
     command
         .env("RUSTFLAGS", format!("-Zsanitizer={sanitizer}"))
         // Without it the instrumented frames are too large for psychoscript's stack budget.
         .env("CARGO_PROFILE_DEV_OPT_LEVEL", "1")
-        .env("ASAN_OPTIONS", format!("{ASAN_STACK}:detect_leaks={}", u8::from(cfg!(target_os = "linux"))))
+        .env("ASAN_OPTIONS", format!("{ASAN_STACK}:detect_leaks={}", u8::from(leaks)))
         .env("TSAN_OPTIONS", "halt_on_error=1");
     if sanitizer == "thread" {
         // It delivers signals itself, and the crash handler under test needs them as they come.
