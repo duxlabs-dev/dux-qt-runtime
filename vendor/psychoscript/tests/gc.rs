@@ -2,7 +2,7 @@
 
 #![cfg(feature = "compiler")]
 
-use psychoscript::Runtime;
+use psychoscript::{ProgramOptions, Runtime};
 
 /// A closure only the heap holds swaps the value out of its cell while a cycle marks, so the cell no longer refers to
 /// it when the collector gets there: the value it returned must survive anyway. Cycles overlap the swap reliably only
@@ -31,6 +31,27 @@ fn a_value_swapped_out_of_a_cell_survives_the_cycle() {
     "#;
     let outcome = Runtime::make().execute(code);
     assert_eq!(outcome.json().unwrap(), serde_json::json!(0));
+}
+
+/// A symbol that nothing but a closure holds keeps its text, and no later symbol is equal to it.
+#[test]
+fn a_symbol_only_a_closure_holds_survives() {
+    let mut session = Runtime::make()
+        .live_session(
+            r#"(() => {
+              const key = Symbol("private")
+              globalThis.text = () => key.description
+              globalThis.taken = () => Array.from({ length: 1000 }, (_, i) => Symbol("later" + i)).includes(key)
+            })()"#,
+            &ProgramOptions::new(),
+        )
+        .unwrap();
+    session.collect_garbage();
+    let outcome = session.eval_module("return [taken(), text()]", "after.js");
+    assert_eq!(
+        outcome.json().unwrap(),
+        serde_json::json!([false, "private"])
+    );
 }
 
 /// Map keys and property names made and dropped all the time: their atoms are freed and their ids reused, so the

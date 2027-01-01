@@ -2285,6 +2285,7 @@ impl Marker<'_> {
                         #[cfg(feature = "labels")]
                         Value::Lbl(id) => self.mark(Ref::Obj(id)),
                         Value::Str(s) => self.mark_str(s),
+                        Value::Sym(a) => self.mark(Ref::Atom(a)),
                         _ => {}
                     }
                 }

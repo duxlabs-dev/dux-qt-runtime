@@ -151,7 +151,8 @@ Changes in this copy are listed here.
   reads it (`ProtoMeta::new_target`). Arrows read it through a cell of the function around them.
 - A template string converts its values as `+` does, as in Qt 6.12.1: `valueOf` before `toString`, and a symbol throws.
 - Added unique and registered symbols, well-known keys, symbol-aware enumeration, JSON filtering
-  and collector tracing. Private class elements use hidden lexical keys with brand checks.
+  and collector tracing, also of a symbol that only a closure's cell holds. Private class elements use hidden lexical
+  keys with brand checks.
   A function keyed by a symbol is named `[x]` after the symbol's text, and has no name where that is empty, as in Qt.
   Static blocks run in field initialization order. Added object literal prototype syntax,
   legacy getter and setter methods, prototype mutation and indexed property descriptors.
