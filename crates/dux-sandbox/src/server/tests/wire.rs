@@ -46,11 +46,10 @@ fn files_that_no_request_takes_pile_up_to_a_limit() {
 
 #[test]
 fn what_is_no_message_ends_the_worker() {
-    let far = u32::MAX - 3;
-    let text =
-        |length: u32, bytes: [u8; 4]| [message(2, 0, &[U(1), U(length)]), bytes.to_vec(), message(0, 0, &[])].concat();
+    // A text of that length, of which only four bytes are there, and no end.
+    let text = |length: u32| message(2, 0, &[U(1), U(length), U(u32::from_ne_bytes(*b"wl_s")), U(1), U(4)]);
     let sized = |size: u32| [1, size << 16, 3].iter().flat_map(|word: &u32| word.to_ne_bytes()).collect();
-    let cases: [(Vec<u8>, &str); 14] = [
+    let cases: [(Vec<u8>, &str); 16] = [
         (sized(4), "no size"),
         (sized(13), "no size"),
         (sized(4100), "no size"),
@@ -60,7 +59,9 @@ fn what_is_no_message_ends_the_worker() {
         (message(77, 0, &[]), "isn't there"),
         (message(objects::SERVER, 0, &[]), "isn't there"),
         (message(0, 0, &[]), "isn't there"),
-        (text(far, *b"wl_s"), "no size"),
+        (text(u32::MAX - 3), "not the arguments"),
+        (text(u32::MAX), "not the arguments"),
+        (text(4), "not the arguments"),
         (message(2, 0, &[U(1), S("wl_compositor"), U(7), U(4)]), "not a version"),
         (message(2, 0, &[U(1), S("wl_compositor"), U(0), U(4)]), "not a version"),
         (message(2, 0, &[U(1), S("wl_shm"), U(1), U(4)]), "not something that is offered"),
@@ -147,6 +148,6 @@ fn a_held_worker_waits_and_one_that_hangs_up_is_gone_without_an_error() {
 
     peer.server.as_mut().unwrap().hold(true).unwrap();
     peer.socket = None;
-    peer.step();
+    peer.until(|_| false);
     assert_eq!(peer.over.as_deref(), Some(""));
 }
