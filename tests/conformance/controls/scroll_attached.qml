@@ -8,6 +8,15 @@ Window {
         id: area; width: 100; height: 80; contentWidth: 100; contentHeight: 320
         ScrollBar.vertical: ScrollBar { id: bar }
     }
+    // It begins where it was put, and its bar goes on with another view.
+    ScrollView {
+        id: scrolled; x: 100; width: 100; height: 100
+        Flickable { contentWidth: 100; contentHeight: 200; contentY: 50 }
+    }
+    Flickable { id: other; contentWidth: 100; contentHeight: 400 }
+    // The view that it made for its content gives way to one that was scrolled before.
+    ScrollView { id: made; x: 200; width: 100; height: 100; Item { implicitHeight: 300 } }
+    Flickable { id: sized; contentWidth: 100; contentHeight: 400; contentY: 50 }
     Timer {
         interval: 65; running: true
         onTriggered: {
@@ -16,6 +25,16 @@ Window {
             console.log(bar.position)
             bar.position = 0.5
             console.log(area.contentY)
+            const own = scrolled.ScrollBar.vertical
+            console.log(scrolled.contentItem.contentY, own.size, own.position)
+            scrolled.contentItem = other
+            other.contentY = 100
+            console.log(own.size, own.position)
+            own.position = 0.5
+            console.log(other.contentY)
+            made.contentItem = sized
+            const its = made.ScrollBar.vertical
+            console.log(sized.contentHeight, sized.contentY, its.position, its.size)
             Qt.quit()
         }
     }

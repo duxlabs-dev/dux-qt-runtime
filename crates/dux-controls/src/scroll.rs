@@ -4,10 +4,13 @@ use crate::{
     done, register_types,
     scroll_fade::Fade,
 };
-use dux_engine::{Atom, Engine, Native, Obj, SigId, Slot, Value, class};
+use dux_engine::{Atom, Engine, Native, Obj, SigId, Slot, Value, WeakObj, class};
 use dux_quick::flickable::{self, FLICKABLE, flickable as f};
 use dux_quick::item::{self, item as i};
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 pub fn register(e: &Engine) {
     register_types!(e, &[("ScrollBar", &BAR), ("ScrollIndicator", &INDICATOR), ("ScrollView", &VIEW)])
 }
@@ -326,7 +329,13 @@ impl Attached {
     /// The Flickable that the bars are about.
     fn view(a: &Obj) -> Option<Obj> {
         let o = a.parent()?;
-        if o.is_class(&VIEW) { o.obj(c::CONTENT) } else { Some(o) }.filter(|o| o.is_class(&FLICKABLE))
+        let scrolls = a.is_class(&ATT) && o.is_class(&VIEW);
+        if scrolls { o.obj(c::CONTENT) } else { Some(o) }.filter(|o| o.is_class(&FLICKABLE))
+    }
+
+    /// Whether `b` is still the bar for `view`, which may have been replaced in its ScrollView.
+    fn joins(a: &WeakObj, s: Slot, b: &Obj, view: &Obj) -> bool {
+        a.upgrade().is_some_and(|a| a.obj(s).as_ref() == Some(b) && Self::view(&a).as_ref() == Some(view))
     }
 
     /// Gives a bar the place or the size of what its view shows, once that is complete: reading the bounds before would
@@ -391,12 +400,13 @@ impl Native for Attached {
         // A view leaves a bar that isn't its style's where it is.
         let placed = target.state::<View>().is_none_or(|view| view.styled.get()[usize::from(v)]);
         let Some(target) = Self::view(a) else {
-            if !target.is_class(&VIEW) {
-                let what = if b.is_class(&INDICATOR) { "ScrollIndicator" } else { "ScrollBar" };
-                target.warn(&format!("{what} attached property must be attached to a Flickable or a ScrollView"));
-                if item::is_item(&target) && item::parent_item(&b).is_none() {
-                    item::set_parent_item(&b, Some(&target));
-                }
+            if !a.is_class(&ATT) {
+                target.warn("ScrollIndicator attached property must be attached to a Flickable");
+            } else if !target.is_class(&VIEW) {
+                target.warn("ScrollBar attached property must be attached to a Flickable or a ScrollView");
+            }
+            if !target.is_class(&VIEW) && item::is_item(&target) && item::parent_item(&b).is_none() {
+                item::set_parent_item(&b, Some(&target));
             }
             return;
         };
@@ -411,7 +421,7 @@ impl Native for Attached {
         // A bar of a ScrollView lies along the edge of what it scrolls.
         let lay = move |o: &Obj| {
             if let Some(b) = weak.upgrade()
-                && attached.upgrade().and_then(|a| a.obj(s)).as_ref() == Some(&b)
+                && Self::joins(&attached, s, &b, o)
                 && !in_view
                 && placed
             {
@@ -433,10 +443,10 @@ impl Native for Attached {
             };
             for (name, to) in told {
                 let Some(slot) = area.ty().slot(Atom::new(name)) else { continue };
-                let (weak, attached) = (b.downgrade(), a.downgrade());
+                let (weak, view, attached) = (b.downgrade(), target.downgrade(), a.downgrade());
                 area.on(SigId::changed(slot), move |_, _| {
-                    if let Some(a) = attached.upgrade()
-                        && a.obj(s).is_some_and(|b| weak.is(&b))
+                    if let (Some(a), Some(b), Some(view)) = (attached.upgrade(), weak.upgrade(), view.upgrade())
+                        && Self::joins(&attached, s, &b, &view)
                     {
                         a.state::<Self>().expect("it has its state").follow(&a, s, to);
                     }
@@ -514,7 +524,7 @@ impl Native for Attached {
         let (weak, attached) = (b.downgrade(), a.downgrade());
         target.on(SigId::changed(moving), move |t, _| {
             if let Some(b) = weak.upgrade()
-                && attached.upgrade().and_then(|a| a.obj(s)).as_ref() == Some(&b)
+                && Self::joins(&attached, s, &b, t)
             {
                 b.set(bar::ACTIVE, t.flag(moving) || b.flag(bar::PRESSED) || b.flag(c::HOVERED));
             }
@@ -522,7 +532,7 @@ impl Native for Attached {
         let attached = a.downgrade();
         b.on(SigId::changed(bar::POSITION), move |b, _| {
             if let (Some(t), Some(a)) = (w.upgrade(), attached.upgrade())
-                && a.obj(s).as_ref() == Some(b)
+                && Self::joins(&attached, s, b, &t)
             {
                 let axis = usize::from(v);
                 if a.state::<Self>().is_some_and(|a| a.told[axis].get() != b.num(bar::POSITION)) {
@@ -548,7 +558,10 @@ fn effective_bars(o: &Obj) {
 
 #[derive(Default)]
 struct View {
-    internal: Cell<bool>,
+    /// The Flickable it made, until another one takes its place. Like in Qt, it keeps its size when it comes back.
+    made: RefCell<WeakObj>,
+    /// What it scrolled last.
+    scrolled: RefCell<WeakObj>,
     ready: Cell<bool>,
     /// Which bars are the style's: the horizontal one, and the vertical one.
     styled: Cell<[bool; 2]>,
@@ -564,7 +577,7 @@ pub(crate) fn content_size(o: &Obj) -> Option<(f64, f64)> {
         return None;
     }
     let f = o.obj(c::CONTENT)?;
-    if !view.internal.get() {
+    if !view.made.borrow().is(&f) {
         return Some((f.get_named("contentWidth")?.number(), f.get_named("contentHeight")?.number()));
     }
     let content = viewport_content(&f)?;
@@ -579,19 +592,55 @@ impl View {
         let f = crate::child(o, &FLICKABLE);
         f.set(i::CLIP, true);
         f.set(dux_quick::flickable::flickable::PIXEL_ALIGNED, true);
-        self.internal.set(true);
+        self.made.replace(f.downgrade());
         o.set(c::CONTENT, f.clone());
         f
     }
-    fn update(o: &Obj) {
-        let Some(f) = o.obj(c::CONTENT) else { return };
-        for (s, name) in [(pane::W, "contentWidth"), (pane::H, "contentHeight")] {
-            if let Some(slot) = f.ty().slot(Atom::new(name))
-                && f.binding(slot).is_none()
-                && f.num(slot) != o.num(s)
-            {
-                f.set(slot, o.num(s))
+    /// Makes `f` what the view and its bars are about.
+    fn scroll(&self, o: &Obj, f: &Obj) {
+        flickable::drag_by_touch_only(f);
+        if !self.made.borrow().is(f) {
+            for slot in [f::CONTENT_WIDTH, f::CONTENT_HEIGHT] {
+                let weak = o.downgrade();
+                f.on(SigId::changed(slot), move |f, _| {
+                    if let Some(o) = weak.upgrade().filter(|o| o.obj(c::CONTENT).as_ref() == Some(f)) {
+                        crate::control::refresh(&o)
+                    }
+                });
             }
+        }
+        crate::control::refresh(o);
+        [pane::W, pane::H].into_iter().for_each(|s| Self::update(o, s));
+        let a = o.attached(&ATT);
+        for slot in [attached::Y, attached::X] {
+            // What hears of this can replace it again.
+            if o.obj(c::CONTENT).as_ref() != Some(f) {
+                return;
+            }
+            if a.obj(slot).is_none() {
+                if o.state::<crate::Styled>().is_none() {
+                    continue;
+                }
+                let b = styled_bar(o, slot);
+                item::set_parent_item(&b, Some(f));
+                a.set(slot, b)
+            } else {
+                if self.styled.get()[usize::from(slot == attached::Y)] {
+                    item::set_parent_item(&a.obj(slot).expect("just seen"), Some(f));
+                }
+                a.state::<Attached>().expect("it has its state").changed(&a, slot, &Value::Undefined)
+            }
+        }
+    }
+    /// Gives what it scrolls the size that the view has for it, in one direction.
+    fn update(o: &Obj, s: Slot) {
+        let Some(f) = o.obj(c::CONTENT) else { return };
+        let name = if s == pane::W { "contentWidth" } else { "contentHeight" };
+        if let Some(slot) = f.ty().slot(Atom::new(name))
+            && f.binding(slot).is_none()
+            && f.num(slot) != o.num(s)
+        {
+            f.set(slot, o.num(s))
         }
     }
 }
@@ -619,7 +668,6 @@ impl Native for View {
             o.set(c::CONTENT, f.clone())
         }
         let f = existing.unwrap_or_else(|| self.make_flickable(o));
-        dux_quick::flickable::drag_by_touch_only(&f);
         if let Some(content) = viewport_content(&f) {
             for part in children.to_vec().iter().filter(|p| **p != f && item::is_item(p)) {
                 item::set_parent_item(part, Some(&content));
@@ -636,45 +684,31 @@ impl Native for View {
                 });
             }
         }
-        if !self.internal.get() {
-            for name in ["contentWidth", "contentHeight"] {
-                if let Some(s) = f.ty().slot(Atom::new(name)) {
-                    let weak = o.downgrade();
-                    f.on(SigId::changed(s), move |_, _| {
-                        if let Some(o) = weak.upgrade() {
-                            crate::control::refresh(&o)
-                        }
-                    });
-                }
-            }
-        }
+        self.scrolled.replace(f.downgrade());
         self.ready.set(true);
-        crate::control::refresh(o);
-        Self::update(o);
-        let a = o.attached(&ATT);
-        for slot in [attached::Y, attached::X] {
-            if a.obj(slot).is_none() {
-                if o.state::<crate::Styled>().is_none() {
-                    continue;
-                }
-                let b = styled_bar(o, slot);
-                item::set_parent_item(&b, Some(&f));
-                a.set(slot, b)
-            } else {
-                if self.styled.get()[usize::from(slot == attached::Y)] {
-                    item::set_parent_item(&a.obj(slot).expect("just seen"), Some(&f));
-                }
-                a.state::<Attached>().expect("it has its state").changed(&a, slot, &Value::Undefined)
-            }
-        }
-        if !self.internal.get() || viewport_content(&f).is_some_and(|c| !item::children(&c).is_empty()) {
+        self.scroll(o, &f);
+        if !self.made.borrow().is(&f) || viewport_content(&f).is_some_and(|c| !item::children(&c).is_empty()) {
             effective_bars(o)
         }
     }
     fn changed(&self, o: &Obj, s: Slot, _: &Value) {
         if self.ready.get() && matches!(s, pane::W | pane::H) {
             effective_bars(o);
-            Self::update(o)
+            Self::update(o, s)
+        }
+        if self.ready.get()
+            && s == c::CONTENT
+            && let Some(f) = o.obj(s).filter(|f| f.is_class(&FLICKABLE))
+        {
+            self.made.take();
+            // The bars are in what it scrolled.
+            let last = self.scrolled.replace(f.downgrade()).upgrade();
+            for b in o.attached_if(&ATT).into_iter().flat_map(|a| [a.obj(attached::X), a.obj(attached::Y)]).flatten() {
+                if item::parent_item(&b) == last {
+                    item::set_parent_item(&b, Some(&f));
+                }
+            }
+            self.scroll(o, &f);
         }
     }
 }
