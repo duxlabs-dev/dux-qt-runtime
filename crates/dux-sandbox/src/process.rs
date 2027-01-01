@@ -842,7 +842,8 @@ mod tests {
         if shell.processes.spawn(1, options(&command), ALL).is_err() {
             return eprintln!("left out: there is no bwrap");
         }
-        shell.until(|shell| !shell.output.is_empty() || shell.finished.contains_key(&1));
+        let is_up = |shell: &Shell| shell.output.get(&1).is_some_and(|[output, _]| !output.is_empty());
+        shell.until(|shell| is_up(shell) || shell.finished.contains_key(&1));
         if shell.finished.contains_key(&1) {
             return eprintln!("left out: {}", shell.output[&1][1]);
         }
