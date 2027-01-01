@@ -494,6 +494,11 @@ fn panels_of_a_worker_stand_where_they_may_with_the_shells_mark_on_them() {
     assert_eq!(stage.started.borrow()[0].1.screens[0].name, "DP-1");
     let card = wire::Layer { anchor: 2, margins: [0, 0, 5000, 0], size: (5000, 100), keyboard: 1, ..bar() };
     stage.windows(panel(1, bar()));
+    // Without its size it can't draw. The contents can come into the window before it is on the screen, or after.
+    let sized = || stage.told().iter().any(|o| o.starts_with("Window(LayerSize { window: Key(1), "));
+    assert!(sized());
+    stage.glass()[0].tell(dux_scene::WindowEvent::Shown);
+    assert!(sized());
     stage.windows(panel(2, wire::Layer { exclusive_zone: 5000, ..card.clone() }));
     let glass = stage.glass();
     let layers: Vec<_> = glass.iter().map(|g| g.layer.borrow().clone().unwrap()).collect();
