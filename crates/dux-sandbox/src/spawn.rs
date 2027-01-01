@@ -7,9 +7,12 @@ use std::os::fd::{AsFd, AsRawFd, IntoRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 
-use rustix::io::{FdFlags, fcntl_dupfd_cloexec, fcntl_setfd};
+use rustix::io::{Errno, FdFlags, fcntl_dupfd_cloexec, fcntl_setfd};
 use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg};
-use rustix::process::{Pid, PidfdFlags, Resource, Signal, getrlimit, pidfd_open, pidfd_send_signal, setsid};
+use rustix::process::{
+    Pid, PidfdFlags, Resource, Signal, getpid, getppid, getrlimit, pidfd_open, pidfd_send_signal,
+    set_parent_process_death_signal, setsid,
+};
 
 /// Gives the program these files under the numbers they have here, and no other program that starts meanwhile. They are
 /// closed here with the command.
@@ -22,6 +25,18 @@ pub fn hand_over(command: &mut Command, files: Vec<OwnedFd>) {
     };
     // SAFETY: between fork and exec it makes system calls and nothing else. It allocates nothing and takes no lock.
     unsafe { command.pre_exec(hand_over) };
+}
+
+/// Has the system end the program when the thread that starts it is gone, however the shell ends.
+pub fn end_with_us(command: &mut Command) {
+    let us = getpid();
+    let follow = move || {
+        set_parent_process_death_signal(Some(Signal::KILL))?;
+        // The shell can have been gone by then.
+        if getppid() == Some(us) { Ok(()) } else { Err(Errno::SRCH.into()) }
+    };
+    // SAFETY: between fork and exec it makes system calls and nothing else. It allocates nothing and takes no lock.
+    unsafe { command.pre_exec(follow) };
 }
 
 /// Starts the program as no child of ours and in a session of its own, so it is for the system to take note of its end.
