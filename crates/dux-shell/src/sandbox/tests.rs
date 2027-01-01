@@ -458,8 +458,7 @@ fn a_worker_that_starts_while_another_stops_has_its_own_state() {
     stage.windows(named(1, "main"));
     stage.does([call(1, "wait")]);
     stage.does([Event::Ended { code: 1, error: "it crashed".into() }]);
-    // It runs again before anybody heard that it didn't.
-    assert_eq!(stage.text("heard"), "false ");
+    assert_eq!(stage.text("heard"), "false false true ");
     assert_eq!(stage.started.borrow().len(), 2);
     let state = ["running", "ready", "gpuActive", "processId", "error"].map(|n| stage.is(n));
     assert_eq!(state, ["true", "false", "true", "0", ""]);
@@ -468,16 +467,18 @@ fn a_worker_that_starts_while_another_stops_has_its_own_state() {
 }
 
 #[test]
-fn what_a_restart_leaves_as_it_was_is_not_told() {
+fn another_worker_starts_once_all_have_heard_of_the_end_of_the_last() {
     let stage = Stage::new(
         r#"Scope {
             property string heard: ""
+            property bool watching: false
+            property bool runs: watching && sandbox.running
             property Sandbox sandbox: Sandbox {
                 entry: "/app/shell.qml"; running: true
-                onReadyChanged: { heard += "ready " + ready + " "; if (!ready) running = true }
-                onErrorChanged: heard += "error " + error + " "
-                onGpuActiveChanged: heard += "gpu " + gpuActive + " "
-                onRunningChanged: heard += "running " + running + " "
+                onReadyChanged: if (!ready) { watching = true; running = true }
+                onRunningChanged: heard += running + " "
+                onErrorChanged: heard += "(" + error + ") "
+                onExited: code => heard += code + " "
             }
         }"#,
     );
@@ -485,7 +486,8 @@ fn what_a_restart_leaves_as_it_was_is_not_told() {
     set(&stage.root, "heard", "");
     stage.does([Event::Ended { code: 1, error: "it crashed".into() }]);
     assert_eq!(stage.started.borrow().len(), 2);
-    assert_eq!(stage.text("heard"), "ready false ");
+    assert_eq!(stage.text("heard"), "(it crashed) false 1 () true ");
+    assert_eq!(stage.text("runs"), "true");
 }
 
 #[test]
