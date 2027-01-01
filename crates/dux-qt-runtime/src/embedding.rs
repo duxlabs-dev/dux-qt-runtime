@@ -109,6 +109,14 @@ impl App {
     }
 
     pub fn run_args(self, arguments: &[String]) -> i32 {
+        // This program is started as a worker too, whatever arguments it makes up for its own shell.
+        #[cfg(target_os = "linux")]
+        {
+            let own = crate::own_arguments();
+            if crate::sandboxed::is_meant(&own) {
+                return crate::launch(self, &own);
+            }
+        }
         crate::launch(self, arguments)
     }
 

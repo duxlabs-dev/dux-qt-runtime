@@ -37,13 +37,16 @@ use dux_services::debuginfo::BuildInfo;
 
 /// The CLI and the instrumented build of this crate use the same entry point.
 pub fn main() {
-    let arguments: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
-    std::process::exit(run(&arguments));
+    std::process::exit(run(&own_arguments()));
+}
+
+fn own_arguments() -> Vec<String> {
+    std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect()
 }
 
 /// Does what a command line says, on the main thread. The first argument is the name of the program.
 pub fn run(arguments: &[String]) -> i32 {
-    App::new().run_args(arguments)
+    launch(App::new(), arguments)
 }
 
 /// Says what this machine draws with, for people who are about to use the library.

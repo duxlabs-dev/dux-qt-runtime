@@ -25,7 +25,8 @@ const LONG: Duration = Duration::from_secs(60);
 pub fn main() -> i32 {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).is_some_and(|argument| argument == WORKER_ARGUMENT) {
-        return App::new().run_args(&arguments);
+        // Like a program that only ever runs its own shell.
+        return App::new().run("/nonexistent/shell.qml");
     }
     if arguments.get(1).is_some_and(|argument| argument == PROBE) {
         return calls::probe();
