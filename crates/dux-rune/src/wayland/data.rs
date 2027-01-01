@@ -355,9 +355,9 @@ impl Clipboard for Selection {
     }
 
     fn read(&self, mime: &str, most: usize, within: Duration, done: ClipboardRead) -> Hold {
-        let own = self.own.borrow().as_ref().map(|own| find(own, mime).cloned());
+        let own = self.own.borrow().as_ref().map(|own| find(own, mime).filter(|d| d.len() <= most).cloned());
         if let Some(data) = own {
-            done(data.filter(|d| d.len() <= most));
+            done(data);
             return Box::new(());
         }
         let ask = || {
