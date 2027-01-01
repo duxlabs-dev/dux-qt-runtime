@@ -30,6 +30,7 @@ Changes in this copy are listed here.
 ## Array order
 
 - In live QML sessions, Array.sort with a comparator follows the comparison and partition order observed on Qt 6.12.1.
+- A host's list of values (`HostClass::spreads`) is sorted stably there, as Qt sorts its sequences.
 
 ## Relocation
 

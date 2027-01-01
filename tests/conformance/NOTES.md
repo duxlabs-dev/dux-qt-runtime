@@ -117,6 +117,7 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
 - `Object.create(Qt.size(1, 1))`, `Object.is` and `Object.getOwnPropertyNames` of a value, and `valueOf()` of a colour
   give other objects.
 - `JSON.stringify` of a whole QML object with a circle in it goes round in another order.
+- `sort` of a list of values goes on after its function throws, and doubles entries of a `list<date>`.
 - The key in "Cannot read property" is written by its text there, here an object is `[object Object]`.
 - `-0` written in the source is 0 in some places.
 - In the C locale `localeCompare` gives how far two letters are apart, here too, but only there.

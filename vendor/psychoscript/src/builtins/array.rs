@@ -231,6 +231,26 @@ fn sequence_mutation(vm: &mut Vm, id: Id, args: &[Value], callee: Id) -> Res {
         }
         "sort" => {
             let copy = list_copy(vm, this, callee)?;
+            let f = arg(args, 0);
+            if let Kind::HostObject(o) = vm.heap[id as usize].kind
+                && !matches!(f, Value::Undef)
+                && vm.host_spreads(o)?
+            {
+                // Qt sorts a list of values stably, and asks whether the later of two is below the earlier one.
+                sort_comparator(vm, &f, "Array.sort")?;
+                let copy = arr_id(vm, &copy, callee)?;
+                let (mut all, undefs): (Vec<_>, Vec<_>) = without_holes(items(vm, copy))
+                    .into_iter()
+                    .partition(|v| !matches!(v, Value::Undef));
+                all = merge_sort(vm, all, &mut |vm, a, b| {
+                    let order = vm.call(&f, Value::Undef, &[*b, *a])?;
+                    Ok(vm.number_of(&order)? < 0.0)
+                })?;
+                for (i, v) in all.into_iter().chain(undefs).enumerate() {
+                    write(vm, i, v)?;
+                }
+                return Ok(this);
+            }
             vm.call(&Value::Obj(callee), copy, args)?;
             for i in 0..n {
                 let v = vm.get_elem(&copy, &Value::Num(i as f64))?;
