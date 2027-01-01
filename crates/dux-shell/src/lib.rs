@@ -22,6 +22,7 @@ mod panel;
 mod region;
 mod reload;
 mod retainable;
+mod sandbox;
 mod services;
 #[cfg(target_os = "linux")]
 use services::notifications;
@@ -127,6 +128,7 @@ pub fn register(e: &Engine) {
     geometry::register(e);
     models::register(e);
     services::register(e);
+    sandbox::register(e);
 }
 
 /// Asks for a token for the application that `done` turns to, which lets it take the focus from here.

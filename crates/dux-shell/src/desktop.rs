@@ -1,5 +1,6 @@
 // Ported from dux-qt-runtime (LGPL-3.0-only).
 use super::*;
+use crate::sandbox::worker::{self, Wanted};
 use dux_services::desktop::DesktopEntry;
 use std::sync::{Arc, Weak};
 pub fn register(e: &Engine) {
@@ -40,7 +41,7 @@ class! {
             ACTIONS "actions": Ty::Array, flag::READONLY;
         }
         methods {
-            "execute" => execute;
+            "execute" => launch;
         }
     }
 }
@@ -60,10 +61,25 @@ class! {
         }
     }
 }
+fn launch(o: &Obj, _: &[Value]) -> Result<Value, Error> {
+    // In a sandbox the application is not there to be started, but may be the shell's to start.
+    let by_id = ["gtk-launch".into(), o.get(entry::ID)];
+    if process::relayed(o, &values(o, &o.get(entry::COMMAND))).is_none() && process::relayed(o, &by_id).is_some() {
+        return start(o, &by_id, "");
+    }
+    execute(o, &[])
+}
 fn execute(o: &Obj, _: &[Value]) -> Result<Value, Error> {
     let args = values(o, &o.get_named("command").unwrap());
     let dir = o.get_named("workingDirectory").map(|v| v.text().to_string()).unwrap_or_default();
-    let mut cmd = process::command(o, &args, &dir, false, Value::Undefined)?;
+    start(o, &args, &dir)
+}
+fn start(o: &Obj, args: &[Value], dir: &str) -> Result<Value, Error> {
+    if let Some(command) = process::relayed(o, args) {
+        worker::start_detached(o.engine(), Wanted { command, dir, clear: false, environment: Value::Undefined });
+        return Ok(Value::Undefined);
+    }
+    let mut cmd = process::command(o, args, dir, false, Value::Undefined)?;
     process::detach(&mut cmd);
     process::let_go(cmd);
     Ok(Value::Undefined)
