@@ -74,8 +74,8 @@ pub enum Order {
         function: String,
         arguments: Vec<String>,
     },
-    /// Applies to what the worker lists from then on. `policy` comes back with the lists made by it: those of an older one
-    /// are to be ignored.
+    /// What of the worker's IPC the shell lists. `policy` comes back with the lists made by it: those of an older one are to
+    /// be ignored. If it is allowed, what the worker has listed so far is told again.
     Targets {
         policy: u64,
         allowed: bool,

@@ -45,6 +45,9 @@ const MAX_PRINTED_PER_SECOND: usize = 4 << 20;
 /// What is read at once of what it prints.
 const CHUNK: usize = 16 << 10;
 const MAX_TARGETS: usize = 16;
+/// Some may be reserved.
+const MAX_LISTED: usize = 64;
+const MAX_TARGET_NAME: usize = 64;
 const MAX_FUNCTIONS: usize = 64;
 const MAX_PARAMETERS: usize = 10;
 /// A lost connection usually means that the process is on its way out, and its exit and last output say more than the
@@ -77,6 +80,14 @@ struct Policy {
     targets: bool,
     targets_policy: u64,
     reserved: Vec<String>,
+}
+
+impl Policy {
+    /// Of those a worker has, the ones it may have.
+    fn allow(&self, listed: &[RemoteTarget]) -> Vec<RemoteTarget> {
+        let allowed = listed.iter().filter(|target| !self.reserved.contains(&target.name));
+        allowed.take(MAX_TARGETS).cloned().collect()
+    }
 }
 
 /// Of the wire's messages.
@@ -198,6 +209,8 @@ pub struct Session {
     processes: Processes,
     calls: BTreeMap<u64, Call>,
     last_call: u64,
+    /// The last it has listed, for when the shell changes what it may have.
+    targets: Option<Vec<RemoteTarget>>,
     soon: Timer,
     /// Why it ends when that is over.
     reason: String,
@@ -248,6 +261,7 @@ impl Session {
             processes: Processes::new(scope(PROCESSES)),
             calls: BTreeMap::new(),
             last_call: 0,
+            targets: None,
             soon,
             reason: String::new(),
             error: None,
@@ -506,6 +520,7 @@ impl Session {
             Order::Targets { policy, allowed, reserved } => {
                 (self.policy.targets, self.policy.reserved) = (allowed, reserved);
                 self.policy.targets_policy = policy;
+                self.tell_targets();
             }
             Order::Window(order) => self.with_server(|server, events| server.order(order, events)),
             Order::Presented { surface, commit } => self.with_server(|server, _| server.presented(surface, commit)),
@@ -628,9 +643,9 @@ impl Session {
                 let signal = take("signal").as_i64().and_then(|signal| signal.try_into().ok()).unwrap_or(0);
                 self.program_order(id, &kind, paused, signal);
             }
-            "ipc.targets" if self.policy.targets => {
-                let targets = targets(&take("targets"), &self.policy.reserved);
-                self.link.push(Event::Targets { policy: self.policy.targets_policy, targets }, bytes);
+            "ipc.targets" => {
+                self.targets = Some(targets(&take("targets")));
+                self.tell_targets();
             }
             "hello" if !self.confined => {
                 // The worker sends it before any of its QML runs. A later one changes nothing.
@@ -653,6 +668,14 @@ impl Session {
             }
             _ => {}
         }
+    }
+
+    fn tell_targets(&self) {
+        let Some(listed) = self.targets.as_ref().filter(|_| self.policy.targets) else { return };
+        let targets = self.policy.allow(listed);
+        let functions = targets.iter().flat_map(|target| &target.functions);
+        let bytes = functions.map(|function| (1 + function.arguments.len()) * 2 * MAX_TARGET_NAME).sum();
+        self.link.push(Event::Targets { policy: self.policy.targets_policy, targets }, bytes);
     }
 
     fn find(&self, its: u64) -> Option<u64> {
@@ -763,10 +786,10 @@ fn texts(list: &Value) -> Vec<String> {
 }
 
 /// What a worker says its IPC targets are, kept to names and sizes that are safe to list.
-fn targets(list: &Value, reserved: &[String]) -> Vec<RemoteTarget> {
+fn targets(list: &Value) -> Vec<RemoteTarget> {
     let fits = |name: &str, first: &[u8], others: &[u8]| {
         let is = |byte: u8, more: &[u8]| byte.is_ascii_alphabetic() || more.contains(&byte);
-        name.len() <= 64
+        name.len() <= MAX_TARGET_NAME
             && name.bytes().next().is_some_and(|byte| is(byte, first))
             && name.bytes().all(|byte| is(byte, others) || byte.is_ascii_digit())
     };
@@ -788,10 +811,9 @@ fn targets(list: &Value, reserved: &[String]) -> Vec<RemoteTarget> {
     };
     let target = |value: &Value| {
         let functions = value["functions"].as_array().into_iter().flatten().filter_map(function);
-        let name = name(&value["name"]).filter(|name| !reserved.contains(name))?;
-        Some(RemoteTarget { name, functions: functions.take(MAX_FUNCTIONS).collect() })
+        Some(RemoteTarget { name: name(&value["name"])?, functions: functions.take(MAX_FUNCTIONS).collect() })
     };
-    list.as_array().into_iter().flatten().filter_map(target).take(MAX_TARGETS).collect()
+    list.as_array().into_iter().flatten().filter_map(target).take(MAX_LISTED).collect()
 }
 
 /// What a worker prints, in lines that are not too long, and not too many.
@@ -983,18 +1005,39 @@ mod tests {
                 { "name": "typed", "arguments": ["url: string\nfunction quit()"] },
                 { "name": "many", "arguments": vec!["a: int"; MAX_PARAMETERS + 1] },
             ] },
-            { "name": "lock", "functions": [] },
             { "name": "9", "functions": [] },
             7,
         ]);
-        let listed = targets(&list, &["lock".into()]);
+        let listed = targets(&list);
         let play = RemoteFunction {
             name: "play".into(),
             arguments: vec![("url".into(), "string".into()), ("$at".into(), "int".into())],
         };
         assert_eq!(listed, [RemoteTarget { name: "player".into(), functions: vec![play] }]);
+    }
+
+    #[test]
+    fn what_a_worker_has_listed_is_told_again_when_the_shell_changes_what_it_may_have() {
+        let worker = Played::new();
         let many: Vec<_> = (0..100).map(|number| json!({ "name": format!("t{number}") })).collect();
-        assert_eq!(targets(&json!(many), &[]).len(), MAX_TARGETS);
+        // While it may have none.
+        worker.says(json!({ "t": "ipc.targets", "targets": many }));
+        worker.says(json!({ "t": "message", "name": "listed" }));
+        worker.until(|event| {
+            assert!(!matches!(event, Event::Targets { .. }));
+            matches!(event, Event::Message { .. }).then_some(())
+        });
+        for (policy, reserved) in [(1, "t0"), (2, "t1")] {
+            let reserved = vec![reserved.to_owned()];
+            worker.link.order(Order::Targets { policy, allowed: true, reserved: reserved.clone() });
+            let names = worker.until(|event| match event {
+                Event::Targets { policy: of, targets } if of == policy => {
+                    Some(targets.into_iter().map(|target| target.name).collect::<Vec<_>>())
+                }
+                _ => None,
+            });
+            assert!(names.len() == MAX_TARGETS && !names.contains(&reserved[0]), "{names:?}");
+        }
     }
 
     #[test]
