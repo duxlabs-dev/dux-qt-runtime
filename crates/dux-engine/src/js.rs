@@ -267,6 +267,8 @@ pub struct Boxed {
 
 impl Boxed {
     pub(crate) fn new(value: Value, from: Option<(&Obj, Slot)>) -> Rc<Self> {
+        // A url has no fields: Qt copies it, and a later write to the property doesn't reach the copy.
+        let from = from.filter(|_| !matches!(value, Value::Url(_)));
         Rc::new(Self { value: RefCell::new(value), from: from.map(|(o, s)| (o.downgrade(), s)), of: None })
     }
 
