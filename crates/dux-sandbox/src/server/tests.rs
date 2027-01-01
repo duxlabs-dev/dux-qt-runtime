@@ -2,6 +2,7 @@
 
 mod clipboard;
 mod contents;
+mod dmabuf;
 mod peer;
 mod windows;
 mod wire;

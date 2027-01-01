@@ -9,12 +9,13 @@ use rune_wayland::__bindings::all::{
     wp_viewport, wp_viewporter,
 };
 
+use super::dmabuf::{Fence, WAITING};
 use super::objects::Object;
 use super::region::{Region, around, near};
-use super::shm::{Change, Copies};
+use super::shm::{Change, Contents, Copies};
 use super::xdg::Role;
 use super::{Call, Deadline, Done, Fault, Server, fresh, limits, time};
-use crate::window::{Area, Content, Frame, Key, Memory, WindowEvent};
+use crate::window::{Area, Content, Frame, GpuFrame, Key, Memory, WindowEvent};
 
 /// Copies nobody shows any more are for the next frame, which soon comes of a worker that animates.
 const SPARES_LAST: Duration = Duration::from_secs(1);
@@ -44,6 +45,7 @@ pub struct Surface {
     /// That wait to be answered, by the commit they came with.
     callbacks: VecDeque<(u64, u32)>,
 
+    pub waiting: VecDeque<Waiting>,
     /// What there is to show, which can be older than the last commit.
     state: State,
     picture: Option<Picture>,
@@ -87,15 +89,40 @@ struct State {
     input: Option<Arc<[Area]>>,
 }
 
-struct Picture {
+pub struct Picture {
     serial: u64,
-    /// What changed since the last time it was told. `None` for all.
-    damage: Option<Option<Area>>,
+    memory: PictureMemory,
+}
+
+enum PictureMemory {
+    /// The newest of the copies, with what changed since the last time it was told. `None` for all.
+    Copied(Option<Option<Area>>),
+    Gpu(Arc<GpuFrame>),
+}
+
+impl Picture {
+    pub fn gpu(frame: Arc<GpuFrame>) -> Self {
+        Self { serial: fresh(), memory: PictureMemory::Gpu(frame) }
+    }
+}
+
+/// A commit whose picture the GPU still draws.
+pub struct Waiting {
+    state: State,
+    picture: Picture,
+    pub fences: Vec<Fence>,
 }
 
 impl Surface {
     pub fn has_picture(&self) -> bool {
         self.picture.is_some()
+    }
+
+    /// Shows a commit of the GPU from now on.
+    pub fn finish(&mut self, waiting: Waiting) {
+        self.copies.clear();
+        self.state = waiting.state;
+        self.picture = Some(waiting.picture);
     }
 }
 
@@ -131,6 +158,7 @@ impl Server {
                     destination: None,
                     input: None,
                     callbacks: VecDeque::new(),
+                    waiting: VecDeque::new(),
                     state: State::default(),
                     picture: None,
                     copies: Copies::default(),
@@ -257,22 +285,28 @@ impl Server {
             changed |= surface.input != input;
             surface.input = input;
         }
+        let mut drawing = None;
         if let Some(buffer) = pending.buffer {
             changed = true;
             // One that was destroyed since is none.
-            let buffer = buffer.and_then(|buffer| Some((buffer, self.buffers.get(&buffer)?.picture.clone())));
+            let buffer = buffer.and_then(|buffer| Some((buffer, self.buffers.get(&buffer)?.contents.clone())));
             surface.attached = buffer.is_some();
+            surface.buffer_size = buffer.as_ref().map_or((0, 0), |(_, contents)| contents.size());
             match buffer {
-                Some((buffer, picture)) => {
-                    surface.buffer_size = picture.size;
+                Some((buffer, Contents::Shared(shared))) => {
                     if live {
                         let damage = (!pending.damage_all).then_some(pending.damage);
-                        let change = self.copy(key, &picture, damage)?;
+                        let change = self.copy(key, &shared, damage)?;
                         self.picture_changed(key, change);
                     }
                     // The copy is the shell's, so the worker can have its buffer back right away.
                     self.release(buffer);
                 }
+                Some((buffer, Contents::Gpu(contents))) if live => {
+                    drawing = Some(self.use_gpu_buffer(buffer, &contents)?);
+                }
+                Some((buffer, Contents::Gpu(_))) if !self.uses.is_used(buffer) => self.release(buffer),
+                Some(_) => {}
                 None => self.clear(key),
             }
         }
@@ -281,7 +315,30 @@ impl Server {
         let (width, height) = surface.buffer_size;
         let own = ((width + scale - 1) / scale, (height + scale - 1) / scale);
         let size = if surface.attached { surface.destination.unwrap_or(own) } else { (0, 0) };
-        surface.state = State { commit, size, input: surface.input.clone() };
+        let state = State { commit, size, input: surface.input.clone() };
+        match (drawing, surface.waiting.back_mut()) {
+            (Some((picture, fences)), _) => {
+                let drawn = fences.is_empty();
+                let waiting = Waiting { state, picture, fences };
+                if drawn {
+                    surface.waiting.clear();
+                    surface.finish(waiting);
+                } else {
+                    surface.waiting.push_back(waiting);
+                    if surface.waiting.len() > WAITING {
+                        // Not the oldest, which is done first.
+                        surface.waiting.remove(WAITING - 1);
+                    }
+                    return self.after_commit(key);
+                }
+            }
+            // It is shown with the picture it is for.
+            (None, Some(last)) => {
+                last.state = state;
+                return self.after_commit(key);
+            }
+            (None, None) => surface.state = state,
+        }
         self.after_commit(key)?;
         if changed || requested { self.show(key) } else { Ok(()) }
     }
@@ -291,41 +348,50 @@ impl Server {
         if let Some(surface) = self.surfaces.get_mut(&key) {
             surface.picture = None;
             surface.copies.clear();
+            surface.waiting.clear();
         }
     }
 
     fn picture_changed(&mut self, key: Key, change: Change) {
         let Some(surface) = self.surfaces.get_mut(&key) else { return };
+        // They are older than this one.
+        surface.waiting.clear();
         if let Change::Some(_, damage) = change {
             // Of one that wasn't told yet all is new.
-            let damage = match surface.picture.take().map(|picture| picture.damage) {
-                Some(Some(before)) => damage.map(|area| Some(before.map_or(area, |before| around(before, area)))),
+            let damage = match surface.picture.take().map(|picture| picture.memory) {
+                Some(PictureMemory::Copied(Some(before))) => {
+                    damage.map(|area| Some(before.map_or(area, |before| around(before, area))))
+                }
                 _ => None,
             };
-            surface.picture = Some(Picture { serial: fresh(), damage });
+            surface.picture = Some(Picture { serial: fresh(), memory: PictureMemory::Copied(damage) });
         }
     }
 
     pub(super) fn tell_content(&mut self, key: Key) {
         let Some(surface) = self.surfaces.get_mut(&key) else { return };
-        let frame = surface.picture.as_mut().zip(surface.copies.newest()).map(|(picture, bytes)| Frame {
-            serial: picture.serial,
-            size: (surface.copies.size.0 as u32, surface.copies.size.1 as u32),
-            format: surface.copies.format,
-            memory: Memory::Pixels {
-                bytes,
-                damage: picture.damage.replace(None).map(|area| area.into_iter().collect()),
-            },
+        let frame = surface.picture.as_mut().and_then(|Picture { serial, memory }| {
+            let (size, format, memory) = match memory {
+                PictureMemory::Copied(damage) => {
+                    let (size, bytes) = (surface.copies.size, surface.copies.newest()?);
+                    // Nothing of what was told once comes again.
+                    let damage = damage.replace(None).map(|area| area.into_iter().collect());
+                    ((size.0 as u32, size.1 as u32), surface.copies.format, Memory::Pixels { bytes, damage })
+                }
+                PictureMemory::Gpu(frame) => (frame.buffer.size, frame.buffer.format, Memory::Gpu(frame.clone())),
+            };
+            Some(Frame { serial: *serial, size, format, memory })
         });
         let State { commit, size, input } = surface.state.clone();
         let (width, height) = frame.as_ref().map_or((0, 0), |frame| frame.size);
+        let copied = surface.copies.newest().is_some();
         let content = Content {
             commit,
             size,
             source: [0.0, 0.0, width.into(), height.into()],
             transform: 0,
             input,
-            wants_presented: !surface.callbacks.is_empty() || (frame.is_some() && !surface.seen),
+            wants_presented: !surface.callbacks.is_empty() || (copied && !surface.seen),
             frame,
         };
         self.say(WindowEvent::Content { surface: key, content });

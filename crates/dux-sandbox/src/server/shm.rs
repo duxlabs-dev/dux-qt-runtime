@@ -13,7 +13,7 @@ use rustix::process::{Resource, getrlimit};
 use super::objects::Object;
 use super::region::{around, within};
 use super::{Call, Done, Fault, Server, fresh, limits};
-use crate::window::{Area, Key, Lease, Pixels};
+use crate::window::{Area, GpuBuffer, Key, Lease, Pixels};
 
 /// As DRM has them: the formats of Wayland's shared memory have other numbers for these two.
 pub const ARGB: u32 = u32::from_le_bytes(*b"AR24");
@@ -55,10 +55,24 @@ pub struct Pool {
     size: i32,
 }
 
-#[derive(Clone)]
 pub struct Buffer {
     pub id: u32,
-    pub picture: Shared,
+    pub contents: Contents,
+}
+
+#[derive(Clone)]
+pub enum Contents {
+    Shared(Shared),
+    Gpu(Arc<GpuBuffer>),
+}
+
+impl Contents {
+    pub fn size(&self) -> (i32, i32) {
+        match self {
+            Self::Shared(shared) => shared.size,
+            Self::Gpu(buffer) => (buffer.size.0 as i32, buffer.size.1 as i32),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -196,8 +210,9 @@ fn files_left() -> bool {
 impl Server {
     /// Before another file of a buffer is kept open.
     pub(super) fn take_file(&mut self) -> Done<Lease> {
-        let few = self.files.count() < limits::FEW_BUFFER_FILES as i64;
-        let Some(lease) = self.files.take(1, limits::BUFFER_FILES as i64) else {
+        let gpu = self.gpu_files() as i64;
+        let few = self.files.count() + gpu < limits::FEW_BUFFER_FILES as i64;
+        let Some(lease) = self.files.take(1, limits::BUFFER_FILES as i64 - gpu) else {
             return Err(Fault::Limit("too many buffers"));
         };
         if !few && !files_left() {
@@ -261,10 +276,11 @@ impl Server {
                     return Err(Fault::Limit("buffer size out of range"));
                 }
                 let size = (width, height);
-                let picture = Shared { file: pool.file.clone(), offset: from, stride: line, size, format };
+                let contents =
+                    Contents::Shared(Shared { file: pool.file.clone(), offset: from, stride: line, size, format });
                 let key = Key(fresh());
                 self.create(id, Object::Buffer(key), 1)?;
-                self.buffers.insert(key, Buffer { id, picture });
+                self.buffers.insert(key, Buffer { id, contents });
             }
             _ => {
                 self.pools.remove(&key);

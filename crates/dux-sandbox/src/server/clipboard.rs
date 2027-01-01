@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rune_wayland::__bindings::all::{wl_data_device, wl_data_device_manager, wl_data_offer, wl_data_source};
-use rustix::fs::{FileType, Mode, OFlags, fcntl_setfl, fstat, open};
+use rustix::fs::{Mode, OFlags, fcntl_setfl, open};
 use rustix::io::{Errno, read, write};
-use rustix::pipe::{PipeFlags, pipe_with};
+use rustix::pipe::{PipeFlags, fcntl_getpipe_size, pipe_with};
 
 use super::objects::{Entry, Object};
 use super::{Call, Deadline, Done, Fault, Server, ServerEvent, fresh};
@@ -74,8 +74,9 @@ fn write_some(pipe: &OwnedFd, text: &str, written: &mut usize) -> bool {
 
 /// The pipe a worker sent, opened again: it could make its own one that waits at any time. `None` if it isn't one.
 fn reopen(file: &OwnedFd) -> Option<OwnedFd> {
-    let is_pipe = FileType::from_raw_mode(fstat(file).ok()?.st_mode) == FileType::Fifo;
-    let path = is_pipe.then(|| format!("/proc/self/fd/{}", file.as_raw_fd()))?;
+    // Only a pipe has a size for this, and no other file is asked anything: one on a disk far away could take its time.
+    fcntl_getpipe_size(file).ok()?;
+    let path = format!("/proc/self/fd/{}", file.as_raw_fd());
     open(path, OFlags::WRONLY | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty()).ok()
 }
 

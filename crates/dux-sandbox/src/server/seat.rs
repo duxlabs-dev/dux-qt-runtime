@@ -10,10 +10,9 @@ use std::time::{Duration, Instant};
 use rune_wayland::__bindings::all::{
     wl_keyboard, wl_pointer, wl_seat, wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
 };
-use rustix::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
 
 use super::objects::Object;
-use super::{Call, Done, Server, time};
+use super::{Call, Done, Server, sealed, time};
 use crate::window::{HeldModifiers, Input, Key, Keyboard, Wheel, WindowEvent};
 
 /// How long a press stays something a worker can answer with a popup that takes input.
@@ -66,14 +65,8 @@ fn keymap(text: &Arc<[u8]>) -> Option<Rc<Keymap>> {
     if let Some(last) = LAST.with_borrow(Weak::upgrade).filter(|last| last.text == *text) {
         return Some(last);
     }
-    let file = memfd_create("keymap", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING).ok()?;
     let bytes = [text, [0].as_slice()].concat();
-    let mut left = bytes.as_slice();
-    while !left.is_empty() {
-        let count = rustix::io::write(&file, left).ok().filter(|count| *count > 0)?;
-        left = left.get(count..)?;
-    }
-    fcntl_add_seals(&file, SealFlags::SEAL | SealFlags::SHRINK | SealFlags::GROW | SealFlags::WRITE).ok()?;
+    let file = sealed("keymap", &bytes)?;
     let new = Rc::new(Keymap { text: text.clone(), file: Rc::new(file), size: u32::try_from(bytes.len()).ok()? });
     LAST.set(Rc::downgrade(&new));
     Some(new)

@@ -1,6 +1,8 @@
 //! The Wayland server a worker's windows are on. Each worker has one of its own, on the host's thread.
 
 mod clipboard;
+mod dmabuf;
+mod fence;
 mod layer;
 pub mod limits;
 mod objects;
@@ -17,14 +19,16 @@ mod xdg;
 use std::collections::BTreeMap;
 use std::io;
 use std::os::fd::OwnedFd;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use rune_wayland::__bindings::ArgType;
 use rune_wayland::__bindings::all::{wl_callback, wl_display, wl_fixes, wl_registry};
+use rustix::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
 
 use self::clipboard::{Clipboard, Source};
+use self::dmabuf::{Formats, Params, Uses};
 use self::layer::LayerWindow;
 use self::objects::{Entry, Object, Objects};
 use self::output::Output;
@@ -34,7 +38,7 @@ use self::surface::Surface;
 use self::wire::{Arg, Broken, Input, Output as Unsent, Request};
 use self::xdg::{Popup, Toplevel, Window};
 use crate::reactor::{Interest, Key, Scope, Timer, Watched, What};
-use crate::window::{self, Gpu, Keyboard, Placement, Screen, WindowEvent, WindowOrder};
+use crate::window::{self, Gpu, GpuBuffer, Keyboard, Placement, Screen, WindowEvent, WindowOrder};
 
 /// What a worker gets done before others have their turn.
 const REQUESTS: usize = 128;
@@ -182,6 +186,18 @@ fn time() -> u32 {
     START.get_or_init(Instant::now).elapsed().as_millis() as u32
 }
 
+/// A file in memory that nobody can change, for workers to map.
+fn sealed(name: &str, bytes: &[u8]) -> Option<OwnedFd> {
+    let file = memfd_create(name, MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING).ok()?;
+    let mut left = bytes;
+    while !left.is_empty() {
+        let count = rustix::io::write(&file, left).ok().filter(|count| *count > 0)?;
+        left = left.get(count..)?;
+    }
+    fcntl_add_seals(&file, SealFlags::SEAL | SealFlags::SHRINK | SealFlags::GROW | SealFlags::WRITE).ok()?;
+    Some(file)
+}
+
 pub struct Server {
     scope: Scope,
     socket: Watched<OwnedFd>,
@@ -222,7 +238,12 @@ pub struct Server {
     /// The name the next screen gets.
     next_output: u32,
     layer_surfaces: bool,
-    gpu: Option<Gpu>,
+    /// Of the GPU, if the worker has one.
+    formats: Option<Formats>,
+    params: BTreeMap<window::Key, Params>,
+    /// All that are left, also where the worker destroyed them.
+    gpu_buffers: Vec<Weak<GpuBuffer>>,
+    uses: Uses,
     /// What a new surface is told, in 120ths.
     scale: u32,
 }
@@ -230,6 +251,7 @@ pub struct Server {
 impl Server {
     pub fn new(scope: Scope, socket: OwnedFd, settings: Settings) -> io::Result<Self> {
         let socket = scope.watch(socket, Interest::READ)?;
+        let uses = Uses::new(scope.listen());
         let mut server = Self {
             timer: scope.timer(),
             scope,
@@ -263,7 +285,10 @@ impl Server {
             outputs: Vec::new(),
             next_output: objects::OUTPUTS,
             layer_surfaces: settings.layer_surfaces,
-            gpu: settings.gpu,
+            formats: settings.gpu.as_ref().and_then(Formats::new),
+            params: BTreeMap::new(),
+            gpu_buffers: Vec::new(),
+            uses,
             scale: surface::preferred(settings.scale),
         };
         server.offer_screens(settings.screens);
@@ -277,9 +302,12 @@ impl Server {
             self.turn(what)
         } else if key == self.timer.key() {
             self.due()
+        } else if key == self.uses.listener.key() {
+            self.uses_ended();
+            Ok(())
         } else {
             self.piped(key);
-            Ok(())
+            self.drawn(key)
         };
         self.finish(done, events)
     }
@@ -504,9 +532,10 @@ impl Server {
             Object::Clipboard => self.clipboard(call)?,
             Object::Source(key) => self.source(key, call)?,
             Object::Offer(paste) => self.data_offer(paste, call)?,
+            Object::Dmabuf => self.dmabuf(call)?,
+            Object::Params(key) => self.params(key, call)?,
             // Nothing but releasing them.
-            Object::Output(_) | Object::Callback | Object::Keyboard => {}
-            _ => {}
+            Object::Feedback | Object::Output(_) | Object::Callback | Object::Keyboard => {}
         }
         if message.is_destructor {
             self.forget(request.object);
@@ -559,7 +588,8 @@ impl Server {
     fn globals(&self) -> Vec<(u32, u32, Object)> {
         let always = (1..).zip(objects::ALWAYS).map(|(name, (version, object))| (name, version, object));
         let outputs = self.outputs.iter().map(|output| (output.name, objects::OUTPUT_VERSION, output.object()));
-        always.chain(self.layer_surfaces.then_some(objects::LAYERS)).chain(outputs).collect()
+        let dmabuf = self.formats.as_ref().map(|_| objects::DMABUF);
+        always.chain(self.layer_surfaces.then_some(objects::LAYERS)).chain(dmabuf).chain(outputs).collect()
     }
 
     fn bind(&mut self, call: &mut Call) -> Done {
@@ -578,6 +608,7 @@ impl Server {
         match object {
             Object::Shm => self.shm_bound(id),
             Object::Seat => self.seat_bound(id, version),
+            Object::Dmabuf => self.dmabuf_bound(id, version),
             Object::Output(name) => self.output_bound(id, version, name),
             _ => {}
         }
