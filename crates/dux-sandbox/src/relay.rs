@@ -601,7 +601,9 @@ mod tests {
         assert_eq!(setting.script("printf 'a b' | cat | tr a-z A-Z"), "A B");
         assert_eq!(setting.script("sh -c 'echo out; echo err >&2; exit 7' 2>/dev/null; echo $?"), "out\n7\n");
         // Its own files stay its own: what it names is what the shell has there.
-        let own = setting.script("echo mine > /tmp/own.txt; cat /tmp/own.txt 2>&1").to_lowercase();
+        let own = format!("{}/own.txt", setting.folder.display());
+        let script = format!("mkdir -p {}; echo mine > {own}; cat {own} 2>&1", setting.folder.display());
+        let own = setting.script(&script).to_lowercase();
         assert!(own.contains("no such file"), "{own}");
         // Without the script's environment, its terminal session or an input.
         let bare = format!("env -i PATH=\"$PATH\" setsid -w cat {secret} <&-");
