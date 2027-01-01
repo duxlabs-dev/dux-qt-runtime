@@ -951,7 +951,7 @@ impl Scene {
         let mut list = dux_scene::DisplayList::default();
         // Hidden items are left out by their parents: the content item has none.
         if self.0.content.flag(i::VISIBLE) {
-            list.cmds.push(dux_scene::Cmd::List(item::tree(&self.0.content)));
+            item::root(&self.0.content, &mut list);
         }
         Frame { list: Rc::new(list), size: self.size(), clear: self.0.color.get() }
     }
@@ -1133,6 +1133,19 @@ mod tests {
             s.set_size(Size::new(200., 100.));
             assert_eq!(s.frame(Instant::now()).unwrap().clear.a, 0., "{extra}");
         }
+    }
+
+    #[test]
+    fn a_window_draws_its_content_item_as_opaque_as_that_is() {
+        let w = crate::fixture::create("import QtQuick\nWindow { visible: true; Rectangle { width: 9; height: 9 } }");
+        let s = crate::window::scene_of(&w).unwrap();
+        s.set_size(Size::new(200., 100.));
+        s.frame(Instant::now()).unwrap();
+        s.content().set(i::OPACITY, 0.);
+        assert_eq!(rects(&s.frame(Instant::now()).unwrap().list), 0);
+        s.content().set(i::OPACITY, 0.5);
+        let f = s.frame(Instant::now()).unwrap();
+        assert!(matches!(f.list.cmds[..], [Cmd::Child { opacity: 0.5, .. }]));
     }
 
     #[test]
