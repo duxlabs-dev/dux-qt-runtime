@@ -201,14 +201,13 @@ fn drawn(surface: u64, size: (i32, i32)) -> WindowEvent {
     };
     WindowEvent::Content { surface: Key(surface), content }
 }
+fn toplevel(key: u64, name: &str) -> WindowEvent {
+    let (window, surface) = (Key(key), Key(key + 100));
+    WindowEvent::Toplevel { window, surface, title: name.into(), minimum: (0, 0), maximum: (0, 0) }
+}
 /// Window `key` with surface `key + 100`, shown inside of the shell by its name.
 fn named(key: u64, name: &str) -> Vec<WindowEvent> {
-    vec![
-        WindowEvent::Toplevel { window: Key(key), surface: Key(key + 100) },
-        WindowEvent::Title { window: Key(key), title: name.into() },
-        drawn(key + 100, (40, 30)),
-        WindowEvent::Mapped { window: Key(key), mapped: true },
-    ]
+    vec![toplevel(key, name), drawn(key + 100, (40, 30)), WindowEvent::Mapped { window: Key(key), mapped: true }]
 }
 fn bar() -> wire::Layer {
     wire::Layer {
@@ -426,6 +425,7 @@ fn a_surface_shows_the_window_with_its_name_and_gives_it_the_input_it_gets() {
     assert!(stage.given().contains(&Input::KeyboardLeave));
     stage.windows([WindowEvent::Gone { window: Key(2) }]);
     assert_eq!(is("mapped"), "false");
+    assert_eq!(stage.pictures.0.borrow()[1].shows.get(), None, "its worker waits for the buffer");
     set(&surface, "name", "main");
     assert_eq!(is("mapped"), "true");
     stage.set("running", false);
@@ -441,13 +441,17 @@ fn a_window_is_as_large_as_the_item_that_fills_with_it() {
     }
     set(&surface, "fill", true);
     // It is told before it has drawn anything.
-    stage.windows(named(1, "main").into_iter().take(2));
+    stage.windows([toplevel(1, "main")]);
     let sizes = || stage.told().into_iter().filter(|o| o.contains("Resize")).collect::<Vec<_>>();
     assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: Some((200, 90)) })"]);
     set(&surface, "width", 210);
     assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: Some((210, 90)) })"]);
     set(&surface, "fill", false);
     assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: None })"]);
+    // The worker waits for an answer with a window that nothing here shows, too.
+    stage.windows([toplevel(2, "nobody's"), toplevel(3, "other")]);
+    let free = [2, 3].map(|n| format!("Window(Resize {{ window: Key({n}), size: None }})"));
+    assert_eq!(sizes(), free);
 }
 
 #[test]
@@ -571,7 +575,7 @@ fn a_window_among_the_users_own_is_in_none_of_the_items() {
     set(&stage.sandbox, "layerSurfaces", true);
     stage.set("running", true);
     let mut events = named(1, "main");
-    events.insert(2, WindowEvent::Floating { window: Key(1) });
+    events.insert(1, WindowEvent::Floating { window: Key(1) });
     stage.windows(events);
     let surface = stage.root.get_named("surface").unwrap().as_object().unwrap();
     assert_eq!(&*surface.get_named("mapped").unwrap().text(), "false");

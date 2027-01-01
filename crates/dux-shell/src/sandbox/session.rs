@@ -256,8 +256,11 @@ impl Session {
     /// Something a worker did with its windows.
     pub fn happened(self: &Rc<Self>, o: &Obj, event: WindowEvent) {
         match event {
-            WindowEvent::Toplevel { window, surface } => {
+            WindowEvent::Toplevel { window, surface, title, minimum, maximum } => {
                 if let Some(w) = self.add(window, Kind::Toplevel, surface) {
+                    w.title.replace(title.into());
+                    w.minimum.set(minimum);
+                    w.maximum.set(maximum);
                     self.rebind(o);
                     if w.requested.get().is_none() {
                         self.request(&w, None)

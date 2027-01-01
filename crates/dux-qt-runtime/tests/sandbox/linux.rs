@@ -60,7 +60,7 @@ pub fn main() -> i32 {
 /// What a plugin does with messages: it sends back `echo`, asks for what `ask` names, and tells the answer.
 fn answer() {
     let Some(shell) = connection() else { return };
-    shell.on_notice(Arc::new(|| {
+    shell.on_notice(Arc::new(move || {
         for notice in shell.take() {
             match notice {
                 Notice::Message { name, data } if name == "ask" => {
