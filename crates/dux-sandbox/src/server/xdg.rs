@@ -74,6 +74,9 @@ pub struct Toplevel {
     activated: bool,
     /// The user interface knows it.
     told: bool,
+    /// The user interface said which size it has, or that it won't show it. No configure is sent before that, so that the
+    /// worker never draws at a size that is wrong.
+    answered: bool,
     mapped: bool,
 }
 
@@ -245,6 +248,7 @@ impl Server {
                     requested: (0, 0),
                     activated: false,
                     told: false,
+                    answered: false,
                     mapped: false,
                 };
                 self.toplevels.insert(part, toplevel);
@@ -496,7 +500,7 @@ impl Server {
         match window.part {
             Some(Part::Toplevel(key)) => {
                 self.toplevel_committed(key)?;
-                if first {
+                if first && self.toplevels.get(&key).is_some_and(|toplevel| toplevel.answered) {
                     self.configure_toplevel(key, true);
                 }
             }
@@ -674,9 +678,10 @@ impl Server {
     pub(super) fn resize(&mut self, key: Key, size: Option<(i32, i32)>) {
         let size = size.filter(|(width, height)| *width > 0 && *height > 0).unwrap_or_default();
         let size = (size.0.min(limits::BUFFER_AXIS), size.1.min(limits::BUFFER_AXIS));
-        let Some(toplevel) = self.toplevels.get_mut(&key) else { return };
-        if std::mem::replace(&mut toplevel.requested, size) != size {
-            self.configure_toplevel(key, false);
+        let Some(toplevel) = self.toplevels.get_mut(&key).filter(|toplevel| toplevel.told) else { return };
+        let first = !std::mem::replace(&mut toplevel.answered, true);
+        if std::mem::replace(&mut toplevel.requested, size) != size || first {
+            self.configure_toplevel(key, first);
         }
     }
 
@@ -689,8 +694,12 @@ impl Server {
 
     /// The shell won't show a window any more, which the worker may do something about.
     pub(super) fn close(&mut self, key: Key) {
-        if let Some(toplevel) = self.toplevels.get(&key) {
+        if let Some(toplevel) = self.toplevels.get_mut(&key).filter(|toplevel| toplevel.told) {
             self.out.event(toplevel.id, xdg_toplevel::EVT_CLOSE_OPCODE).done();
+            // A worker that waits for its first configure would do nothing else until then.
+            if !std::mem::replace(&mut toplevel.answered, true) {
+                self.configure_toplevel(key, true);
+            }
         } else if self.popups.contains_key(&key) {
             self.dismiss(key);
         } else if let Some(layer) = self.layers.iter().find(|(_, layer)| layer.window == key).map(|(key, _)| *key) {
