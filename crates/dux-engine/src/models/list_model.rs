@@ -461,19 +461,21 @@ fn take_rows(o: &Obj, range: Range<usize>) -> Vec<Rc<Row>> {
 }
 
 fn drop_rows(o: &Obj, gone: Vec<Rc<Row>>) {
+    let mut ends = Vec::new();
     for row in gone {
-        let object = row.object.borrow().upgrade();
-        if let Some(r) = object {
-            r.destroy_later();
-        }
+        ends.extend(row.object.borrow().upgrade());
         for v in row.values.take() {
             if let Value::Object(m) = v
                 && m.is_class(&LIST_MODEL)
                 && m.parent().as_ref() == Some(o)
             {
-                m.destroy_later();
+                ends.push(m);
             }
         }
+    }
+    if !ends.is_empty() {
+        let model = o.clone();
+        o.engine().later(move || model.destroy_all(&ends));
     }
 }
 

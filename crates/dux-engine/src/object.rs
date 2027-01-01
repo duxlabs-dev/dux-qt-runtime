@@ -289,6 +289,14 @@ impl Slotted {
 }
 
 impl Members {
+    /// Looks from the end, where those that came last or are ended one by one are.
+    fn forget_child(&self, o: &Obj) {
+        let mut all = self.children.borrow_mut();
+        if let Some(at) = all.iter().rposition(|c| c == o) {
+            all.remove(at);
+        }
+    }
+
     /// The first slot that has no bit to itself in `changes`.
     const BEYOND: Slot = Slotted::SLOTS - 1;
 
@@ -3571,7 +3579,7 @@ impl Obj {
         if let Some(p) = old
             && let Some(m) = p.0.members.get()
         {
-            m.children.borrow_mut().retain(|c| c != self);
+            m.forget_child(self);
         }
         self.engine().ownership_changed();
         self.0.parent.set(parent.map(Self::downgrade).unwrap_or_default());
@@ -3978,6 +3986,27 @@ impl Obj {
         self.destroy_as(Ending::Object);
     }
 
+    /// Destroys these one after the other. Of many, those that are children leave the list at once: each would look
+    /// through all of it, which only for a few is less work.
+    pub(crate) fn destroy_all(&self, gone: &[Self]) {
+        let mut left = 0;
+        for o in gone.iter().filter(|o| gone.len() > 16 && o.parent().as_ref() == Some(self)) {
+            o.0.parent.take();
+            left += 1;
+        }
+        if let Some(m) = self.0.members.get().filter(|_| left > 0) {
+            let mut all = m.children.borrow_mut();
+            let is_ours = |o: &Self| o.parent().is_none();
+            let first = all.iter().rposition(|o| {
+                left -= usize::from(is_ours(o));
+                left == 0
+            });
+            let rest: Children = all.drain(first.unwrap_or(0)..).filter(|o| !is_ours(o)).collect();
+            all.extend(rest);
+        }
+        gone.iter().for_each(Self::destroy);
+    }
+
     fn destroy_as(&self, ending: Ending) {
         if self.0.destroying.replace(true) {
             return;
@@ -4022,7 +4051,7 @@ impl Obj {
         if let Some(p) = self.0.parent.take().upgrade()
             && let Some(m) = p.0.members.get()
         {
-            m.children.borrow_mut().retain(|c| c != self);
+            m.forget_child(self);
         }
         self.engine().ownership_changed();
         let extra = self.0.extra.take();
