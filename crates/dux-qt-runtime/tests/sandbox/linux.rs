@@ -1,4 +1,4 @@
-#[path = "calls.rs"]
+#[path = "../../../dux-sandbox/tests/confine/calls.rs"]
 mod calls;
 #[path = "library.rs"]
 mod library;
