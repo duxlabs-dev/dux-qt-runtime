@@ -376,7 +376,7 @@ fn role(o: &Obj, flags: u32) -> WindowRole {
     let parent = above.as_ref().and_then(|p| state(p).surface.window());
     match (above, parent) {
         (Some(above), Some(parent)) if is_popup(flags) => {
-            WindowRole::Popup { parent, anchor: anchor(o, &above), grab: flags & TYPE_MASK == POPUP }
+            WindowRole::Popup { parent, anchor: anchor(o, &above), grab: flags & TYPE_MASK == POPUP, press: None }
         }
         (_, parent) => WindowRole::Toplevel { parent },
     }
