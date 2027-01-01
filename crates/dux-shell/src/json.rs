@@ -4,6 +4,7 @@ use dux_engine::{
     Making, Recipe, SigId, Ty, WeakObj,
     types::{ObjTy, PropTy},
 };
+use rustc_hash::FxHashSet;
 use serde_json::Value as Json;
 class! {
     pub(super) BASE "FileViewAdapter", mod base {
@@ -30,6 +31,11 @@ class! {
 struct Adapter {
     loading: Cell<bool>,
     listens: Cell<bool>,
+    /// What loads made. As in Quickshell, one that went from the adapter ends with the next load.
+    made: RefCell<Vec<WeakObj>>,
+    loads: Cell<u64>,
+    /// Nothing that can hold an object changed since all that it no longer holds was ended.
+    is_settled: Cell<bool>,
 }
 impl Native for Adapter {
     fn complete(&self, o: &Obj) {
@@ -56,8 +62,12 @@ fn listen(root: &Obj, o: &Obj) -> Vec<u64> {
         let w = root.downgrade();
         o.on(SigId::changed(slot), move |o, _| {
             if let Some(root) = w.upgrade() {
+                let a = root.state::<Adapter>().unwrap();
+                if can_hold(o, slot) {
+                    a.is_settled.set(false)
+                }
                 listen_within(&root, &o.get(slot));
-                if !root.state::<Adapter>().unwrap().loading.get() {
+                if !a.loading.get() {
                     root.emit(base::UPDATE, &[])
                 }
             }
@@ -138,23 +148,67 @@ pub fn load(o: &Obj, data: &[u8]) {
     let Some(a) = o.state::<Adapter>() else { return };
     match serde_json::from_slice::<Json>(data) {
         Ok(v @ Json::Object(_)) => {
-            a.loading.set(true);
-            apply(o, &v);
-            a.loading.set(false);
-            a.start(o)
+            // A handler can load again in the middle of it.
+            let is_within = a.loading.replace(true);
+            let had_made = !a.made.borrow().is_empty();
+            a.loads.set(a.loads.get() + 1);
+            apply(o, o, &v);
+            a.loading.set(is_within);
+            a.start(o);
+            if had_made && !is_within && !a.is_settled.get() {
+                end_unused(o, a)
+            }
         }
         _ => o.warn("Expected a JSON object"),
     }
 }
-fn create(o: &Obj, t: ObjTy) -> Result<Obj, Error> {
+/// Ends what loads made and the adapter no longer holds. Quickshell also ends those for a key that is missing now, and
+/// leaves null there. Here they keep their values, as all others do.
+fn end_unused(o: &Obj, a: &Adapter) {
+    a.is_settled.set(true);
+    let load = a.loads.get();
+    let mut used = FxHashSet::default();
+    reach(o, &mut used);
+    let made = a.made.borrow().iter().filter_map(WeakObj::upgrade).collect::<Vec<_>>();
+    for c in made.iter().rev().filter(|c| !used.contains(&c.id())) {
+        // A handler loaded again. That load did this only if it changed what is held.
+        if a.loads.get() != load {
+            return end_unused(o, a);
+        }
+        c.destroy()
+    }
+    a.made.borrow_mut().retain(|c| c.upgrade().is_some_and(|c| !c.is_destroyed()))
+}
+fn can_hold(o: &Obj, slot: Slot) -> bool {
+    match o.ty().props[slot].ty {
+        PropTy::Native(ty) => matches!(ty, Ty::Var | Ty::Object(_) | Ty::List(_)),
+        PropTy::Object(_) | PropTy::ListOf(_) => true,
+        PropTy::QmlEnum => false,
+    }
+}
+fn reach(o: &Obj, used: &mut FxHashSet<u64>) {
+    if !used.insert(o.id()) {
+        return;
+    }
+    for s in o.ty().declared().filter(|s| can_hold(o, *s)) {
+        match o.get(s) {
+            Value::Object(c) if c.is_class(&OBJECT) => reach(&c, used),
+            Value::List(l) => l.to_vec().iter().filter(|c| c.is_class(&OBJECT)).for_each(|c| reach(c, used)),
+            _ => {}
+        }
+    }
+}
+fn create(adapter: &Obj, o: &Obj, t: ObjTy) -> Result<Obj, Error> {
     let e = o.engine();
     let ty = match t {
         ObjTy::Class(c) => e.native_type(c),
         ObjTy::Qml(origin) => e.qml_type(origin)?,
     };
-    Making::start(e, &Recipe::Type(ty), Some(o), None, o.ctx().as_ref())?.finish()
+    let made = Making::start(e, &Recipe::Type(ty), Some(adapter), None, o.ctx().as_ref())?.finish()?;
+    adapter.state::<Adapter>().unwrap().made.borrow_mut().push(made.downgrade());
+    Ok(made)
 }
-pub fn apply(o: &Obj, json: &Json) {
+fn apply(adapter: &Obj, o: &Obj, json: &Json) {
     for s in o.ty().declared() {
         let prop = &o.ty().props[s];
         let Some(v) = json.get(prop.name.str()) else { continue };
@@ -162,7 +216,7 @@ pub fn apply(o: &Obj, json: &Json) {
             && c.is_class(&OBJECT)
             && v.is_object()
         {
-            apply(&c, v);
+            apply(adapter, &c, v);
             continue;
         }
         let result = match (prop.ty, v) {
@@ -173,7 +227,7 @@ pub fn apply(o: &Obj, json: &Json) {
                     let c = if let Some(c) = arg(&before, i).as_object() {
                         c
                     } else {
-                        match create(o, t) {
+                        match create(adapter, o, t) {
                             Ok(c) => c,
                             Err(e) => {
                                 o.engine().warn(&e);
@@ -181,14 +235,14 @@ pub fn apply(o: &Obj, json: &Json) {
                             }
                         }
                     };
-                    apply(&c, v);
+                    apply(adapter, &c, v);
                     items.push(c)
                 }
                 // Into the list that is there: a detached one would tell nobody of its changes.
                 o.write(s, Value::List(ObjList::detached(items)))
             }
-            (PropTy::Object(t), Json::Object(_)) => create(o, t).and_then(|c| {
-                apply(&c, v);
+            (PropTy::Object(t), Json::Object(_)) => create(adapter, o, t).and_then(|c| {
+                apply(adapter, &c, v);
                 o.write(s, c.into())
             }),
             (PropTy::Native(Ty::Seq(_)), Json::Array(a)) => {

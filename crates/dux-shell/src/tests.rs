@@ -450,6 +450,58 @@ FileView {
         assert_eq!(load(r#"{"l":[{"x":3},{"x":4}]}"#), "load00 3,4");
     }
 }
+/// As in Quickshell on Qt 6.12, where a script that still has one finds null in its place.
+#[test]
+fn a_shorter_list_ends_the_objects_that_a_load_made_for_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    std::fs::write(&path, r#"{"l":[{"x":1},{"x":2,"deep":{}},{"x":4},{"x":5}],"own":[],"kept":{"x":3}}"#).unwrap();
+    let o = qml(&r#"import QtQuick
+import Quickshell.Io
+FileView {
+    id: view
+    path: "PATH"; blockLoading: true; blockWrites: true
+    property var gone
+    property var last
+    property var own
+    property string ended: ""
+    property int updates: 0
+    onAdapterUpdated: updates++
+    component Rec: JsonObject {
+        property int x
+        property JsonObject deep
+        Component.onDestruction: { view.ended += x; a.ends++; view.reload(); view.waitForJob() }
+    }
+    JsonAdapter {
+        id: a
+        property list<Rec> l
+        property list<Rec> own: [Rec { x: 7 }]
+        property Rec kept
+        property Rec moved
+        property int ends
+        onLChanged: if (view.last) moved = view.last
+    }
+    Component.onCompleted: own = a.own[0]
+    function drop() { a.moved = null }
+    function load() {
+        gone = a.l[1]; last = a.l[2]; updates = 0
+        reload(); waitForJob()
+        return [gone, own.x, a.l.map(o => o.x), a.kept?.x, a.moved?.x, ended, updates].join()
+    }
+}"#
+    .replace("PATH", &in_qml(&path)));
+    until(&o, || o.get_named("loaded").unwrap().truthy());
+    // Of the wrong type for `kept`.
+    o.engine().on_warning(|_| {});
+    std::fs::write(&path, r#"{"l":[{"x":1}],"kept":42}"#).unwrap();
+    // An update for each that ended, whose handler changed something and loaded the same again.
+    let loaded = o.engine().invoke(&o, "load", &[]).unwrap().unwrap();
+    assert_eq!(loaded.text().as_ref(), ",7,1,3,4,52,2");
+    // One that a script took out ends with the next load.
+    o.engine().invoke(&o, "drop", &[]).unwrap().unwrap();
+    let loaded = o.engine().invoke(&o, "load", &[]).unwrap().unwrap();
+    assert_eq!(loaded.text().as_ref(), ",7,1,3,,524,1");
+}
 #[test]
 fn shared_directory_watch_survives_one_view_leaving() {
     let dir = tempfile::tempdir().unwrap();
