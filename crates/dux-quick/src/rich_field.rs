@@ -390,16 +390,16 @@ pub fn format_at(o: &Obj, at: usize) -> (Value, Color, HAlign) {
 
 pub fn set_font(o: &Obj, range: Range<usize>, font: &Font) {
     restyle(o, range, |doc, range| {
-        let base = doc.base.pixel_size;
+        let base = doc.base.clone();
         doc.restyle(range, |look| {
             if font.pixel_size != look.font.pixel_size {
                 look.size = match font.points {
-                    _ if font.pixel_size == base => SizeBy::Base,
+                    _ if font.pixel_size == base.pixel_size => SizeBy::Base,
                     Some(_) => SizeBy::Points,
                     None => SizeBy::Pixels,
                 };
             }
-            look.font.clone_from(&font.spec);
+            look.set_font(&font.spec, &base);
         });
     });
 }

@@ -28,7 +28,7 @@ pub fn markdown(source: &str, font: &FontSpec, link_color: Color, gap: f64) -> D
                     }
                     MarkTag::TableHead => {
                         b.start_row(table::Row::default());
-                        b.style.look.font.weight = 700;
+                        b.style.look.set_weight(700);
                     }
                     MarkTag::TableRow => b.start_row(table::Row::default()),
                     MarkTag::TableCell => {
@@ -83,11 +83,11 @@ pub fn markdown(source: &str, font: &FontSpec, link_color: Color, gap: f64) -> D
                     }
                     // An underscore underlines.
                     MarkTag::Emphasis | MarkTag::Strong if source.as_bytes()[at] == b'_' => {
-                        b.style.look.font.underline = true;
+                        b.style.look.set_underline(true);
                     }
-                    MarkTag::Emphasis => b.style.look.font.italic = true,
-                    MarkTag::Strong => b.style.look.font.weight = 700,
-                    MarkTag::Strikethrough => b.style.look.font.strikeout = true,
+                    MarkTag::Emphasis => b.style.look.set_italic(true),
+                    MarkTag::Strong => b.style.look.set_weight(700),
+                    MarkTag::Strikethrough => b.style.look.set_strikeout(true),
                     MarkTag::Image { dest_url, title, .. } => picture = Some((dest_url.to_string(), title.to_string())),
                     MarkTag::Link { dest_url, title, .. } => b.link(&dest_url, &title),
                     _ => {}

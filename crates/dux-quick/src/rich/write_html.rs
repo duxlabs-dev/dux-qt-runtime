@@ -5,7 +5,7 @@ use std::fmt::Write;
 use dux_engine::valuetype::logical_dpi;
 use dux_scene::{Caps, Color, FontSpec, HAlign, LineHeight};
 
-use super::{Block, Document, Image, Length, ListStyle, Look, Mark, Rise, SizeBy, Stand, Table, is_code};
+use super::{Block, Document, Image, Length, ListStyle, Look, Mark, Own, Rise, SizeBy, Stand, Table, is_code};
 
 const HEAD: &str = "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n\
     <html><head><meta name=\"qrichtext\" content=\"1\" /><meta charset=\"utf-8\" /><style type=\"text/css\">\n\
@@ -278,14 +278,16 @@ impl<'a> Writer<'a> {
         self.out += " />";
     }
 
-    /// What differs from the document's own look.
+    /// What differs from the document's own look. A fragment doesn't say what that is, so there it is also what the text
+    /// has by itself, such as bold in text that is bold anyway.
     fn style(&self, l: &Look) -> String {
         let (f, base) = (&l.font, &self.doc.base);
+        let own = if self.fragment { l.own } else { Own::default() };
         let mut out = String::new();
         let mut add = |what: std::fmt::Arguments<'_>| {
             let _ = out.write_fmt(what);
         };
-        if f.families != base.families {
+        if f.families != base.families || own.families {
             add(format_args!(" font-family:{};", families(f)));
         }
         match l.size {
@@ -300,16 +302,18 @@ impl<'a> Writer<'a> {
             }
             SizeBy::Base => {}
         }
-        if f.weight != base.weight {
+        if f.weight != base.weight || own.weight && f.weight != 400 {
             add(format_args!(" font-weight:{};", f.weight));
         }
-        if f.italic != base.italic {
+        if f.italic != base.italic || own.italic && f.italic {
             add(format_args!(" font-style:{};", if f.italic { "italic" } else { "normal" }));
         }
         let lines = |f: &FontSpec| [f.underline, f.overline, f.strikeout];
-        if lines(f) != lines(base) {
-            let names = [(f.underline, " underline"), (f.overline, " overline"), (f.strikeout, " line-through")];
-            let on: String = names.iter().filter(|n| n.0).map(|n| n.1).collect();
+        let (on, around) = (lines(f), if self.fragment { lines(base) } else { [false; 3] });
+        let by_itself = [own.underline, false, own.strikeout];
+        if on != lines(base) || (0..3).any(|i| on[i] && by_itself[i]) {
+            let names = [" underline", " overline", " line-through"];
+            let on: String = (0..3).filter(|&i| on[i] && (by_itself[i] || !around[i])).map(|i| names[i]).collect();
             add(format_args!(" text-decoration:{};", if on.is_empty() { " none" } else { &on }));
         }
         if let Some(c) = l.color {

@@ -203,11 +203,14 @@ fn element(b: &mut Builder, stack: &mut Vec<Element>, tag: &Tag) {
     let outer = b.style.clone();
     let (mut top, mut bottom) = (0.0, 0.0);
     match name {
-        "b" | "strong" => b.style.look.font.weight = 700,
-        "th" => (b.style.look.font.weight, b.style.align) = (700, Some(HAlign::Center)),
-        "i" | "em" | "cite" | "var" | "address" | "dfn" => b.style.look.font.italic = true,
-        "u" => b.style.look.font.underline = true,
-        "s" | "del" => b.style.look.font.strikeout = true,
+        "b" | "strong" => b.style.look.set_weight(700),
+        "th" => {
+            b.style.look.set_weight(700);
+            b.style.align = Some(HAlign::Center);
+        }
+        "i" | "em" | "cite" | "var" | "address" | "dfn" => b.style.look.set_italic(true),
+        "u" => b.style.look.set_underline(true),
+        "s" | "del" => b.style.look.set_strikeout(true),
         "code" | "tt" | "kbd" | "samp" => b.monospace(),
         "big" => b.resize(3),
         "small" => b.resize(1),
@@ -238,7 +241,7 @@ fn element(b: &mut Builder, stack: &mut Vec<Element>, tag: &Tag) {
         "a" => {
             if let Some(href) = tag.get("href") {
                 b.link(href, tag.get("title").unwrap_or_default());
-                b.style.look.font.underline = true;
+                b.style.look.set_underline(true);
             }
         }
         "font" => {
@@ -246,7 +249,7 @@ fn element(b: &mut Builder, stack: &mut Vec<Element>, tag: &Tag) {
                 b.style.look.color = Some(c);
             }
             if let Some(f) = tag.get("face") {
-                b.style.look.font.families = families(f);
+                b.set_families(f);
             }
             let size = tag.get("size").and_then(|v| {
                 let n = v.trim().parse::<i32>().ok()?;
@@ -284,6 +287,9 @@ fn element(b: &mut Builder, stack: &mut Vec<Element>, tag: &Tag) {
     }
     for (key, value) in declarations(tag) {
         css(b, &key, &value, &outer, &mut top, &mut bottom);
+    }
+    if matches!(name, "html" | "body") {
+        b.follow_base();
     }
     if matches!(name, "ul" | "ol")
         && stack.last().is_some_and(|e| matches!(&*e.name, "ul" | "ol"))
@@ -413,11 +419,30 @@ fn line_height(tag: &Tag) -> Option<LineHeight> {
     })
 }
 
+impl Builder {
+    fn set_families(&mut self, names: &str) {
+        let names = families(names);
+        if !names.is_empty() {
+            self.style.look.set_families(names);
+        }
+    }
+
+    /// A whole document begins with the font it had. Where that is the one here, its text follows that.
+    fn follow_base(&mut self) {
+        let (f, base, own) = (&self.style.look.font, &self.base, &mut self.style.look.own);
+        own.families &= f.families != base.families;
+        own.weight &= f.weight != base.weight;
+        own.italic &= f.italic != base.italic;
+        own.underline &= f.underline != base.underline;
+        own.strikeout &= f.strikeout != base.strikeout;
+    }
+}
+
 fn css(b: &mut Builder, key: &str, value: &str, outer: &Style, top: &mut f64, bottom: &mut f64) {
     match key {
         "color" => b.style.look.color = css_color(value).or(b.style.look.color),
         "background" | "background-color" => b.style.look.background = css_color(value).or(b.style.look.background),
-        "font-family" => b.style.look.font.families = families(value),
+        "font-family" => b.set_families(value),
         "font-size" => {
             if let Some(step) = ["", "small", "medium", "large", "x-large", "xx-large"].iter().position(|n| *n == value)
                 && step > 0
@@ -434,16 +459,30 @@ fn css(b: &mut Builder, key: &str, value: &str, outer: &Style, top: &mut f64, bo
             }
         }
         "font-weight" => match value {
-            "bold" => b.style.look.font.weight = 700,
-            "normal" => b.style.look.font.weight = 400,
-            n => b.style.look.font.weight = n.parse().unwrap_or(b.style.look.font.weight),
+            "bold" => b.style.look.set_weight(700),
+            "normal" => b.style.look.set_weight(400),
+            n => n.parse().into_iter().for_each(|n| b.style.look.set_weight(n)),
         },
-        "font-style" => b.style.look.font.italic = matches!(value, "italic" | "oblique"),
+        "font-style" => match value {
+            "italic" | "oblique" => b.style.look.set_italic(true),
+            "normal" => b.style.look.set_italic(false),
+            _ => {}
+        },
         "text-decoration" => {
-            let has = |w: &str| value.split_whitespace().any(|v| v == w);
-            b.style.look.font.underline = has("underline");
-            b.style.look.font.overline = has("overline");
-            b.style.look.font.strikeout = has("line-through");
+            let look = &mut b.style.look;
+            for word in value.split_whitespace() {
+                match word {
+                    "underline" => look.set_underline(true),
+                    "overline" => look.font.overline = true,
+                    "line-through" => look.set_strikeout(true),
+                    "none" => {
+                        look.set_underline(false);
+                        look.font.overline = false;
+                        look.set_strikeout(false);
+                    }
+                    _ => {}
+                }
+            }
         }
         "letter-spacing" => {
             let em = |s: &str| Some(s.strip_suffix("em")?.trim().parse::<f32>().ok()? * b.style.look.font.pixel_size);

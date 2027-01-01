@@ -392,6 +392,13 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
 - An item that leaves its window is on no screen, but nobody who reads its
   `Screen` is told, only when it comes into one again. Before its first window
   it is on the first screen ([screen_attached](quick/screen_attached.qml)).
+- `text` of a `TextEdit` in Markdown marks what is bold by itself, also when its `font` is bold
+  ([rich_edit_bold_font](text/rich_edit_bold_font.qml)): `a **b** c`. Qt says so if `text` was read before the font
+  changed, and as `getFormattedText`. Otherwise it writes the item's own font into the text too: `**a b c**`.
+- Rich text whose `<body>` or `<html>` names the font that the item has, as `text` and saved files do, follows that font
+  when it changes. In Qt it keeps the one it was written with, so `font.bold` does nothing to a text that was loaded.
+- What is bold, italic, underlined, struck out or in another family by itself can be told from the item's font. An
+  overline, spacing and capitals can't: these go when the item's font has the same and changes back.
 
 ### Rows that come and go
 

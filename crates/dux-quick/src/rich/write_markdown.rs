@@ -184,19 +184,20 @@ impl Writer<'_> {
 
     fn marks_of(&self, look: Option<&Look>, b: &Block, plain_bold: bool, ticks: usize) -> Open {
         let Some(l) = look else { return Open::default() };
-        let (f, base) = (&l.font, &self.doc.base);
+        // In a font that is bold itself, what was made bold is still told from the rest.
+        let (f, base, own) = (&l.font, &self.doc.base, l.own);
         Open {
-            bold: f.weight > 500 && base.weight <= 500 && b.heading == 0 && !plain_bold,
-            italic: f.italic && !base.italic,
+            bold: f.weight > 500 && (own.weight || base.weight <= 500) && b.heading == 0 && !plain_bold,
+            italic: f.italic && (own.italic || !base.italic),
             // A link is underlined by itself.
-            underline: f.underline && !base.underline && l.link.is_none(),
-            strike: f.strikeout && !base.strikeout,
+            underline: f.underline && (own.underline || !base.underline) && l.link.is_none(),
+            strike: f.strikeout && (own.strikeout || !base.strikeout),
             code: if self.is_code(l) { ticks } else { 0 },
         }
     }
 
     fn is_code(&self, look: &Look) -> bool {
-        is_code(&look.font.families) && !is_code(&self.doc.base.families)
+        is_code(&look.font.families) && (look.own.families || !is_code(&self.doc.base.families))
     }
 
     fn run(&self, out: &mut String, b: &Block, range: std::ops::Range<usize>, code: bool) {

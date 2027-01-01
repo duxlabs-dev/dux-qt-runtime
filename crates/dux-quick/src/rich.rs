@@ -47,6 +47,18 @@ pub struct Look {
     pub link: Option<Rc<str>>,
     pub link_title: Option<Rc<str>>,
     pub rise: Rise,
+    /// What of the font isn't just that of the text around.
+    pub own: Own,
+}
+
+/// The parts of a font that a format gave. They stay when the text around gets the same, and can be told from it then.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Own {
+    pub families: bool,
+    pub weight: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strikeout: bool,
 }
 
 /// What a font's size was given by.
@@ -72,6 +84,26 @@ pub enum Rise {
 impl Look {
     pub fn plain(base: &FontSpec) -> Self {
         Self { font: base.clone(), ..Self::default() }
+    }
+
+    fn set_families(&mut self, to: Vec<Rc<str>>) {
+        (self.font.families, self.own.families) = (to, true);
+    }
+
+    fn set_weight(&mut self, to: u16) {
+        (self.font.weight, self.own.weight) = (to, true);
+    }
+
+    fn set_italic(&mut self, on: bool) {
+        (self.font.italic, self.own.italic) = (on, true);
+    }
+
+    fn set_underline(&mut self, on: bool) {
+        (self.font.underline, self.own.underline) = (on, true);
+    }
+
+    fn set_strikeout(&mut self, on: bool) {
+        (self.font.strikeout, self.own.strikeout) = (on, true);
     }
 }
 
@@ -431,11 +463,11 @@ impl Builder {
     }
 
     fn fixed(&mut self) {
-        self.style.look.font.families = vec![FIXED.into()];
+        self.style.look.set_families(vec![FIXED.into()]);
     }
 
     fn monospace(&mut self) {
-        self.style.look.font.families = monospace();
+        self.style.look.set_families(monospace());
     }
 
     fn resize(&mut self, step: usize) {
@@ -444,7 +476,7 @@ impl Builder {
 
     fn heading(&mut self, level: usize) {
         self.resize(6 - level);
-        self.style.look.font.weight = 700;
+        self.style.look.set_weight(700);
         self.style.block = self.style.look.clone();
         self.style.heading = level as u8;
     }
@@ -667,5 +699,26 @@ mod tests {
         assert_eq!(read("<font size='+2147483647'>x</font>").blocks[0].text.as_str(), "x");
         let doc = read("<ol start='18446744073709551615'><li>x<li>y</ol>");
         assert!(matches!(&doc.marks()[1], Some(Mark::Text(t)) if &**t == "2."));
+    }
+    // Qt keeps the font of the document then, so `font.bold` does nothing to a text that was saved and loaded again.
+    #[test]
+    fn a_whole_document_follows_the_font_it_was_written_with() {
+        let (font, bold) = (FontSpec::default(), FontSpec { weight: 700, ..FontSpec::default() });
+        let saved = to_html(&html("a<b>b</b>", &font, Color::BLACK), None);
+        let mut doc = html(&saved, &font, Color::BLACK);
+        let weights = |doc: &Document| {
+            let at = |i| {
+                doc.blocks[0]
+                    .spans
+                    .iter()
+                    .find(|s| s.range.contains(&i))
+                    .map_or(doc.base.weight, |s| s.look.font.weight)
+            };
+            [at(0), at(1)]
+        };
+        doc.rebase(&bold);
+        assert_eq!(weights(&doc), [700, 700]);
+        doc.rebase(&font);
+        assert_eq!(weights(&doc), [400, 700]);
     }
 }

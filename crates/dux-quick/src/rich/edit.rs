@@ -488,17 +488,32 @@ impl Document {
 }
 
 impl Look {
-    fn rebase(&mut self, old: &FontSpec, new: &FontSpec) {
-        let f = &mut self.font;
-        macro_rules! follow {
+    /// Gives it another font in a text with the font `base`.
+    pub fn set_font(&mut self, to: &FontSpec, base: &FontSpec) {
+        let (old, own) = (&self.font, &mut self.own);
+        macro_rules! compare {
             ($($field:ident)*) => {
-                $(if f.$field == old.$field {
+                $(if to.$field != old.$field {
+                    own.$field = to.$field != base.$field;
+                })*
+            };
+        }
+        compare!(families weight italic underline strikeout);
+        self.font.clone_from(to);
+    }
+
+    fn rebase(&mut self, old: &FontSpec, new: &FontSpec) {
+        let (f, own) = (&mut self.font, self.own);
+        macro_rules! follow {
+            ($($field:ident $(if $follows:expr)?),*) => {
+                $(if $($follows &&)? f.$field == old.$field {
                     f.$field.clone_from(&new.$field);
                 })*
             };
         }
-        follow!(families weight italic stretch underline overline strikeout letter_spacing word_spacing caps kerning
-            features axes hinting typographic_line);
+        follow!(families if !own.families, weight if !own.weight, italic if !own.italic, underline if !own.underline,
+            strikeout if !own.strikeout, stretch, overline, letter_spacing, word_spacing, caps, kerning, features, axes,
+            hinting, typographic_line);
         match self.size {
             SizeBy::Base => f.pixel_size = new.pixel_size,
             SizeBy::Step(n) => f.pixel_size = (new.pixel_size * SIZES[n]).round(),
