@@ -148,8 +148,16 @@ mod landlock {
 
     const READ: u64 = EXECUTE | READ_FILE | READ_DIR;
     /// No execution and no device nodes: what a worker can write, it cannot run.
-    const WRITE: u64 =
-        READ_FILE | READ_DIR | WRITE_FILE | REMOVE_DIR | REMOVE_FILE | MAKE_DIR | MAKE_REG | MAKE_SYM | REFER | TRUNCATE;
+    const WRITE: u64 = READ_FILE
+        | READ_DIR
+        | WRITE_FILE
+        | REMOVE_DIR
+        | REMOVE_FILE
+        | MAKE_DIR
+        | MAKE_REG
+        | MAKE_SYM
+        | REFER
+        | TRUNCATE;
     const DEVICES: u64 = READ_FILE | READ_DIR | WRITE_FILE | IOCTL_DEV;
     /// What a file that is no directory can have.
     const FILE: u64 = EXECUTE | WRITE_FILE | READ_FILE | TRUNCATE | IOCTL_DEV;

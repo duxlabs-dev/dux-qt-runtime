@@ -38,7 +38,6 @@ pub struct LaunchRequest {
     pub software_renderer: bool,
     /// A folder of the host that is the worker's home. `None` for one that doesn't last.
     pub home: Option<PathBuf>,
-
     /// In megabytes, 0 for no limit.
     pub memory_limit: u32,
     /// Processes of the worker ask the shell to run them.
@@ -67,6 +66,7 @@ impl Default for LaunchRequest {
             host_processes: false,
             host_programs: Vec::new(),
             layer_surfaces: false,
+            offscreen: false,
         }
     }
 }

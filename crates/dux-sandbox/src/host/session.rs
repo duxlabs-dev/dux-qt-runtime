@@ -1,0 +1,791 @@
+//! What the host does for one worker.
+//!
+//! Ported from `src/sandbox/sandbox.cpp` of the C++ dux-qt-runtime.
+
+use std::collections::BTreeMap;
+use std::os::fd::OwnedFd;
+use std::os::unix::process::ExitStatusExt;
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use rustix::fs::{MemfdFlags, SeekFrom, memfd_create, seek};
+use rustix::io::{Errno, ioctl_fionbio, read, retry_on_intr};
+use rustix::net::{AddressFamily, SocketFlags, SocketType, socketpair};
+use rustix::pipe::{PipeFlags, pipe_with};
+use rustix::process::{Pid, PidfdFlags, pidfd_open};
+use serde_json::{Map, Value, json};
+
+use super::hub::Link;
+use super::{
+    Event, MAX_NAME, MAX_PENDING, MAX_PENDING_BYTES, Order, RemoteFunction, RemoteTarget, SpawnOptions, Start,
+};
+use crate::channel::{Channel, Closed, Message, Rate, Stream};
+use crate::launch::{MAX_TASKS, is_host_program, limits_enforced, plan};
+use crate::process::{ProcessEvent, Processes, Streams};
+use crate::proxy::Proxy;
+use crate::reactor::{Interest, Key, Owner, Reactor, Scope, Timer, Watched, What};
+use crate::server::{Disconnected, Server, ServerEvent, Settings};
+use crate::spawn;
+
+// Which part of the host something belongs to.
+const MAIN: u8 = 0;
+const CONTROL: u8 = 1;
+const SERVER: u8 = 2;
+const PROCESSES: u8 = 3;
+const PROXY: u8 = 4;
+
+/// What a worker may send before it is taken to be flooding.
+const RATE: Rate = Rate { bytes: 16 << 20, messages: 4000 };
+/// Output of its programs waits with them while the worker has this much to take.
+const MAX_QUEUED: usize = 1 << 20;
+const MAX_LOG_LINE: usize = 2048;
+const MAX_LOG_BYTES_PER_SECOND: usize = 64 << 10;
+/// What is read at once of what it prints.
+const CHUNK: usize = 16 << 10;
+const MAX_TARGETS: usize = 16;
+const MAX_FUNCTIONS: usize = 64;
+const MAX_PARAMETERS: usize = 10;
+/// A lost connection usually means that the process is on its way out, and its exit and last output say more than the
+/// connection does. So it gets this long for them.
+const SOON: Duration = Duration::from_millis(500);
+/// What is still taken of one that is over.
+const LAST_MESSAGES: usize = 64;
+const LAST_OUTPUT: usize = 8;
+
+/// All it takes to start a worker, made by the one who wants it.
+pub struct Parts {
+    command: Command,
+    /// Its ends, and what it starts as.
+    files: Vec<OwnedFd>,
+    control: OwnedFd,
+    display: OwnedFd,
+    proxy: Option<OwnedFd>,
+    config: Message,
+    settings: Settings,
+    policy: Policy,
+}
+
+/// What it may ask for.
+struct Policy {
+    host_processes: bool,
+    host_programs: Vec<String>,
+    network_hosts: Vec<String>,
+    targets: bool,
+    targets_policy: u64,
+    reserved: Vec<String>,
+}
+
+/// Of the wire's messages.
+fn message(value: Value) -> Message {
+    match value {
+        Value::Object(object) => Message::Json(object),
+        _ => Message::Json(Map::new()),
+    }
+}
+
+impl Parts {
+    /// An error if the worker can't be confined as asked.
+    pub fn of(start: Start) -> Result<Self, String> {
+        let Start {
+            mut request,
+            context,
+            gpu,
+            screens,
+            keyboard,
+            scale,
+            windows_hidden,
+            ipc_targets,
+            reserved_targets,
+        } = start;
+        let gpu = gpu.filter(|_| !request.software_renderer);
+        if request.network {
+            request.network_hosts.clear();
+        }
+        let plan = plan(&request, gpu.as_ref().map(|gpu| &*gpu.node))?;
+        let proxied = !request.network_hosts.is_empty();
+
+        let pair = |what: &str| {
+            socketpair(AddressFamily::UNIX, SocketType::STREAM, SocketFlags::CLOEXEC, None)
+                .map_err(|error| format!("could not create the {what} socket: {error}"))
+        };
+        let (control, its_control) = pair("control")?;
+        let (display, its_display) = pair("display")?;
+        let mut files = vec![its_control, its_display, program().map_err(|e| format!("no memory for a program: {e}"))?];
+        let proxy = if proxied { Some(pair("proxy")?) } else { None };
+        let proxy = proxy.map(|(ours, its)| {
+            files.push(its);
+            ours
+        });
+
+        let config = message(json!({
+            "t": "config",
+            "entry": request.entry,
+            "readPaths": plan.read_paths,
+            "writePaths": plan.write_paths,
+            "fifoPaths": plan.fifo_paths,
+            "network": request.network,
+            "memoryLimit": request.memory_limit,
+            // Where no systemd scope counts its processes, the worker limits itself.
+            "taskLimit": if limits_enforced() { 0 } else { MAX_TASKS },
+            "hostProcesses": request.host_processes,
+            "hostPrograms": request.host_programs,
+            "proxy": proxied,
+            "gpu": gpu.as_ref().map(|gpu| gpu.device),
+            "context": context,
+        }));
+        let mut command = Command::new(plan.program);
+        command.args(plan.arguments).stdin(Stdio::null());
+        let layer_surfaces = request.layer_surfaces;
+        let settings = Settings { gpu, layer_surfaces, screens, keyboard, scale, windows_hidden };
+        let policy = Policy {
+            host_processes: request.host_processes,
+            host_programs: request.host_programs,
+            network_hosts: request.network_hosts,
+            targets: ipc_targets,
+            targets_policy: 0,
+            reserved: reserved_targets,
+        };
+        Ok(Self { command, files, control, display, proxy, config, settings, policy })
+    }
+}
+
+/// The small program, as a file that bubblewrap reads.
+fn program() -> std::io::Result<OwnedFd> {
+    let file = memfd_create("dux-qt-worker", MemfdFlags::CLOEXEC)?;
+    let mut bytes = crate::program::bytes();
+    while !bytes.is_empty() {
+        bytes = &bytes[retry_on_intr(|| rustix::io::write(&file, bytes))?..];
+    }
+    seek(&file, SeekFrom::Start(0))?;
+    Ok(file)
+}
+
+/// A call the worker waits for, by the host's own number.
+struct Call {
+    /// What the worker calls it.
+    its: u64,
+    bytes: usize,
+    /// For one that asks for a program.
+    program: Option<Program>,
+}
+
+#[derive(Default)]
+struct Program {
+    streams: Streams,
+    runs: bool,
+    /// What came for it before it runs.
+    input: Vec<u8>,
+    input_ends: bool,
+    paused: bool,
+}
+
+pub struct Session {
+    link: Arc<Link>,
+    policy: Policy,
+    /// Bubblewrap, until it is over and nobody has to know any more.
+    process: Option<(Child, Watched<OwnedFd>)>,
+    output: Option<Watched<OwnedFd>>,
+    lines: Lines,
+    channel: Option<Channel>,
+    server: Option<Server>,
+    proxy: Option<Proxy>,
+    processes: Processes,
+    calls: BTreeMap<u64, Call>,
+    last_call: u64,
+    soon: Timer,
+    /// Why it ends when that is over.
+    reason: String,
+    /// Why it couldn't start, in its own words.
+    error: Option<String>,
+    confined: bool,
+    ready: bool,
+    /// Nothing is read of it while the user interface has enough to take.
+    held: bool,
+    over: bool,
+}
+
+impl Session {
+    pub fn start(reactor: &Reactor, link: Arc<Link>, parts: Parts) -> Result<Self, String> {
+        let Parts { mut command, files, control, display, proxy, config, settings, policy } = parts;
+        let scope = |part| reactor.scope(Owner { worker: link.number, part });
+        let failed = |error: std::io::Error| format!("the sandbox could not be set up: {error}");
+
+        let mut channel = Channel::new(&scope(CONTROL), control, Some(RATE)).map_err(failed)?;
+        let server = Server::new(scope(SERVER), display, settings).map_err(failed)?;
+        let hosts = policy.network_hosts.clone();
+        let proxy = proxy.map(|ours| Proxy::new(scope(PROXY), ours, hosts)).transpose().map_err(failed)?;
+        let main = scope(MAIN);
+        let (output, its_output) = pipe_with(PipeFlags::CLOEXEC).map_err(|error| failed(error.into()))?;
+        ioctl_fionbio(&output, true).map_err(|error| failed(error.into()))?;
+        let output = main.watch(output, Interest::READ).map_err(failed)?;
+
+        command.stdout(its_output.try_clone().map_err(failed)?).stderr(its_output);
+        let child = spawn::worker(command, files).map_err(|error| format!("bubblewrap failed to start: {error}"))?;
+        let pid = child.id();
+        // Nobody has waited for it, so the number is still its own.
+        let process = watch(&main, child).map_err(failed)?;
+        link.push(Event::Started { pid }, 0);
+
+        let soon = main.timer();
+        let broken = channel.send(&config).err();
+        let mut session = Self {
+            link: link.clone(),
+            policy,
+            process: Some(process),
+            output: Some(output),
+            lines: Lines::default(),
+            channel: Some(channel),
+            server: Some(server),
+            proxy,
+            processes: Processes::new(scope(PROCESSES)),
+            calls: BTreeMap::new(),
+            last_call: 0,
+            soon,
+            reason: String::new(),
+            error: None,
+            confined: false,
+            ready: false,
+            held: false,
+            over: false,
+        };
+        if let Some(Closed::Broken(reason)) = broken {
+            session.end(-1, format!("the worker can't be told what to do: {reason}"));
+        }
+        Ok(session)
+    }
+
+    /// The last of it: everything is taken away at once, and only what was started has yet to end.
+    pub fn end(&mut self, code: i32, error: String) {
+        if std::mem::replace(&mut self.over, true) {
+            return;
+        }
+        // Killing bubblewrap takes the worker's pid namespace, and everything in it, with it.
+        if let Some((child, _)) = &mut self.process {
+            let _ = child.kill();
+        }
+        self.link.push(Event::Ended { code, error }, 0);
+        self.calls.clear();
+        self.soon.set(None);
+        self.processes.stop_all();
+        self.output = None;
+        self.channel = None;
+        self.proxy = None;
+        self.server = None;
+    }
+
+    fn end_soon(&mut self, reason: String) {
+        if self.reason.is_empty() && !self.over {
+            self.reason = reason;
+            self.soon.set(Some(Instant::now() + SOON));
+        }
+    }
+
+    /// After each turn. Whether nothing is left to look after.
+    pub fn settle(&mut self) -> bool {
+        if self.over {
+            return self.process.is_none() && self.processes.is_empty();
+        }
+        let held = self.link.is_full();
+        if held != self.held {
+            self.held = held;
+            let wanted = if held { Interest::NONE } else { Interest::READ };
+            let output = self.output.as_mut().map_or(Ok(()), |output| output.wait_for(wanted));
+            let channel = self.channel.as_mut().map_or(Ok(()), |channel| channel.hold(held));
+            let server = self.server.as_mut().map_or(Ok(()), |server| server.hold(held));
+            if let Err(error) = output.and(channel).and(server) {
+                self.end(-1, format!("the sandbox can't look after the worker: {error}"));
+            }
+        }
+        false
+    }
+
+    pub fn happened(&mut self, part: u8, key: Key, what: What) {
+        match part {
+            CONTROL => self.channel_ready(what),
+            SERVER => self.with_server(|server, events| server.happened(key, what, events)),
+            PROCESSES => {
+                let mut events = Vec::new();
+                self.processes.happened(key, what, &mut events);
+                self.of_processes(events);
+            }
+            PROXY => {
+                if let Some(proxy) = &mut self.proxy {
+                    proxy.happened(key, what);
+                }
+            }
+            _ if key == self.soon.key() => {
+                let reason = std::mem::take(&mut self.reason);
+                self.end(-1, reason);
+            }
+            _ if self.process.as_ref().is_some_and(|(_, ended)| ended.key() == key) => self.ended(),
+            _ => self.print(),
+        }
+    }
+
+    /// The process is over.
+    fn ended(&mut self) {
+        let Some((mut child, _)) = self.process.take() else { return };
+        // It waits for nothing by now.
+        let status = child.wait();
+        if self.over {
+            return;
+        }
+        for _ in 0..LAST_OUTPUT {
+            self.print();
+        }
+        self.lines.last().into_iter().for_each(|line| self.log(line));
+        if let Some(channel) = &mut self.channel {
+            let _ = channel.hold(false);
+        }
+        for _ in 0..LAST_MESSAGES {
+            match self.channel.as_mut().map(Channel::take) {
+                Some(Ok(Some((message, bytes)))) => self.told(message, bytes),
+                _ => break,
+            }
+        }
+        // One of them may have been the end of it.
+        let code = status.as_ref().ok().and_then(|status| status.code());
+        let error = match code {
+            // A worker that said why it could not start has the better words.
+            _ if self.error.is_some() => self.error.take().unwrap_or_default(),
+            Some(0) => String::new(),
+            Some(code) => format!("the worker exited with code {code}"),
+            None => "the worker crashed".into(),
+        };
+        let signal = status.ok().and_then(|status| status.signal());
+        self.end(code.or(signal).unwrap_or(-1), error);
+    }
+
+    /// Some of what it printed.
+    fn print(&mut self) {
+        let Some(output) = &self.output else { return };
+        let mut bytes = [0; CHUNK];
+        match retry_on_intr(|| read(&**output, &mut bytes)) {
+            Ok(count) if count > 0 => {
+                for line in self.lines.add(&bytes[..count]) {
+                    self.log(line);
+                }
+            }
+            Err(Errno::AGAIN) => {}
+            _ => self.output = None,
+        }
+    }
+
+    fn log(&self, line: String) {
+        let bytes = line.len();
+        self.link.push(Event::Log(line), bytes);
+    }
+
+    fn channel_ready(&mut self, what: What) {
+        let Some(channel) = &mut self.channel else { return };
+        if matches!(what, What::Ready { writable: true, .. }) {
+            match channel.flush() {
+                Ok(true) => self.processes.hold(false),
+                Ok(false) => {}
+                Err(closed) => return self.lost(closed),
+            }
+        }
+        // What it said before it hung up still counts, so it is read up to there.
+        match channel.take() {
+            Ok(Some((message, bytes))) => self.told(message, bytes),
+            Ok(None) => {}
+            Err(closed) => self.lost(closed),
+        }
+    }
+
+    fn lost(&mut self, closed: Closed) {
+        self.channel = None;
+        match closed {
+            Closed::Gone => self.end_soon("the worker closed its connection to the shell".into()),
+            Closed::Broken(reason) => self.end(-1, format!("the worker sent or left the shell {reason}")),
+        }
+    }
+
+    fn send(&mut self, message: &Message) {
+        let Some(channel) = &mut self.channel else { return };
+        match channel.send(message) {
+            Ok(()) if channel.queued() > MAX_QUEUED => self.processes.hold(true),
+            Ok(()) => {}
+            Err(closed) => self.lost(closed),
+        }
+    }
+
+    fn with_server(&mut self, run: impl FnOnce(&mut Server, &mut Vec<ServerEvent>) -> Result<(), Disconnected>) {
+        let Some(server) = &mut self.server else { return };
+        let mut events = Vec::new();
+        let result = run(server, &mut events);
+        for event in events {
+            match event {
+                ServerEvent::Window(event) => self.link.push(Event::Window(event), 0),
+                ServerEvent::Copied(text) => {
+                    let bytes = text.len();
+                    self.link.push(Event::Copied(text), bytes);
+                }
+            }
+        }
+        if let Err(Disconnected(reason)) = result {
+            self.server = None;
+            let what = "the worker's display connection was closed";
+            self.end_soon(if reason.is_empty() { what.into() } else { format!("{what}: {reason}") });
+        }
+    }
+
+    /// What the user interface wants.
+    pub fn orders(&mut self) {
+        let (orders, over) = self.link.orders();
+        if over {
+            return self.end(0, String::new());
+        }
+        for order in orders {
+            if self.over {
+                return;
+            }
+            self.order(order);
+        }
+    }
+
+    fn order(&mut self, order: Order) {
+        match order {
+            Order::Send { name, data } => self.send(&message(json!({ "t": "message", "name": name, "data": data }))),
+            Order::Context(data) => self.send(&message(json!({ "t": "context", "data": data }))),
+            Order::Answer { call, result } => {
+                let Some(its) = self.close(call) else { return };
+                self.reply(its, result);
+            }
+            Order::Spawn { call, options } => self.spawn(call, options),
+            Order::CallTarget { target, function, arguments } => self.send(&message(json!({
+                "t": "ipc.call", "target": target, "function": function, "arguments": arguments,
+            }))),
+            Order::Targets { policy, allowed, reserved } => {
+                (self.policy.targets, self.policy.reserved) = (allowed, reserved);
+                self.policy.targets_policy = policy;
+            }
+            Order::Window(order) => self.with_server(|server, events| server.order(order, events)),
+            Order::Presented { surface, commit } => self.with_server(|server, _| server.presented(surface, commit)),
+            Order::Refused { reason } => self.end(-1, format!("the worker's windows can't be shown: {reason}")),
+            Order::WindowsHidden(hidden) => {
+                self.with_server(|server, events| server.set_windows_hidden(hidden, events));
+            }
+            Order::Keyboard(keyboard) => self.with_server(|server, _| server.set_keyboard(keyboard)),
+            Order::Screens(screens) => self.with_server(|server, _| server.set_screens(screens)),
+        }
+    }
+
+    /// The worker's number for a call that is over. A program that runs for it has no one left to run for.
+    fn close(&mut self, call: u64) -> Option<u64> {
+        let Call { its, program, .. } = self.calls.remove(&call)?;
+        if program.is_some_and(|program| program.runs) {
+            self.processes.stop(call);
+        }
+        Some(its)
+    }
+
+    fn reply(&mut self, its: u64, result: Result<Value, String>) {
+        let reply = match result {
+            Ok(result) => json!({ "t": "reply", "id": its, "ok": true, "result": result }),
+            Err(error) => json!({ "t": "reply", "id": its, "ok": false, "error": error }),
+        };
+        self.send(&message(reply));
+    }
+
+    /// Answers a call that the user interface knows of.
+    fn answer(&mut self, call: u64, result: Result<Value, String>) {
+        let Some(its) = self.close(call) else { return };
+        let error = result.as_ref().err().cloned();
+        self.reply(its, result);
+        self.link.push(Event::Answered { call, error }, 0);
+    }
+
+    fn spawn(&mut self, call: u64, options: SpawnOptions) {
+        let Some(asked) = self.calls.get_mut(&call) else { return };
+        let Some(program) = asked.program.as_mut().filter(|program| !program.runs) else {
+            return self.answer(call, Err("not a program to run".into()));
+        };
+        let detached = options.detached;
+        if let Err(error) = self.processes.spawn(call, options, program.streams) {
+            return self.answer(call, Err(error));
+        }
+        if detached {
+            return self.answer(call, Ok(json!({ "detached": true })));
+        }
+        program.runs = true;
+        let (input, ends, paused) = (std::mem::take(&mut program.input), program.input_ends, program.paused);
+        asked.bytes -= input.len();
+        let mut events = Vec::new();
+        if !input.is_empty() {
+            self.processes.write(call, &input, &mut events);
+        }
+        if ends {
+            self.processes.end_input(call);
+        }
+        if paused {
+            self.processes.pause(call, true);
+        }
+        self.of_processes(events);
+    }
+
+    fn of_processes(&mut self, events: Vec<ProcessEvent>) {
+        for event in events {
+            let its = |call: &u64| self.calls.get(call).map(|call| call.its);
+            match event {
+                // Nobody waits for what came of a call that was answered some other way.
+                ProcessEvent::Started { call, pid } => {
+                    let Some(its) = its(&call) else { continue };
+                    self.send(&message(json!({ "t": "proc.started", "id": its, "pid": pid })));
+                }
+                ProcessEvent::InputWanted { call, wanted } => {
+                    let Some(its) = its(&call) else { continue };
+                    self.send(&message(json!({ "t": "proc.input", "id": its, "wanted": wanted })));
+                }
+                ProcessEvent::Output { call, stream, bytes } => {
+                    let Some(call) = its(&call) else { continue };
+                    self.send(&Message::Bytes { call, stream, bytes });
+                }
+                ProcessEvent::Finished { call, result } => {
+                    let result = result.map(
+                        |end| json!({ "exitCode": end.exit_code, "crashed": end.crashed, "timedOut": end.timed_out }),
+                    );
+                    self.answer(call, result);
+                }
+                ProcessEvent::TrackedEnded { call } => self.link.push(Event::TrackedEnded { call }, 0),
+            }
+        }
+    }
+
+    /// What the worker said. Nothing in it is to be trusted.
+    fn told(&mut self, message: Message, bytes: usize) {
+        let mut object = match message {
+            Message::Json(object) => object,
+            Message::Bytes { call, stream: Stream::Input, bytes } => return self.program_input(call, &bytes),
+            Message::Bytes { .. } => return,
+        };
+        let id = object.get("id").and_then(Value::as_u64);
+        let mut take = |name: &str| object.remove(name).unwrap_or_default();
+        let Value::String(kind) = take("t") else { return };
+        match kind.as_str() {
+            "call" => {
+                let (name, arguments) = (take("name"), take("args"));
+                self.called(id, name, arguments, bytes);
+            }
+            "message" => {
+                if let Value::String(name) = take("name")
+                    && is_name(&name)
+                {
+                    self.link.push(Event::Message { name, data: take("data") }, bytes);
+                }
+            }
+            "proc.eof" | "proc.pause" | "proc.signal" | "proc.forget" => {
+                let paused = take("paused").as_bool().unwrap_or(false);
+                let signal = take("signal").as_i64().and_then(|signal| signal.try_into().ok()).unwrap_or(0);
+                self.program_order(id, &kind, paused, signal);
+            }
+            "ipc.targets" if self.policy.targets => {
+                let targets = targets(&take("targets"), &self.policy.reserved);
+                self.link.push(Event::Targets { policy: self.policy.targets_policy, targets }, bytes);
+            }
+            "hello" if !self.confined => {
+                // The worker sends it before any of its QML runs. A later one changes nothing.
+                self.confined = true;
+                if let Some((child, _)) = &self.process {
+                    self.processes.set_worker(child.id());
+                }
+                let landlock = take("landlock").as_u64().and_then(|version| version.try_into().ok()).unwrap_or(0);
+                self.link.push(Event::Confined { landlock }, 0);
+            }
+            "ready" if !self.ready => {
+                self.ready = true;
+                self.link.push(Event::Ready, 0);
+            }
+            "error" => {
+                if let Value::String(error) = take("message") {
+                    self.error = Some(error.chars().take(MAX_LOG_LINE).collect());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn find(&self, its: u64) -> Option<u64> {
+        // Few are open at a time.
+        self.calls.iter().find(|(_, call)| call.its == its).map(|(number, _)| *number)
+    }
+
+    fn pending_bytes(&self) -> usize {
+        self.calls.values().map(|call| call.bytes).sum()
+    }
+
+    fn called(&mut self, its: Option<u64>, name: Value, arguments: Value, bytes: usize) {
+        let its = its.filter(|its| self.find(*its).is_none());
+        let (Some(its), Value::String(name)) = (its, name) else {
+            return self.end(-1, "the worker sent a malformed call".into());
+        };
+        if !is_name(&name) {
+            return self.end(-1, "the worker sent a malformed call".into());
+        }
+        if self.calls.len() >= MAX_PENDING || self.pending_bytes() + bytes > MAX_PENDING_BYTES {
+            return self.reply(its, Err("too many pending requests".into()));
+        }
+        let mut program = None;
+        if name == "process" {
+            // The worker keeps to these by itself, unless its code makes the call directly.
+            if !self.policy.host_processes
+                || !is_host_program(&self.policy.host_programs, &texts(&arguments["command"]))
+            {
+                return self.reply(its, Err("not a program the shell runs for this worker".into()));
+            }
+            // Which streams to carry is the worker's to say: it only gets less by asking for less.
+            let wants = |name: &str| arguments[name].as_bool().unwrap_or(false);
+            let streams = Streams { input: wants("stdin"), output: wants("stdout"), errors: wants("stderr") };
+            program = Some(Program { streams, ..Program::default() });
+        }
+        self.last_call += 1;
+        let call = self.last_call;
+        self.calls.insert(call, Call { its, bytes, program });
+        self.link.push(Event::Call { call, name, arguments }, bytes);
+    }
+
+    fn program_input(&mut self, its: u64, bytes: &[u8]) {
+        let Some(call) = self.find(its) else { return };
+        let all = self.pending_bytes();
+        let Some(asked) = self.calls.get_mut(&call) else { return };
+        let Some(program) = &mut asked.program else { return };
+        if program.runs {
+            let mut events = Vec::new();
+            self.processes.write(call, bytes, &mut events);
+            self.of_processes(events);
+        } else if all + bytes.len() > MAX_PENDING_BYTES {
+            self.answer(call, Err("too much input".into()));
+        } else if !program.input_ends {
+            program.input.extend_from_slice(bytes);
+            asked.bytes += bytes.len();
+        }
+    }
+
+    fn program_order(&mut self, its: Option<u64>, kind: &str, paused: bool, signal: i32) {
+        let Some(call) = its.and_then(|its| self.find(its)) else { return };
+        let Some(program) = self.calls.get_mut(&call).and_then(|call| call.program.as_mut()) else { return };
+        let ends = [libc::SIGHUP, libc::SIGINT, libc::SIGTERM, libc::SIGKILL].contains(&signal);
+        match kind {
+            "proc.eof" if program.runs => self.processes.end_input(call),
+            "proc.eof" => program.input_ends = true,
+            "proc.pause" if program.runs => self.processes.pause(call, paused),
+            "proc.pause" => program.paused = paused,
+            "proc.signal" if program.runs => self.processes.signal(call, signal),
+            // The worker dropped its `Process`. The call stays open until the program is gone.
+            "proc.forget" if program.runs => self.processes.stop(call),
+            "proc.signal" if !ends => {}
+            _ => self.answer(call, Err("stopped before it was started".into())),
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some((child, _)) = &mut self.process {
+            let _ = child.kill();
+        }
+    }
+}
+
+fn watch(scope: &Scope, mut child: Child) -> std::io::Result<(Child, Watched<OwnedFd>)> {
+    let ended = pidfd_open(Pid::from_child(&child), PidfdFlags::empty()).map_err(Into::into);
+    match ended.and_then(|ended| scope.watch(ended, Interest::READ)) {
+        Ok(ended) => Ok((child, ended)),
+        Err(error) => {
+            // Without this to tell its end it would never be looked after.
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(error)
+        }
+    }
+}
+
+fn is_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= MAX_NAME * 4 && name.encode_utf16().count() <= MAX_NAME
+}
+
+/// Of a list, one that isn't text as nothing.
+fn texts(list: &Value) -> Vec<String> {
+    let texts = list.as_array().into_iter().flatten();
+    texts.map(|text| text.as_str().unwrap_or_default().to_owned()).collect()
+}
+
+/// What a worker says its IPC targets are, kept to names and sizes that are safe to list.
+fn targets(list: &Value, reserved: &[String]) -> Vec<RemoteTarget> {
+    let fits = |name: &str, first: &[u8], others: &[u8]| {
+        let is = |byte: u8, more: &[u8]| byte.is_ascii_alphabetic() || more.contains(&byte);
+        name.len() <= 64
+            && name.bytes().next().is_some_and(|byte| is(byte, first))
+            && name.bytes().all(|byte| is(byte, others) || byte.is_ascii_digit())
+    };
+    let name = |value: &Value| value.as_str().filter(|name| fits(name, b"", b"_.-")).map(str::to_owned);
+    // The name of an argument and of its type, as QML has them.
+    let word = |text: &str| fits(text, b"_$", b"_$").then(|| text.to_owned());
+    let argument = |value: &Value| {
+        let (name, kind) = value.as_str()?.split_once(": ")?;
+        Some((word(name)?, word(kind)?))
+    };
+    let function = |value: &Value| {
+        let arguments = value["arguments"].as_array().map_or(&[][..], Vec::as_slice);
+        // Without one of its arguments a function could not be called as it is listed.
+        let all = || arguments.iter().map(argument).collect::<Option<_>>();
+        Some(RemoteFunction {
+            name: name(&value["name"])?,
+            arguments: if arguments.len() <= MAX_PARAMETERS { all()? } else { return None },
+        })
+    };
+    let target = |value: &Value| {
+        let functions = value["functions"].as_array().into_iter().flatten().filter_map(function);
+        let name = name(&value["name"]).filter(|name| !reserved.contains(name))?;
+        Some(RemoteTarget { name, functions: functions.take(MAX_FUNCTIONS).collect() })
+    };
+    list.as_array().into_iter().flatten().filter_map(target).take(MAX_TARGETS).collect()
+}
+
+/// What a worker prints, in lines that are not too long, and not too many.
+#[derive(Default)]
+struct Lines {
+    rest: Vec<u8>,
+    second: Option<Instant>,
+    bytes: usize,
+}
+
+impl Lines {
+    fn add(&mut self, bytes: &[u8]) -> Vec<String> {
+        let mut lines = Vec::new();
+        let now = Instant::now();
+        if self.second.is_none_or(|second| now - second >= Duration::from_secs(1)) {
+            if self.bytes > MAX_LOG_BYTES_PER_SECOND {
+                lines.push("output dropped".into());
+            }
+            (self.second, self.bytes) = (Some(now), 0);
+        }
+        // A short line costs as much to log as a longer one.
+        self.bytes += bytes.len() + 31 * bytes.iter().filter(|byte| **byte == b'\n').count();
+        if self.bytes > MAX_LOG_BYTES_PER_SECOND {
+            return lines;
+        }
+        self.rest.extend_from_slice(bytes);
+        let rest = std::mem::take(&mut self.rest);
+        let mut from = 0;
+        while from < rest.len() {
+            let next = &rest[from..];
+            let end = next.iter().take(MAX_LOG_LINE).position(|byte| *byte == b'\n');
+            let length = match end {
+                Some(end) => end,
+                None if next.len() >= MAX_LOG_LINE => MAX_LOG_LINE,
+                None => break,
+            };
+            lines.push(String::from_utf8_lossy(&next[..length]).into_owned());
+            from += length + usize::from(end.is_some());
+        }
+        self.rest = rest[from..].to_vec();
+        lines
+    }
+
+    fn last(&mut self) -> Option<String> {
+        let rest = std::mem::take(&mut self.rest);
+        (!rest.is_empty()).then(|| String::from_utf8_lossy(&rest).into_owned())
+    }
+}

@@ -465,12 +465,13 @@ fn stand_ins(programs: &[String], mounts: &Mounts) -> Vec<OsString> {
     arguments.0
 }
 
-/// An error, with a reason, if the request cannot be confined.
-pub(crate) fn plan(request: &LaunchRequest) -> Result<Plan, String> {
-    plan_on(host().as_ref().map_err(Clone::clone)?, scope(), request)
+/// An error, with a reason, if the request cannot be confined. `gpu` is the render node the worker draws with, or `None`
+/// to draw on the processor.
+pub(crate) fn plan(request: &LaunchRequest, gpu: Option<&Path>) -> Result<Plan, String> {
+    plan_on(host().as_ref().map_err(Clone::clone)?, scope(), request, gpu)
 }
 
-fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest) -> Result<Plan, String> {
+fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Option<&Path>) -> Result<Plan, String> {
     for Mount { source, target } in &request.mounts {
         if !is_clean(source) || !is_clean(target) || target == "/" {
             return Err(format!("not a clean absolute path: {} -> {}", source.display(), target.display()));
@@ -562,7 +563,7 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest) -> Result
     // Not under /tmp, which a host can share with it.
     all.add([&"--size", &RUNTIME_SIZE, &"--tmpfs", &RUNTIME_DIR]);
 
-    let gpu = request.render_node.as_ref().filter(|_| !request.software_renderer);
+    let gpu = gpu.filter(|_| !request.software_renderer);
     if let Some(node) = gpu {
         show_gpu(node, &mut all, &mut plan.read_paths);
     }
@@ -704,7 +705,7 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest) -> Result
     plan.write_paths = writable;
 
     all.add([&"--clearenv"]);
-    let own = |name: &&str| std::env::var_os(name).map(|value| (*name, value));
+    let own = |name: &&'static str| std::env::var_os(name).map(|value| (*name, value));
     for (name, value) in VARIABLES.iter().filter_map(own) {
         all.variable(name, value);
     }
