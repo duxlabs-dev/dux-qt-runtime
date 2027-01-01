@@ -27,11 +27,12 @@ pub fn hand_over(command: &mut Command, files: Vec<OwnedFd>) {
     unsafe { command.pre_exec(hand_over) };
 }
 
-/// Has the system end the program when the thread that starts it is gone, however the shell ends.
+/// Has the system ask the program to end when the thread that starts it is gone, however the shell ends. It can still save
+/// what it has, as one that records the screen does.
 pub fn end_with_us(command: &mut Command) {
     let us = getpid();
     let follow = move || {
-        set_parent_process_death_signal(Some(Signal::KILL))?;
+        set_parent_process_death_signal(Some(Signal::TERM))?;
         // The shell can have been gone by then.
         if getppid() == Some(us) { Ok(()) } else { Err(Errno::SRCH.into()) }
     };
