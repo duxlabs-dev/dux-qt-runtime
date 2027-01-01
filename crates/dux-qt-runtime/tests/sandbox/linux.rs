@@ -377,21 +377,20 @@ import QtQuick
 import Quickshell.Sandbox
 Timer {
     interval: 0; running: true; repeat: true
-    onTriggered: for (let i = 0; i < 50; i++) SandboxHost.send("flood", i)
+    onTriggered: { for (let i = 0; i < 50; i++) SandboxHost.send("flood", i) }
 }"#,
     );
     // Nobody takes what this one prints, so it has to wait.
     let prints = start(
         r#"
 import QtQml
-QtObject { Component.onCompleted: while (true) console.warn("x".repeat(1000)) }"#,
+QtObject { Component.onCompleted: { while (true) console.warn("x".repeat(1000)) } }"#,
     );
     let begin = Instant::now();
     for number in 0..500 {
         answers.order(Order::Send { name: "echo".into(), data: json!(number) });
         assert_eq!(answers.message("echo"), json!(number));
     }
-    println!("{:?}", begin.elapsed());
     assert!(begin.elapsed() < Duration::from_secs(10), "{:?}", begin.elapsed());
     let error = sends.until(|event| if let Event::Ended { error, .. } = event { Some(error.clone()) } else { None });
     assert!(error.contains("too many"), "{error}");

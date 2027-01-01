@@ -727,6 +727,12 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     all.variable("QS_DISABLE_CRASH_HANDLER", "1");
     // Mesa's layer that picks a GPU would connect to the display on its own, and there is one GPU at most.
     all.variable("NODEVICE_SELECT", "1");
+    // The driver runs the shaders it has kept, so each worker has its own, in a home that lasts. In another they would only
+    // take memory.
+    match &request.home {
+        Some(_) => all.variable("MESA_SHADER_CACHE_DIR", home.join(".cache")),
+        None => all.variable("MESA_SHADER_CACHE_DISABLE", "true"),
+    }
     if gpu.is_some() {
         for (name, value) in DRIVERS.iter().filter_map(own) {
             all.variable(name, value);
