@@ -83,7 +83,7 @@ pub enum Def {
 
 pub mod flag {
     pub const READONLY: u16 = 1;
-    /// Never changes: reads record no dependency.
+    /// Never changes: reads record no dependency. Also what a document declares as `readonly` with a literal.
     pub const CONSTANT: u16 = 1 << 1;
     /// [`super::Native::read`] gives the value.
     pub const COMPUTED: u16 = 1 << 2;

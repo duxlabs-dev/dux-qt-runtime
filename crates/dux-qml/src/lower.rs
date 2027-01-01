@@ -383,6 +383,7 @@ impl<'s> Lowering<'s> {
                     name,
                     ty: PropertyType::Inherited,
                     readonly: false,
+                    fixed: false,
                     required: true,
                     default: false,
                     is_final: false,
@@ -541,6 +542,7 @@ impl<'s> Lowering<'s> {
             name: name.clone(),
             ty,
             readonly: modifiers.readonly,
+            fixed: false,
             required: modifiers.required,
             default: modifiers.default,
             is_final: modifiers.is_final,
@@ -553,6 +555,10 @@ impl<'s> Lowering<'s> {
             self.bound = property.name.text;
             let role = if out.handlers.contains(property.name.text) { Role::Handler } else { Role::Binding };
             let bound = self.value(value, role, component, object)?;
+            if let Some(p) = out.properties.last_mut() {
+                let literal = matches!(bound, Bound::Bool(_) | Bound::Number(_) | Bound::String(_) | Bound::Null);
+                p.fixed = p.readonly && !p.required && literal;
+            }
             let pos = self.lines.pos(property.name.at);
             if !push_binding(&mut out.bindings, Binding { name, pos, value: bound }) {
                 return Err(Error::new(property.name.at, DUPLICATE));

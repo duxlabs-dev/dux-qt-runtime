@@ -1001,6 +1001,7 @@ impl Doc {
             let mut flags = 0;
             for (on, f) in [
                 (p.readonly, flag::READONLY),
+                (p.fixed, flag::CONSTANT),
                 (p.required, flag::REQUIRED),
                 (own && p.is_final, flag::FINAL),
                 (is_virtual, flag::VIRTUAL),
@@ -1027,7 +1028,8 @@ impl Doc {
             let slot = t
                 .slot(self.name_of(p.name))
                 .ok_or_else(|| fail(format!("Required property {} was not declared", p.name), p.pos))?;
-            t.props[slot].flags |= flag::REQUIRED;
+            // Who makes one gives it a value of its own.
+            t.props[slot].flags = t.props[slot].flags & !flag::CONSTANT | flag::REQUIRED;
             if !t.required.contains(&slot) {
                 t.required.push(slot);
             }

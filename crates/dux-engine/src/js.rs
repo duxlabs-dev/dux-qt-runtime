@@ -1023,7 +1023,9 @@ impl Js {
                 _ => return None,
             }
         };
-        o.engine().track(o, slot);
+        if !o.is_constant(slot) {
+            o.engine().track(o, slot);
+        }
         Some(x)
     }
 
@@ -3569,7 +3571,9 @@ fn object_keys(o: &Obj) -> Vec<Rc<str>> {
         add("objectNameChanged".into())
     }
     for t in levels {
-        for slot in own(t, props).filter(|s| !t.props[*s].has(flag::CONSTANT)) {
+        let tells =
+            |p: &crate::types::PropInfo| !p.has(flag::CONSTANT) || matches!(p.default, crate::types::Def::Declared);
+        for slot in own(t, props).filter(|s| tells(&t.props[*s])) {
             add(Rc::from(t.change_name(slot)));
         }
         t.signals.iter().skip(signals).for_each(|s| add(s.name.str().into()));

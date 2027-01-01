@@ -159,6 +159,8 @@ pub struct Property<N = Name> {
     pub name: N,
     pub ty: PropertyType<N>,
     pub readonly: bool,
+    /// `readonly` with a literal, which it has for good.
+    pub fixed: bool,
     pub required: bool,
     pub default: bool,
     pub is_final: bool,

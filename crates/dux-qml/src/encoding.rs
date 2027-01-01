@@ -404,7 +404,7 @@ record! {
     Place<N> { ty, component, id, end, pos }
     // Starts as `Place` does.
     Object<N> { ty, component, id, end, pos, properties, signals, methods, enums, bindings }
-    Property<N> { name, ty, readonly, required, default, is_final, is_virtual, is_override, alias, pos }
+    Property<N> { name, ty, readonly, fixed, required, default, is_final, is_virtual, is_override, alias, pos }
     Signal<N> { name, params, pos }
     Binding<N> { name, pos, value }
     Translation<N> { context, text, comment, plural, id }

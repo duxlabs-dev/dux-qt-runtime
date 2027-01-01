@@ -1790,10 +1790,19 @@ impl Obj {
 
     /// The value where it lies, unless something has to run or settle for it.
     pub(crate) fn stored_ref(&self, slot: Slot) -> Option<Ref<'_, Value>> {
-        if self.0.ty.read_flags(slot) & flag::CONSTANT != 0 || !self.is_plain(slot) {
+        let brief = self.0.ty.brief(slot);
+        if brief.has(flag::CONSTANT) && !brief.declared() || !self.is_plain(slot) {
             return None;
         }
         self.0.value(slot)
+    }
+
+    /// Nobody has to be told of the property. What a document gives a constant must be there for that, as it can be
+    /// read while the object is still being made.
+    #[inline]
+    pub(crate) fn is_constant(&self, slot: Slot) -> bool {
+        let brief = self.0.ty.brief(slot);
+        brief.has(flag::CONSTANT) && (!brief.declared() || self.is_complete() || self.0.value(slot).is_some())
     }
 
     /// For a binding whose only subscription is already installed.
@@ -1807,13 +1816,14 @@ impl Obj {
     /// A linked read can bypass capture only when it cannot call out or
     /// settle a binding. Groups have to go through their lazy getter.
     pub(crate) fn ready_value(&self, slot: Slot) -> Option<Value> {
-        if self.0.ty.read_flags(slot) & flag::CONSTANT != 0 || !self.is_plain(slot) {
+        let brief = self.0.ty.brief(slot);
+        if brief.has(flag::CONSTANT) && !brief.declared() || !self.is_plain(slot) {
             return None;
         }
         match self.0.value(slot).as_deref() {
             Some(Value::Object(o)) if o.is_destroyed() => Some(Value::Null),
             Some(v) => Some(v.clone()),
-            None => match self.0.ty.brief(slot).kind {
+            None => match brief.kind {
                 Kept::Real | Kept::Int | Kept::Bool | Kept::String => self.0.ty.shared_default(slot).cloned(),
                 _ => None,
             },
@@ -1826,7 +1836,8 @@ impl Obj {
     }
 
     fn plain_number(&self, slot: Slot) -> Option<f64> {
-        if self.0.ty.read_flags(slot) & (flag::ALIAS | flag::COMPUTED | flag::CONSTANT) != 0 {
+        let brief = self.0.ty.brief(slot);
+        if brief.has(flag::ALIAS | flag::COMPUTED) || brief.has(flag::CONSTANT) && !brief.declared() {
             return None;
         }
         let Value::Number(n) = *self.0.value(slot).as_deref()? else { return None };
@@ -1836,7 +1847,7 @@ impl Obj {
     /// Reads as a binding does: the running binding will run again when the value changes.
     pub fn read(&self, slot: Slot) -> Value {
         // An alias is read through its target, which is what the binding then depends on.
-        if self.0.ty.read_flags(slot) & (flag::CONSTANT | flag::ALIAS) == 0 {
+        if self.0.ty.read_flags(slot) & flag::ALIAS == 0 && !self.is_constant(slot) {
             // A computed getter can settle another pending binding (e.g. the text
             // of TextMetrics), which in turn announces this same property.
             let value = match self.is_plainly(slot) {

@@ -96,7 +96,8 @@ impl Shared {
         // Only stored primitives. A getter, alias, mutable JS object or
         // coercion can observe which instance asked or produce an exception.
         let number = |ty| matches!(ty, PropTy::Native(Ty::Int | Ty::Real));
-        if from.has(flag::ALIAS | flag::COMPUTED | flag::CONSTANT)
+        if from.has(flag::ALIAS | flag::COMPUTED)
+            || from.has(flag::CONSTANT) && !source.ty().brief(input).declared()
             || to.has(flag::ALIAS)
             || !match scalar.op {
                 Arithmetic::Not => matches!(from.ty, PropTy::Native(Ty::Bool)) && to.ty == from.ty,
