@@ -18,7 +18,7 @@ use crate::error::Error;
 use crate::incubate::{Incubator, Mode};
 use crate::object::{Handler, Obj, WeakObj};
 use crate::qt_values;
-use crate::types::{Native, PropTy, Slot, Ty};
+use crate::types::{Member, Native, PropTy, Slot, Ty};
 use crate::value::Value;
 
 type R = Result<Value, Error>;
@@ -994,6 +994,8 @@ pub struct BeforeDelayedCall(pub fn(&Obj));
 
 struct DeferredCall {
     function: Value,
+    /// Set for a method, which is quicker to compare than the functions.
+    method: Option<(u64, Member)>,
     args: Vec<Value>,
     caller: Option<Ctx>,
 }
@@ -1024,14 +1026,18 @@ fn qt_call_later(o: &Obj, a: &[Value]) -> R {
         return Err(Error::new("Qt.callLater: first argument not a function or signal"));
     }
     let Some(s) = o.state::<QtState>() else { return Ok(Value::Undefined) };
+    let method = if let Value::Js(f) = f { f.method() } else { None };
     let same = |v: &Value| matches!((v, f), (Value::Js(a), Value::Js(b)) if a == b);
     let first = {
-        let old = s.later.borrow().iter().position(|call| same(&call.function));
+        let old = match method {
+            Some(_) => s.later.borrow().iter().position(|call| call.method == method),
+            None => s.later.borrow().iter().position(|call| same(&call.function)),
+        };
         let mut later = s.later.borrow_mut();
         if let Some(i) = old {
             later.remove(i);
         }
-        later.push(DeferredCall { function: f.clone(), args: args.to_vec(), caller: o.engine().js().caller() });
+        later.push(DeferredCall { function: f.clone(), method, args: args.to_vec(), caller: o.engine().js().caller() });
         later.len() == 1 && old.is_none()
     };
     if first {

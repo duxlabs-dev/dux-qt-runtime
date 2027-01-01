@@ -268,6 +268,9 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
   two anchors when the right one is removed.
 - [visibility](quick/visibility.qml) notifies the child before the parent.
   An explicit child hide survives a parent hide/show cycle.
+- An item that leaves its parent in its own `onVisibleChanged`, when it was
+  hidden, stays counted by a binding on the old parent's `visibleChildren`.
+  We tell that parent.
 
 ## Layouts
 

@@ -262,6 +262,17 @@ impl Watch {
     }
 }
 
+/// What came of a write to `visible`, for [`show`].
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Shown {
+    #[default]
+    Unasked,
+    Asked,
+    Changed,
+    /// And with it that of a child.
+    WithChildren,
+}
+
 pub struct ItemState {
     // Non-owning edge for native tree walks. The parent slot retains the object.
     visual_parent: RefCell<WeakObj>,
@@ -280,6 +291,9 @@ pub struct ItemState {
     leaving: Cell<bool>,
     /// The last change of its parent has put it among that one's children.
     joined: Cell<bool>,
+    /// `show` is writing `visible`, which went through the filter already.
+    showing: Cell<bool>,
+    shown: Cell<Shown>,
     watchers: RefCell<SmallVec<[(u64, Watch); 1]>>,
     /// Low bit for this item, then the number of children with pending polish.
     pub(crate) unpolished: Cell<u32>,
@@ -402,6 +416,8 @@ impl Default for ItemState {
             implicit: Cell::default(),
             leaving: Cell::default(),
             joined: Cell::default(),
+            showing: Cell::default(),
+            shown: Cell::default(),
             watchers: RefCell::default(),
             unpolished: Cell::default(),
             pending_anchors: Cell::default(),
@@ -1339,14 +1355,29 @@ fn lets_show(o: &Obj) -> bool {
 
 // Parenting happens before later siblings have ids. Inherit the parent's current
 // flags now. Its bindings propagate any changes when the component is ready.
-pub(crate) fn settle_visible(o: &Obj) {
-    let on = state(o).visible.get() && lets_show(o);
+/// Whether it changed: the caller tells the parent's `visibleChildren` of that, once for all of them.
+pub(crate) fn settle_visible(o: &Obj) -> bool {
+    let s = state(o);
+    let on = s.visible.get() && lets_show(o);
     if on == o.stored_flag(item::VISIBLE) {
-        return;
+        return false;
     }
-    state(o).implicit.set(true);
+    s.implicit.set(true);
+    let changed = show(o, s, on);
+    s.implicit.set(false);
+    changed
+}
+
+/// Writes `visible`. As in Qt, `visibleChildren` is told of once, after all the children and the item itself.
+fn show(o: &Obj, s: &ItemState, on: bool) -> bool {
+    // A handler can write it again meanwhile.
+    let outer = s.shown.replace(Shown::Asked);
     o.set(item::VISIBLE, on);
-    state(o).implicit.set(false);
+    let shown = s.shown.replace(outer);
+    if shown == Shown::WithChildren {
+        o.announce(item::VISIBLE_CHILDREN);
+    }
+    shown != Shown::Asked
 }
 
 /// Takes an item that is about to end out of its parent, while its handlers still run.
@@ -1358,9 +1389,10 @@ pub(crate) fn take_out(o: &Obj) {
 }
 
 /// [`settle_visible`] in an item that leaves. What it owns is never seen again, but can still be asked.
-fn leave_sight(o: &Obj) {
+/// One that nobody listens to doesn't count as changed.
+fn leave_sight(o: &Obj) -> bool {
     if !o.stored_flag(item::VISIBLE) {
-        return;
+        return false;
     }
     let is_guest = || parent_item(o).is_some_and(|p| !std::iter::successors(o.parent(), Obj::parent).any(|a| a == p));
     if is_guest() {
@@ -1369,11 +1401,15 @@ fn leave_sight(o: &Obj) {
     if o.may_be_heard(item::VISIBLE) {
         let leaving = &state(o).leaving;
         leaving.set(true);
-        settle_visible(o);
-        return leaving.set(false);
+        let changed = settle_visible(o);
+        leaving.set(false);
+        return changed;
     }
     o.set_quiet(item::VISIBLE, false);
-    present_children(o).iter().for_each(leave_sight);
+    if present_children(o).iter().map(leave_sight).fold(false, |any, changed| any | changed) {
+        o.announce(item::VISIBLE_CHILDREN);
+    }
+    false
 }
 
 /// Whether something listens for what changes when the item that `o` belongs to leaves the scene, or can look then.
@@ -1613,18 +1649,37 @@ impl dux_engine::Native for ItemState {
                 let opacity = value.as_number().filter(|n| !n.is_nan())?;
                 return Some(Value::Number(opacity.clamp(0.0, 1.0)));
             }
-            item::VISIBLE | item::ENABLED if !self.implicit.get() => {
+            item::VISIBLE | item::ENABLED if !self.implicit.get() && !(slot == item::VISIBLE && self.showing.take()) => {
                 let on = matches!(value, Value::Bool(true));
                 if slot == item::VISIBLE {
                     if self.visible.replace(on) == on {
                         return Some(Value::Bool(o.stored_flag(slot)));
                     }
-                    if let Some(p) = self.parent()
-                        && !p.stored_flag(slot)
-                    {
-                        restack(&p);
+                    let parent = self.parent();
+                    let on = match &parent {
+                        Some(p) if !p.stored_flag(slot) => {
+                            restack(p);
+                            false
+                        }
+                        Some(_) => on,
+                        None => on && lets_show(o),
+                    };
+                    // Most have nobody to tell, and needn't be written a second time.
+                    let heard = |o: &Obj| o.may_be_heard(item::VISIBLE_CHILDREN);
+                    if !(heard(o) || parent.as_ref().is_some_and(heard)) || on == o.stored_flag(slot) {
+                        return Some(Value::Bool(on));
                     }
-                    return Some(Value::Bool(on && lets_show(o)));
+                    self.showing.set(true);
+                    if show(o, self, on) {
+                        if let Some(p) = &parent {
+                            p.announce(item::VISIBLE_CHILDREN);
+                        }
+                        // A handler can have moved it, which tells nobody of an item that stays visible.
+                        if let Some(p) = self.parent().filter(|p| parent.as_ref() != Some(p) && o.stored_flag(slot)) {
+                            p.announce(item::VISIBLE_CHILDREN);
+                        }
+                    }
+                    return None;
                 }
                 self.enabled.set(on);
                 return Some(Value::Bool(on && self.parent().is_none_or(|p| p.stored_flag(slot))));
@@ -1704,6 +1759,11 @@ impl dux_engine::Native for ItemState {
                 // Inheritance applies to this write only. A child's handler or
                 // binding can already make an explicit write back to us.
                 let inherited = self.implicit.take();
+                // So is the question of `show`, which another write by a child's handler mustn't answer.
+                let asked = self.shown.get() == Shown::Asked;
+                if asked {
+                    self.shown.set(Shown::Unasked);
+                }
                 reach::moved(o);
                 if let Some(p) = self.parent() {
                     restack(&p);
@@ -1712,10 +1772,21 @@ impl dux_engine::Native for ItemState {
                     scene::usable_changed(o);
                 }
                 let settle = if self.leaving.get() { leave_sight } else { settle_visible };
-                present_children(o).iter().filter(|c| !ends_with(c, o)).for_each(settle);
+                let children = present_children(o);
+                let any =
+                    children.iter().filter(|c| !ends_with(c, o)).map(settle).fold(false, |any, changed| any | changed);
+                if asked {
+                    self.shown.set(if any { Shown::WithChildren } else { Shown::Changed });
+                }
                 self.tell(o, Change::Visible);
-                if let Some(p) = self.parent() {
-                    p.announce(item::VISIBLE_CHILDREN);
+                // Nobody listened before. Who began to meanwhile can have read what isn't so any more.
+                if !asked {
+                    if any {
+                        o.announce(item::VISIBLE_CHILDREN);
+                    }
+                    if let Some(p) = self.parent() {
+                        p.announce(item::VISIBLE_CHILDREN);
+                    }
                 }
             }
             item::ENABLED => {
@@ -1791,7 +1862,11 @@ impl dux_engine::Native for ItemState {
                         update_children_box(&p, Some(o));
                     }
                 }
-                settle_visible(o);
+                if settle_visible(o)
+                    && let Some(p) = self.parent()
+                {
+                    p.announce(item::VISIBLE_CHILDREN);
+                }
                 settle_enabled(o);
                 if o.is_complete() {
                     crate::attached::reparented(o, old.as_object())
@@ -2398,4 +2473,18 @@ Item {
     }",
     );
     assert_eq!(o.get_named("seen").unwrap().to_string(), "0 1, 0 0, ");
+}
+
+// Not among the cases recorded with Qt, where the count stays 2.
+#[test]
+fn an_item_that_leaves_while_it_hides_is_no_visible_child() {
+    let o = crate::fixture::create(
+        "import QtQuick
+Item {
+        property int seen: a.visibleChildren.length
+        Item { id: a; Item {} Item { id: x; onVisibleChanged: if (!visible) parent = null } }
+        Component.onCompleted: x.visible = false
+    }",
+    );
+    assert_eq!(o.get_named("seen").unwrap().to_string(), "1");
 }

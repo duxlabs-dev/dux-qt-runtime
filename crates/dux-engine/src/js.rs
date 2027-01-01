@@ -48,6 +48,19 @@ impl JsRef {
         self.js.upgrade().map(Js)
     }
 
+    /// The object and member that a method or signal is of. It may be known by two functions.
+    pub(crate) fn method(&self) -> Option<(u64, Member)> {
+        if !self.pin.is_host_object() {
+            return None;
+        }
+        let js = self.js.upgrade()?;
+        Js(js.clone()).with(|ctx| {
+            let (class, h) = ctx.as_host_object(self.get(ctx)?)?;
+            let c = js.classes.get()?.function;
+            js.functions.get(h).filter(|_| class == c).map(|m| (m.id, m.member))
+        })
+    }
+
     pub(crate) fn truthy(&self) -> bool {
         self.js.upgrade().is_some_and(|js| Js(js).with(|ctx| self.get(ctx).is_some_and(|v| ctx.truthy(v))))
     }
@@ -58,18 +71,10 @@ impl PartialEq for JsRef {
     fn eq(&self, o: &Self) -> bool {
         self.pin.root() == o.pin.root()
             || self.pin.same_object(&o.pin)
-            // A method may be known by two functions.
-            || self.pin.is_host_object() && o.pin.is_host_object() && self.js.upgrade().is_some_and(|js| {
-                Js(js.clone()).with(|ctx| {
-                    let method = |r: &Self| {
-                        let (class, h) = ctx.as_host_object(r.get(ctx)?)?;
-                        let c = js.classes.get()?.function;
-                        js.functions.get(h).filter(|_| class == c)
-                    };
-                    let (a, b) = (method(self), method(o));
-                    a.zip(b).is_some_and(|(a, b)| a.id == b.id && a.member == b.member)
-                })
-            })
+            || self.pin.is_host_object()
+                && o.pin.is_host_object()
+                && Weak::ptr_eq(&self.js, &o.js)
+                && self.method().is_some_and(|m| o.method() == Some(m))
     }
 }
 

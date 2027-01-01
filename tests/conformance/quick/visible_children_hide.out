@@ -1,0 +1,56 @@
+-- hide
+a false c
+c false 
+list false foot
+list has 
+shown 
+foot false 
+page false other
+page has 
+-- hide a, show b
+-- show
+b true b
+c true bc
+list true list
+list has bc
+shown bc
+foot true listfoot
+page true pageother
+page has listfoot
+-- hide list
+b false c
+c false 
+list false foot
+list has 
+shown 
+page has foot
+-- hide around it
+foot false 
+page false other
+page has 
+-- show in hidden
+-- show again
+b true b
+c true bc
+list true list
+list has bc
+shown bc
+foot true listfoot
+page true pageother
+page has listfoot
+-- back at once
+b false c
+foot false 
+page has 
+c false 
+list false 
+list has 
+shown 
+page false other
+page has 
+-- written by a child
+inner true
+inner false
+inner false
+inner has 0
+true false false
