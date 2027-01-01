@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use rustix::fs::{Mode, OFlags};
 use rustix::io::{Errno, FdFlags, fcntl_setfd};
-use rustix::process::{Resource, Rlimit, setrlimit};
+use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 
 /// Whether the syscall filter exists for this architecture.
 pub const SUPPORTED: bool = cfg!(any(
@@ -97,6 +97,9 @@ pub fn set_variable(name: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The most files that a process of a worker has open.
+const FILES: u64 = 512;
+
 /// Number of threads in the process.
 pub fn threads() -> Option<usize> {
     let status = std::fs::read_to_string("/proc/self/status").ok()?;
@@ -118,6 +121,12 @@ pub fn confine_files(confinement: &Confinement) -> Result<u32, String> {
     rustix::thread::set_no_new_privs(true).map_err(|error| format!("no_new_privs: {error}"))?;
     let limit = |resource, most: u64| setrlimit(resource, Rlimit { current: Some(most), maximum: Some(most) });
     let _ = limit(Resource::Core, 0);
+    // The kernel counts the files that are on their way through sockets for all of the user's programs together, and lets
+    // none of them send more once there are as many as its own limit, which is 1024 for most.
+    let now = getrlimit(Resource::Nofile);
+    let [current, maximum] = [now.current, now.maximum].map(|most| Some(most.unwrap_or(FILES).min(FILES)));
+    setrlimit(Resource::Nofile, Rlimit { current, maximum })
+        .map_err(|error| format!("limit of open files: {error}"))?;
     // Counted for the worker's own user namespace from Linux 5.14 on. Before that it counts everything the user runs, and
     // would stop the worker at once.
     if confinement.task_limit > 0 && kernel_at_least((5, 14)) {

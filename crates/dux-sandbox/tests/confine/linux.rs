@@ -1,10 +1,16 @@
 use std::fs;
+use std::io::IoSlice;
+use std::mem::MaybeUninit;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::os::fd::AsFd;
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dux_sandbox::confine::{Confinement, SUPPORTED, confine_files, confine_syscalls};
+use rustix::io::Errno;
+use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg};
 
 #[path = "calls.rs"]
 mod calls;
@@ -44,6 +50,22 @@ pub fn main() -> i32 {
     0
 }
 
+/// Nobody takes them. With a few more, no other program of the user could send any.
+fn sends_files() -> bool {
+    let (from, _to) = UnixStream::pair().unwrap();
+    let file = fs::File::open("/usr").unwrap();
+    let files = [file.as_fd(); 100];
+    (0..8).all(|_| {
+        let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(100))];
+        let mut with = SendAncillaryBuffer::new(&mut space);
+        assert!(with.push(SendAncillaryMessage::ScmRights(&files)));
+        match sendmsg(&from, &[IoSlice::new(&[0])], &mut with, SendFlags::empty()) {
+            Err(Errno::TOOMANYREFS) => false,
+            sent => sent.is_ok_and(|count| count == 1) || panic!("{sent:?}"),
+        }
+    })
+}
+
 fn listen() -> TcpListener {
     TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap()
 }
@@ -79,6 +101,9 @@ fn confined(dir: &Path, ports: &[String]) -> i32 {
     fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
     if Command::new(&program).status().is_ok() {
         println!("ran it");
+    }
+    if sends_files() {
+        println!("has 800 files on their way");
     }
     println!("done");
     for (port, name) in ports.iter().zip(["its proxy", "another"]) {
