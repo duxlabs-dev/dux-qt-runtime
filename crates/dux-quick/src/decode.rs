@@ -8,7 +8,9 @@ use image::{
     metadata::Orientation,
 };
 use resvg::{tiny_skia, usvg};
+use std::borrow::Cow;
 use std::collections::{HashSet, VecDeque};
+use std::hash::{BuildHasher as _, RandomState};
 use std::io::{Cursor, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -146,6 +148,43 @@ pub struct Request {
     pub every_frame: bool,
 }
 
+/// The text of a longer `data:` URL isn't kept with a picture: it can take twenty times its memory.
+const LONG: usize = 64 << 10;
+
+fn is_long(url: &str) -> bool {
+    url.len() >= LONG && url.starts_with("data:")
+}
+
+impl Request {
+    /// The same with a stand-in for the text of a long URL.
+    fn brief(&self) -> Self {
+        Self {
+            url: brief(&self.url).into_owned(),
+            size: self.size,
+            scale: self.scale,
+            auto: self.auto,
+            preserve_aspect: self.preserve_aspect,
+            clip: self.clip,
+            provider: self.provider,
+            in_full: self.in_full,
+            every_frame: self.every_frame,
+        }
+    }
+}
+
+/// How the stand-in for a URL of this length begins.
+fn brief_start(length: usize) -> String {
+    format!("data:{length}:")
+}
+/// The hash has a key of this run, so that nobody can make two pictures that have the same.
+fn brief(url: &str) -> Cow<'_, str> {
+    static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    if !is_long(url) {
+        return url.into();
+    }
+    format!("{}{:016x}", brief_start(url.len()), KEY.hash_one(url)).into()
+}
+
 const LIMIT: usize = 64 << 20;
 /// The same budget for one file, one full RGBA canvas or all saved frames.
 const IMAGE_BYTES: usize = 256 << 20;
@@ -182,6 +221,18 @@ impl Drop for ProviderId {
 }
 
 pub fn cached(key: &Request) -> Option<Arc<Decoded>> {
+    let long;
+    let key = if !is_long(&key.url) {
+        key
+    } else {
+        // Hashing megabytes takes a millisecond or more, on the thread of the program.
+        let start = brief_start(key.url.len());
+        if !CACHE.lock().unwrap().entries.iter().any(|(k, _)| k.url.starts_with(&start)) {
+            return None;
+        }
+        long = key.brief();
+        &long
+    };
     let mut c = CACHE.lock().unwrap();
     let i = c.entries.iter().position(|(k, _)| k == key)?;
     let entry = c.entries.remove(i)?;
@@ -194,6 +245,7 @@ pub fn cached(key: &Request) -> Option<Arc<Decoded>> {
     Some(result)
 }
 pub fn remember(key: Request, image: Arc<Decoded>) {
+    let key = if is_long(&key.url) { key.brief() } else { key };
     let bytes = image.held() + key.url.len();
     if bytes > LIMIT {
         return;
@@ -216,6 +268,7 @@ pub fn remember(key: Request, image: Arc<Decoded>) {
 }
 /// For a picture whose URL nobody can ask for again.
 pub fn forget(url: &str) {
+    let url = brief(url);
     CACHE.lock().unwrap().entries.retain(|(k, _)| k.url != url)
 }
 
@@ -224,7 +277,8 @@ pub fn forget(url: &str) {
 pub fn forget_drawings() -> usize {
     let mut gone = 0;
     CACHE.lock().unwrap().entries.retain(|(_, i)| {
-        let goes = i.from.is_some() && Arc::strong_count(i) == 1;
+        // Not an animation: a small one is large in all, and takes long to decode.
+        let goes = (i.from.is_some() || i.is_large() && i.frames.len() == 1) && Arc::strong_count(i) == 1;
         gone += if goes { i.bytes() } else { 0 };
         !goes
     });
@@ -330,13 +384,19 @@ pub fn file(r: &Request) -> Result<Decoded, String> {
         use base64::{Engine as _, engine::general_purpose::STANDARD};
         let (header, payload) = data.split_once(',').ok_or("missing data URL payload")?;
         // Unlike form data, a literal + in a data URL is part of the content.
-        let bytes = percent_encoding::percent_decode_str(payload).collect::<Vec<_>>();
-        let bytes = if header.split(';').next_back().is_some_and(|s| s.eq_ignore_ascii_case("base64")) {
-            STANDARD.decode(bytes).map_err(|e| e.to_string())?
-        } else {
-            bytes
-        };
-        return keeping(r, bytes.into(), 1.);
+        // Borrowed if there is nothing to decode.
+        let text = Cow::from(percent_encoding::percent_decode_str(payload));
+        if !header.split(';').next_back().is_some_and(|s| s.eq_ignore_ascii_case("base64")) {
+            return keeping(r, text.into_owned().into(), 1.);
+        }
+        let padding = text.iter().rev().take_while(|b| **b == b'=').count();
+        let mut bytes = Buffer::zeroed((text.len() / 4 * 3).saturating_sub(padding));
+        if STANDARD.decode_slice(&text[..], &mut bytes) != Ok(bytes.len()) {
+            // Most likely broken, which this tells in its own words.
+            bytes = STANDARD.decode(&text[..]).map_err(|e| e.to_string())?.into();
+        }
+        drop(text);
+        return keeping(r, bytes, 1.);
     }
     let mut name = path(&r.url)?;
     if r.scale > 1.
@@ -463,7 +523,7 @@ pub fn keeping(r: &Request, bytes: Buffer, scale: f64) -> Result<Decoded, String
     let enough = if d.vectors { MUCH } else { LARGE };
     let bytes = d.outlined.take().unwrap_or(bytes);
     if d.frames.len() == 1 && d.bytes() >= enough.max(bytes.len() * 2) {
-        d.from = Some((r.clone(), bytes, scale));
+        d.from = Some((r.brief(), bytes, scale));
     }
     Ok(d)
 }
@@ -1317,7 +1377,9 @@ mod tests {
             links.map(|(i, name)| format!(r#"<image href="{name}" x="{}" width="300" height="300"/>"#, i * 300));
         std::fs::write(dir.join("links.svg"), svg(&links.collect::<String>())).unwrap();
 
-        let d = file(&Request { url: format!("file://{}/links.svg", dir.display()), ..request() }).unwrap();
+        // However long, it says where the links are.
+        let url = format!("file://{}/links.svg?{}", dir.display(), "x".repeat(LONG));
+        let d = file(&Request { url, ..request() }).unwrap();
         let drawn = || {
             let p = d.pixels(0).unwrap();
             [150, 450, 750, 1050].map(|x| p.rgba[(150 * 1200 + x) * 4 + 3] > 0)
@@ -1341,6 +1403,26 @@ mod tests {
         let png = include_bytes!("../../../tests/conformance/sprites/frames/colors.png");
         r.url = format!("data:image/png;base64,{}", STANDARD.encode(png));
         assert_eq!(file(&r).unwrap().frames.len(), 3);
+    }
+
+    #[test]
+    fn the_long_text_of_an_inline_picture_is_not_kept() {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        // Not compressed, so that all have texts of the same length.
+        let request = |side: u32, shade: u8| {
+            let mut bmp = Cursor::new(Vec::new());
+            let picture = image::RgbImage::from_pixel(side, side, image::Rgb([shade; 3]));
+            picture.write_to(&mut bmp, ImageFormat::Bmp).unwrap();
+            let url = format!("data:image/bmp;base64,{}", STANDARD.encode(bmp.into_inner()));
+            Request { url, size: Size::new(8., 8.), ..request() }
+        };
+        let [light, dark, never] = [200, 90, 7].map(|shade| request(200, shade));
+        for r in [&light, &dark] {
+            remember(r.clone(), Arc::new(file(r).unwrap()));
+        }
+        assert!(CACHE.lock().unwrap().entries.iter().all(|(k, _)| k.url.len() < 1 << 16));
+        let shade = |r: &Request| cached(r).map(|d| d.pixels(0).unwrap().rgba[0]);
+        assert_eq!([&light, &dark, &never].map(shade), [Some(200), Some(90), None]);
     }
 
     #[test]
@@ -1422,6 +1504,10 @@ mod tests {
         }
         assert!(cached(&request("wallpaper", 4)).is_some());
         drop(shown);
+        // Its file is about as large as its pixels, so nothing lets go of them before.
+        remember(request("photo", 0), Arc::new(Decoded::still(square(1200), 1.).unwrap()));
+        forget_drawings();
+        assert_eq!(there("photo"), 0);
         // Small ones stay for the next popup, but for one that can't be shown again.
         for i in 0..2 {
             remember(request("icon", i), Arc::new(Decoded::still(square(8), 1.).unwrap()));

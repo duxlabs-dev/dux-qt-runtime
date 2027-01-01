@@ -182,7 +182,8 @@ pub(crate) type ResultImage = Result<Arc<Decoded>, String>;
 type Recipient = Box<dyn FnOnce(ResultImage)>;
 /// One load, for everybody who asks for the same while it is under way.
 struct Reading {
-    key: Request,
+    /// Unless nobody else may find it: the URL can be megabytes of text.
+    key: Option<Request>,
     /// In the order they came, as ids only grow.
     waiting: RefCell<BTreeMap<u64, Recipient>>,
     /// Of a transfer, which ends when nobody waits for it any more.
@@ -286,13 +287,14 @@ fn join(
         key.url.hash(&mut hash);
         hash.finish()
     });
-    let known =
-        hash.and_then(|hash| reads.0.borrow().get(&hash)?.iter().filter_map(Weak::upgrade).find(|r| r.key == *key));
+    let known = hash.and_then(|hash| {
+        reads.0.borrow().get(&hash)?.iter().filter_map(Weak::upgrade).find(|r| r.key.as_ref() == Some(key))
+    });
     let begins = known.is_none();
     let read = known.unwrap_or_else(|| {
         let ticket = transfer.then(|| Ticket::new(None));
         let listed = hash.map(|hash| (Rc::downgrade(&reads), hash));
-        let read = Rc::new(Reading { key: key.clone(), waiting: RefCell::default(), ticket, listed });
+        let read = Rc::new(Reading { key: cache.then(|| key.clone()), waiting: RefCell::default(), ticket, listed });
         if let Some(hash) = hash {
             reads.0.borrow_mut().entry(hash).or_default().push(Rc::downgrade(&read));
         }
@@ -333,7 +335,7 @@ fn join(
         }
         // A slow read may finish after the window has already settled.
         if let Ok(img) = result
-            && img.lets_go()
+            && img.is_large()
             && Arc::strong_count(&img) == 2
             && let Some(host) = engine.upgrade().and_then(|e| e.provided::<host::Host>())
         {
@@ -409,10 +411,10 @@ pub(crate) fn request(
     }
     let transport = provider.as_ref().and_then(|(p, _)| p.clone().transport());
     let Some((read, send)) = join(o, &r, cache, transport.is_some(), apply) else { return };
-    let key = r.clone();
+    let key = cache.then(|| r.clone());
     let done = move |result: Result<Decoded, String>| {
         let result = result.map(Arc::new);
-        if cache && let Ok(img) = &result {
+        if let (Some(key), Ok(img)) = (key, &result) {
             decode::remember(key, img.clone())
         }
         send(result);
@@ -557,6 +559,8 @@ struct State {
     unscaled: Cell<bool>,
     /// The scale of the window that it was loaded for.
     scale: Cell<f64>,
+    /// The URL is a picture's text of megabytes, and every step to its pixels has had a copy.
+    long: Cell<bool>,
     data: RefCell<Option<Arc<Decoded>>>,
     /// Keeps the texture while the item is hidden, once that is all there is of the picture.
     held: RefCell<Option<Rc<Shown>>>,
@@ -565,10 +569,18 @@ struct State {
     loops: Cell<i32>,
 }
 
+/// The text of a URL from here on is worth freeing soon.
+const LONG: usize = 1 << 20;
+
 fn let_go(o: &Obj, old: Option<Arc<Decoded>>) {
-    if old.is_some_and(|old| old.is_large())
-        && let Some(host) = o.engine().provided::<crate::host::Host>()
-    {
+    if old.is_some_and(|old| old.is_large()) {
+        large_gone(o)
+    }
+}
+
+/// Has what was freed go back to the system once things are quiet.
+fn large_gone(o: &Obj) {
+    if let Some(host) = o.engine().provided::<crate::host::Host>() {
         host.large_let_go()
     }
 }
@@ -600,6 +612,9 @@ impl State {
         self.generation.set(generation);
         self.cancel(o);
         let source = o.string(SOURCE);
+        if self.long.replace(source.len() >= LONG) {
+            large_gone(o)
+        }
         if source.is_empty() {
             self.clear(o);
             if self.requested.get() == Size::default() {
@@ -834,6 +849,9 @@ impl Native for State {
     }
     fn leaving(&self, o: &Obj) {
         self.leave_transfer();
+        if self.long.take() || self.data.borrow().as_ref().is_some_and(|d| d.is_large()) {
+            large_gone(o)
+        }
         self.cancel(o)
     }
     fn filter(&self, o: &Obj, s: Slot, v: Value) -> Option<Value> {
