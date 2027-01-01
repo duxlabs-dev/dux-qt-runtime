@@ -37,7 +37,7 @@ T.BusyIndicator {
                 }
             }
             RotationAnimation on rotation {
-                running: control.running && control.visible
+                running: control.running && control.visible && !(control.Window.window && control.Window.visibility === Window.Hidden)
                 from: 0
                 to: 360
                 duration: 1000

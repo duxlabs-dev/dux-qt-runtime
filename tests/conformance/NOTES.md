@@ -496,9 +496,10 @@ Not seen, only in the order of signals or in numbers:
 - An animation with `loops: 0` that plays by itself does nothing and runs until it is stopped. In a group, a Behavior or
   a Transition it is over at once ([loops_none_whole](animation/loops_none_whole.qml)). Differs: a Behavior with a
   SmoothedAnimation or SpringAnimation of `loops: 0` stays `running` in Qt. None of them moves the value.
-- The busy bars of Fusion and Material and all BusyIndicators rest while they or an item they are in is hidden. Differs:
-  in a hidden Window they go on as long as another window of the engine is shown. Of these only the bar of Fusion does so
-  in Qt.
+- Busy bars and BusyIndicators rest while they, an item they are in or their window is hidden. A bar that is only clipped
+  or scrolled away goes on. Differs: the bar of Fusion goes on in a hidden Window in Qt. Here those of Fusion and Material
+  and all BusyIndicators go on in a PanelWindow, PopupWindow or FloatingWindow that was never shown, as long as another
+  window is. In Qt only the bar of Fusion does.
 - Another state that is asked for while one is being applied is refused with a warning
   ([state_write_refused](animation/state_write_refused.qml)). For an item's own `state` it names the item and its place,
   where Qt says `<Unknown File>`. An item without `states` takes it here, and Qt refuses that too.

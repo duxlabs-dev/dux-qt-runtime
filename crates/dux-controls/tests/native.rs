@@ -10,6 +10,7 @@ use dux_engine::{
 };
 use dux_qml::unit::Unit;
 use dux_quick::{
+    clock,
     image::{ImageData, ImageProvider, ImageReply, add_image_provider, image_base},
     item::{self, item as i},
 };
@@ -18,6 +19,7 @@ use std::{
     cell::{Cell, RefCell},
     rc::Rc,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 struct Case(&'static str);
@@ -467,29 +469,128 @@ fn a_busy_bar_rests_while_it_is_hidden() {
     let bar = ("ProgressBar { indeterminate: true }", "indeterminate");
     let ring = ("BusyIndicator {}", "running");
     for (style, (control, on)) in [("Fusion", bar), ("Material", bar), ("Basic", ring)] {
-        let source =
-            format!("import QtQuick\nimport QtQuick.Controls.{style}\nItem {{ Item {{ visible: false; {control} }} }}");
+        let source = format!(
+            "import QtQuick\nimport QtQuick.Controls.{style}\nWindow {{ visible: true; Item {{ visible: false; {control} }} }}"
+        );
         let e = engine(source.leak());
         let o = make(&e);
-        let parent = item::children(&o)[0].clone();
+        let window = o.ty().slot(Atom::new("visible")).unwrap();
+        let parent = item::children(dux_quick::window::scene_of(&o).unwrap().content())[0].clone();
         let busy = item::children(&parent)[0].clone();
         let on = busy.ty().slot(Atom::new(on)).unwrap();
-        let mut moves = vec![dux_quick::clock::active(&e)];
+        let mut moves = vec![clock::active(&e)];
         for (of, slot, value) in [
             (&parent, i::VISIBLE, true),
             (&parent, i::VISIBLE, false),
             (&parent, i::VISIBLE, true),
             (&busy, i::VISIBLE, false),
             (&busy, i::VISIBLE, true),
+            (&o, window, false),
+            (&o, window, true),
             (&busy, on, false),
         ] {
             of.set(slot, value);
-            moves.push(dux_quick::clock::active(&e));
+            moves.push(clock::active(&e));
         }
-        assert_eq!(moves, [false, true, false, true, false, true, false], "{style} {control}");
+        assert_eq!(moves, [false, true, false, true, false, true, false, true, false], "{style} {control}");
+        o.destroy();
+        e.shut_down();
+
+        // Without a window, as when only a ShaderEffectSource shows it.
+        let e = engine(format!("import QtQuick\nimport QtQuick.Controls.{style}\n{control}").leak());
+        let o = make(&e);
+        assert!(clock::active(&e), "{style} {control}");
         o.destroy();
         e.shut_down();
     }
+}
+
+/// Also when it gets its size after it was made, and then it goes all the way.
+#[test]
+fn the_busy_bars_of_fusion_and_material_move() {
+    for (style, half, x) in [("Fusion", 650, 90.), ("Material", 600, 97.5)] {
+        let source = format!("import QtQuick\nimport QtQuick.Controls.{style}\nProgressBar {{ indeterminate: true }}");
+        let e = engine(source.leak());
+        // Stops the clock for as long as it is there.
+        let (start, _kept) = (Instant::now() + Duration::from_secs(60), clock::subscribe(&e, |_| {}));
+        clock::tick(&e, start);
+        let o = make(&e);
+        o.set(i::WIDTH, 300);
+        dux_quick::polish::ensure(&o);
+        clock::tick(&e, start + Duration::from_millis(half));
+        let bar = item::children(&o.get_named("contentItem").unwrap().as_object().unwrap())[0].clone();
+        assert_eq!(bar.num(i::X), x, "{style}");
+        o.destroy();
+        e.shut_down();
+    }
+}
+
+/// The groove is a bar's background, and its fill and blocks are its content, each only while a document has none there.
+#[test]
+fn a_basic_bar_draws_only_the_parts_that_are_its_own() {
+    use dux_scene::{Cmd, DisplayList};
+    fn rects(l: &DisplayList) -> usize {
+        let of = |cmd: &Cmd| match cmd {
+            Cmd::Rect(_) => 1,
+            Cmd::List(child) => rects(child),
+            _ => 0,
+        };
+        l.cmds.iter().map(of).sum()
+    }
+    for (own, shown) in [("", 2), ("background: Item {}", 1), ("contentItem: Item {}", 1)] {
+        let source =
+            format!("import QtQuick\nimport QtQuick.Controls.Basic\nProgressBar {{ width: 200; value: 0.5; {own} }}");
+        let e = engine(source.leak());
+        let o = make(&e);
+        assert_eq!(rects(&item::tree(&o)), shown, "{own}");
+        o.destroy();
+        e.shut_down();
+    }
+}
+
+/// The places are those of the blocks in Qt, 946 and 2646 ms after the bar came into sight.
+#[test]
+fn the_basic_busy_bar_moves_as_in_qt_and_rests_while_nobody_draws_it() {
+    use dux_scene::{Cmd, DisplayList};
+    fn blocks(list: &DisplayList, at: &mut Vec<f64>) {
+        for cmd in &list.cmds {
+            match cmd {
+                Cmd::Rect(r) if r.rect.w == 16. => at.push(r.rect.x.round()),
+                Cmd::Child { list, .. } | Cmd::List(list) => blocks(list, at),
+                _ => {}
+            }
+        }
+    }
+    let e = engine(
+        "import QtQuick\nimport QtQuick.Controls.Basic\nItem { Item { ProgressBar { width: 400; indeterminate: true } } }",
+    );
+    let o = make(&e);
+    let parent = item::children(&o)[0].clone();
+    let bar = item::children(&parent)[0].clone();
+    // Stops the clock for as long as it is there.
+    let (start, kept) = (Instant::now() + Duration::from_secs(60), clock::subscribe(&e, |_| {}));
+    clock::tick(&e, start);
+    item::tree(&o);
+    drop(kept);
+    for (ms, places) in [(946, [15., 79., 143., 207.]), (2646, [162., 184., 252., 320.])] {
+        clock::tick(&e, start + Duration::from_millis(ms));
+        let mut at = Vec::new();
+        blocks(&item::tree(&o), &mut at);
+        assert!(at.len() == 4 && at.iter().zip(places).all(|(a, b)| (a - b).abs() <= 1.), "{ms}: {at:?}");
+    }
+    for (hidden, ms) in [(&parent, 2700), (&bar, 2800)] {
+        assert!(clock::active(&e));
+        hidden.set(i::VISIBLE, false);
+        for later in [0, 16, 32] {
+            clock::tick(&e, start + Duration::from_millis(ms + later));
+            item::tree(&o);
+        }
+        assert!(!clock::active(&e));
+        hidden.set(i::VISIBLE, true);
+        item::tree(&o);
+    }
+    o.destroy();
+    e.shut_down();
 }
 
 #[test]

@@ -19,12 +19,14 @@ T.ProgressBar {
             id: bar
             width: parent.width * (progress.indeterminate ? 0.35 : progress.position)
             height: parent.height
-            x: progress.mirrored ? parent.width - width : 0
+            // Of its way from one end to the other. The bar can get its size after the animation starts.
+            property real way
+            x: progress.indeterminate ? way * (parent.width + width) - width : progress.mirrored ? parent.width - width : 0
             color: progress.Material.accent
-            NumberAnimation on x {
-                running: progress.indeterminate && progress.visible
-                from: -bar.width
-                to: progress.availableWidth
+            NumberAnimation on way {
+                running: progress.indeterminate && progress.visible && !(progress.Window.window && progress.Window.visibility === Window.Hidden)
+                from: 0
+                to: 1
                 easing.type: Easing.InOutQuad
                 duration: 1200
                 loops: Animation.Infinite

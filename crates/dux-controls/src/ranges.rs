@@ -6,9 +6,16 @@ use crate::{
     sliding::{self, Hold},
 };
 use dux_engine::{Engine, Native, Obj, Slot, Value, class};
-use dux_quick::item::{self, item as i};
+use dux_quick::{
+    clock::{self, Subscription},
+    item::{self, item as i},
+};
 use dux_scene::{DisplayList, Point, Rect};
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Instant,
+};
 pub fn register(e: &Engine) {
     register_types!(
         e,
@@ -127,7 +134,10 @@ fn visual(o: &Obj, p: f64, vertical: bool) -> f64 {
     if vertical || o.flag(c::MIRRORED) { 1. - p } else { p }
 }
 #[derive(Default)]
-struct Single(Hold);
+struct Single {
+    hold: Hold,
+    busy: Busy,
+}
 impl Single {
     fn update(o: &Obj) {
         let v = clamp(o, o.num(value::VALUE));
@@ -162,6 +172,10 @@ impl Native for Single {
         Self::update(o)
     }
     fn changed(&self, o: &Obj, s: Slot, _: &Value) {
+        // The blocks begin anew.
+        if s == i::VISIBLE || s == progress::INDETERMINATE {
+            self.busy.times.take();
+        }
         if o.is_complete()
             && (matches!(s, base::FROM | base::TO | value::VALUE | c::MIRRORED) || s >= VALUE.slot_count())
             && !(o.is_class(&DIAL) && s == dial::ANGLE)
@@ -171,6 +185,64 @@ impl Native for Single {
             Self::update(o)
         }
     }
+}
+
+/// The blocks that run through an indeterminate bar. As in Qt, drawing them asks for the next frame, so they rest when
+/// nobody draws the bar any more: while it, an item around it or its window is hidden.
+#[derive(Default)]
+struct Busy {
+    /// When they began, and the time they are drawn at.
+    times: Cell<Option<(Instant, Instant)>>,
+    frames: RefCell<Option<Subscription>>,
+    /// Frames since they were last drawn.
+    unseen: Cell<u8>,
+}
+impl Busy {
+    /// Milliseconds since they began.
+    fn elapsed(&self, o: &Obj) -> f64 {
+        self.unseen.set(0);
+        if self.frames.borrow().is_none() {
+            let now = clock::now(o.engine());
+            self.times.set(Some((self.times.get().map_or(now, |(began, _)| began), now)));
+            let me = o.downgrade();
+            let frames = clock::subscribe_seen(o.engine(), move |now| {
+                let Some(o) = me.upgrade() else { return };
+                let busy = &o.state::<Single>().unwrap().busy;
+                // The clock's timer may tick once more between two frames of the window.
+                let unseen = busy.unseen.get() + 1;
+                if unseen > 2 {
+                    busy.frames.take();
+                    return;
+                }
+                busy.unseen.set(unseen);
+                busy.times.set(busy.times.get().map(|(began, _)| (began, now)));
+                item::update(&o)
+            });
+            self.frames.replace(Some(frames));
+        }
+        let (began, now) = self.times.get().unwrap_or_else(|| {
+            let now = clock::now(o.engine());
+            (now, now)
+        });
+        self.times.set(Some((began, now)));
+        now.saturating_duration_since(began).as_secs_f64() * 1000.
+    }
+}
+/// Where four blocks of 16 begin in a bar of this width, as measured in Qt: they come in from the left ever faster, rest
+/// side by side in the middle and leave to the right one after the other.
+fn blocks(width: f64, ms: f64) -> [f64; 4] {
+    const REST: f64 = 1600.;
+    const LEAVE: f64 = 2400.;
+    let t = ms % 4000.;
+    std::array::from_fn(|n| {
+        let after = (3 - n) as f64;
+        let rest = width / 2. - 38. + 20. * n as f64;
+        if t < REST {
+            rest.min(width * t * t / 1.6e6 - 16. - 64. * after)
+        } else {
+            rest.max(width / 2. + 22. + width * (t - LEAVE).max(0.) / 1000. - 68. * after)
+        }
+    })
 }
 
 class! {
@@ -241,7 +313,7 @@ pub(crate) fn node_step(n: &Obj, d: f64) {
 }
 /// `o` is a slider, a dial or a node of a range slider.
 pub(crate) fn hold(o: &Obj) -> &Hold {
-    if o.is_class(&NODE) { &o.state::<Node>().unwrap().0 } else { &o.state::<Single>().unwrap().0 }
+    if o.is_class(&NODE) { &o.state::<Node>().unwrap().0 } else { &o.state::<Single>().unwrap().hold }
 }
 pub(crate) fn angle(o: &Obj, position: f64) -> f64 {
     let start = o.num(dial::START);
@@ -649,7 +721,24 @@ pub(crate) fn paint(o: &Obj, list: &mut DisplayList) {
                 Rect::new(a * w, h / 2. - 2., (b - a) * w, 4.)
             }
         };
-        rect(list, track(0., 1.), 2., 0xdddddd);
+        // The groove of a ProgressBar is its background, and the rest its content. A document can replace either.
+        let is_bar = o.is_class(&PROGRESS);
+        if !is_bar || crate::control::basic(o, c::BACKGROUND) {
+            rect(list, track(0., 1.), 2., 0xdddddd);
+        }
+        if is_bar && (w <= 0. || h <= 0. || !crate::control::basic(o, c::CONTENT)) {
+            return;
+        }
+        if is_bar && o.flag(progress::INDETERMINATE) {
+            for x in blocks(w, o.state::<Single>().unwrap().busy.elapsed(o)) {
+                let (a, b) = (x.max(0.), (x + 16.).min(w));
+                if a < b {
+                    let x = if o.flag(c::MIRRORED) { w - b } else { a };
+                    rect(list, Rect::new(x, h / 2. - 2., b - a, 4.), 2., 0x0066cc)
+                }
+            }
+            return;
+        }
         let (a, b) = if pair {
             let middle = |half: Slot| {
                 let n = o.group(half).unwrap();

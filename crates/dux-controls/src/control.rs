@@ -907,7 +907,7 @@ impl item::Visual for Basic {
                 draw(label, o.num(c::LEFT) + o.num(c::AVAILABLE_W) / 2.)
             }
         }
-        if basic(o, c::BACKGROUND) {
+        if basic(o, c::BACKGROUND) || o.is_class(&crate::ranges::PROGRESS) {
             crate::ranges::paint(o, list)
         }
         if basic(o, c::BACKGROUND) && o.is_class(&PANE) {

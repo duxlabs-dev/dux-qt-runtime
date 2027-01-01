@@ -29,7 +29,7 @@ T.BusyIndicator {
                     startAngle: -90
                     sweepAngle: 90
                     SequentialAnimation on sweepAngle {
-                        running: control.running && control.visible
+                        running: control.running && control.visible && !(control.Window.window && control.Window.visibility === Window.Hidden)
                         loops: Animation.Infinite
                         NumberAnimation { from: 12; to: 284; duration: 660; easing.type: Easing.InOutQuad }
                         NumberAnimation { from: 284; to: 12; duration: 660; easing.type: Easing.InOutQuad }
@@ -37,7 +37,7 @@ T.BusyIndicator {
                 }
             }
             RotationAnimation on rotation {
-                running: control.running && control.visible
+                running: control.running && control.visible && !(control.Window.window && control.Window.visibility === Window.Hidden)
                 from: 0
                 to: 360
                 duration: 1100

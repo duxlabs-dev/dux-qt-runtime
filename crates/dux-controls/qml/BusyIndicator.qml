@@ -18,7 +18,7 @@ T.Control {
             color: "#0066cc"
         }
         RotationAnimation on rotation {
-            running: root.running && root.visible
+            running: root.running && root.visible && !(root.Window.window && root.Window.visibility === Window.Hidden)
             from: 0
             to: 360
             duration: 850
