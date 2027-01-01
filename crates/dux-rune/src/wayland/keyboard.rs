@@ -266,7 +266,10 @@ impl Keyboard {
                 w.handler.input(event);
             }
         }
-        self.back_then.take();
+        // Who followed the keys so far knows it as it was for the last of them, which can be a modifier on its way up.
+        if self.back_then.take().is_some_and(|last| last.keyboard != self.state()) {
+            platform.app_event(AppEvent::KeyboardChanged);
+        }
         true
     }
 

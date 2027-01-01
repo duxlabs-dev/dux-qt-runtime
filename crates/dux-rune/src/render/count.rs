@@ -84,7 +84,7 @@ impl Shaded {
                 let n = p.pixels(whole) as u64;
                 *if p.kind == (Kind::Fills { opaque: true }) { &mut self.plain } else { &mut self.blended } += n;
             }
-            Op::Kept(_) => {}
+            Op::Kept(_) | Op::Shows(_) => {}
             Op::Down { .. } => self.effects += size(whole) as u64,
         }
     }

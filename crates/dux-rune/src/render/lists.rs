@@ -395,6 +395,22 @@ impl Replay {
         }
     }
 
+    /// Gives the boxes in it that hide all below them.
+    pub fn covers(&self, each: &mut dyn FnMut(Area)) {
+        let c = &*self.chunk;
+        let mut put = |a| each(meeting(moved_box(a, self.by), self.clip.rect));
+        for s in &c.steps {
+            match &s.op {
+                Op::Fills { range, opaque: true } => {
+                    c.fills[range.start as usize..range.end as usize].iter().for_each(|f| put(f.area()));
+                }
+                Op::Parked(p) => p.covers().for_each(&mut put),
+                Op::Kept(r) => r.covers(&mut put),
+                _ => {}
+            }
+        }
+    }
+
     /// The same in a recording of what is around it, or from there.
     pub(super) fn again(&self) -> Self {
         Self { chunk: self.chunk.clone(), new: false, ..*self }
@@ -974,7 +990,7 @@ impl Move {
             }
             Op::Parked(p) => Op::Parked(p.moved(self.by, clip)),
             Op::Kept(r) => Op::Kept(r.again()),
-            Op::Shader { .. } | Op::Effect { .. } | Op::Down { .. } => return None,
+            Op::Shader { .. } | Op::Effect { .. } | Op::Down { .. } | Op::Shows(_) => return None,
         };
         Some(Step { op, area: meeting(whole, clip) })
     }

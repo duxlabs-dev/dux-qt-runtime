@@ -24,8 +24,8 @@ pub trait ClientSurface {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClientTold {
-    /// A frame that has the picture of this commit was given to a screen. Of several pictures between two frames only the
-    /// last is told.
+    /// A frame that leaves something of this commit's picture to see was given to a screen. Of several pictures between two
+    /// frames only the last is told, and one that is covered only once it isn't any more.
     Presented(u64),
     /// It can't be drawn. The one before stays.
     Refused(String),
@@ -55,7 +55,8 @@ pub struct ClientFrame {
 
 pub enum ClientMemory {
     Pixels {
-        /// In rows without a gap.
+        /// In rows without a gap. With a format that has no alpha the byte in its place is 255 already, and is drawn
+        /// as it is. Held until another picture, or none, is shown.
         bytes: Arc<dyn AsRef<[u8]> + Send + Sync>,
         /// What changed since the picture shown before, in pixels. `None` for all of it.
         damage: Option<Arc<[Rect]>>,

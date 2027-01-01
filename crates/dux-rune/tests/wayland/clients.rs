@@ -11,9 +11,10 @@ use dux_scene::*;
 use rune_media_surface::native_surface::linux::{DRM_FORMAT_ABGR8888, DRM_FORMAT_ARGB8888, DRM_FORMAT_XRGB8888};
 
 use super::captures::needs_shared_memory;
-use super::client::{Case, Step, Test, run};
+use super::client::{Case, Step, Test, View, run};
 use super::desktops::{Log, heard, once};
 use super::input::{act, hears, until};
+use super::panels::{bar, is, panel};
 use super::server::Options;
 use super::toplevels::{Kept, shown, step, wait};
 
@@ -22,10 +23,18 @@ pub const CASES: &[Case] = &[
     ("shows_the_gpu_memory_of_another_process", shows_the_gpu_memory_of_another_process),
     ("shows_every_layout_it_offers", shows_every_layout_it_offers),
     ("gives_every_picture_back", gives_every_picture_back),
+    ("shows_what_was_drawn_into_the_same_memory", shows_what_was_drawn_into_the_same_memory),
     ("refuses_what_it_cannot_draw", refuses_what_it_cannot_draw),
     ("tells_only_what_can_be_seen", tells_only_what_can_be_seen),
+    ("tells_nothing_of_what_is_covered_in_the_window", tells_nothing_of_what_is_covered_in_the_window),
+    ("goes_on_in_a_layer_that_stays_the_same", goes_on_in_a_layer_that_stays_the_same),
+    ("draws_no_more_at_once_than_it_can_hand_back", draws_no_more_at_once_than_it_can_hand_back),
+    ("has_the_files_of_a_buffer_once", has_the_files_of_a_buffer_once),
+    ("keeps_a_picture_for_the_next_gpu", keeps_a_picture_for_the_next_gpu),
     ("a_commit_without_a_picture_costs_none", a_commit_without_a_picture_costs_none),
+    ("a_small_process_has_no_gpu_while_nothing_moves", a_small_process_has_no_gpu_while_nothing_moves),
     ("tells_the_keyboard_as_it_was_for_each_key", tells_the_keyboard_as_it_was_for_each_key),
+    ("tells_of_a_modifier_that_was_let_go_meanwhile", tells_of_a_modifier_that_was_let_go_meanwhile),
 ];
 
 const SIZE: (u32, u32) = (16, 8);
@@ -87,8 +96,12 @@ impl Theirs {
 
     /// What is in the window at two places that are far apart.
     fn looks(&self, t: &Test) -> [[u8; 4]; 2] {
+        self.looks_in(t, self.list())
+    }
+
+    fn looks_in(&self, t: &Test, list: Rc<DisplayList>) -> [[u8; 4]; 2] {
         let size = Size::new(SIZE.0.into(), SIZE.1.into());
-        let frame = Frame { list: self.list(), size, clear: Color::from_u8(0, 0, 0, 0) };
+        let frame = Frame { list, size, clear: Color::from_u8(0, 0, 0, 0) };
         let drawn = t.platform.render(&frame, 1.0).expect("a picture").rgba;
         [0, drawn.len() - 4].map(|at| drawn[at..at + 4].try_into().unwrap())
     }
@@ -150,9 +163,18 @@ fn shows_pixels_of_another_process(name: &str) {
             }),
             a.tells("it was shown", &[1, 3, 4]),
             a.act("all of it is new", |t, a| assert_eq!(a.looks(t), [[255, 0, 0, 255]; 2])),
-            a.act("without alpha", |_, a| a.pixels(5, DRM_FORMAT_XRGB8888, [9, 0, 0, 0], None)),
+            a.act("without alpha", |_, a| a.pixels(5, DRM_FORMAT_XRGB8888, [9, 0, 0, 255], None)),
             a.tells("it was shown", &[1, 3, 4, 5]),
             a.act("it covers what is behind", |t, a| assert_eq!(a.looks(t), [[0, 0, 9, 255]; 2])),
+            a.act("the lower right of it", |_, a| {
+                // Only the last of each row is green.
+                let row = [[0, 0, 9, 255]; 15].into_iter().chain([[0, 9, 0, 255]]).flatten().collect::<Vec<u8>>();
+                let damage = Some([Rect::new(4.0, 4.0, 12.0, 4.0)].into());
+                let memory = ClientMemory::Pixels { bytes: Arc::new(row.repeat(SIZE.1 as usize)), damage };
+                a.show(6, 6, DRM_FORMAT_XRGB8888, memory);
+            }),
+            a.tells("it was shown", &[1, 3, 4, 5, 6]),
+            a.act("only that is new", |t, a| assert_eq!(a.looks(t), [[0, 0, 9, 255], [0, 9, 0, 255]])),
             a.act("no more", |_, a| a.surface().show(None)),
             a.act("nothing again", |t, a| assert_eq!(a.looks(t), [[0; 4]; 2])),
         ],
@@ -283,6 +305,11 @@ fn gives_every_picture_back(name: &str) {
             a.has_back(3),
             a.act("nothing any more", |_, a| a.surface().show(None)),
             a.has_back(5),
+            step("no thread waits for the GPU any more", |_| {
+                let names = std::fs::read_dir("/proc/self/task").unwrap().flatten();
+                let names = names.filter_map(|t| std::fs::read_to_string(t.path().join("comm")).ok());
+                !names.into_iter().any(|n| n.starts_with("rune-video") || n.starts_with("gpu-done"))
+            }),
             act(&v, "look again", |_, v| v.window().show()),
             a.act("one more", |t, a| a.memory(6, picture(t, BLUE))),
             a.tells("it was shown", &[1, 2, 3, 6]),
@@ -306,6 +333,30 @@ fn gives_every_picture_back(name: &str) {
             other.has_back(1),
         ],
     );
+}
+
+fn shows_what_was_drawn_into_the_same_memory(name: &str) {
+    needs_shared_memory();
+    let (a, v) = (Theirs::new(), Kept::default());
+    let kept = Rc::new(RefCell::new(None));
+    let first = kept.clone();
+    let steps = vec![
+        a.open(&v, "one"),
+        shown(&v),
+        a.act("a picture", move |t, a| {
+            let p = picture(t, RED);
+            a.memory(1, p.clone());
+            first.replace(Some(p));
+        }),
+        a.tells("it was shown", &[1]),
+        a.act("the next in the same memory", move |_, a| a.memory(2, kept.take().unwrap())),
+        a.tells("it was shown", &[1, 2]),
+        a.has_back(1),
+        a.act("it draws", |t, a| assert_eq!(a.looks(t), [[255, 0, 0, 255]; 2])),
+        a.act("nothing any more", |_, a| a.surface().show(None)),
+        a.has_back(2),
+    ];
+    run(name, Options::default(), steps);
 }
 
 /// What a hostile process sends: an ordinary file with the layout of a buffer.
@@ -401,6 +452,203 @@ fn tells_only_what_can_be_seen(name: &str) {
     );
 }
 
+fn all_of_it(source: TextureSource) -> Cmd {
+    let all = Rect::new(0.0, 0.0, SIZE.0.into(), SIZE.1.into());
+    let (radii, sampling, tint) = ([0.0; 4], Sampling::default(), Color::WHITE);
+    Cmd::from(ImageCmd { source, src: all, dst: all, radii, sampling, tint })
+}
+
+/// A texture with the surface in it.
+fn layer(a: &Theirs, revision: u64) -> Cmd {
+    Cmd::from(TextureDef {
+        id: TextureId(7),
+        list: a.list(),
+        source_rect: Rect::new(0.0, 0.0, SIZE.0.into(), SIZE.1.into()),
+        size: None,
+        mipmap: false,
+        samples: 0,
+        revision,
+    })
+}
+
+fn has(what: &'static str, v: &Kept, a: &Theirs, list: impl Fn(&Theirs) -> Vec<Cmd> + 'static) -> Step {
+    let a = a.clone();
+    act(v, what, move |_, v| {
+        v.list.replace(Rc::new(DisplayList { cmds: list(&a) }));
+        v.window().request_frame();
+    })
+}
+
+fn tells_nothing_of_what_is_covered_in_the_window(name: &str) {
+    let (a, v) = (Theirs::new(), Kept::default());
+    let over = |x: f64, w: f64| {
+        let rect = Rect::new(x, 0.0, w, 50.0);
+        let (fill, border_color) = (Paint::Solid(Color::BLACK), Color::BLACK);
+        Cmd::from(RectCmd { rect, radii: [0.0; 4], fill, border: 0.0, border_color, antialias: false })
+    };
+    let green = |a: &Theirs, n| a.pixels(n, DRM_FORMAT_ARGB8888, [0, n as u8, 0, 255], None);
+    run(
+        name,
+        Options::default(),
+        vec![
+            a.open(&v, "one"),
+            shown(&v),
+            has("two things cover it", &v, &a, move |a| {
+                vec![all_of_it(TextureSource::External(a.surface().texture())), over(0.0, 9.0), over(9.0, 9.0)]
+            }),
+            wait(Duration::from_millis(100)),
+            a.act("a picture", move |_, a| green(a, 1)),
+            wait(Duration::from_millis(200)),
+            a.tells("nobody saw it", &[]),
+            has("a part is left open", &v, &a, move |a| {
+                vec![all_of_it(TextureSource::External(a.surface().texture())), over(0.0, 9.0), over(10.0, 9.0)]
+            }),
+            a.tells("it was shown", &[1]),
+            has("it is in a texture that nothing draws", &v, &a, |a| vec![layer(a, 1)]),
+            wait(Duration::from_millis(100)),
+            a.act("another", move |_, a| green(a, 2)),
+            wait(Duration::from_millis(200)),
+            a.tells("nobody saw that", &[1]),
+            has("the texture is drawn", &v, &a, |a| vec![layer(a, 1), all_of_it(TextureSource::Texture(TextureId(7)))]),
+            a.tells("it was shown", &[1, 2]),
+        ],
+    );
+}
+
+fn goes_on_in_a_layer_that_stays_the_same(name: &str) {
+    let (a, v) = (Theirs::new(), Kept::default());
+    let green = |a: &Theirs, n| a.pixels(n, DRM_FORMAT_ARGB8888, [0, n as u8, 0, 255], None);
+    let drawn = |a: &Theirs, revision| vec![layer(a, revision), all_of_it(TextureSource::Texture(TextureId(7)))];
+    let looks = move |t: &Test, a: &Theirs, revision, n| {
+        let list = Rc::new(DisplayList { cmds: drawn(a, revision) });
+        assert_eq!(a.looks_in(t, list), [[0, n, 0, 255]; 2]);
+    };
+    run(
+        name,
+        Options::default(),
+        vec![
+            a.open(&v, "one"),
+            shown(&v),
+            has("a layer", &v, &a, move |a| drawn(a, 1)),
+            a.act("a picture", move |_, a| green(a, 1)),
+            a.tells("it was shown", &[1]),
+            a.act("another", move |_, a| green(a, 2)),
+            a.tells("it was shown", &[1, 2]),
+            a.act("it draws", move |t, a| looks(t, a, 1, 2)),
+            has("the layer is to stay as it is", &v, &a, move |a| drawn(a, 1 | TextureDef::FROZEN)),
+            wait(Duration::from_millis(100)),
+            a.act("one more", move |_, a| green(a, 3)),
+            wait(Duration::from_millis(200)),
+            a.tells("nobody saw it", &[1, 2]),
+            a.act("it stays", move |t, a| looks(t, a, 1 | TextureDef::FROZEN, 2)),
+            has("it goes on", &v, &a, move |a| drawn(a, 1)),
+            a.tells("it was shown", &[1, 2, 3]),
+        ],
+    );
+}
+
+/// Rune forgets to hand back the first of more than 64, and the GPU then reads it while its owner draws into it.
+fn draws_no_more_at_once_than_it_can_hand_back(name: &str) {
+    needs_shared_memory();
+    let (a, v) = (Theirs::new(), Kept::default());
+    let steps = vec![
+        a.open(&v, "one"),
+        shown(&v),
+        a.act("one too many", |t, a| {
+            let buffers = t.platform.client_buffers().unwrap();
+            let one = picture(t, RED);
+            let all: Vec<_> = (0..65).map(|_| buffers.surface(a.told.sink())).collect();
+            for surface in &all {
+                let memory = ClientMemory::Gpu { buffer: one.1.clone(), lease: Box::new(Counted(a.back.clone())) };
+                surface.show(Some(ClientFrame { commit: 1, serial: 1, size: SIZE, format: one.0, memory }));
+            }
+            let draw = |of: &[Rc<dyn ClientSurface>]| {
+                let cmds = of.iter().map(|s| all_of_it(TextureSource::External(s.texture()))).collect();
+                let size = Size::new(SIZE.0.into(), SIZE.1.into());
+                t.platform.render(&Frame { list: Rc::new(DisplayList { cmds }), size, clear: Color::BLACK }, 1.0)
+            };
+            let why = draw(&all).expect_err("all were drawn");
+            assert!(why.contains("more than 64"), "{why}");
+            draw(&all[..64]).expect("as many as that can be drawn");
+        }),
+        a.has_back(65),
+    ];
+    run(name, Options::default(), steps);
+}
+
+/// How many files of ours are this memory.
+fn files_of(memory: &dyn ClientDmabuf) -> usize {
+    use std::os::unix::fs::MetadataExt;
+    let of = rustix::fs::fstat(memory.planes()[0].0).unwrap();
+    let all = std::fs::read_dir("/proc/self/fd").unwrap().flatten();
+    all.filter_map(|f| std::fs::metadata(f.path()).ok())
+        .filter(|m| (m.dev(), m.ino()) == (of.st_dev, of.st_ino))
+        .count()
+}
+
+fn has_the_files_of_a_buffer_once(name: &str) {
+    needs_shared_memory();
+    let (a, b, v) = (Theirs::new(), Theirs::new(), Kept::default());
+    let (other, kept) = (b.clone(), Rc::new(RefCell::new(None)));
+    let (first, then) = (kept.clone(), kept.clone());
+    // Of the same memory, to see what is left.
+    struct Same(OwnedFd);
+    impl ClientDmabuf for Same {
+        fn modifier(&self) -> u64 {
+            0
+        }
+        fn planes(&self) -> Vec<(BorrowedFd<'_>, u32, u32)> {
+            vec![(self.0.as_fd(), 0, 0)]
+        }
+    }
+    let steps = vec![
+        a.open(&v, "one"),
+        b.open(&v, "two"),
+        a.act("two surfaces have one picture", move |t, a| {
+            let p = picture(t, RED);
+            let before = files_of(&*p.1);
+            a.memory(1, p.clone());
+            _ = a.looks(t);
+            let once = files_of(&*p.1);
+            assert!(once > before);
+            other.memory(1, p.clone());
+            assert_eq!(other.looks(t), [[255, 0, 0, 255]; 2]);
+            assert_eq!(files_of(&*p.1), once);
+            let left = Same(p.1.planes()[0].0.try_clone_to_owned().unwrap());
+            first.replace(Some((Some(p), left)));
+        }),
+        a.act("others take its place", |t, a| a.memory(2, picture(t, BLUE))),
+        b.act("others take its place", |t, b| b.memory(2, picture(t, BLUE))),
+        a.act("its owner lets go of it", move |t, a| {
+            _ = (a.looks(t), then.borrow_mut().as_mut().unwrap().0.take());
+        }),
+        step("nobody has its memory", move |_| files_of(&kept.borrow().as_ref().unwrap().1) == 1),
+    ];
+    run(name, Options::default(), steps);
+}
+
+fn keeps_a_picture_for_the_next_gpu(name: &str) {
+    let (a, v) = (Theirs::new(), Kept::default());
+    let red = |a: &Theirs, n| a.pixels(n, DRM_FORMAT_ARGB8888, [0, 0, n as u8, 255], None);
+    run(
+        name,
+        Options::default(),
+        vec![
+            a.open(&v, "one"),
+            shown(&v),
+            a.act("there is no GPU for a while", move |t, a| {
+                t.platform.miss_gpu();
+                red(a, 1);
+            }),
+            a.tells("it was shown once there was", &[1]),
+            a.act("it draws", |t, a| assert_eq!(a.looks(t), [[1, 0, 0, 255]; 2])),
+            a.act("that is lost", |t, _| t.platform.lose_gpu()),
+            wait(Duration::from_millis(300)),
+            a.act("it is there again", |t, a| assert_eq!(a.looks(t), [[1, 0, 0, 255]; 2])),
+        ],
+    );
+}
+
 fn a_commit_without_a_picture_costs_none(name: &str) {
     let (a, v) = (Theirs::new(), Kept::default());
     let frames = Rc::new(std::cell::Cell::new(0));
@@ -434,6 +682,53 @@ fn a_commit_without_a_picture_costs_none(name: &str) {
             }),
             wait(Duration::from_millis(500)),
             a.act("nothing goes on", move |t, _| assert_eq!(commits(t), still.get())),
+        ],
+    );
+}
+
+/// What a driver has for each that draws is more than the windows of a plugin take.
+fn a_small_process_has_no_gpu_while_nothing_moves(name: &str) {
+    needs_shared_memory();
+    let v = Kept::default();
+    let frames = |t: &Test| t.server.get().window().map_or(0, |w| w.frames);
+    let before = Rc::new(std::cell::Cell::new(0));
+    let (then, shown_before) = (before.clone(), before.clone());
+    let color = |v: &View, r: f32| {
+        let rect = Rect::new(0.0, 0.0, 400.0, 300.0);
+        let (fill, border_color) = (Paint::Solid(Color::rgba(r, 0.0, 0.0, 1.0)), Color::BLACK);
+        let cmd = RectCmd { rect, radii: [0.0; 4], fill, border: 0.0, border_color, antialias: false };
+        v.list.replace(Rc::new(DisplayList { cmds: vec![Cmd::from(cmd)] }));
+        v.window().request_frame();
+    };
+    run(
+        name,
+        Options::default(),
+        vec![
+            super::input::open(&v, "one"),
+            shown(&v),
+            act(&v, "it is to stay small", move |t, v| {
+                let Some(gpu) = t.platform.client_buffers().unwrap().gpu() else {
+                    super::skip("there is no GPU, which others could draw with as well")
+                };
+                dux_rune::stay_small(Some(gpu.device));
+                color(v, 1.0);
+            }),
+            until(&v, "the GPU goes", |t, _| t.platform.let_gpu_go()),
+            wait(Duration::from_millis(100)),
+            act(&v, "count", move |t, _| then.set(frames(t))),
+            wait(Duration::from_millis(200)),
+            act(&v, "none is open", |_, _| {
+                let files = std::fs::read_dir("/proc/self/fd").unwrap().flatten();
+                let files = files.filter_map(|f| std::fs::read_link(f.path()).ok());
+                let gpus: Vec<_> =
+                    files.filter(|f| f.starts_with("/dev/dri") || f.starts_with("/dev/nvidia")).collect();
+                assert!(gpus.is_empty(), "{gpus:?}");
+            }),
+            act(&v, "something changes", move |t, v| {
+                assert_eq!(frames(t), before.get(), "it was drawn for nothing");
+                color(v, 0.5);
+            }),
+            until(&v, "it is shown", move |t, _| frames(t) > shown_before.get()),
         ],
     );
 }
@@ -483,6 +778,45 @@ fn tells_the_keyboard_as_it_was_for_each_key(name: &str) {
             until(&v, "it is told", move |t, _| changes(t) == before.get() + 1 && masks(t) == Some([4, 0, 0, 1])),
             act(&v, "unplug it", |t, _| t.server.get().plug_keyboard(false)),
             until(&v, "there is none", |t, _| t.platform.keyboard().is_none()),
+        ],
+    );
+}
+
+fn tells_of_a_modifier_that_was_let_go_meanwhile(name: &str) {
+    let v = Kept::default();
+    let spec = || LayerSpec { keyboard: 1, ..bar() };
+    let told: Rc<RefCell<Vec<Option<[u32; 4]>>>> = Rc::default();
+    let (noted, all) = (told.clone(), told);
+    run(
+        name,
+        Options::default(),
+        vec![
+            panel(&v, spec),
+            is("bar", "mapped", |s| s.frames > 0),
+            act(&v, "close it with a key and go on with Shift", move |t, v| {
+                let (platform, noted) = (t.platform.clone(), noted.clone());
+                let note = move || noted.borrow_mut().push(platform.keyboard().map(|k| k.modifiers));
+                v.on_key.replace(Some(Box::new(note)));
+                v.on_press.replace(Some(Box::new(move |w| w.set_layer(&bar()))));
+                let mut s = t.server.get();
+                s.focus("bar");
+                s.key(1, 1, true);
+                s.key(2, 1, false);
+                s.hold(1, 0);
+                s.key(3, 30, true);
+                s.key(4, 30, false);
+                s.hold(0, 0);
+            }),
+            until(&v, "it was closed", |_, v| !v.inputs.borrow().is_empty()),
+            act(&v, "open it again", move |t, v| {
+                t.apps.borrow_mut().clear();
+                v.window().set_layer(&spec());
+            }),
+            until(&v, "the letter comes with Shift", move |_, _| all.borrow().last() == Some(&Some([1, 0, 0, 0]))),
+            until(&v, "and that Shift is up again", |t, _| {
+                let told = t.apps.borrow().iter().any(|e| matches!(e, AppEvent::KeyboardChanged));
+                told && t.platform.keyboard().is_some_and(|k| k.modifiers == [0; 4])
+            }),
         ],
     );
 }

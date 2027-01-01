@@ -1,7 +1,7 @@
 //! [`ClientBuffers`]: the pictures of other processes, drawn from the GPU's memory where they are, or uploaded.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
@@ -12,6 +12,7 @@ use dux_scene::{
 };
 use rune_gpu::{self as gpu, TextureFormat};
 use rune_media_surface::NativeSurface;
+use rune_media_surface::native_surface::SurfaceImportPath;
 use rune_media_surface::native_surface::linux::{
     DRM_FORMAT_ABGR8888, DRM_FORMAT_ARGB8888, DRM_FORMAT_XBGR8888, DRM_FORMAT_XRGB8888, Dmabuf, DmabufBuffer,
     DmabufPlane,
@@ -19,8 +20,8 @@ use rune_media_surface::native_surface::linux::{
 
 use super::desktop::fresh;
 use super::{Later, RunePlatform};
-use crate::gpu::FORMAT;
-use crate::render::{ClientNews, ClientPicture, ClientPixels, Like};
+use crate::gpu::{FORMAT, drop_when_done};
+use crate::render::{ClientNews, ClientPicture, ClientPixels, Like, Painter};
 
 /// More parts of a picture than this count as all of it.
 const PARTS: usize = 256;
@@ -66,9 +67,13 @@ impl Lease {
 }
 
 enum Memory {
-    /// Its owner counts what we hold, and the GPU has its own.
-    Pixels(ArcWeak<dyn AsRef<[u8]> + Send + Sync>),
-    Gpu(Arc<DmabufBuffer>, Arc<Lease>),
+    /// The GPU has its own, but that can be lost.
+    Pixels(Arc<dyn AsRef<[u8]> + Send + Sync>),
+    Gpu {
+        buffer: Arc<dyn ClientDmabuf>,
+        lease: Arc<Lease>,
+        surface: NativeSurface,
+    },
 }
 
 /// The last picture, to draw again on another GPU.
@@ -80,19 +85,23 @@ struct Shown {
     memory: Memory,
 }
 
-#[derive(Default)]
-struct Now {
-    shown: Option<Shown>,
-    /// Those of the owner's that there are still, and as we have them. The GPU knows them by ours.
-    buffers: Vec<(ArcWeak<dyn ClientDmabuf>, Arc<DmabufBuffer>)>,
+/// A buffer of another process for as long as that has it, and as the importer knows it: that keeps what it made of it
+/// for as long as ours is there.
+struct Known {
+    theirs: ArcWeak<dyn ClientDmabuf>,
+    ours: Arc<DmabufBuffer>,
 }
+
+/// Textures of other processes that can be seen in a frame, each with the commit it has the picture of. Only those whose
+/// owner waits to hear of it.
+pub(super) type Shows = Vec<(u64, u64)>;
 
 /// One surface of a client.
 struct Place {
     id: u64,
     platform: Weak<RunePlatform>,
     told: Rc<dyn Fn(ClientTold)>,
-    now: RefCell<Now>,
+    shown: RefCell<Option<Shown>>,
     /// The commits whose picture was drawn last, and told last.
     drawn: Cell<Option<u64>>,
     presented: Cell<Option<u64>>,
@@ -101,8 +110,11 @@ struct Place {
 #[derive(Default)]
 pub(crate) struct Clients {
     all: RefCell<BTreeMap<u64, Weak<Place>>>,
+    buffers: RefCell<Vec<Known>>,
     /// `Offscreen::times_lost` when the GPU last had all their pictures.
     settled: Cell<u64>,
+    /// One came while there was no GPU.
+    lacks: Cell<bool>,
 }
 
 /// What draws them.
@@ -126,7 +138,7 @@ impl ClientBuffers for Buffers {
             id: fresh(),
             platform: self.0.clone(),
             told,
-            now: RefCell::default(),
+            shown: RefCell::default(),
             drawn: Cell::default(),
             presented: Cell::default(),
         });
@@ -148,7 +160,7 @@ impl ClientSurface for Place {
         // What is there is there again before this goes on from it.
         p.clients.settle(&p);
         let Some(frame) = frame else {
-            let before = std::mem::take(&mut *self.now.borrow_mut());
+            let before = self.shown.take();
             self.set(&p, None);
             drop(before);
             return;
@@ -161,12 +173,15 @@ impl ClientSurface for Place {
 
 impl Place {
     fn set(&self, p: &RunePlatform, picture: Option<(u64, ClientPicture)>) {
-        // Without a GPU it waits for one.
         match p.draw.with(|painter| painter.set_client(self.id, picture)) {
-            Ok(Err(why)) => self.refused(p, why),
-            Ok(Ok(())) => p.windows().iter().for_each(|w| w.external_changed(self.id)),
-            Err(why) => p.complain(&why),
+            Ok(Err(why)) => return self.refused(p, why),
+            Ok(Ok(())) => {}
+            Err(why) => {
+                p.complain(&why);
+                p.clients.lacks.set(true);
+            }
         }
+        p.windows().iter().for_each(|w| w.external_changed(self.id));
     }
 
     fn put(&self, p: &RunePlatform, frame: ClientFrame) -> Result<(), String> {
@@ -175,16 +190,14 @@ impl Place {
         if size.0 == 0 || size.1 == 0 {
             return Err("an empty picture".into());
         }
-        let mut now = self.now.borrow_mut();
-        let Now { shown, buffers } = &mut *now;
-        buffers.retain(|(theirs, _)| theirs.strong_count() > 0);
+        let shown = self.shown.borrow();
         let same = shown.as_ref().is_some_and(|s| s.serial == serial);
         let (memory, picture) = match memory {
             ClientMemory::Pixels { bytes, damage } => {
                 let like = Like { size, format: as_uploaded, opaque };
                 let damage = damage.filter(|d| d.len() <= PARTS);
                 let damage = damage.map(|d| d.iter().map(|r| pixels_of(r, size)).collect());
-                let kept = Memory::Pixels(Arc::downgrade(&bytes));
+                let kept = Memory::Pixels(bytes.clone());
                 let picture = match same {
                     true => ClientPicture::Again { changed: false },
                     false => ClientPicture::Pixels(ClientPixels { bytes, like, damage }),
@@ -192,22 +205,30 @@ impl Place {
                 (kept, picture)
             }
             ClientMemory::Gpu { buffer, lease } => {
-                let ours = ours(p, buffers, &buffer, size, format)?;
-                match shown.as_ref().map(|s| &s.memory) {
-                    Some(Memory::Gpu(shown, held)) if Arc::ptr_eq(shown, &ours) => {
+                let ours = p.clients.ours(p, &buffer, size, format)?;
+                let (before, lease) = match shown.as_ref().filter(|s| s.size == size && s.format == format) {
+                    Some(Shown { memory: Memory::Gpu { buffer: shown, lease: held, surface }, .. })
+                        if Arc::ptr_eq(shown, &buffer) =>
+                    {
                         held.renew(lease);
-                        (Memory::Gpu(ours, held.clone()), ClientPicture::Again { changed: !same })
+                        (Some(surface), held.clone())
                     }
-                    _ => {
-                        let lease = Lease::new(lease);
-                        let picture = drawn_where_it_is(&ours, &lease)?;
-                        (Memory::Gpu(ours, lease), picture)
+                    _ => (None, Lease::new(lease)),
+                };
+                // A copy that was made for one frame is of what was in it then.
+                let goes_on = |s: &&NativeSurface| same || !is_copied(s);
+                let (surface, picture) = match before.filter(goes_on) {
+                    Some(surface) => (surface.clone(), ClientPicture::Again { changed: !same }),
+                    None => {
+                        let surface = drawn_where_it_is(p, &ours, &lease)?;
+                        (surface.clone(), ClientPicture::Gpu(surface))
                     }
-                }
+                };
+                (Memory::Gpu { buffer, lease, surface }, picture)
             }
         };
-        let before = shown.replace(Shown { commit, serial, size, format, memory });
-        drop(now);
+        drop(shown);
+        let before = self.shown.replace(Some(Shown { commit, serial, size, format, memory }));
         self.set(p, Some((commit, picture)));
         drop(before);
         Ok(())
@@ -215,29 +236,34 @@ impl Place {
 
     /// Hands the last picture to a GPU that doesn't have it.
     fn put_again(&self, p: &RunePlatform) {
-        let now = self.now.borrow();
-        let picture = now.shown.as_ref().and_then(|s| {
-            let picture = match &s.memory {
+        let mut shown = self.shown.borrow_mut();
+        let picture = shown.as_mut().map(|s| {
+            let picture = match &mut s.memory {
                 Memory::Pixels(bytes) => {
-                    let (format, opaque) = format_of(s.format)?;
+                    let (format, opaque) = format_of(s.format).ok_or("another format")?;
                     let like = Like { size: s.size, format, opaque };
-                    ClientPicture::Pixels(ClientPixels { bytes: bytes.upgrade()?, like, damage: None })
+                    ClientPicture::Pixels(ClientPixels { bytes: bytes.clone(), like, damage: None })
                 }
-                Memory::Gpu(ours, lease) => drawn_where_it_is(ours, lease).ok()?,
+                Memory::Gpu { buffer, lease, surface } => {
+                    *surface = drawn_where_it_is(p, &p.clients.ours(p, buffer, s.size, s.format)?, lease)?;
+                    ClientPicture::Gpu(surface.clone())
+                }
             };
-            Some((s.commit, picture))
+            Ok((s.commit, picture))
         });
-        drop(now);
-        if picture.is_none() {
-            // The next is another then, whatever its number.
-            self.now.borrow_mut().shown = None;
+        drop(shown);
+        match picture.transpose() {
+            Ok(picture) => self.set(p, picture),
+            Err(why) => {
+                self.set(p, None);
+                self.refused(p, why);
+            }
         }
-        self.set(p, picture);
     }
 
     /// The one before stays, and the next counts as another one.
     fn refused(&self, p: &RunePlatform, why: String) {
-        let before = self.now.borrow_mut().shown.take();
+        let before = self.shown.take();
         drop(before);
         self.tell(p, ClientTold::Refused(why));
     }
@@ -261,26 +287,14 @@ impl Drop for Place {
             p.complain(&why);
         }
         p.windows().iter().for_each(|w| w.external_changed(self.id));
+        let before = self.shown.take();
+        drop(before);
+        p.clients.forget_gone(&p);
     }
 }
 
-/// The buffer as the importer knows it, which keeps what it made of it for as long as this is there.
-fn ours(
-    p: &RunePlatform,
-    buffers: &mut Vec<(ArcWeak<dyn ClientDmabuf>, Arc<DmabufBuffer>)>,
-    theirs: &Arc<dyn ClientDmabuf>,
-    size: (u32, u32),
-    format: u32,
-) -> Result<Arc<DmabufBuffer>, String> {
-    let known = buffers.iter().find(|(b, _)| std::ptr::addr_eq(b.as_ptr(), Arc::as_ptr(theirs)));
-    if let Some((_, ours)) = known.filter(|(_, b)| b.size() == <[u32; 2]>::from(size) && b.fourcc() == format) {
-        return Ok(ours.clone());
-    }
+fn imported(theirs: &Arc<dyn ClientDmabuf>, size: (u32, u32), format: u32) -> Result<Arc<DmabufBuffer>, String> {
     let modifier = theirs.modifier();
-    let exporter = p.exporter().ok_or("the GPU doesn't share its memory")?;
-    if !exporter.sampled().contains(&(format, modifier)) {
-        return Err(format!("no pictures in format {format:#x} with layout {modifier:#x}"));
-    }
     let planes = theirs.planes();
     if planes.len() > PLANES {
         return Err("it has too many planes".into());
@@ -289,17 +303,25 @@ fn ours(
         Ok(DmabufPlane { fd: file.try_clone_to_owned().map_err(|e| e.to_string())?, offset, stride, modifier })
     };
     let planes = planes.into_iter().map(plane).collect::<Result<_, String>>()?;
-    let ours = Arc::new(DmabufBuffer::from_planes(planes, size.into(), format)?);
-    buffers.retain(|(b, _)| !std::ptr::addr_eq(b.as_ptr(), Arc::as_ptr(theirs)));
-    buffers.push((Arc::downgrade(theirs), ours.clone()));
-    Ok(ours)
+    Ok(Arc::new(DmabufBuffer::from_planes(planes, size.into(), format)?))
 }
 
-fn drawn_where_it_is(ours: &Arc<DmabufBuffer>, lease: &Arc<Lease>) -> Result<ClientPicture, String> {
+fn is_copied(surface: &NativeSurface) -> bool {
+    surface.last_import_path().is_some_and(|path| path != SurfaceImportPath::Direct)
+}
+
+fn drawn_where_it_is(p: &RunePlatform, ours: &Arc<DmabufBuffer>, lease: &Arc<Lease>) -> Result<NativeSurface, String> {
     let (surface, lease) = (NativeSurface::new(), lease.clone());
-    // Also dropped if it is never drawn.
-    surface.push_dmabuf(Dmabuf::new(ours.clone()).on_read(move |_| drop(lease)), fresh())?;
-    Ok(ClientPicture::Gpu(surface))
+    let device = p.draw.with(|painter| painter.gpu.device.clone()).ok();
+    // The lease is also dropped if it is never drawn.
+    let frame = Dmabuf::new(ours.clone()).on_read(move |read| {
+        // Rune gave up on the GPU then, which may read it still.
+        if let Some(device) = device.filter(|_| read.is_err()) {
+            drop_when_done(&device, lease);
+        }
+    });
+    surface.push_dmabuf(frame, fresh())?;
+    Ok(surface)
 }
 
 impl Clients {
@@ -307,46 +329,86 @@ impl Clients {
         self.all.borrow().get(&id)?.upgrade()
     }
 
-    /// Sees to it that a GPU which came in place of a lost one has all pictures.
+    /// The one buffer of ours for one of theirs. Each holds its files open and is imported anew.
+    fn ours(
+        &self,
+        p: &RunePlatform,
+        theirs: &Arc<dyn ClientDmabuf>,
+        size: (u32, u32),
+        format: u32,
+    ) -> Result<Arc<DmabufBuffer>, String> {
+        self.forget_gone(p);
+        // Without a GPU this is asked again once there is one.
+        if p.draw.with(|_| ()).is_ok() {
+            let (exporter, modifier) = (p.exporter().ok_or("the GPU doesn't share its memory")?, theirs.modifier());
+            if !exporter.sampled().contains(&(format, modifier)) {
+                return Err(format!("no pictures in format {format:#x} with layout {modifier:#x}"));
+            }
+        }
+        let mut buffers = self.buffers.borrow_mut();
+        let known = buffers.iter().position(|b| std::ptr::addr_eq(b.theirs.as_ptr(), Arc::as_ptr(theirs)));
+        if let Some(ours) = known.map(|i| &buffers[i].ours)
+            && ours.size() == <[u32; 2]>::from(size)
+            && ours.fourcc() == format
+        {
+            return Ok(ours.clone());
+        }
+        let ours = imported(theirs, size, format)?;
+        known.map(|i| buffers.swap_remove(i));
+        buffers.push(Known { theirs: Arc::downgrade(theirs), ours: ours.clone() });
+        Ok(ours)
+    }
+
+    /// Lets go of the buffers whose owner did.
+    fn forget_gone(&self, p: &RunePlatform) {
+        let mut buffers = self.buffers.borrow_mut();
+        let before = buffers.len();
+        buffers.retain(|b| b.theirs.strong_count() > 0);
+        if buffers.len() < before {
+            _ = p.draw.with(Painter::forget_gone);
+        }
+    }
+
+    /// Sees to it that a GPU has all pictures that came in place of a lost one, or later than they did. To call each time
+    /// around the loop.
     pub fn settle(&self, p: &RunePlatform) {
+        self.forget_gone(p);
         // Whether it was lost shows only once it is used.
-        if self.all.borrow().is_empty() || p.draw.with(|_| ()).is_err() || self.settled.get() == p.draw.times_lost() {
+        if self.all.borrow().is_empty()
+            || p.draw.with(|_| ()).is_err()
+            || self.settled.get() == p.draw.times_lost() && !self.lacks.get()
+        {
             return;
         }
         self.settled.set(p.draw.times_lost());
+        self.lacks.set(false);
         // What was made of the lost one still has buffers.
         p.exporter();
         let all: Vec<_> = self.all.borrow().values().filter_map(Weak::upgrade).collect();
         all.iter().for_each(|place| place.put_again(p));
     }
 
-    /// What a paint did with their pictures.
-    pub fn hear(&self, p: &RunePlatform, news: Vec<ClientNews>) {
-        for ClientNews { id, drawn, refused } in news {
+    /// What the last paint did with their pictures.
+    pub fn drawn(&self, p: &RunePlatform, painter: &mut Painter) -> Shows {
+        for ClientNews { id, drawn, refused } in painter.client_news() {
             let Some(place) = self.get(id) else { continue };
             place.drawn.set(drawn.or(place.drawn.get()));
             if let Some(why) = refused {
                 place.refused(p, why);
             }
         }
+        let untold = |id: &u64| {
+            let place = self.get(*id)?;
+            Some((*id, place.drawn.get().filter(|_| place.drawn.get() > place.presented.get())?))
+        };
+        painter.external_shown().iter().filter_map(untold).collect()
     }
 
-    fn untold(&self, shown: &BTreeSet<u64>) -> Vec<Rc<Place>> {
-        let all = self.all.borrow();
-        let places = shown.iter().filter_map(|id| all.get(id)?.upgrade());
-        places.filter(|place| place.drawn.get() > place.presented.get()).collect()
-    }
-
-    /// Whether one of these textures has a picture whose owner waits to hear that it was shown.
-    pub fn wait_for(&self, shown: &BTreeSet<u64>) -> bool {
-        !self.untold(shown).is_empty()
-    }
-
-    /// A frame with these textures went to a screen.
-    pub fn presented(&self, p: &RunePlatform, shown: &BTreeSet<u64>) {
-        for place in self.untold(shown) {
-            place.presented.set(place.drawn.get());
-            if let Some(commit) = place.drawn.get() {
+    /// A frame that shows these went to a screen.
+    pub fn presented(&self, p: &RunePlatform, shows: &[(u64, u64)]) {
+        for &(id, commit) in shows {
+            if let Some(place) = self.get(id).filter(|place| Some(commit) > place.presented.get()) {
+                place.presented.set(Some(commit));
                 place.tell(p, ClientTold::Presented(commit));
             }
         }
@@ -394,7 +456,55 @@ impl RunePlatform {
 
 #[cfg(test)]
 mod tests {
+    use dux_scene::{Cmd, Color, DisplayList, ImageCmd, Sampling, Size, TextureSource};
+
+    use super::super::export::Exporter;
     use super::*;
+    use crate::render::Warm;
+
+    /// Without it the GPU could read what the other process draws at that time.
+    #[test]
+    fn a_picture_is_still_handed_over_when_another_goes_in_the_same_paint() {
+        let _turn = crate::gpu::turn();
+        let mut p = Painter::new(Warm::new(false).unwrap(), Rc::default());
+        let Some(exporter) = Exporter::new(&p.gpu.adapter, &p.gpu.device) else {
+            return eprintln!("skipped: the GPU doesn't share its memory");
+        };
+        let (size, format) = ((16, 16), DRM_FORMAT_ARGB8888);
+        let layouts: Vec<_> = exporter.sampled().iter().filter(|f| f.0 == format).map(|f| f.1).collect();
+        let layouts: Vec<_> = layouts.into_iter().filter(|m| exporter.draws(*m)).collect();
+        let shared = |p: &mut Painter| {
+            let clear = |texture: &gpu::Texture, hand_over: &mut dyn FnMut(&mut gpu::CommandEncoder)| {
+                let frame = Frame { list: Rc::default(), size: Size::new(16.0, 16.0), clear: Color::WHITE };
+                let view = texture.create_view(&Default::default());
+                p.paint(&frame, 1.0, &view, size, |encoder| hand_over(encoder));
+            };
+            let made = exporter.drawn_as(size, (format, &layouts), clear).unwrap();
+            let theirs: Arc<dyn ClientDmabuf> = Arc::new(Filled(made));
+            let surface = NativeSurface::new();
+            surface.push_dmabuf(Dmabuf::new(imported(&theirs, size, format).unwrap()), fresh()).unwrap();
+            Some((1, ClientPicture::Gpu(surface)))
+        };
+        let (one, two) = (shared(&mut p), shared(&mut p));
+        p.set_client(1, one).unwrap();
+        p.set_client(2, two).unwrap();
+        let all = Rect::new(0.0, 0.0, 16.0, 16.0);
+        let of = |id| {
+            let (source, radii, sampling) = (TextureSource::External(id), [0.0; 4], Sampling::default());
+            Cmd::from(ImageCmd { source, src: all, dst: all, radii, sampling, tint: Color::WHITE })
+        };
+        let list = Rc::new(DisplayList { cmds: vec![of(1), of(2)] });
+        let frame = Frame { list, size: Size::new(16.0, 16.0), clear: Color::BLACK };
+        p.prepare(&frame, 1.0, size);
+        assert!(p.hands_over());
+        p.draw(None, |_| {});
+        let like = Like { size, format: TextureFormat::Bgra8Unorm, opaque: false };
+        let pixels = ClientPixels { bytes: Arc::new(vec![9; 16 * 16 * 4]), like, damage: None };
+        p.set_client(2, Some((2, ClientPicture::Pixels(pixels)))).unwrap();
+        p.prepare(&frame, 1.0, size);
+        assert!(p.hands_over());
+        p.draw(None, |_| {});
+    }
 
     #[test]
     fn damage_stays_within_the_picture() {

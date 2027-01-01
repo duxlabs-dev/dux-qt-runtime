@@ -20,6 +20,15 @@ pub(crate) struct Gpu {
     lost: Arc<OnceLock<String>>,
 }
 
+/// What a GPU was opened on. Takes none of its memory.
+pub(crate) struct Card(gpu::Instance, gpu::Adapter);
+
+impl Card {
+    pub fn open(self) -> Result<Gpu, String> {
+        Gpu::on(self.0, self.1)
+    }
+}
+
 impl Gpu {
     pub fn new() -> Result<Self, String> {
         rune_wgsl_gpu::install();
@@ -35,7 +44,11 @@ impl Gpu {
     /// Another device in place of one that was lost. With a second instance NVIDIA's driver crashes where a window still
     /// has a surface of the first.
     pub fn again(&self) -> Result<Self, String> {
-        Self::on(self.instance.clone(), self.adapter.clone())
+        self.card().open()
+    }
+
+    pub fn card(&self) -> Card {
+        Card(self.instance.clone(), self.adapter.clone())
     }
 
     fn on(instance: gpu::Instance, adapter: gpu::Adapter) -> Result<Self, String> {
@@ -81,6 +94,76 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(60);
 pub(crate) fn finish(device: &gpu::Device, within: Duration) -> Result<(), String> {
     let all = gpu::PollType::Wait { submission_index: None, timeout: Some(within) };
     device.poll(all).map(drop).map_err(|e| format!("the GPU doesn't finish: {e}"))
+}
+
+/// What waits for a GPU, and whether there is a thread that waits for it.
+#[cfg(target_os = "linux")]
+static LEAVING: Mutex<(Vec<(gpu::Device, Box<dyn Send>)>, bool)> = Mutex::new((Vec::new(), false));
+
+/// Drops `what` once the GPU is done with all it was given so far, or is lost. One thread does that for all, for as long
+/// as there are any. What is given back hangs up then.
+#[cfg(target_os = "linux")]
+pub(crate) fn drop_when_done(device: &gpu::Device, what: impl Send + 'static) -> std::sync::mpsc::Receiver<()> {
+    let (gone, told) = std::sync::mpsc::channel::<()>();
+    let all = || LEAVING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut leaving = all();
+    leaving.0.push((device.clone(), Box::new((what, gone))));
+    if !leaving.1 {
+        let wait = move || {
+            loop {
+                let mut leaving = all();
+                let now = std::mem::take(&mut leaving.0);
+                leaving.1 = !now.is_empty();
+                drop(leaving);
+                if now.is_empty() {
+                    return;
+                }
+                for (device, what) in now {
+                    // However long it takes: until then it may read from that.
+                    _ = device.poll(gpu::PollType::Wait { submission_index: None, timeout: None });
+                    drop(what);
+                }
+            }
+        };
+        // Without a thread it waits for the next one.
+        leaving.1 = std::thread::Builder::new().name("gpu-done".into()).spawn(wait).is_ok();
+    }
+    told
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_goes_while_the_gpu_may_read_it() {
+        struct Goes(gpu::Device, std::sync::mpsc::Sender<bool>);
+        impl Drop for Goes {
+            fn drop(&mut self) {
+                let all = self.0.poll(gpu::PollType::Poll);
+                _ = self.1.send(all.is_ok_and(|s| s.is_queue_empty()));
+            }
+        }
+        let _turn = turn();
+        let g = Gpu::new().unwrap();
+        let usage = gpu::BufferUsages::COPY_SRC | gpu::BufferUsages::COPY_DST;
+        let size = 16 << 20;
+        let make =
+            || g.device.create_buffer(&gpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false });
+        let (a, b) = (make(), make());
+        let (tell, told) = std::sync::mpsc::channel();
+        for _ in 0..3 {
+            let mut work = g.device.create_command_encoder(&Default::default());
+            for _ in 0..100 {
+                work.copy_buffer_to_buffer(&a, 0, &b, 0, size);
+                work.copy_buffer_to_buffer(&b, 0, &a, 0, size);
+            }
+            g.queue.submit([work.finish()]);
+            _ = drop_when_done(&g.device, Goes(g.device.clone(), tell.clone()));
+        }
+        drop(tell);
+        assert_eq!(told.iter().last(), Some(true));
+    }
 }
 
 #[cfg(test)]

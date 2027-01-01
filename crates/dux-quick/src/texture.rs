@@ -95,6 +95,13 @@ fn options(o: &Obj, r: Rect) -> Options {
     }
 }
 
+impl Options {
+    fn frozen(&self, def: TextureDef) -> TextureDef {
+        let revision = if self.live { def.revision } else { def.revision | TextureDef::FROZEN };
+        TextureDef { revision, ..def }
+    }
+}
+
 pub(crate) fn texture_id() -> TextureId {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     TextureId(NEXT.fetch_add(1, Ordering::Relaxed))
@@ -119,7 +126,7 @@ impl Capture {
                     && old.mipmap == opt.sampling.mipmap
                     && self.raw.borrow().as_ref().is_some_and(|p| p.same_contents(&raw))))
         {
-            return old.clone();
+            return opt.frozen(old.clone());
         }
         let id = match (&last, alternate) {
             (Some(old), Some(other)) => other.replace(Some(old.id)).unwrap_or_else(texture_id),
@@ -155,7 +162,7 @@ impl Capture {
             samples: opt.samples,
         };
         *self.last.borrow_mut() = Some(def.clone());
-        def
+        opt.frozen(def)
     }
     pub(crate) fn plane(&self, rect: Rect, list: Rc<DisplayList>) -> TextureDef {
         let options = Options { rect, size: None, sampling: Sampling::default(), mirror: 2, live: true, samples: 0 };
@@ -239,8 +246,9 @@ impl Source {
             && !self.layer_input.get()
             && let Some(last) = self.texture.last.borrow().clone()
         {
-            return Some((last, opt.sampling));
+            return Some((opt.frozen(last), opt.sampling));
         }
+        let asked = opt.live;
         opt.live |= scheduled;
         // An effect samples the layer before the effect itself is applied.
         let def = if self.layer_input.get() {
@@ -265,7 +273,8 @@ impl Source {
                 }
             })
         }
-        Some((def, opt.sampling))
+        opt.live = asked;
+        Some((opt.frozen(def), opt.sampling))
     }
 }
 impl Native for Source {
@@ -590,7 +599,8 @@ Item {
         assert_eq!(first + 1, revision(&o));
         o.obj(base::LAYER).unwrap().set(layer::LIVE, false);
         o.set(rect::COLOR, Value::Color(Color::WHITE));
-        assert_eq!(first + 1, revision(&o));
+        // What goes on by itself in it stands still as well.
+        assert_eq!((first + 1) | TextureDef::FROZEN, revision(&o));
     }
     #[test]
     fn hidden_source_captures_visible_descendants() {

@@ -7,7 +7,7 @@ impl Painter {
     /// Between paints: frees what the last one did without, and has Rune do the same. Its own rest would also free the
     /// memory of all commands, and each frame of the next popup had the kernel map it again.
     pub fn rest(&mut self) {
-        self.parts.images.rest(&self.gpu);
+        self.parts.images.rest();
         self.parts.lists.rest();
         self.parts.shaders.rest();
         self.scene.rest();
