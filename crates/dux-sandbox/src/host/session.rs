@@ -665,7 +665,7 @@ impl Session {
             // The first says what the others come from.
             "error" if self.error.is_none() => {
                 if let Value::String(error) = take("message") {
-                    self.error = Some(error.chars().take(MAX_LOG_LINE).collect());
+                    self.error = reason(&error);
                 }
             }
             _ => {}
@@ -818,6 +818,20 @@ fn targets(list: &Value) -> Vec<RemoteTarget> {
     list.as_array().into_iter().flatten().filter_map(target).take(MAX_LISTED).collect()
 }
 
+/// What a worker says, without the characters that a terminal acts on: they could change what the shell printed, or set the
+/// clipboard.
+fn printable(text: &str) -> String {
+    let shown = |c: char| if c.is_control() && c != '\t' { c.escape_default().collect() } else { String::from(c) };
+    text.chars().map(shown).collect()
+}
+
+/// Why a worker says it can't start, if it does say something. Further lines are set in, or they would pass for messages of
+/// the shell.
+fn reason(text: &str) -> Option<String> {
+    let text: String = text.trim().chars().take(MAX_LOG_LINE).collect();
+    (!text.is_empty()).then(|| text.lines().map(printable).collect::<Vec<_>>().join("\n  "))
+}
+
 /// What a worker prints, in lines that are not too long, and not too many.
 #[derive(Default)]
 struct Lines {
@@ -851,7 +865,7 @@ impl Lines {
                 None if next.len() >= MAX_LOG_LINE => (MAX_LOG_LINE, MAX_LOG_LINE),
                 None => break,
             };
-            lines.push(String::from_utf8_lossy(&next[..length]).into_owned());
+            lines.push(printable(&String::from_utf8_lossy(&next[..length])));
             from += all;
         }
         self.rest = rest[from..].to_vec();
@@ -866,7 +880,7 @@ impl Lines {
 
     fn last(&mut self) -> Option<String> {
         let rest = std::mem::take(&mut self.rest);
-        (!rest.is_empty()).then(|| String::from_utf8_lossy(&rest).into_owned())
+        (!rest.is_empty()).then(|| printable(&String::from_utf8_lossy(&rest)))
     }
 }
 
@@ -1054,5 +1068,16 @@ mod tests {
         assert_eq!(lines.add(&long), ["x".repeat(MAX_LOG_LINE), "next".into()]);
         let printed: usize = (0..1000).map(|_| lines.add(&[b'\n'; 1000]).len()).sum();
         assert!(printed <= MAX_LOG_BYTES_PER_SECOND, "{printed}");
+    }
+
+    #[test]
+    fn a_worker_can_not_give_orders_to_the_terminal_of_the_shell() {
+        let mut lines = Lines::default();
+        let sets_the_clipboard = b"\x1b]52;c;cm0gLXJm\x07\rall is\twell \xc2\x9b2J\xc3\xa9\n\x1b[2J";
+        assert_eq!(lines.add(sets_the_clipboard), ["\\u{1b}]52;c;cm0gLXJm\\u{7}\\rall is\twell \\u{9b}2J\u{e9}"]);
+        assert_eq!(lines.last().unwrap(), "\\u{1b}[2J");
+
+        assert_eq!(reason("no such file\n ERROR: \x1b[2J").unwrap(), "no such file\n   ERROR: \\u{1b}[2J");
+        assert_eq!(reason("\n"), None, "the shell has words of its own for it");
     }
 }
