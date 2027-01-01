@@ -123,6 +123,11 @@ impl Objects {
         entries.filter(|(_, entry)| entry.object == object).map(|(id, entry)| (id, entry.version)).collect()
     }
 
+    /// How many of a kind that the server makes there are.
+    pub fn made(&self, object: Object) -> usize {
+        self.server.iter().flatten().filter(|entry| entry.object == object).count()
+    }
+
     pub fn is_full(&self) -> bool {
         self.count >= limits::OBJECTS
     }

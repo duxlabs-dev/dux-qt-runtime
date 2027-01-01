@@ -179,6 +179,19 @@ fn a_worker_that_is_behind_gets_each_of_the_pastes_up_to_a_limit() {
     }
     clicked.peer.sync();
 
+    // Each of its two devices is offered the same text, which goes with the last of both.
+    let (seat, transfers) = (clicked.peer.bind("wl_seat", 9), clicked.transfers);
+    let other = clicked.peer.make(transfers, wl_data_device_manager::REQ_GET_DATA_DEVICE_OPCODE, &[U(seat)]);
+    clicked.peer.sync();
+    clicked.paste("for both");
+    let first = clicked.offers()[0];
+    let second = clicked.peer.take(other, wl_data_device::EVT_SELECTION_OPCODE)[0].word(0);
+    clicked.peer.send(first, wl_data_offer::REQ_DESTROY_OPCODE, &[]);
+    assert_eq!(clicked.text(second), "for both");
+    clicked.peer.send(second, wl_data_offer::REQ_DESTROY_OPCODE, &[]);
+    clicked.peer.send(other, wl_data_device::REQ_RELEASE_OPCODE, &[]);
+    clicked.peer.sync();
+
     for _ in 0..5 {
         clicked.press_to_paste(&"x".repeat(1 << 20));
     }

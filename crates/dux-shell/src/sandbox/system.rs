@@ -29,8 +29,10 @@ pub struct Sandbox {
     context: RefCell<Map<String, Json>>,
     pid: Cell<u32>,
     session: RefCell<Option<Rc<Session>>>,
-    /// How often it was started or stopped.
+    /// How often it was started or stopped, or was to be.
     turn: Cell<u64>,
+    /// What was last told of the properties that starting and stopping change.
+    told: RefCell<Vec<(Slot, Value)>>,
     /// The items that look for its windows.
     viewers: RefCell<Vec<WeakObj>>,
     hears: Cell<bool>,
@@ -179,6 +181,7 @@ fn start(o: &Obj) {
     if sandbox.session.borrow().is_some() {
         return;
     }
+    let turn = next_turn(sandbox);
     let e = o.engine();
     let platform = config(o).platform.clone();
     let may_have_layers = o.flag(own::LAYERS) && platform.as_ref().is_none_or(|p| p.plugin_name() != "xcb");
@@ -199,6 +202,10 @@ fn start(o: &Obj) {
         ipc_targets: o.flag(own::TARGETS),
         reserved_targets: strings(o, own::RESERVED),
     };
+    // Reading the lists can have run anything.
+    if sandbox.turn.get() != turn || o.is_ending() {
+        return;
+    }
     let has_gpu = start.gpu.is_some();
     let id = e.next_id();
     let to = events::target(o);
@@ -208,8 +215,10 @@ fn start(o: &Obj) {
         Err(why) => {
             o.warn(&format!("Could not start the sandboxed worker: {why}"));
             sandbox.wanted.set(false);
-            o.set(own::ERROR, why);
-            if !o.is_ending() {
+            o.set_quiet(own::ERROR, why);
+            tell_new(o, sandbox, own::ERROR);
+            // Whoever asked for it hears that it came to nothing.
+            if sandbox.turn.get() == turn && !o.is_ending() {
                 o.announce(own::RUNNING)
             }
             return;
@@ -218,28 +227,33 @@ fn start(o: &Obj) {
     let s = Session::new(o, id, hub, may_have_layers, o.obj(own::MARK));
     s.input.starts_with(keyboard);
     sandbox.session.replace(Some(s));
-    let turn = next_turn(sandbox);
     hear(o, sandbox);
-    let mut changed = Vec::new();
-    replace(o, own::GPU_ACTIVE, has_gpu, &mut changed);
-    replace(o, own::ERROR, "", &mut changed);
-    announce(o, &changed);
+    o.set_quiet(own::GPU_ACTIVE, has_gpu);
+    o.set_quiet(own::ERROR, "");
+    tell_new(o, sandbox, own::GPU_ACTIVE);
+    tell_new(o, sandbox, own::ERROR);
     tell_session(o, sandbox, turn);
 }
 
-/// Each of them may start or stop a worker, so all is as it is to be before the first is told, and nothing is set after.
-fn replace(o: &Obj, slot: Slot, value: impl Into<Value>, changed: &mut Vec<Slot>) {
-    let value = value.into();
-    if !o.stored_value(slot).same(&value) {
-        o.set_quiet(slot, value);
-        changed.push(slot);
-    }
-}
-fn announce(o: &Obj, slots: &[Slot]) {
-    for slot in slots {
-        if !o.is_ending() {
-            o.announce(*slot)
+/// Each of these may start or stop a worker, which then tells of the same: all is as it is to be before the first, nothing
+/// is set after, and each hears of a value once.
+fn tell_new(o: &Obj, sandbox: &Sandbox, slot: Slot) {
+    let now = o.get(slot);
+    let mut told = sandbox.told.borrow_mut();
+    let before = match told.iter_mut().find(|(s, _)| *s == slot) {
+        Some((_, value)) => std::mem::replace(value, now.clone()),
+        None => {
+            told.push((slot, now.clone()));
+            match slot {
+                own::ERROR => "".into(),
+                own::PID | own::TRACKED => 0.into(),
+                _ => false.into(),
+            }
         }
+    };
+    drop(told);
+    if !before.same(&now) && !o.is_ending() {
+        o.announce(slot)
     }
 }
 
@@ -277,27 +291,22 @@ fn tell_session(o: &Obj, sandbox: &Sandbox, turn: u64) {
     if is_last() {
         o.emit(own::SESSION, &[])
     }
-    if is_last() {
-        o.announce(own::RUNNING)
-    }
+    tell_new(o, sandbox, own::RUNNING);
 }
 
 /// `error` is empty for a worker that is stopped or has ended well.
 fn stop(o: &Obj, error: &str) {
     let Some(sandbox) = state(o) else { return };
-    let Some(s) = sandbox.session.take() else { return };
     let turn = next_turn(sandbox);
+    let Some(s) = sandbox.session.take() else { return };
     sandbox.wanted.set(false);
     ipc::remove_remote(o);
-    let mut changed = Vec::new();
-    if sandbox.pid.replace(0) != 0 {
-        changed.push(own::PID)
-    }
-    replace(o, own::TRACKED, 0, &mut changed);
-    replace(o, own::READY, false, &mut changed);
-    replace(o, own::GPU_ACTIVE, false, &mut changed);
+    sandbox.pid.set(0);
+    o.set_quiet(own::TRACKED, 0);
+    o.set_quiet(own::READY, false);
+    o.set_quiet(own::GPU_ACTIVE, false);
     if !error.is_empty() {
-        replace(o, own::ERROR, error, &mut changed);
+        o.set_quiet(own::ERROR, error);
     }
     let requests: Vec<_> = s.requests.take().iter().filter_map(|(_, request)| there(request)).collect();
     requests.iter().for_each(|request| request.set_quiet(request::PENDING, false));
@@ -311,7 +320,9 @@ fn stop(o: &Obj, error: &str) {
     if !error.is_empty() && !o.is_ending() {
         o.warn(&format!("Sandboxed worker stopped: {error}"));
     }
-    announce(o, &changed);
+    for slot in [own::PID, own::TRACKED, own::READY, own::GPU_ACTIVE, own::ERROR] {
+        tell_new(o, sandbox, slot);
+    }
     tell_session(o, sandbox, turn);
 }
 
@@ -337,14 +348,19 @@ fn happened(o: &Obj, s: &Rc<Session>, event: Event) {
         Event::Started { pid } => {
             if let Some(sandbox) = state(o) {
                 sandbox.pid.set(pid);
-                o.announce(own::PID);
+                tell_new(o, sandbox, own::PID);
             }
         }
         Event::Confined { landlock } => {
             let text = format!("Worker confined itself, landlock ABI {landlock}");
             log(o.engine(), SHELL, Level::Debug, &text)
         }
-        Event::Ready => o.set(own::READY, true),
+        Event::Ready => {
+            o.set_quiet(own::READY, true);
+            if let Some(sandbox) = state(o) {
+                tell_new(o, sandbox, own::READY)
+            }
+        }
         Event::Log(line) => log(o.engine(), WORKER, Level::Info, &format!("{}: {line}", label(o))),
         Event::Call { call, name, arguments } => called(o, s, call, &name, &arguments),
         Event::Answered { call, error } => answered(o, s, call, error.is_some()),
@@ -506,5 +522,8 @@ fn end_program(o: &Obj, s: &Session, call: u64) {
 }
 fn count_tracked(o: &Obj, s: &Session) {
     let count = s.programs.borrow().iter().filter(|p| p.is_tracked).count();
-    o.set(own::TRACKED, count as f64)
+    o.set_quiet(own::TRACKED, count as f64);
+    if let Some(sandbox) = state(o) {
+        tell_new(o, sandbox, own::TRACKED)
+    }
 }

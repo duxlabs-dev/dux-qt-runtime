@@ -311,7 +311,7 @@ impl Server {
     }
 
     pub(super) fn data_offer(&mut self, paste: u32, call: &mut Call) -> Done {
-        if call.opcode == wl_data_offer::REQ_DESTROY_OPCODE && self.objects.all(Object::Offer(paste)).len() <= 1 {
+        if call.opcode == wl_data_offer::REQ_DESTROY_OPCODE && self.objects.made(Object::Offer(paste)) <= 1 {
             // Nothing is left to ask for it with.
             self.clipboard.pasted.retain(|pasted| pasted.number != paste);
         }
