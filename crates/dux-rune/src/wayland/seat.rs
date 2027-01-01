@@ -225,7 +225,11 @@ impl Seat {
             }));
         }
         if has.contains(Capability::Keyboard) != self.keyboard.is_there() {
+            let before = self.keyboard.state();
             self.keyboard.set(has.contains(Capability::Keyboard).then(|| self.wl.get_keyboard(qh, ())));
+            if before != self.keyboard.state() {
+                platform.app_event(dux_scene::AppEvent::KeyboardChanged);
+            }
         }
         if has.contains(Capability::Touch) != self.touch.borrow().is_some() {
             self.cancel_touches(platform);

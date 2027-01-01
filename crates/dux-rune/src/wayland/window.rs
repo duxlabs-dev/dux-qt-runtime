@@ -1516,8 +1516,14 @@ impl WlWindow {
             painter.prepare(frame, self.scale(), size);
             painter.compare(&mut live.kept, size, frame.clear);
             self.external.borrow_mut().clone_from(painter.external_used());
+            platform.clients.hear(&platform, painter.client_news());
             if live.kept.is_shown() {
-                self.unchanged(live, logical, scale);
+                if platform.clients.wait_for(&self.external.borrow()) {
+                    // The compositor says when the next is worth drawing, as it does for what looks different.
+                    live.drawn = Some(Drawn { target: None, size: logical, scale });
+                } else {
+                    self.unchanged(live, logical, scale);
+                }
                 return Ok(Painted::Done(painter.draw(None, |_| {})));
             }
             live.still.spoil();
@@ -1650,6 +1656,9 @@ impl WlWindow {
         }
         self.waiting.set(Some(Instant::now()));
         self.owed.set(self.owed.get() + 1);
+        if let Some(p) = self.platform.upgrade() {
+            p.clients.presented(&p, &self.external.borrow());
+        }
         if !self.mapped.replace(true) {
             self.later(WindowEvent::Shown);
             if let Some(p) = self.platform.upgrade() {

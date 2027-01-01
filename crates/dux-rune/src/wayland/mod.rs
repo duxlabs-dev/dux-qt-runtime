@@ -7,6 +7,7 @@ use crate::atspi;
 mod activation;
 mod blur;
 mod capture;
+mod client;
 mod data;
 mod desktop;
 pub(crate) mod export;
@@ -85,6 +86,7 @@ pub struct RunePlatform {
     exit: Cell<Option<i32>>,
     clipboards: [Rc<Selection>; 2],
     desk: Desk,
+    clients: client::Clients,
     tokens: activation::Tokens,
     services: services::Services,
     connection: Cell<Option<rune_wayland::Connection>>,
@@ -132,6 +134,7 @@ impl RunePlatform {
             exit: Cell::new(None),
             clipboards: [ClipboardKind::Clipboard, ClipboardKind::Selection].map(|k| Selection::new(me.clone(), k)),
             desk: Desk::default(),
+            clients: Default::default(),
             tokens: Default::default(),
             services: Default::default(),
             connection: Cell::new(connection),
@@ -304,6 +307,9 @@ impl RunePlatform {
             && let Some(seat) = self.seat.take()
         {
             seat.let_go(self);
+            if seat.keyboard.state().is_some() {
+                self.app_event(AppEvent::KeyboardChanged);
+            }
             seat.release();
         }
         let gone = {
@@ -351,6 +357,14 @@ impl RunePlatform {
 impl Platform for RunePlatform {
     fn video_surface(&self) -> Option<Rc<dyn dux_scene::VideoSurface>> {
         Some(Rc::new(video::Video::new(self.me.clone())))
+    }
+
+    fn client_buffers(&self) -> Option<Rc<dyn dux_scene::ClientBuffers>> {
+        Some(Rc::new(client::Buffers(self.me.clone())))
+    }
+
+    fn keyboard(&self) -> Option<dux_scene::KeyboardState> {
+        self.seat()?.keyboard.state()
     }
 
     fn graphics_api(&self) -> dux_scene::GraphicsApi {
@@ -747,6 +761,7 @@ impl Loop {
     /// Gives each window its turn that has something to do. One can give another something to do.
     fn draw(&mut self) -> bool {
         let mut any = false;
+        self.platform.clients.settle(&self.platform);
         while self.turns() {
             any = true;
         }

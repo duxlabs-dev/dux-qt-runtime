@@ -26,6 +26,8 @@ mod captures;
 #[cfg(target_os = "linux")]
 mod client;
 #[cfg(target_os = "linux")]
+mod clients;
+#[cfg(target_os = "linux")]
 mod desk;
 #[cfg(target_os = "linux")]
 mod desktops;
@@ -74,6 +76,7 @@ fn main() {
         panels::CASES,
         desktops::CASES,
         captures::CASES,
+        clients::CASES,
         hyprland::CASES,
         others::CASES,
         zoomed::CASES,

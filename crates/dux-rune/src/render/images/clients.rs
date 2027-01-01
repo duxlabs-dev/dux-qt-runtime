@@ -17,12 +17,14 @@ pub(crate) enum ClientPicture {
     /// In the GPU's memory, each in a surface of its own.
     Gpu(NativeSurface),
     Pixels(ClientPixels),
-    /// The memory of the last one, which may have changed.
-    Again,
+    /// The last one again, or other contents in the memory it is in.
+    Again {
+        changed: bool,
+    },
 }
 
 pub(crate) struct ClientPixels {
-    pub bytes: Arc<Vec<u8>>,
+    pub bytes: Arc<dyn AsRef<[u8]> + Send + Sync>,
     pub like: Like,
     /// Left, top, width and height of what changed since the one given before, all within it. `None` for all of it.
     pub damage: Option<Vec<[u32; 4]>>,
@@ -75,27 +77,33 @@ fn around(parts: &[[u32; 4]]) -> [u32; 4] {
 impl Images {
     /// What a texture draws from the next paint on, with its number. `None` for nothing.
     pub fn set_client(&mut self, g: &Gpu, id: u64, picture: Option<(u64, ClientPicture)>) -> Result<(), String> {
-        if let Some((_, ClientPicture::Pixels(p))) = &picture {
+        let Some(picture) = picture else {
+            self.clients.all.entry(id).and_modify(|c| (c.next, c.given) = (None, None)).or_default();
+            self.forget_external(id);
+            return Ok(());
+        };
+        if let (_, ClientPicture::Pixels(p)) = &picture {
             let (w, h, max) = (p.like.size.0, p.like.size.1, g.max_texture());
             if w == 0 || h == 0 || w > max || h > max {
                 return Err(format!("no pictures of {w} by {h}"));
             }
-            if p.bytes.len() as u64 != u64::from(w) * u64::from(h) * 4 {
-                return Err(format!("a picture of {w} by {h} has {} bytes", p.bytes.len()));
+            let len = (*p.bytes).as_ref().len();
+            if len as u64 != u64::from(w) * u64::from(h) * 4 {
+                return Err(format!("a picture of {w} by {h} has {len} bytes"));
             }
         }
         let client = self.clients.all.entry(id).or_default();
         let given = std::mem::take(&mut client.given);
-        client.next = match (picture, client.next.take()) {
-            (None, _) => {
-                self.forget_external(id);
-                None
-            }
-            (Some((number, ClientPicture::Again)), Some((_, waits))) => {
+        client.next = Some(match (picture, client.next.take()) {
+            ((number, ClientPicture::Again { changed }), before) => {
                 client.given = given;
-                Some((number, waits))
+                let waits = before.map(|(_, waits)| match waits {
+                    ClientPicture::Again { changed: before } => ClientPicture::Again { changed: changed || before },
+                    other => other,
+                });
+                (number, waits.unwrap_or(ClientPicture::Again { changed }))
             }
-            (Some((number, ClientPicture::Pixels(mut p))), before) => {
+            ((number, ClientPicture::Pixels(mut p)), before) => {
                 client.given = Some(p.like);
                 let skipped = match before {
                     Some((_, ClientPicture::Pixels(skipped))) => skipped.damage,
@@ -106,10 +114,10 @@ impl Images {
                     now.retain(|p| p[2] > 0 && p[3] > 0);
                     if now.len() > PARTS { vec![around(&now)] } else { now }
                 });
-                Some((number, ClientPicture::Pixels(p)))
+                (number, ClientPicture::Pixels(p))
             }
             (next, _) => next,
-        };
+        });
         Ok(())
     }
 
@@ -135,8 +143,8 @@ impl Images {
                 self.take_pixels(g, id, &p);
                 Ok(())
             }
-            ClientPicture::Again => {
-                if let Some(i) = self.external.get_mut(&id) {
+            ClientPicture::Again { changed } => {
+                if changed && let Some(i) = self.external.get_mut(&id) {
                     i.version += 1;
                 }
                 Ok(())
@@ -177,9 +185,9 @@ impl Images {
         let Some(image) = self.external.get_mut(&id) else { return };
         let whole = [[0, 0, size.0, size.1]];
         let parts = p.damage.as_deref().filter(|_| fits).unwrap_or(&whole);
-        let wide = size.0 as usize * 4;
+        let (bytes, wide) = ((*p.bytes).as_ref(), size.0 as usize * 4);
         for &[x, y, w, h] in parts {
-            let rows = p.bytes.chunks_exact(wide).skip(y as usize).take(h as usize);
+            let rows = bytes.chunks_exact(wide).skip(y as usize).take(h as usize);
             let mut part = Vec::with_capacity(w as usize * h as usize * 4);
             for row in rows {
                 part.extend_from_slice(row.get(x as usize * 4..(x + w) as usize * 4).unwrap_or_default());
