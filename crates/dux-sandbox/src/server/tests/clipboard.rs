@@ -128,12 +128,19 @@ fn a_worker_copies_only_when_the_user_did_something_and_only_so_much() {
 #[test]
 fn what_the_worker_copied_is_not_pasted_once_the_user_copied_something_else() {
     let mut clicked = clicked();
-    let source = clicked.copy(clicked.serial);
+    clicked.copy(clicked.serial);
     drop(clicked.peer.files.pop());
-    std::thread::sleep(Duration::from_millis(2100));
+    let since = Instant::now();
+    let source = clicked.copy(clicked.serial);
+    // It is asked for the text a moment later, and takes its time.
+    clicked.peer.until(|peer| !peer.files.is_empty());
+    let pipe = clicked.peer.files.pop().unwrap();
+    std::thread::sleep(Duration::from_millis(2100).saturating_sub(since.elapsed()));
+    assert!(!has_hung_up(&pipe));
     // That isn't text.
     clicked.paste("");
     assert_eq!(clicked.peer.take(source, wl_data_source::EVT_CANCELLED_OPCODE).len(), 1);
+    assert!(has_hung_up(&pipe));
 }
 
 #[test]
@@ -189,6 +196,7 @@ fn a_worker_that_is_behind_gets_each_of_the_pastes_up_to_a_limit() {
         clicked.peer.send(offer, wl_data_offer::REQ_DESTROY_OPCODE, &[]);
     }
     clicked.peer.sync();
+    assert_eq!(clicked.offers(), [0]);
 
     // Each of its two devices is offered the same text, which goes with the last of both.
     let (seat, transfers) = (clicked.peer.bind("wl_seat", 9), clicked.transfers);
@@ -202,6 +210,7 @@ fn a_worker_that_is_behind_gets_each_of_the_pastes_up_to_a_limit() {
     clicked.peer.send(second, wl_data_offer::REQ_DESTROY_OPCODE, &[]);
     clicked.peer.send(other, wl_data_device::REQ_RELEASE_OPCODE, &[]);
     clicked.peer.sync();
+    assert_eq!(clicked.offers(), [0]);
 
     for _ in 0..5 {
         clicked.press_to_paste(&"x".repeat(1 << 20));
