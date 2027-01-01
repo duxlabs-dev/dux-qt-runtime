@@ -56,6 +56,8 @@ pub enum AppEvent {
     /// Something of [`Platform::style_hints`] is different.
     HintsChanged,
     ClipboardChanged,
+    /// Something of [`Platform::keyboard`] is different.
+    KeyboardChanged,
     /// The user reopened the app: a click on its Dock icon.
     Reopen,
     OpenUrls(Vec<String>),
@@ -199,6 +201,14 @@ pub trait Platform {
     fn graphics_info(&self) -> String;
     /// A place for the pictures of a video. `None` where they can only come as [`Pixels`].
     fn video_surface(&self) -> Option<Rc<dyn VideoSurface>> {
+        None
+    }
+    /// Draws what other processes drew. `None` where it can't.
+    fn client_buffers(&self) -> Option<Rc<dyn crate::ClientBuffers>> {
+        None
+    }
+    /// `None` without a keyboard, or where the platform doesn't tell.
+    fn keyboard(&self) -> Option<crate::KeyboardState> {
         None
     }
     /// What only a desktop's shell needs. `None` where there is no compositor to ask.

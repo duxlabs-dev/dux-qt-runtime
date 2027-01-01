@@ -6,6 +6,7 @@
 //! Units are logical pixels, y down. Colours are sRGB with straight alpha and blend in sRGB, as Qt Quick does.
 
 mod buffer;
+mod client;
 mod damage;
 pub mod desktop;
 pub mod geom;
@@ -18,6 +19,7 @@ pub mod text;
 mod watch;
 
 pub use buffer::Buffer;
+pub use client::*;
 pub use desktop::*;
 pub use geom::{Affine, Color, Insets, Point, Rect, Size};
 pub use input::*;

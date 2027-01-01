@@ -1,0 +1,17 @@
+[package]
+name = "dux-sandbox"
+description = "Runs untrusted QML in a confined process: how it is started and confined, what it may ask for, and the Wayland server that takes its windows. Without QML or drawing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+rune-wayland = { workspace = true }
+rustix = { version = "1", features = ["event", "fs", "net", "pipe", "process", "system", "thread", "time"] }
+serde_json = "1"
+
+[lints]
+workspace = true

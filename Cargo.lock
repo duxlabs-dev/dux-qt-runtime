@@ -1000,6 +1000,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dux-sandbox"
+version = "0.4.93"
+dependencies = [
+ "libc",
+ "rune-wayland",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
 name = "dux-scene"
 version = "0.4.93"
 dependencies = [
@@ -1035,6 +1045,7 @@ dependencies = [
  "dux-engine",
  "dux-qml",
  "dux-quick",
+ "dux-sandbox",
  "dux-scene",
  "dux-services",
  "image",
