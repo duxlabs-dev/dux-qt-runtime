@@ -259,6 +259,8 @@ pub struct Field {
     can_paste: Cell<Option<bool>>,
     /// `text` is being set: the cursor's place is told after it, and before it when the text is edited.
     replacing: Cell<bool>,
+    /// `text` changed before the item was complete, which is told of then.
+    held: Cell<bool>,
     pub(crate) editor: RefCell<Editor>,
     pub(crate) mask: RefCell<Option<Rc<Mask>>>,
     /// A cursor attribute alone keeps a line composing, even with no preedit text.
@@ -307,6 +309,7 @@ impl Field {
             rules,
             can_paste: Cell::default(),
             replacing: Cell::default(),
+            held: Cell::default(),
             editor: RefCell::new(Editor::new(rules)),
             mask: RefCell::default(),
             preedit: RefCell::default(),
@@ -1096,6 +1099,12 @@ fn tell(o: &Obj, told: u32) {
     }
 }
 
+fn tell_text(o: &Obj) {
+    state(o).held.set(false);
+    o.announce(field::TEXT);
+    o.announce(field::LENGTH);
+}
+
 fn tell_each(o: &Obj) {
     let s = state(o);
     // What was told in the first round isn't left for the second.
@@ -1120,10 +1129,17 @@ fn tell_each(o: &Obj) {
         s.untold.set(s.untold.get() & !bit);
         match what {
             Told::Edited => o.emit(field::EDITED, &[]),
-            Told::Text => {
-                o.announce(field::TEXT);
-                o.announce(field::LENGTH);
+            // A document only takes its text when it is complete, so that handlers hear of the one it came with, once. A
+            // binding tells them earlier.
+            Told::Text if !o.is_complete() && !s.is_line() && o.binding(field::TEXT).is_none() => {
+                // Handlers don't hear of an empty one, but a binding that has read another by now has to.
+                if read(o, |e| e.text().is_empty()) && (o.is_read(field::TEXT) || o.is_read(field::LENGTH)) {
+                    tell_text(o);
+                } else {
+                    s.held.set(true);
+                }
             }
+            Told::Text => tell_text(o),
             Told::Implicit => size(o),
             Told::Lines => o.announce(e::LINE_COUNT),
             Told::Content => {
@@ -1414,9 +1430,8 @@ impl Native for Field {
         rich_field::complete(o);
         publish(o, false);
         make_cursor(o);
-        // A document only takes its text now, so that handlers hear of the one it came with. A binding told them.
-        if !self.is_line() && o.binding(field::TEXT).is_none() && !read(o, |e| e.text().is_empty()) {
-            o.announce(field::TEXT);
+        if self.held.take() && !read(o, |e| e.text().is_empty()) {
+            tell_text(o);
         }
         text_document::completed(o);
     }

@@ -1,0 +1,25 @@
+connection 2
+area text 4
+area length 4 abcd
+markdown text 3
+markdown length 3 abc
+rich text 3
+rich length 3 abc
+literal text 3
+literal length 3 abc
+made text 2
+made length 2 xy
+made completed
+made text 3
+made length 3 xyz
+made completed
+made text 5
+made length 5 bound
+made completed
+made completed
+area completed
+markdown completed
+rich completed
+none completed
+empty completed
+literal completed
