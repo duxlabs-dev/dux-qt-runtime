@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use dux_qt_runtime::App;
 use dux_sandbox::host::{Event, Order, SpawnOptions, Start, Worker};
 use dux_sandbox::launch::{LaunchRequest, WORKER_ARGUMENT, unavailable};
+use dux_sandbox::window::{Frame, Memory, WindowEvent};
 use dux_sandbox::worker::{Notice, Request, connection, next_call};
 use serde_json::{Value, json};
 
@@ -27,10 +28,11 @@ pub fn main() -> i32 {
         println!("Skipped, as no worker can be confined here: {reason}");
         return 0;
     }
-    let tests: [(&str, fn()); 5] = [
+    let tests: [(&str, fn()); 6] = [
         ("a_worker_and_the_shell_exchange_messages_and_calls", exchange),
         ("a_plugin_reaches_only_what_it_was_given", confined),
         ("a_plugin_runs_programs_of_the_shell_only_through_it", programs),
+        ("a_window_of_a_plugin_is_shown_by_the_shell", window),
         ("a_config_that_does_not_load_says_why", broken),
         ("nothing_of_a_worker_is_left_once_the_shell_lets_it_go", ends),
     ];
@@ -258,6 +260,34 @@ fn programs() {
     assert_eq!(command, json!(["cat", "nothing"]));
     plugin.order(Order::Answer { call: number, result: Err("not this".into()) });
     assert_eq!(plugin.printed(), ["secret", "126", "cat", "done"]);
+}
+
+fn window() {
+    let drivers = fs::read_dir("/usr/share/vulkan/icd.d").into_iter().flatten().flatten();
+    if !drivers.into_iter().any(|file| file.file_name().to_string_lossy().starts_with("lvp")) {
+        return println!("Skipped, as there is no driver that draws on the processor");
+    }
+    let qml = r#"
+import QtQuick
+import Quickshell
+FloatingWindow {
+    implicitWidth: 300
+    implicitHeight: 200
+    Rectangle { anchors.fill: parent; color: "red" }
+}"#;
+    let mut plugin = Plugin::start(qml, "", |_, request| {
+        request.offscreen = false;
+        request.layer_surfaces = true;
+    });
+    let size = plugin.until(|event| {
+        let Event::Window(WindowEvent::Content { content, .. }) = event else { return None };
+        let Frame { size, memory: Memory::Pixels { bytes, .. }, .. } = content.frame.as_ref()? else { return None };
+        let bytes: &[u8] = (**bytes).as_ref();
+        assert!(bytes.starts_with(&[0, 0, 255, 255]), "it isn't red: {:?}", bytes.get(..4));
+        Some(*size)
+    });
+    assert_eq!(size, (300, 200));
+    plugin.until(|event| matches!(event, Event::Window(WindowEvent::Mapped { mapped: true, .. })).then_some(()));
 }
 
 fn broken() {
