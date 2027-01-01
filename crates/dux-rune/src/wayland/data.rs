@@ -10,7 +10,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use dux_scene::{
-    AppEvent, Clipboard, ClipboardKind, DragSpec, DropEvent, InputEvent, Pixels, Point, TouchPhase, WindowEvent,
+    AppEvent, Clipboard, ClipboardKind, ClipboardRead, DragSpec, DropEvent, Hold, InputEvent, Pixels, Point,
+    TouchPhase, WindowEvent,
 };
 use rune_wayland::protocol::{
     wl_buffer::WlBuffer,
@@ -155,6 +156,49 @@ fn read_all(pipes: Vec<(String, OwnedFd)>) -> Items {
         });
     }
     done.into_iter().flatten().collect()
+}
+
+/// Gives `done` what comes through `pipe` until its end, if that is at most `most` bytes and comes in time. Ends without a
+/// word once the other end of `off` is closed.
+fn read_apart(pipe: OwnedFd, off: OwnedFd, most: usize, within: Duration, done: ClipboardRead) {
+    let until = Instant::now() + within;
+    let read = move || {
+        let mut data = Vec::new();
+        let mut chunk = vec![0; 1 << 16];
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Some(None);
+            }
+            let mut fds = [PollFd::new(&pipe, PollFlags::IN), PollFd::new(&off, PollFlags::IN)];
+            match poll(&mut fds, Timespec::try_from(left).ok().as_ref()) {
+                Err(rustix::io::Errno::INTR) => continue,
+                Err(_) => return Some(None),
+                Ok(_) => {}
+            }
+            if !fds[1].revents().is_empty() {
+                return None;
+            }
+            if fds[0].revents().is_empty() {
+                continue;
+            }
+            match rustix::io::read(&pipe, &mut chunk) {
+                Ok(0) => return Some(Some(data)),
+                Ok(n) if n > most - data.len() => return Some(None),
+                Ok(n) => data.extend_from_slice(&chunk[..n]),
+                Err(rustix::io::Errno::INTR | rustix::io::Errno::AGAIN) => {}
+                Err(_) => return Some(None),
+            }
+        }
+    };
+    let work = move || {
+        if let Some(data) = read() {
+            done(data);
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("paste".into()).stack_size(256 << 10).spawn(work) {
+        eprintln!("dux-rune: clipboard: {e}");
+    }
 }
 
 /// The names to show for what is offered: plain text once, under its plain name.
@@ -308,6 +352,29 @@ impl Clipboard for Selection {
         let offer = offer.as_ref()?;
         let asked = pick(&offer.mimes(), mime)?;
         offer.read(&link, vec![(mime.into(), asked)]).pop().map(|(_, data)| data)
+    }
+
+    fn read(&self, mime: &str, most: usize, within: Duration, done: ClipboardRead) -> Hold {
+        let own = self.own.borrow().as_ref().map(|own| find(own, mime).cloned());
+        if let Some(data) = own {
+            done(data.filter(|d| d.len() <= most));
+            return Box::new(());
+        }
+        let ask = || {
+            let link = self.platform.upgrade()?.link()?;
+            let offer = self.offer.borrow();
+            let offer = offer.as_ref()?;
+            let (off, hold) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).ok()?;
+            let pipe = offer.ask(&pick(&offer.mimes(), mime)?)?;
+            _ = link.conn.flush();
+            Some((pipe, off, hold))
+        };
+        let Some((pipe, off, hold)) = ask() else {
+            done(None);
+            return Box::new(());
+        };
+        read_apart(pipe, off, most, within, done);
+        Box::new(hold)
     }
 
     fn set(&self, items: Items) {
