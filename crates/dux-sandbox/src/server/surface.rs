@@ -295,7 +295,9 @@ impl Server {
             match buffer {
                 Some((buffer, Contents::Shared(shared))) => {
                     if live {
-                        let damage = (!pending.damage_all).then_some(pending.damage);
+                        // What changed since a picture that wasn't shown says nothing of the one that was.
+                        let known = surface.waiting.is_empty() && !pending.damage_all;
+                        let damage = known.then_some(pending.damage);
                         let change = self.copy(key, &shared, damage)?;
                         self.picture_changed(key, change);
                     }
@@ -384,6 +386,7 @@ impl Server {
         });
         let State { commit, size, input } = surface.state.clone();
         let (width, height) = frame.as_ref().map_or((0, 0), |frame| frame.size);
+        let asked = surface.callbacks.front().is_some_and(|(with, _)| *with <= commit);
         let copied = surface.copies.newest().is_some();
         let content = Content {
             commit,
@@ -391,21 +394,20 @@ impl Server {
             source: [0.0, 0.0, width.into(), height.into()],
             transform: 0,
             input,
-            wants_presented: !surface.callbacks.is_empty() || (copied && !surface.seen),
+            wants_presented: asked || (copied && !surface.seen),
             frame,
         };
         self.say(WindowEvent::Content { surface: key, content });
     }
 
-    pub(super) fn frames_done(&mut self, key: Key, commit: u64) -> Done {
-        let Some(surface) = self.surfaces.get_mut(&key) else { return Ok(()) };
+    pub(super) fn frames_done(&mut self, key: Key, commit: u64) {
+        let Some(surface) = self.surfaces.get_mut(&key) else { return };
         surface.seen = true;
         let time = time();
         let count = surface.callbacks.partition_point(|(with, _)| *with <= commit);
         for (_, id) in surface.callbacks.drain(..count).collect::<Vec<_>>() {
             self.call_back(id, time);
         }
-        Ok(())
     }
 
     pub(super) fn keep_spares_for_now(&mut self) {

@@ -179,3 +179,26 @@ fn a_picture_is_shown_once_it_is_drawn_and_the_buffer_returned_once_nobody_has_i
     assert_eq!(released(&mut peer), [2]);
     assert!(peer.windows().is_empty());
 }
+
+#[test]
+fn a_picture_from_memory_after_one_that_was_never_drawn_is_new_all_over() {
+    let Some(file) = dmabuf(SIZE) else { return };
+    let (mut peer, shell) = Peer::with_shell(with_gpu());
+    let dmabufs = peer.bind("zwp_linux_dmabuf_v1", 4);
+    let window = peer.window(&shell, "both");
+    peer.draw(&shell, window.surface, SIDE, SIDE);
+    let gpu = buffer(&mut peer, dmabufs, &[plane(&file)], (SIDE, SIDE), ARGB);
+    peer.sync();
+    let _never = work();
+    peer.attach(window.surface, gpu);
+    peer.commit(window.surface);
+    let shared = memory(SIZE as usize, 0x77);
+    let shared = peer.buffer(&shell, SIDE, SIDE, &shared);
+    peer.attach(window.surface, shared);
+    peer.damage(window.surface, 0, 0, 1, 1);
+    peer.commit(window.surface);
+    peer.sync();
+    let Some(WindowEvent::Content { content, .. }) = peer.windows().pop() else { panic!("nothing shown") };
+    let Memory::Pixels { bytes, damage } = content.frame.unwrap().memory else { panic!("not the newest") };
+    assert!(damage.is_none() && bytes.bytes.iter().all(|byte| *byte == 0x77));
+}

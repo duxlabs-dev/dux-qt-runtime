@@ -340,8 +340,8 @@ impl Server {
     /// Answers the frame callbacks up to a commit of a surface.
     pub fn presented(&mut self, surface: window::Key, commit: u64) -> Result<(), Disconnected> {
         self.soon();
-        let done = self.frames_done(surface, commit);
-        self.tell(done, &mut Vec::new())
+        self.frames_done(surface, commit);
+        Ok(())
     }
 
     pub fn set_keyboard(&mut self, keyboard: Option<Keyboard>) -> Result<(), Disconnected> {

@@ -84,7 +84,8 @@ pub enum WindowEvent {
     SurfaceGone {
         surface: Key,
     },
-    /// The pointer's shape over a surface that has it, in the numbers of `wp_cursor_shape`. The usual one after it left.
+    /// The pointer's shape over a surface that has it, in the numbers of `wp_cursor_shape`, or 0 for none to be seen. The
+    /// usual one after it left.
     Cursor {
         surface: Key,
         shape: u32,

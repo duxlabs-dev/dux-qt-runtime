@@ -344,7 +344,7 @@ impl Server {
         match call.opcode {
             xdg_toplevel::REQ_SET_MIN_SIZE_OPCODE => toplevel.pending_bounds.minimum = bounds(call)?,
             xdg_toplevel::REQ_SET_MAX_SIZE_OPCODE => toplevel.pending_bounds.maximum = bounds(call)?,
-            xdg_toplevel::REQ_SET_APP_ID_OPCODE => {
+            xdg_toplevel::REQ_SET_APP_ID_OPCODE if !toplevel.settled => {
                 let id = call.text()?;
                 toplevel.floating = !id.is_empty() && id != SURFACE_APP_ID;
             }
