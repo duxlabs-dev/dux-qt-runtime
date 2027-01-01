@@ -93,7 +93,9 @@ impl Stage {
     fn new(body: &str) -> Self {
         Self::refusing(body, None)
     }
+    /// The first worker doesn't start, for this reason.
     fn refusing(body: &str, why: Option<&'static str>) -> Self {
+        let why = Cell::new(why);
         let platform = Fake::new(None, None);
         let pictures = Rc::new(Pictures::default());
         platform.pictures.replace(Some(pictures.clone()));
@@ -105,7 +107,7 @@ impl Stage {
         let root = fake::prepared(&platform, options, &body, move |e| {
             e.on_warning(move |w| said.borrow_mut().push(w.to_string()));
             e.provide(Rc::new(Starter(Box::new(move |start, wake| {
-                if let Some(why) = why {
+                if let Some(why) = why.take() {
                     return Err(why.into());
                 }
                 let played = Rc::new(Played::default());
@@ -337,6 +339,20 @@ fn a_worker_that_cannot_start_says_why() {
     let stage = Stage::refusing(PLAIN, Some("no bubblewrap"));
     assert_eq!(["running", "error"].map(|n| stage.is(n)), ["false", "no bubblewrap"]);
     assert!(stage.warnings.borrow()[0].contains("Could not start the sandboxed worker: no bubblewrap"));
+}
+
+#[test]
+fn a_worker_that_starts_at_the_second_try_is_told_once() {
+    let body = r#"Scope {
+        property string heard: ""
+        property Sandbox sandbox: Sandbox {
+            entry: "/app/shell.qml"; running: true
+            onErrorChanged: { heard += "(" + error + ") "; if (error) running = true }
+            onRunningChanged: heard += running + " "
+        }
+    }"#;
+    let stage = Stage::refusing(body, Some("no bubblewrap"));
+    assert_eq!(stage.text("heard"), "(no bubblewrap) () true ");
 }
 
 #[test]
