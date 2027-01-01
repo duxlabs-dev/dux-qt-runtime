@@ -727,11 +727,12 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     all.variable("QS_DISABLE_CRASH_HANDLER", "1");
     // Mesa's layer that picks a GPU would connect to the display on its own, and there is one GPU at most.
     all.variable("NODEVICE_SELECT", "1");
-    // The driver runs the shaders it has kept, so each worker has its own, in a home that lasts. In another they would only
-    // take memory.
-    match &request.home {
-        Some(_) => all.variable("MESA_SHADER_CACHE_DIR", home.join(".cache")),
-        None => all.variable("MESA_SHADER_CACHE_DISABLE", "true"),
+    // The driver runs the shaders it has kept, so each worker has its own, in a home that lasts. One that writes all of the
+    // user's home could change the user's anyway. In a home that doesn't last they would only take memory.
+    if request.home.is_some() || writes_home {
+        all.variable("MESA_SHADER_CACHE_DIR", home.join(".cache"));
+    } else {
+        all.variable("MESA_SHADER_CACHE_DISABLE", "true");
     }
     if gpu.is_some() {
         for (name, value) in DRIVERS.iter().filter_map(own) {
@@ -898,5 +899,16 @@ mod tests {
         assert!(first("--clearenv").is_some() && first("--clearenv") < first("--setenv"));
         // This would make it a helper of QtMultimedia, which runs before anything is confined.
         assert!(!VARIABLES.iter().any(|name| name.contains("GSTREAMER")));
+    }
+    #[test]
+    fn shaders_are_kept_in_a_home_that_lasts() {
+        let setting = Setting::new("shaders");
+        let keeps = |change: &dyn Fn(&mut LaunchRequest)| {
+            let plan = setting.plan(change).unwrap();
+            !plan.arguments.iter().any(|a| a == "MESA_SHADER_CACHE_DISABLE")
+        };
+        assert!(!keeps(&|_| {}));
+        assert!(keeps(&|request| request.home = Some(setting.inner.clone())));
+        assert!(keeps(&|request| request.write_paths = vec![std::env::home_dir().unwrap()]));
     }
 }
