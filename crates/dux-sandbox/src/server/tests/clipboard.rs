@@ -1,0 +1,145 @@
+//! Copying and pasting with a worker that doesn't play along.
+
+use std::os::fd::{AsFd, OwnedFd};
+use std::time::{Duration, Instant};
+
+use rune_wayland::__bindings::all::*;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::fs::{OFlags, fcntl_setfl};
+use rustix::io::{Errno, read, write};
+use rustix::pipe::pipe;
+
+use super::peer::*;
+use crate::server::ServerEvent;
+use crate::window::{Input, WindowOrder};
+
+struct Clicked {
+    peer: Peer,
+    transfers: u32,
+    device: u32,
+    surface: crate::window::Key,
+    /// Of a button that was pressed.
+    serial: u32,
+}
+
+/// A worker with a window in which the user has clicked.
+fn clicked() -> Clicked {
+    let (mut peer, shell) = Peer::with_shell(settings());
+    let (seat, transfers) = (peer.bind("wl_seat", 9), peer.bind("wl_data_device_manager", 3));
+    let pointer = peer.make(seat, wl_seat::REQ_GET_POINTER_OPCODE, &[]);
+    let device = peer.make(transfers, wl_data_device_manager::REQ_GET_DATA_DEVICE_OPCODE, &[U(seat)]);
+    let window = peer.window(&shell, "window");
+    peer.draw(&shell, window.surface, 8, 8);
+    let surface = *peer.server.as_ref().unwrap().surfaces.keys().next().unwrap();
+    let button = Input::Button { button: 0x110, pressed: true, press: 1 };
+    for input in [Input::PointerEnter(1.0, 1.0), button, Input::KeyboardEnter] {
+        peer.order(WindowOrder::Input { surface, input });
+    }
+    peer.sync();
+    let serial = peer.take(pointer, wl_pointer::EVT_BUTTON_OPCODE)[0].word(0);
+    Clicked { peer, transfers, device, surface, serial }
+}
+
+impl Clicked {
+    /// Copies and returns the number of the source.
+    fn copy(&mut self, serial: u32) -> u32 {
+        let source = self.peer.make(self.transfers, wl_data_device_manager::REQ_CREATE_DATA_SOURCE_OPCODE, &[]);
+        for name in ["image/png", "text/plain"] {
+            self.peer.send(source, wl_data_source::REQ_OFFER_OPCODE, &[S(name)]);
+        }
+        self.peer.send(self.device, wl_data_device::REQ_SET_SELECTION_OPCODE, &[U(source), U(serial)]);
+        self.peer.sync();
+        source
+    }
+
+    fn paste(&mut self, text: &str) {
+        for pressed in [true, false] {
+            let pastes = Some(text.into());
+            let input = Input::Key { key: 47, pressed, press: 2, pastes };
+            self.peer.order(WindowOrder::Input { surface: self.surface, input });
+        }
+        self.peer.sync();
+    }
+
+    fn receive(&mut self, offer: u32) -> OwnedFd {
+        let (ours, theirs) = pipe().unwrap();
+        fcntl_setfl(&ours, OFlags::NONBLOCK).unwrap();
+        self.peer.send(offer, wl_data_offer::REQ_RECEIVE_OPCODE, &[S("text/plain"), F(theirs.as_fd())]);
+        drop(theirs);
+        self.peer.sync();
+        ours
+    }
+}
+
+fn has_hung_up(pipe: &OwnedFd) -> bool {
+    let mut files = [PollFd::new(pipe, PollFlags::empty())];
+    poll(&mut files, Some(&Timespec::default())).unwrap() == 1
+}
+
+#[test]
+fn a_worker_copies_only_when_the_user_did_something_and_only_so_much() {
+    let mut clicked = clicked();
+    let refused = clicked.copy(clicked.serial + 1000);
+    assert_eq!(clicked.peer.take(refused, wl_data_source::EVT_CANCELLED_OPCODE).len(), 1);
+    assert_eq!(clicked.peer.files.len(), 0);
+
+    clicked.copy(clicked.serial);
+    write(clicked.peer.files.pop().unwrap(), b"copied").unwrap();
+    let is_copied = |peer: &Peer| peer.events.iter().any(|event| matches!(event, ServerEvent::Copied(_)));
+    clicked.peer.until(is_copied);
+    assert!(clicked.peer.events.iter().any(|event| matches!(event, ServerEvent::Copied(text) if text == "copied")));
+    clicked.peer.events.clear();
+
+    // Right after another, it is read only once it is time again. This one never ends.
+    let since = Instant::now();
+    clicked.copy(clicked.serial);
+    clicked.peer.until(|peer| !peer.files.is_empty());
+    assert!(since.elapsed() > Duration::from_millis(300));
+    let pipe = clicked.peer.files.pop().unwrap();
+    fcntl_setfl(&pipe, OFlags::NONBLOCK).unwrap();
+    clicked.peer.until(|_| write(&pipe, &[b'x'; 4096]) == Err(Errno::PIPE));
+    // And this one never begins.
+    clicked.copy(clicked.serial);
+    clicked.peer.until(|peer| !peer.files.is_empty());
+    let pipe = clicked.peer.files.pop().unwrap();
+    clicked.peer.until(|_| has_hung_up(&pipe));
+    assert!(!is_copied(&clicked.peer));
+    assert_eq!(clicked.peer.over, None);
+}
+
+#[test]
+fn what_is_pasted_can_be_read_for_a_while_and_the_shell_waits_for_no_reader() {
+    let mut clicked = clicked();
+    let text = "x".repeat(500_000);
+    clicked.paste(&text);
+    let offer = clicked.peer.take(clicked.device, wl_data_device::EVT_SELECTION_OPCODE)[0].word(0);
+    let first = clicked.receive(offer);
+    let mut got = 0;
+    while !has_hung_up(&first) || got < text.len() {
+        match read(&first, &mut [0; 65536]) {
+            Ok(count) => got += count,
+            Err(_) => clicked.peer.step(),
+        }
+    }
+    assert_eq!(got, text.len());
+
+    // Four that nobody reads, and one too many.
+    let pipes: Vec<_> = (0..5).map(|_| clicked.receive(offer)).collect();
+    assert_eq!(pipes.iter().filter(|pipe| has_hung_up(pipe)).count(), 1);
+    clicked.peer.until(|_| pipes.iter().all(has_hung_up));
+    assert_eq!(clicked.peer.take(clicked.device, wl_data_device::EVT_SELECTION_OPCODE)[0].word(0), 0);
+    let late = clicked.receive(offer);
+    assert_eq!(read(&late, &mut [0; 8]).unwrap(), 0);
+
+    // Too long to be pasted, and a file that isn't a pipe.
+    clicked.paste(&"x".repeat((1 << 20) + 1));
+    assert!(clicked.peer.take(clicked.device, wl_data_device::EVT_SELECTION_OPCODE).is_empty());
+    clicked.paste("short");
+    let offer = clicked.peer.take(clicked.device, wl_data_device::EVT_SELECTION_OPCODE)[0].word(0);
+    let file = memory(4, 7);
+    clicked.peer.send(offer, wl_data_offer::REQ_RECEIVE_OPCODE, &[S("text/plain"), F(file.as_fd())]);
+    clicked.peer.sync();
+    let mut left = [0; 4];
+    rustix::io::pread(&file, &mut left, 0).unwrap();
+    assert_eq!((left, clicked.peer.over.take()), ([7; 4], None));
+}
