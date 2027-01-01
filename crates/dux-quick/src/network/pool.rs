@@ -10,17 +10,19 @@ use ureq::{
     config::Config,
     http::Uri,
     unversioned::{
-        resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver},
-        transport::{ConnectionDetails, Connector, DefaultConnector, NextTimeout, ShutdownHandle, Transport, time},
+        resolver::{ResolvedSocketAddrs, Resolver},
+        transport::{ConnectionDetails, Connector, NextTimeout, ShutdownHandle, Transport, time},
     },
 };
 use url::{Position, Url};
+
+use super::reach::{self, Names};
 
 /// How long an unused connection is kept, as in Qt.
 pub const KEEP: Duration = Duration::from_secs(120);
 /// The same for a request that can't be sent again if the server has given the connection up.
 const KEEP_ONCE: Duration = Duration::from_secs(15);
-/// Twice as many as there can be requests at the same time.
+/// Each has what it reads into. There are more requests than this at the same time only while many servers are slow.
 const IDLE: usize = 24;
 /// The network isn't expected to change between requests closer to each other than this.
 const SETTLED: Duration = Duration::from_secs(1);
@@ -41,8 +43,8 @@ fn origin(url: &Url) -> &str {
 
 #[derive(Default)]
 pub struct Pool {
-    config: OnceLock<Config>,
-    connector: Arc<DefaultConnector>,
+    pub(super) config: OnceLock<Config>,
+    connector: Arc<reach::Connects>,
     idle: Mutex<Idle>,
 }
 
@@ -201,7 +203,7 @@ impl Resolver for Later {
 
 struct Opener {
     /// Shared, for the root certificates and TLS sessions it holds.
-    connector: Arc<DefaultConnector>,
+    connector: Arc<reach::Connects>,
     seen: Arc<Mutex<Seen>>,
 }
 
@@ -215,13 +217,11 @@ impl Connector for Opener {
     type Out = Box<dyn Transport>;
 
     fn connect(&self, details: &ConnectionDetails, chained: Option<()>) -> Result<Option<Self::Out>, Error> {
-        lock(&self.seen).count += 1;
-        let resolver = DefaultResolver::default();
         // A proxy looks the name up itself, and has its own address already.
         let addrs = if details.addrs.first() == Some(&LATER) {
             let after = details.config.timeouts().resolve.map_or(time::Duration::NotHappening, Into::into);
             let timeout = NextTimeout { after, reason: Timeout::Resolve, ..Default::default() };
-            resolver.resolve(details.uri, details.config, timeout)?
+            Names.resolve(details.uri, details.config, timeout)?
         } else {
             details.addrs.clone()
         };
@@ -233,13 +233,17 @@ impl Connector for Opener {
             config: details.config,
             // All have the same TLS settings. For those of a request ureq would parse the roots at each connection.
             request_level: false,
-            resolver: &resolver,
+            resolver: &Names,
             now: (details.current_time)(),
             timeout: details.timeout,
             current_time: details.current_time.clone(),
             run_connector: details.run_connector.clone(),
             register_shutdown: Arc::new(move |socket| {
-                lock(&seen).socket = Some(socket.clone());
+                let mut seen = lock(&seen);
+                // Not at each call, as one that has to wait comes again.
+                seen.count += 1;
+                seen.socket = Some(socket.clone());
+                drop(seen);
                 register(socket)
             }),
         };

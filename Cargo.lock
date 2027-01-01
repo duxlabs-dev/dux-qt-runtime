@@ -925,6 +925,7 @@ dependencies = [
  "image",
  "jpeg-decoder",
  "kurbo",
+ "mio",
  "percent-encoding",
  "pulldown-cmark",
  "regex-automata",

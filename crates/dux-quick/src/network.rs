@@ -2,16 +2,22 @@
 use crate::image::{self, ImageProvider, ImageReply};
 use dux_engine::{
     Engine,
-    xhr::{Network, Request, Response, Transfer, Transport},
+    xhr::{Lane, Network, Request, Response, Transfer, Transport, Turn},
 };
 use dux_scene::Size;
 use pool::{Line, Pool};
-use std::{io::Read as _, sync::Arc, time::Duration};
+use reach::Reached;
+use std::{
+    io::Read as _,
+    sync::{Arc, mpsc},
+    time::Duration,
+};
 use ureq::ResponseExt as _;
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
 use url::Url;
 
 mod pool;
+mod reach;
 
 pub fn register(e: &Engine) {
     let pool = Arc::new(Pool::default());
@@ -21,7 +27,10 @@ pub fn register(e: &Engine) {
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 const REDIRECTS: u32 = 10;
+/// Of a picture, before it counts as one that is in memory.
+const LITTLE: u64 = 1 << 16;
 
+#[derive(Clone)]
 struct Client {
     pool: Arc<Pool>,
     stall: Option<Duration>,
@@ -101,13 +110,17 @@ fn file_policy(method: &str, allowed: impl Fn(&str) -> bool) -> Result<(), Strin
     ))
 }
 
-fn read(mut source: impl std::io::Read, transfer: &Transfer) -> Result<Vec<u8>, String> {
+fn read(source: impl std::io::Read, transfer: &Transfer) -> Result<Vec<u8>, String> {
     let mut body = Vec::new();
+    read_to(&mut body, source, transfer)?;
+    Ok(body)
+}
+fn read_to(body: &mut Vec<u8>, mut source: impl std::io::Read, transfer: &Transfer) -> Result<(), String> {
     let mut buf = [0; 16384];
     while !transfer.cancelled() {
         let n = source.read(&mut buf).map_err(|e| e.to_string())?;
         if n == 0 {
-            return Ok(body);
+            return Ok(());
         }
         if body.len() + n > 128 * 1024 * 1024 {
             return Err("response exceeds 128 MiB".into());
@@ -142,7 +155,7 @@ fn guard(line: &Line, transfer: &Transfer) -> Result<(), String> {
 }
 
 impl Client {
-    fn send(&self, line: &Line, url: &Url, req: &Request) -> Result<Answer, ureq::http::Error> {
+    fn send(&self, line: &Line, url: &Url, req: &Request, reached: &mut Reached) -> Result<Answer, ureq::http::Error> {
         let mut builder = ureq::http::Request::builder().method(req.method.as_str()).uri(url.as_str());
         for (key, value) in &req.headers {
             builder = builder.header(key, value);
@@ -153,10 +166,10 @@ impl Client {
                 // A long poll may stay silent. A large image may keep arriving
                 // for minutes, but a stalled read must release its worker.
                 let r = line.agent.configure_request(r).timeout_per_read(self.stall).build();
-                line.agent.run(r)
+                reach::with(reached, || line.agent.run(r))
             })
         } else {
-            builder.body(req.body.as_slice()).map(|r| line.agent.run(r))
+            builder.body(req.body.as_slice()).map(|r| reach::with(reached, || line.agent.run(r)))
         }
     }
 }
@@ -172,22 +185,39 @@ impl Transport for Client {
     }
 
     fn host(&self, req: &Request) -> String {
-        Url::parse(&req.url).ok().and_then(|url| url.host_str().map(str::to_owned)).unwrap_or_default()
+        // With its port, as Qt counts connections.
+        Url::parse(&req.url).map(|url| url.origin().ascii_serialization()).unwrap_or_default()
     }
 
     fn request(&self, req: Request) -> Result<Response, String> {
         self.transfer(req, &Transfer::default())
     }
 
-    fn transfer(&self, mut req: Request, transfer: &Transfer) -> Result<Response, String> {
-        let mut url = Url::parse(&req.url).map_err(|e| e.to_string())?;
-        match url.scheme() {
-            "file" => {
-                self.check(&req)?;
-                return file(&url, &req, transfer);
+    fn transfer(&self, req: Request, transfer: &Transfer) -> Result<Response, String> {
+        let mut turn = self.turn(req, transfer);
+        loop {
+            match turn {
+                Turn::Over(result) => return result,
+                Turn::Unreachable(why) => return Err(why),
+                Turn::Wait { until, then } => {
+                    let (tx, rx) = mpsc::channel();
+                    until(transfer, Box::new(move || _ = tx.send(())));
+                    rx.recv().map_err(|_| "request cancelled")?;
+                    turn = then(transfer);
+                }
             }
+        }
+    }
+
+    fn turn(&self, mut req: Request, transfer: &Transfer) -> Turn {
+        let mut url = match Url::parse(&req.url) {
+            Ok(url) => url,
+            Err(e) => return Turn::Over(Err(e.to_string())),
+        };
+        match url.scheme() {
+            "file" => return Turn::Over(self.check(&req).and_then(|()| file(&url, &req, transfer))),
             "http" | "https" => (),
-            _ => return Err("Unsupported URL scheme".into()),
+            _ => return Turn::Over(Err("Unsupported URL scheme".into())),
         }
         url.set_fragment(None);
         // What Qt says of itself. Some servers refuse others.
@@ -196,18 +226,72 @@ impl Transport for Client {
                 req.headers.push((key.into(), value.into()));
             }
         }
-        let mut line = self.pool.take(&url, &req.method, config);
+        let reached = Reached::default();
+        Exchange { client: self.clone(), url, req, redirects: 0, line: None, reached }.go(transfer)
+    }
+
+    fn lane(&self) -> Lane {
+        if self.secure { Lane::Pictures } else { Lane::Requests }
+    }
+}
+
+/// A request with what it has so far.
+struct Exchange {
+    client: Client,
+    url: Url,
+    req: Request,
+    redirects: u32,
+    /// Between turns.
+    line: Option<Line>,
+    reached: Reached,
+}
+
+impl Exchange {
+    /// To the end, or to a server that has to be reached first. Nothing was sent to it by then.
+    fn go(mut self, transfer: &Transfer) -> Turn {
+        let result = self.run(transfer);
+        let Some(need) = self.reached.need.take() else {
+            // After a redirect it says nothing of the host that others wait for.
+            return match result {
+                Err(why) if self.reached.failed && self.redirects == 0 => Turn::Unreachable(why),
+                result => Turn::Over(result),
+            };
+        };
+        let (tx, rx) = mpsc::channel();
+        Turn::Wait {
+            until: Box::new(move |transfer, wake| {
+                let done = move |found| {
+                    _ = tx.send(found);
+                    wake();
+                };
+                need.meet(transfer, Box::new(done));
+            }),
+            then: Box::new(move |transfer| {
+                if let Ok(found) = rx.try_recv() {
+                    self.reached.add(found);
+                }
+                self.go(transfer)
+            }),
+        }
+    }
+
+    fn run(&mut self, transfer: &Transfer) -> Result<Response, String> {
+        let Self { client, url, req, redirects, line: held, reached } = self;
+        let mut line = held.take().unwrap_or_else(|| client.pool.take(url, &req.method, config));
         guard(&line, transfer)?;
-        let mut redirects = 0;
         let answer = loop {
             let before = line.connections();
-            let mut answer = self.send(&line, &url, &req).map_err(|e| e.to_string())?;
+            let mut answer = client.send(&line, url, req, reached).map_err(|e| e.to_string())?;
             // A server may close a kept connection at any time, also while the request is on its way.
             let kept = before != 0 && before == line.connections();
             if kept && pool::repeatable(&req.method) && answer.as_ref().is_err_and(lost) {
-                line = self.pool.fresh(&url, config);
+                line = client.pool.fresh(url, config);
                 guard(&line, transfer)?;
-                answer = self.send(&line, &url, &req).map_err(|e| e.to_string())?;
+                answer = client.send(&line, url, req, reached).map_err(|e| e.to_string())?;
+            }
+            if reached.need.is_some() {
+                *held = Some(line);
+                return Err("not there yet".into());
             }
             let mut answer = answer.map_err(|e| match e {
                 // Windows has other words for it than Qt.
@@ -221,13 +305,13 @@ impl Transport for Client {
             let (301 | 302 | 303 | 307 | 308, Some(to)) = (status, to.filter(|to| !to.is_empty())) else {
                 break answer;
             };
-            if redirects == REDIRECTS {
+            if *redirects == REDIRECTS {
                 return Err("too many redirects".into());
             }
-            redirects += 1;
+            *redirects += 1;
             let again = matches!(status, 307 | 308) || matches!(req.method.as_str(), "GET" | "HEAD");
             // Qt also sends a body on to http, where others can read it.
-            url = redirected(&url, to, self.secure || again && !req.body.is_empty())?;
+            *url = redirected(url, to, client.secure || again && !req.body.is_empty())?;
             strip(&mut req.headers, again);
             if !again {
                 req.method = "GET".into();
@@ -236,12 +320,12 @@ impl Transport for Client {
             // The connection is kept only if nothing is left to read.
             _ = std::io::copy(&mut answer.body_mut().as_reader().take(1 << 16), &mut std::io::sink());
             drop(answer);
-            if !line.is_to(&url) {
+            if !line.is_to(url) {
                 if !transfer.detach() {
                     return Err("request cancelled".into());
                 }
-                self.pool.put(line);
-                line = self.pool.take(&url, &req.method, config);
+                client.pool.put(line);
+                line = client.pool.take(url, &req.method, config);
                 guard(&line, transfer)?;
             }
         };
@@ -252,10 +336,21 @@ impl Transport for Client {
             .iter()
             .map(|(k, v)| (k.to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
             .collect();
-        let data = read(body.as_reader(), transfer)?;
+        let data = if client.lane() == Lane::Pictures {
+            // One that stops after a little must not keep the others from arriving.
+            let mut reader = body.as_reader();
+            let mut data = read(reader.by_ref().take(LITTLE), transfer)?;
+            if data.len() as u64 == LITTLE {
+                transfer.receive()?;
+                read_to(&mut data, reader, transfer)?;
+            }
+            data
+        } else {
+            read(body.as_reader(), transfer)?
+        };
         drop(body);
         if transfer.detach() {
-            self.pool.put(line);
+            client.pool.put(line);
         }
         Ok(Response {
             status: parts.status.as_u16(),
@@ -279,7 +374,7 @@ impl ImageProvider for Client {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dux_engine::Value;
+    use dux_engine::{Value, xhr::Ticket};
     use std::{
         io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
@@ -459,7 +554,7 @@ Image {
     }
 
     #[test]
-    fn xhr_and_images_share_host_capacity_and_cancel_queued_work() {
+    fn xhr_and_images_have_six_connections_each_and_cancel_queued_work() {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         server.set_nonblocking(true).unwrap();
         let base = format!("http://{}", server.local_addr().unwrap());
@@ -482,23 +577,65 @@ Image {
         let e = o.engine();
         e.invoke(&o, "load", &[Value::str(base)]).unwrap().unwrap();
         let mut sockets = Vec::new();
+        let mut paths = Vec::new();
         let start = std::time::Instant::now();
-        while sockets.len() < 6 {
+        while sockets.len() < 7 {
             assert!(start.elapsed() < Duration::from_secs(5));
             if let Ok((s, _)) = server.accept() {
+                s.set_nonblocking(false).unwrap();
+                let mut lines = BufReader::new(&s).lines().map(Result::unwrap);
+                paths.push(lines.next().unwrap().split(' ').nth(1).unwrap().to_owned());
+                lines.take_while(|line| !line.is_empty()).for_each(drop);
                 sockets.push(s)
             }
             std::thread::sleep(Duration::from_millis(5));
         }
+        paths.sort();
+        assert_eq!(paths, ["/0", "/1", "/2", "/3", "/4", "/5", "/image"]);
         std::thread::sleep(Duration::from_millis(100));
-        assert!(server.accept().is_err(), "seventh concurrent connection");
+        assert!(server.accept().is_err(), "seventh connection of the requests");
         e.invoke(&o, "stop", &[]).unwrap().unwrap();
         for mut s in sockets {
-            s.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
+            // The picture's is closed.
+            _ = s.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
         }
         std::thread::sleep(Duration::from_millis(150));
         assert!(server.accept().is_err(), "cancelled request reached the server");
         e.shut_down();
+    }
+
+    #[test]
+    fn a_small_picture_waits_for_no_large_one() {
+        // Each says how long its answer is, and sends as much of it as counts as little.
+        let serve = |length: usize| {
+            let server = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/", server.local_addr().unwrap());
+            std::thread::spawn(move || {
+                let mut sockets = Vec::new();
+                for mut socket in server.incoming().map_while(Result::ok) {
+                    BufReader::new(&socket).lines().map_while(Result::ok).take_while(|l| !l.is_empty()).for_each(drop);
+                    write!(socket, "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n").unwrap();
+                    socket.write_all(&vec![0; length.min(LITTLE as usize)]).unwrap();
+                    sockets.push(socket);
+                }
+            });
+            url
+        };
+        let client = Arc::new(Client { pool: Arc::default(), stall: Some(TIMEOUT), secure: true });
+        let ask = |url: &str| {
+            let (answer, answers) = mpsc::channel();
+            let ticket = Ticket::new(None);
+            let req = Request { method: "GET".into(), url: url.into(), ..Default::default() };
+            ticket.start(client.clone(), req, false, move |r| _ = answer.send(r.map(|r| r.body.len())));
+            (ticket, answers)
+        };
+        let large = [(); 2].map(|()| serve(1 << 20));
+        let small = serve(1000);
+        let stalled: Vec<_> = (0..12).map(|i| ask(&large[i % 2])).collect();
+        for _ in 0..50 {
+            assert_eq!(ask(&small).1.recv_timeout(Duration::from_secs(20)), Ok(Ok(1000)));
+        }
+        drop(stalled);
     }
 
     #[test]

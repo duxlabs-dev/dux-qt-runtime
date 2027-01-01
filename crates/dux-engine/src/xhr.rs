@@ -2,7 +2,7 @@
 mod queue;
 use crate::{Engine, Error, Value};
 use psychoscript::{FunctionSpec, HostCtx, Resolution, Val, compile_functions};
-pub use queue::{Ticket, Transfer};
+pub use queue::{Lane, Ticket, Transfer, Turn, Wake};
 use std::{
     cell::RefCell,
     rc::Rc,
@@ -36,6 +36,13 @@ pub trait Transport: Send + Sync {
     }
     fn transfer(&self, request: Request, _transfer: &Transfer) -> Result<Response, String> {
         self.request(request)
+    }
+    /// The same for one that gives its thread back while it waits.
+    fn turn(&self, request: Request, transfer: &Transfer) -> Turn {
+        Turn::Over(self.transfer(request, transfer))
+    }
+    fn lane(&self) -> Lane {
+        Lane::Requests
     }
 }
 /// Install with Engine::provide.
