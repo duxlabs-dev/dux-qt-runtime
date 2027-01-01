@@ -208,7 +208,7 @@ impl Painter {
 
     #[cfg(target_os = "linux")]
     pub(crate) fn drop_client(&mut self, id: u64) {
-        self.parts.images.drop_client(id);
+        self.parts.images.drop_client(&self.gpu, id);
     }
 
     /// What the paints since the last call did with such pictures.
