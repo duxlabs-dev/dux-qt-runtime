@@ -20,6 +20,7 @@ impl Asked {
         match *self {}
     }
 }
+#[expect(dead_code, reason = "nobody is asked for it here")]
 pub(crate) struct Wanted<'a> {
     pub command: Vec<String>,
     pub dir: &'a str,

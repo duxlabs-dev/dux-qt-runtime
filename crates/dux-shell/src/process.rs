@@ -283,6 +283,7 @@ pub(crate) enum Program {
     Asked(Asked),
 }
 impl Program {
+    #[cfg(target_os = "linux")]
     pub fn asked(&self) -> Option<&Asked> {
         if let Self::Asked(asked) = self { Some(asked) } else { None }
     }
@@ -795,10 +796,12 @@ fn written(o: &Obj) -> String {
     let command: Vec<_> = values(o, &o.get(COMMAND)).iter().map(|a| format!("{:?}", a.text())).collect();
     format!("QList({})", command.join(", "))
 }
+#[cfg(target_os = "linux")]
 /// The one that the shell runs for it.
 pub fn asked(o: &Obj) -> Option<Rc<Program>> {
     program_of(o).filter(|p| p.asked().is_some())
 }
+#[cfg(target_os = "linux")]
 /// The shell won't run it.
 pub fn refused(o: &Obj, why: &str) {
     let Some(p) = o.state::<Process>().filter(|_| !o.is_ending()) else { return };

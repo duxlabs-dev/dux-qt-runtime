@@ -5,6 +5,7 @@
 //! [`types::SANDBOX`] and [`types::SURFACE`], in a worker [`types::HOST`] and [`types::WINDOW`]. Everything that QML can
 //! read right after a call is right at once, and the thread that works for the workers only confirms it.
 use super::*;
+#[cfg(target_os = "linux")]
 use dux_engine::{WeakObj, builtin::Level};
 
 #[cfg(target_os = "linux")]
@@ -48,9 +49,12 @@ pub fn register(e: &Engine) {
 
 /// The application id of a worker's windows that the shell shows inside of itself, by their names.
 pub(super) const SURFACE_APP_ID: &str = "dux.sandbox.surface";
+#[cfg(target_os = "linux")]
 const SHELL: &str = "quickshell.sandbox";
+#[cfg(target_os = "linux")]
 const WORKER: &str = "quickshell.sandbox.worker";
 
+#[cfg(target_os = "linux")]
 fn log(e: &Engine, category: &str, level: Level, text: &str) {
     match e.provided::<dux_engine::console::Logger>() {
         Some(logger) => (logger.0)(category, level, text),
@@ -58,6 +62,7 @@ fn log(e: &Engine, category: &str, level: Level, text: &str) {
     }
 }
 
+#[cfg(target_os = "linux")]
 /// The object, unless it is on its way out.
 fn there(o: &WeakObj) -> Option<Obj> {
     o.upgrade().filter(|o| !o.is_ending())
