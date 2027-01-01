@@ -267,9 +267,10 @@ pub fn plugin() {
 
     shell.looks(((80, 30), [255, 0, 0, 255]));
     // The mark is on top of what the plugin draws, so it can't keep the user from it.
-    click(&panel, 40., 5.);
+    click(&panel, 5., 5.);
     shell.until("the end", |shell| shell.panel().is_none().then_some(()));
     assert!(matches!(sandbox.get_named("running"), Some(Value::Bool(false))));
-    assert!(shell.pictures.all.borrow().iter().all(|picture| picture.shows.borrow().is_none()));
+    let kept = shell.pictures.all.borrow().iter().filter(|picture| Rc::strong_count(picture) > 1).count();
+    assert_eq!(kept, 0, "the shell still has pictures of it");
     shell.root.engine().shut_down();
 }
