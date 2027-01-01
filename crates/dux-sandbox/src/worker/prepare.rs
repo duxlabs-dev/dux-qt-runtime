@@ -1,7 +1,7 @@
 //! What a worker does before anything of a plugin is loaded.
 
 use std::ffi::OsString;
-use std::io::ErrorKind;
+use std::io::{Error, ErrorKind};
 use std::net::{Ipv4Addr, TcpListener};
 use std::os::fd::{IntoRawFd, OwnedFd, RawFd};
 
@@ -26,7 +26,7 @@ pub fn prepare(arguments: &[OsString]) -> Result<&'static Connection, i32> {
     }
     let file = inherited(control).ok_or(USAGE)?;
     // Whoever draws finds it by its number.
-    inherited(display).ok_or(USAGE)?.into_raw_fd();
+    let _ = inherited(display).ok_or(USAGE)?.into_raw_fd();
 
     let Some(Message::Json(mut config)) = read_blocking(&file) else { return Err(USAGE) };
     if config.get("t").and_then(Value::as_str) != Some("config") {
@@ -68,7 +68,7 @@ fn confine(
     let proxy = if proxied {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0));
         let listener = listener.and_then(|listener| Ok((listener.local_addr()?.port(), listener)));
-        let requests = inherited(PROXY).ok_or(ErrorKind::NotFound.into());
+        let requests = inherited(PROXY).ok_or_else(|| Error::from(ErrorKind::NotFound));
         let all = listener.and_then(|(port, listener)| Ok((port, listener, requests?)));
         Some(all.map_err(|error| format!("could not listen for the worker's own connections: {error}"))?)
     } else {
