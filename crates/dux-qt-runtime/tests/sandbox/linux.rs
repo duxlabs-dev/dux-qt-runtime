@@ -2,6 +2,8 @@
 mod calls;
 #[path = "library.rs"]
 mod library;
+#[path = "qml.rs"]
+mod qml;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,11 +37,12 @@ pub fn main() -> i32 {
         println!("Skipped, as no worker can be confined here: {reason}");
         return 0;
     }
-    let tests: [(&str, fn()); 9] = [
+    let tests: [(&str, fn()); 10] = [
         ("a_worker_and_the_shell_exchange_messages_and_calls", exchange),
         ("a_plugin_reaches_only_what_it_was_given", confined),
         ("a_plugin_runs_programs_of_the_shell_only_through_it", programs),
         ("a_window_of_a_plugin_is_shown_by_the_shell", window),
+        ("a_plugin_has_its_windows_programs_and_calls_in_a_shell", qml::plugin),
         ("a_config_that_does_not_load_says_why", broken),
         ("a_shell_that_opens_the_library_has_workers", opened),
         ("a_worker_that_floods_the_shell_keeps_no_other_from_its_answers", floods),
@@ -283,9 +286,14 @@ fn programs() {
     assert_eq!(plugin.printed(), ["secret", "126", "cat", "done"]);
 }
 
-fn window() {
+/// There is a driver that draws on the processor.
+fn draws() -> bool {
     let drivers = fs::read_dir("/usr/share/vulkan/icd.d").into_iter().flatten().flatten();
-    if !drivers.into_iter().any(|file| file.file_name().to_string_lossy().starts_with("lvp")) {
+    drivers.into_iter().any(|file| file.file_name().to_string_lossy().starts_with("lvp"))
+}
+
+fn window() {
+    if !draws() {
         return println!("Skipped, as there is no driver that draws on the processor");
     }
     let qml = r#"
