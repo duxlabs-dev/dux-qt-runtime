@@ -3,6 +3,9 @@
 
 /// The program's path in the sandbox, and so the name of a worker's process.
 pub const WORKER_PROGRAM: &str = "/dux-qt-worker";
+/// What the runtime is, before its path: a library to open, or a program to become.
+pub const RUNTIME_LIBRARY: &str = "library";
+pub const RUNTIME_PROGRAM: &str = "program";
 /// First on the sandbox's PATH: the programs the shell runs for the worker, by name, each a link to the worker's own.
 pub const HOST_PROGRAMS_DIR: &str = "/dux-programs";
 /// In it, a directory for each program the shell runs only with some first arguments, which holds one directory for each

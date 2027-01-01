@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::hash::{DefaultHasher, Hasher};
 use std::io::Read;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
@@ -18,7 +19,7 @@ use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
 use super::{LaunchRequest, MAX_TASKS, Mount, SYSTEM_DIRS, WORKER_ARGUMENT};
 use crate::program::{
-    HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, WORKER_PROGRAM, runtime,
+    HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, Runtime, WORKER_PROGRAM, runtime,
 };
 use crate::spawn::{CONTROL, PROGRAM, WAYLAND};
 
@@ -96,7 +97,7 @@ pub(crate) struct Plan {
 pub(crate) struct Host {
     bubblewrap: PathBuf,
     env: PathBuf,
-    runtime: PathBuf,
+    runtime: Runtime,
 }
 
 /// An error says why there can be no workers. Found out once.
@@ -382,19 +383,23 @@ fn software_driver(dirs: &[PathBuf]) -> Option<PathBuf> {
     })
 }
 
-/// The script that is shown in the place of each host program, one for all workers of the user. `None` if there is no
-/// place for one that can be executed.
+/// The script that is shown in the place of each host program, one for all workers of the user. Named by what is in it, so
+/// that another version of the shell never replaces it with its own. `None` if there is no place for one that can be
+/// executed.
 fn stand_in_script() -> Option<PathBuf> {
     let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
     if !is_clean(&dir) {
         return None;
     }
-    let file = dir.join("dux-sandbox-program");
     let text = format!("#!{HOST_PROGRAMS_RUN}\n");
+    let mut hash = DefaultHasher::new();
+    hash.write(text.as_bytes());
+    let name = format!("dux-sandbox-program-{:016x}", hash.finish());
+    let file = dir.join(&name);
     if !file.symlink_metadata().is_ok_and(|info| info.is_file() && info.mode() & 0o777 == 0o500)
         || fs::read(&file).ok()? != text.as_bytes()
     {
-        let new = dir.join(format!("dux-sandbox-program.{}", std::process::id()));
+        let new = dir.join(format!("{name}.{}", std::process::id()));
         let _ = fs::remove_file(&new);
         let made = fs::write(&new, text)
             .and_then(|()| fs::set_permissions(&new, fs::Permissions::from_mode(0o500)))
@@ -643,7 +648,7 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     if let Some(path) = std::env::var_os("FONTCONFIG_FILE").map(PathBuf::from).filter(|p| is_clean(p) && p.is_file()) {
         mounts.read(path);
     }
-    mounts.read(&host.runtime);
+    mounts.read(&host.runtime.path);
 
     // None of these was asked for, so one the worker may have replaced is left out. One in a path it can write is there
     // already, and must not become executable.
@@ -722,6 +727,12 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     all.variable("QS_DISABLE_CRASH_HANDLER", "1");
     // Mesa's layer that picks a GPU would connect to the display on its own, and there is one GPU at most.
     all.variable("NODEVICE_SELECT", "1");
+    // The driver runs the shaders it has kept, so each worker has its own, in a home that lasts. In another they would only
+    // take memory.
+    match &request.home {
+        Some(_) => all.variable("MESA_SHADER_CACHE_DIR", home.join(".cache")),
+        None => all.variable("MESA_SHADER_CACHE_DISABLE", "true"),
+    }
     if gpu.is_some() {
         for (name, value) in DRIVERS.iter().filter_map(own) {
             all.variable(name, value);
@@ -735,7 +746,8 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
         }
         all.variable("LP_NUM_THREADS", "1");
     }
-    all.add([&"--", &WORKER_PROGRAM, &host.runtime, &WORKER_ARGUMENT, &CONTROL.to_string(), &WAYLAND.to_string()]);
+    all.add([&"--", &WORKER_PROGRAM, &host.runtime.kind, &host.runtime.path]);
+    all.add([&WORKER_ARGUMENT, &CONTROL.to_string(), &WAYLAND.to_string()]);
 
     // Bubblewrap stays in the sandbox as process 1, and what it was started with can be read there from /proc.
     // systemd-run needs the real environment, so it is dropped in between.
@@ -788,11 +800,8 @@ mod tests {
         fn plan(&self, change: impl FnOnce(&mut LaunchRequest)) -> Result<Plan, String> {
             let mut request = LaunchRequest { entry: self.base.join("plugin/shell.qml"), ..LaunchRequest::default() };
             change(&mut request);
-            let host = Host {
-                bubblewrap: "/usr/bin/bwrap".into(),
-                env: "/usr/bin/env".into(),
-                runtime: std::env::current_exe().unwrap(),
-            };
+            let host =
+                Host { bubblewrap: "/usr/bin/bwrap".into(), env: "/usr/bin/env".into(), runtime: runtime().unwrap() };
             plan_on(&host, None, &request, None)
         }
     }

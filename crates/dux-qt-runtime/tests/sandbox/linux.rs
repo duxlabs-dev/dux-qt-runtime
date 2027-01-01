@@ -37,13 +37,15 @@ pub fn main() -> i32 {
         println!("Skipped, as no worker can be confined here: {reason}");
         return 0;
     }
-    let tests: [(&str, fn()); 10] = [
+    let tests: [(&str, fn()); 12] = [
         ("a_worker_and_the_shell_exchange_messages_and_calls", exchange),
         ("a_plugin_reaches_only_what_it_was_given", confined),
         ("a_plugin_runs_programs_of_the_shell_only_through_it", programs),
         ("a_window_of_a_plugin_is_shown_by_the_shell", window),
         ("a_plugin_has_its_windows_programs_and_calls_in_a_shell", qml::plugin),
         ("a_config_that_does_not_load_says_why", broken),
+        ("what_a_plugin_says_just_before_it_quits_arrives", quits),
+        ("a_plugin_can_be_restarted_again_and_again", restarts),
         ("a_shell_that_opens_the_library_has_workers", opened),
         ("a_worker_that_floods_the_shell_keeps_no_other_from_its_answers", floods),
         ("a_plugin_reaches_the_hosts_it_may_over_https_and_no_other", https),
@@ -59,23 +61,20 @@ pub fn main() -> i32 {
     0
 }
 
-/// It sends back what it is told, asks for what `ask` names, and tells the answer.
+/// A plugin that sends back `echo`, asks for what `ask` names, and tells the answer.
 const ANSWERS: &str = r#"
+import QtQuick
 import Quickshell
 import Quickshell.Sandbox
 Scope {
     Connections {
         target: SandboxHost
         function onMessage(name, data) {
-            while (name === "flood")
-                SandboxHost.send(name, "x".repeat(1000));
-            while (name === "print")
-                console.log("x".repeat(1000));
-            if (name !== "ask")
-                return SandboxHost.send(name, data);
-            SandboxHost.call(data, { of: SandboxHost.context }, (result, error) => {
-                SandboxHost.send("answer", error ? "refused: " + error : result);
-            });
+            if (name === "ask")
+                SandboxHost.call(data, { of: SandboxHost.context },
+                    (result, error) => SandboxHost.send("answer", error ? "refused: " + error : result));
+            else
+                SandboxHost.send(name, data);
         }
     }
 }"#;
@@ -159,6 +158,12 @@ Scope {
             assert!(self.woken.recv_timeout(left).is_ok(), "nothing came: {:#?}", self.events);
             loop {
                 let taken = self.worker.as_ref().unwrap().take();
+                for event in &taken.events {
+                    // As for a window that no item shows.
+                    if let Event::Window(WindowEvent::Toplevel { window, .. }) = event {
+                        self.order(Order::Window(WindowOrder::Resize { window: *window, size: None }));
+                    }
+                }
                 self.events.extend(taken.events);
                 if !taken.more {
                     break;
@@ -308,11 +313,6 @@ FloatingWindow {
         request.offscreen = false;
         request.layer_surfaces = true;
     });
-    let window = plugin.until(|event| match event {
-        Event::Window(WindowEvent::Toplevel { window, .. }) => Some(*window),
-        _ => None,
-    });
-    plugin.order(Order::Window(WindowOrder::Resize { window, size: None }));
     let size = plugin.until(|event| {
         let Event::Window(WindowEvent::Content { content, .. }) = event else { return None };
         let Frame { size, memory: Memory::Pixels { bytes, .. }, .. } = content.frame.as_ref()? else { return None };
@@ -371,26 +371,38 @@ Scope {
     shell.arg(library::ARGUMENT).arg(library).arg("--no-color").arg("--path").arg(dir.path());
     let output = shell.env("QT_QPA_PLATFORM", "offscreen").output().unwrap();
     let text = String::from_utf8_lossy(&output.stdout);
-    assert!(text.contains(r#"answer {"result":{"twice":42},"context":{"name":"shell"}}"#), "{text}");
+    assert!(text.contains(r#"answer {"context":{"name":"shell"},"result":{"twice":42}}"#), "{text}");
     assert_eq!(output.status.code(), Some(5));
 }
 
 fn floods() {
-    let plain = || Plugin::start(ANSWERS, "", |_, _| {});
-    let (mut answers, mut sends, prints) = (plain(), plain(), plain());
-    let say = |plugin: &Plugin, name: &str| plugin.order(Order::Send { name: name.into(), data: json!(1) });
+    let start = |qml: &str| Plugin::start(qml, "", |_, _| {});
+    let mut answers = start(ANSWERS);
     answers.ready();
-    say(&sends, "flood");
+    let mut sends = start(
+        r#"
+import QtQuick
+import Quickshell.Sandbox
+Timer {
+    interval: 1; running: true; repeat: true
+    onTriggered: { for (let i = 0; i < 100; i++) SandboxHost.send("flood", i) }
+}"#,
+    );
     // Nobody takes what this one prints, so it has to wait.
-    say(&prints, "print");
-    let start = Instant::now();
-    for _ in 0..200 {
-        say(&answers, "echo");
-        answers.message("echo");
+    let prints = start(
+        r#"
+import QtQml
+QtObject { Component.onCompleted: { while (true) console.warn("x".repeat(1000)) } }"#,
+    );
+    let begin = Instant::now();
+    for number in 0..500 {
+        answers.order(Order::Send { name: "echo".into(), data: json!(number) });
+        assert_eq!(answers.message("echo"), json!(number));
     }
-    assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
+    assert!(begin.elapsed() < Duration::from_secs(10), "{:?}", begin.elapsed());
     let error = sends.until(|event| if let Event::Ended { error, .. } = event { Some(error.clone()) } else { None });
-    assert!(error.contains("too much") || error.contains("too many"), "{error}");
+    assert!(error.contains("too many"), "{error}");
+    drop(prints);
 }
 
 /// Only when asked for, as it needs the internet.
@@ -428,6 +440,44 @@ fn broken() {
     assert!(code != 0 && error.contains("nothing"), "{code} {error}");
 }
 
+fn quits() {
+    let qml = r#"
+import Quickshell
+import Quickshell.Sandbox
+Scope {
+    Component.onCompleted: {
+        for (let i = 0; i < 500; i++) SandboxHost.send("number", i);
+        Qt.callLater(() => Qt.exit(7));
+    }
+}"#;
+    let mut plugin = Plugin::start(qml, "", |_, _| {});
+    for number in 0..500 {
+        assert_eq!(plugin.message("number"), json!(number));
+    }
+    let end = plugin.until(|event| match event {
+        Event::Ended { code, error } => Some((*code, error.clone())),
+        _ => None,
+    });
+    assert_eq!(end, (7, "the worker exited with code 7".into()));
+}
+
+fn restarts() {
+    let start = || Plugin::start("import Quickshell\nScope {}", "", |_, _| {}).ready();
+    // The first leaves what all others use as well.
+    start();
+    let end = Instant::now() + LONG;
+    while left()[2] > 0 || left()[1] > 1 {
+        assert!(Instant::now() < end, "{:?}", left());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let [files, ..] = left();
+    (0..20).for_each(|_| start());
+    while left() != [files, 1, 0] {
+        assert!(Instant::now() < end, "files, threads and processes: {:?}, with {files} files before", left());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn ends() {
     let mut plugin = Plugin::running("sleep 1000 & setsid sleep 1000 & echo done; wait", |_, _| {});
     let pid = plugin.until(|event| if let Event::Started { pid } = event { Some(*pid) } else { None });
@@ -455,4 +505,10 @@ fn children(pid: i32) -> Vec<i32> {
     let direct: Vec<i32> =
         lists.flat_map(|list| list.split(' ').filter_map(|pid| pid.parse().ok()).collect::<Vec<_>>()).collect();
     direct.into_iter().flat_map(|pid: i32| std::iter::once(pid).chain(children(pid))).collect()
+}
+
+/// Of this process: open files, threads and child processes.
+fn left() -> [usize; 3] {
+    let count = |path: &str| fs::read_dir(path).unwrap().count();
+    [count("/proc/self/fd"), count("/proc/self/task"), children(std::process::id() as i32).len()]
 }

@@ -17,12 +17,13 @@ use rustix::process::{Pid, PidfdFlags, pidfd_open};
 use serde_json::{Map, Value, json};
 
 use super::hub::Link;
+use super::outbox;
 use super::{
     Event, MAX_NAME, MAX_PENDING, MAX_PENDING_BYTES, Order, RemoteFunction, RemoteTarget, SpawnOptions, Start,
 };
 use crate::channel::{Channel, Closed, Message, Rate, Stream};
 use crate::launch::{MAX_TASKS, is_host_program, limits_enforced, plan};
-use crate::process::{ProcessEvent, Processes, Streams};
+use crate::process::{MAX_QUEUED, ProcessEvent, Processes, Streams};
 use crate::proxy::Proxy;
 use crate::reactor::{Interest, Key, Owner, Reactor, Scope, Timer, Watched, What};
 use crate::server::{Disconnected, Server, ServerEvent, Settings};
@@ -37,10 +38,10 @@ const PROXY: u8 = 4;
 
 /// What a worker may send before it is taken to be flooding.
 const RATE: Rate = Rate { bytes: 16 << 20, messages: 4000 };
-/// Output of its programs waits with them while the worker has this much to take.
-const MAX_QUEUED: usize = 1 << 20;
 const MAX_LOG_LINE: usize = 2048;
 const MAX_LOG_BYTES_PER_SECOND: usize = 64 << 10;
+/// What is over that isn't logged. With more than this it isn't even read before the second is over.
+const MAX_PRINTED_PER_SECOND: usize = 4 << 20;
 /// What is read at once of what it prints.
 const CHUNK: usize = 16 << 10;
 const MAX_TARGETS: usize = 16;
@@ -49,9 +50,11 @@ const MAX_PARAMETERS: usize = 10;
 /// A lost connection usually means that the process is on its way out, and its exit and last output say more than the
 /// connection does. So it gets this long for them.
 const SOON: Duration = Duration::from_millis(500);
-/// What is still taken of one that is over.
-const LAST_MESSAGES: usize = 64;
-const LAST_OUTPUT: usize = 8;
+/// How often one that is over is looked at for what it has still said. That ends sooner, as the system keeps little of
+/// it, unless something else has its connection.
+const LAST_TURNS: usize = 4096;
+/// Orders that are done at once.
+const TURN_ORDERS: usize = 16;
 
 /// All it takes to start a worker, made by the one who wants it.
 pub struct Parts {
@@ -187,6 +190,8 @@ pub struct Session {
     process: Option<(Child, Watched<OwnedFd>)>,
     output: Option<Watched<OwnedFd>>,
     lines: Lines,
+    /// When more of its output is read.
+    print_later: Timer,
     channel: Option<Channel>,
     server: Option<Server>,
     proxy: Option<Proxy>,
@@ -202,6 +207,7 @@ pub struct Session {
     ready: bool,
     /// Nothing is read of it while the user interface has enough to take.
     held: bool,
+    last_turns: usize,
     over: bool,
 }
 
@@ -227,14 +233,15 @@ impl Session {
         let process = watch(&main, child).map_err(failed)?;
         link.push(Event::Started { pid }, 0);
 
-        let soon = main.timer();
-        let broken = channel.send(&config).err();
+        let (soon, print_later) = (main.timer(), main.timer());
+        let told = channel.send(&config);
         let mut session = Self {
             link: link.clone(),
             policy,
             process: Some(process),
             output: Some(output),
             lines: Lines::default(),
+            print_later,
             channel: Some(channel),
             server: Some(server),
             proxy,
@@ -247,10 +254,12 @@ impl Session {
             confined: false,
             ready: false,
             held: false,
+            last_turns: 0,
             over: false,
         };
-        if let Some(Closed::Broken(reason)) = broken {
-            session.end(-1, format!("the worker can't be told what to do: {reason}"));
+        // If the connection is gone, the end of the process says why.
+        if matches!(told, Ok(false)) {
+            session.end(-1, "what the worker is to be told is too long".into());
         }
         Ok(session)
     }
@@ -267,6 +276,7 @@ impl Session {
         self.link.push(Event::Ended { code, error }, 0);
         self.calls.clear();
         self.soon.set(None);
+        self.print_later.set(None);
         self.processes.stop_all();
         self.output = None;
         self.channel = None;
@@ -289,8 +299,7 @@ impl Session {
         let held = self.link.is_full();
         if held != self.held {
             self.held = held;
-            let wanted = if held { Interest::NONE } else { Interest::READ };
-            let output = self.output.as_mut().map_or(Ok(()), |output| output.wait_for(wanted));
+            let output = self.wait_for_output();
             let channel = self.channel.as_mut().map_or(Ok(()), |channel| channel.hold(held));
             let server = self.server.as_mut().map_or(Ok(()), |server| server.hold(held));
             if let Err(error) = output.and(channel).and(server) {
@@ -298,6 +307,13 @@ impl Session {
             }
         }
         false
+    }
+
+    fn wait_for_output(&mut self) -> std::io::Result<()> {
+        let Some(output) = &mut self.output else { return Ok(()) };
+        let later = self.lines.until();
+        self.print_later.set(later);
+        output.wait_for(if self.held || later.is_some() { Interest::NONE } else { Interest::READ })
     }
 
     pub fn happened(&mut self, part: u8, key: Key, what: What) {
@@ -319,32 +335,32 @@ impl Session {
                 self.end(-1, reason);
             }
             _ if self.process.as_ref().is_some_and(|(_, ended)| ended.key() == key) => self.ended(),
-            _ => self.print(),
+            _ if key == self.print_later.key() => {
+                if self.wait_for_output().is_err() {
+                    self.output = None;
+                }
+            }
+            _ => drop(self.print()),
         }
     }
 
-    /// The process is over.
+    /// The process is over, which comes again and again until it isn't watched any more.
     fn ended(&mut self) {
-        let Some((mut child, _)) = self.process.take() else { return };
+        let Some((child, _)) = &mut self.process else { return };
         // It waits for nothing by now.
         let status = child.wait();
+        if !self.over && self.last_turns < LAST_TURNS {
+            self.last_turns += 1;
+            let printed = self.print();
+            if self.listen() || printed {
+                return;
+            }
+        }
+        self.process = None;
         if self.over {
             return;
         }
-        for _ in 0..LAST_OUTPUT {
-            self.print();
-        }
         self.lines.last().into_iter().for_each(|line| self.log(line));
-        if let Some(channel) = &mut self.channel {
-            let _ = channel.hold(false);
-        }
-        for _ in 0..LAST_MESSAGES {
-            match self.channel.as_mut().map(Channel::take) {
-                Some(Ok(Some((message, bytes)))) => self.told(message, bytes),
-                _ => break,
-            }
-        }
-        // One of them may have been the end of it.
         let code = status.as_ref().ok().and_then(|status| status.code());
         let error = match code {
             // A worker that said why it could not start has the better words.
@@ -357,19 +373,36 @@ impl Session {
         self.end(code.or(signal).unwrap_or(-1), error);
     }
 
-    /// Some of what it printed.
-    fn print(&mut self) {
-        let Some(output) = &self.output else { return };
+    /// The next of what it said before it ended. False if there is no more.
+    fn listen(&mut self) -> bool {
+        let Some(channel) = &mut self.channel else { return false };
+        let _ = channel.hold(false);
+        match channel.take() {
+            Ok(Some((message, bytes))) => self.told(message, bytes),
+            Ok(None) => {}
+            Err(_) => self.channel = None,
+        }
+        self.channel.is_some()
+    }
+
+    /// Some of what it printed. False if there was nothing.
+    fn print(&mut self) -> bool {
+        let Some(output) = &self.output else { return false };
         let mut bytes = [0; CHUNK];
         match retry_on_intr(|| read(&**output, &mut bytes)) {
             Ok(count) if count > 0 => {
                 for line in self.lines.add(&bytes[..count]) {
                     self.log(line);
                 }
+                if self.lines.until().is_some() && self.wait_for_output().is_err() {
+                    self.output = None;
+                }
+                return true;
             }
             Err(Errno::AGAIN) => {}
             _ => self.output = None,
         }
+        false
     }
 
     fn log(&self, line: String) {
@@ -402,12 +435,21 @@ impl Session {
         }
     }
 
-    fn send(&mut self, message: &Message) {
-        let Some(channel) = &mut self.channel else { return };
+    /// False for one that is too long.
+    fn send(&mut self, message: &Message) -> bool {
+        let Some(channel) = &mut self.channel else { return true };
         match channel.send(message) {
-            Ok(()) if channel.queued() > MAX_QUEUED => self.processes.hold(true),
-            Ok(()) => {}
+            Ok(false) => return false,
+            Ok(true) if channel.queued() > MAX_QUEUED => self.processes.hold(true),
+            Ok(true) => {}
             Err(closed) => self.lost(closed),
+        }
+        true
+    }
+
+    fn tell(&mut self, value: Value) {
+        if !self.send(&message(value)) {
+            self.log("the shell had a message for it that is too long".into());
         }
     }
 
@@ -417,7 +459,10 @@ impl Session {
         let result = run(server, &mut events);
         for event in events {
             match event {
-                ServerEvent::Window(event) => self.link.push(Event::Window(event), 0),
+                ServerEvent::Window(event) => {
+                    let bytes = outbox::bytes(&event);
+                    self.link.push(Event::Window(event), bytes);
+                }
                 ServerEvent::Copied(text) => {
                     let bytes = text.len();
                     self.link.push(Event::Copied(text), bytes);
@@ -433,31 +478,31 @@ impl Session {
 
     /// What the user interface wants.
     pub fn orders(&mut self) {
-        let (orders, over) = self.link.orders();
-        if over {
-            // Told to nobody if the shell has let go of it.
-            return self.end(-1, "the sandbox doesn't keep up with the shell".into());
-        }
-        for order in orders {
-            if self.over {
-                return;
+        for _ in 0..TURN_ORDERS {
+            // Looked at before each, as the shell may let go of it at any time. Told to nobody then.
+            if self.link.is_over() {
+                return self.end(-1, "the sandbox doesn't keep up with the shell".into());
             }
-            self.order(order);
+            let Some(order) = self.link.next() else { return };
+            if !self.over {
+                self.order(order);
+            }
         }
+        self.link.go_on();
     }
 
     fn order(&mut self, order: Order) {
         match order {
-            Order::Send { name, data } => self.send(&message(json!({ "t": "message", "name": name, "data": data }))),
-            Order::Context(data) => self.send(&message(json!({ "t": "context", "data": data }))),
+            Order::Send { name, data } => self.tell(json!({ "t": "message", "name": name, "data": data })),
+            Order::Context(data) => self.tell(json!({ "t": "context", "data": data })),
             Order::Answer { call, result } => {
                 let Some(its) = self.close(call) else { return };
                 self.reply(its, result);
             }
             Order::Spawn { call, options } => self.spawn(call, options),
-            Order::CallTarget { target, function, arguments } => self.send(&message(json!({
+            Order::CallTarget { target, function, arguments } => self.tell(json!({
                 "t": "ipc.call", "target": target, "function": function, "arguments": arguments,
-            }))),
+            })),
             Order::Targets { policy, allowed, reserved } => {
                 (self.policy.targets, self.policy.reserved) = (allowed, reserved);
                 self.policy.targets_policy = policy;
@@ -487,7 +532,9 @@ impl Session {
             Ok(result) => json!({ "t": "reply", "id": its, "ok": true, "result": result }),
             Err(error) => json!({ "t": "reply", "id": its, "ok": false, "error": error }),
         };
-        self.send(&message(reply));
+        if !self.send(&message(reply)) {
+            self.tell(json!({ "t": "reply", "id": its, "ok": false, "error": "the answer is too long" }));
+        }
     }
 
     /// Answers a call that the user interface knows of.
@@ -533,11 +580,11 @@ impl Session {
                 // Nobody waits for what came of a call that was answered some other way.
                 ProcessEvent::Started { call, pid } => {
                     let Some(its) = its(&call) else { continue };
-                    self.send(&message(json!({ "t": "proc.started", "id": its, "pid": pid })));
+                    self.tell(json!({ "t": "proc.started", "id": its, "pid": pid }));
                 }
                 ProcessEvent::InputWanted { call, wanted } => {
                     let Some(its) = its(&call) else { continue };
-                    self.send(&message(json!({ "t": "proc.input", "id": its, "wanted": wanted })));
+                    self.tell(json!({ "t": "proc.input", "id": its, "wanted": wanted }));
                 }
                 ProcessEvent::Output { call, stream, bytes } => {
                     let Some(call) = its(&call) else { continue };
@@ -684,8 +731,10 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
+        // Only if something went wrong, as otherwise its end is waited for before this.
         if let Some((child, _)) = &mut self.process {
             let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }
@@ -763,8 +812,7 @@ impl Lines {
             }
             (self.second, self.bytes) = (Some(now), 0);
         }
-        // A short line costs as much to log as a longer one.
-        self.bytes += bytes.len() + 31 * bytes.iter().filter(|byte| **byte == b'\n').count();
+        self.bytes += bytes.len();
         if self.bytes > MAX_LOG_BYTES_PER_SECOND {
             return lines;
         }
@@ -773,17 +821,23 @@ impl Lines {
         let mut from = 0;
         while from < rest.len() {
             let next = &rest[from..];
-            let end = next.iter().take(MAX_LOG_LINE).position(|byte| *byte == b'\n');
-            let length = match end {
-                Some(end) => end,
-                None if next.len() >= MAX_LOG_LINE => MAX_LOG_LINE,
+            let (length, all) = match next.iter().position(|byte| *byte == b'\n') {
+                // The rest of a long one is left out.
+                Some(end) => (end.min(MAX_LOG_LINE), end + 1),
+                None if next.len() >= MAX_LOG_LINE => (MAX_LOG_LINE, MAX_LOG_LINE),
                 None => break,
             };
             lines.push(String::from_utf8_lossy(&next[..length]).into_owned());
-            from += length + usize::from(end.is_some());
+            from += all;
         }
         self.rest = rest[from..].to_vec();
         lines
+    }
+
+    /// Until when nothing more is to be read, if it printed far too much.
+    fn until(&self) -> Option<Instant> {
+        let end = self.second? + Duration::from_secs(1);
+        (self.bytes > MAX_PRINTED_PER_SECOND && end > Instant::now()).then_some(end)
     }
 
     fn last(&mut self) -> Option<String> {
@@ -951,7 +1005,9 @@ mod tests {
         let long = lines.add(&[b'x'; MAX_LOG_LINE + 5]);
         assert_eq!(long.iter().map(String::len).collect::<Vec<_>>(), [MAX_LOG_LINE]);
         assert_eq!(lines.last().unwrap(), "xxxxx");
+        let long = [&[b'x'; MAX_LOG_LINE + 5][..], b"\nnext\n"].concat();
+        assert_eq!(lines.add(&long), ["x".repeat(MAX_LOG_LINE), "next".into()]);
         let printed: usize = (0..1000).map(|_| lines.add(&[b'\n'; 1000]).len()).sum();
-        assert!(printed <= MAX_LOG_BYTES_PER_SECOND / 32, "{printed}");
+        assert!(printed <= MAX_LOG_BYTES_PER_SECOND, "{printed}");
     }
 }

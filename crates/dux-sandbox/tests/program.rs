@@ -6,7 +6,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use dux_sandbox::program::{WORKER_PROGRAM, bytes, runtime};
+use dux_sandbox::program::{RUNTIME_LIBRARY, RUNTIME_PROGRAM, Runtime, WORKER_PROGRAM, bytes, runtime};
 
 /// A folder that is gone at the end of the test.
 struct Folder(PathBuf);
@@ -56,13 +56,14 @@ fn a_worker_runs_the_library_and_gets_its_arguments() {
         }"#,
     )
     .unwrap();
-    let library = folder.0.join("libruntime.so.0");
+    // What it is isn't told by its name.
+    let library = folder.0.join("runtime");
     let mut built = Command::new("rustc");
     built.args(["--edition=2024", "--crate-type=cdylib", "-o"]).arg(&library).arg(&source);
     assert!(built.status().unwrap().success());
 
     let library = library.to_str().unwrap();
-    let output = start(&program, WORKER_PROGRAM, &[library, "--private-sandbox-worker", "3", "4"]);
+    let output = start(&program, WORKER_PROGRAM, &[RUNTIME_LIBRARY, library, "--private-sandbox-worker", "3", "4"]);
     assert_eq!(String::from_utf8_lossy(&output.stdout), format!("{library}\n--private-sandbox-worker\n3\n4\n"));
     assert_eq!(output.status.code(), Some(7));
 }
@@ -70,19 +71,25 @@ fn a_worker_runs_the_library_and_gets_its_arguments() {
 #[test]
 fn a_shell_that_has_the_runtime_built_in_is_started_itself() {
     let folder = Folder::new("executable");
-    let output = start(&program(&folder.0), WORKER_PROGRAM, &["/bin/sh", "-c", "echo $0 $1; exit 5", "3", "4"]);
+    let shell = folder.0.join("shell.so.1");
+    std::os::unix::fs::symlink("/bin/sh", &shell).unwrap();
+    let shell = shell.to_str().unwrap();
+    let output =
+        start(&program(&folder.0), WORKER_PROGRAM, &[RUNTIME_PROGRAM, shell, "-c", "echo $0 $1; exit 5", "3", "4"]);
     assert_eq!(String::from_utf8_lossy(&output.stdout), "3 4\n");
     assert_eq!(output.status.code(), Some(5));
-    assert_eq!(runtime().unwrap(), std::env::current_exe().unwrap().canonicalize().unwrap());
+    let path = std::env::current_exe().unwrap().canonicalize().unwrap();
+    assert_eq!(runtime(), Some(Runtime { kind: RUNTIME_PROGRAM, path }));
 }
 
 #[test]
 fn a_runtime_that_is_gone_is_an_error() {
     let folder = Folder::new("gone");
     let program = program(&folder.0);
-    for file in ["/nowhere/libruntime.so", "/nowhere/runtime"] {
-        let output = start(&program, WORKER_PROGRAM, &[file]);
-        assert_eq!(output.status.code(), Some(127), "{file}");
+    for kind in [RUNTIME_LIBRARY, RUNTIME_PROGRAM] {
+        let file = "/nowhere/runtime";
+        let output = start(&program, WORKER_PROGRAM, &[kind, file]);
+        assert_eq!(output.status.code(), Some(127), "{kind}");
         assert!(String::from_utf8_lossy(&output.stderr).contains(file), "{output:?}");
     }
 }

@@ -83,8 +83,10 @@ pub(super) struct Exporter {
     pub is_the_compositors: bool,
     /// What the device can draw from, with one plane.
     formats: Vec<(u32, u64)>,
-    /// The layouts of [`FORMAT`] it can draw into, with one plane.
-    drawn: Vec<u64>,
+    /// What the device can draw from, also where a driver adds planes of its own for how the pixels are compressed.
+    sampled: Vec<(u32, u64)>,
+    /// The layouts of [`FORMAT`] it can draw into, and their planes.
+    drawn: Vec<(u64, u32)>,
     /// The layouts of a video's planes it can copy from, each by itself, for [`Depth::Eight`] and [`Depth::Ten`].
     planes: [Vec<u64>; 2],
     modifier: GetModifier,
@@ -118,7 +120,7 @@ impl Exporter {
         let modifier = find(c"vkGetImageDrmFormatModifierPropertiesEXT")?;
         let layout = find(c"vkGetImageSubresourceLayout")?;
         let fd = find(c"vkGetMemoryFdKHR")?;
-        let mut formats = import_formats_for_device(device);
+        let sampled = import_formats_for_device(device);
         use vk::FormatFeatureFlags as F;
         let of = |vk: vk::Format, able| one_plane(device, vk, able).unwrap_or_default();
         let single: Vec<_> = FORMATS.iter().map(|(f, vk)| (*f, of(*vk, F::SAMPLED_IMAGE))).collect();
@@ -132,6 +134,7 @@ impl Exporter {
             .contains(gpu::Features::TEXTURE_FORMAT_16BIT_NORM)
             .then(|| both(vk::Format::R16_UNORM, vk::Format::R16G16_UNORM));
         let planes = [both(vk::Format::R8_UNORM, vk::Format::R8G8_UNORM), ten.unwrap_or_default()];
+        let mut formats = sampled.clone();
         formats.retain(|(f, m)| single.iter().any(|(of, all)| of == f && all.contains(m)));
         let ours = adapter.get_info().device_pci_bus_id;
         Some(Self {
@@ -139,7 +142,8 @@ impl Exporter {
             nodes: adapter.drm_node_ids(),
             is_the_compositors: same_place(&ours, gpu::pick::compositor_pci().as_deref()),
             formats,
-            drawn: of(vk::Format::B8G8R8A8_UNORM, COLOR_ATTACHMENT),
+            sampled,
+            drawn: layouts(device, vk::Format::B8G8R8A8_UNORM, COLOR_ATTACHMENT).unwrap_or_default(),
             planes,
             // SAFETY: the function of this name has this signature.
             modifier: unsafe { std::mem::transmute::<Function, GetModifier>(modifier) },
@@ -155,9 +159,14 @@ impl Exporter {
         may_be(self.nodes, device)
     }
 
-    /// What it can draw from, with one plane.
-    pub fn formats(&self) -> &[(u32, u64)] {
-        &self.formats
+    /// What it can draw from.
+    pub fn sampled(&self) -> &[(u32, u64)] {
+        &self.sampled
+    }
+
+    /// Whether it can draw into this layout, with however many planes.
+    pub fn draws(&self, modifier: u64) -> bool {
+        self.drawn.iter().any(|(m, _)| *m == modifier)
     }
 
     /// The number of its file that needs no rights to the screen.
@@ -186,7 +195,7 @@ impl Exporter {
 
     fn pictured(&self, opaque: bool, offered: &[(u32, u64)]) -> (u32, Vec<u64>) {
         let format = if opaque { DRM_FORMAT_XRGB8888 } else { DRM_FORMAT_ARGB8888 };
-        let ours = offered.iter().filter(|(f, m)| *f == format && self.drawn.contains(m));
+        let ours = offered.iter().filter(|(f, m)| *f == format && self.drawn.contains(&(*m, 1)));
         (format, ours.map(|(_, m)| *m).collect())
     }
 
@@ -205,13 +214,18 @@ impl Exporter {
         draw: impl FnOnce(&gpu::Texture, &mut dyn FnMut(&mut gpu::CommandEncoder)),
     ) -> Option<Result<(u32, Shared), String>> {
         let (format, modifiers) = self.pictured(opaque, offered);
-        if modifiers.is_empty() {
-            return None;
-        }
-        let (image, shared) = match self.make(size, (format, &modifiers), vk::ImageUsageFlags::COLOR_ATTACHMENT) {
-            Ok(made) => made,
-            Err(e) => return Some(Err(e)),
-        };
+        let drawn = || self.drawn_as(size, (format, &modifiers), draw).map(|shared| (format, shared));
+        (!modifiers.is_empty()).then(drawn)
+    }
+
+    /// As [`Self::picture`], in one of these layouts.
+    pub fn drawn_as(
+        &self,
+        size: (u32, u32),
+        of: (u32, &[u64]),
+        draw: impl FnOnce(&gpu::Texture, &mut dyn FnMut(&mut gpu::CommandEncoder)),
+    ) -> Result<Shared, String> {
+        let (image, shared) = self.make(size, of, vk::ImageUsageFlags::COLOR_ATTACHMENT)?;
         let desc = gpu::TextureDescriptor {
             label: Some("dux still"),
             size: gpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
@@ -235,9 +249,9 @@ impl Exporter {
         if let Err(e) = finish(&self.device, SOON) {
             // The GPU may still have it.
             let _leaked = std::mem::ManuallyDrop::new(image);
-            return Some(Err(e));
+            return Err(e);
         }
-        Some(Ok((format, shared)))
+        Ok(shared)
     }
 
     /// Whom an image goes to and comes from.
@@ -359,10 +373,22 @@ impl Exporter {
             0 => chosen.modifier,
             e => return Err(fault("layout")(vk::Result(e))),
         };
-        let first = Subresource { aspect: vk::ImageAspectFlags::MEMORY_PLANE_0_EXT, level: 0, layer: 0 };
-        let mut layout = vk::SubresourceLayout::default();
-        // SAFETY: a live image whose modifier has one plane, and room for the answer.
-        unsafe { (self.layout)(raw, image.1, &raw const first, &raw mut layout) };
+        let count = self.drawn.iter().find(|(m, _)| *m == modifier).map_or(1, |(_, planes)| *planes);
+        let too_far = |_| "its layout is out of range".to_owned();
+        let lies = |aspect| {
+            let part = Subresource { aspect, level: 0, layer: 0 };
+            let mut layout = vk::SubresourceLayout::default();
+            // SAFETY: a live image whose modifier has this plane, and room for the answer.
+            unsafe { (self.layout)(raw, image.1, &raw const part, &raw mut layout) };
+            Ok::<_, String>((layout.offset.try_into().map_err(too_far)?, layout.row_pitch.try_into().map_err(too_far)?))
+        };
+        let (offset, stride) = lies(vk::ImageAspectFlags::MEMORY_PLANE_0_EXT)?;
+        let more = [
+            vk::ImageAspectFlags::MEMORY_PLANE_1_EXT,
+            vk::ImageAspectFlags::MEMORY_PLANE_2_EXT,
+            vk::ImageAspectFlags::MEMORY_PLANE_3_EXT,
+        ];
+        let more = more.into_iter().take(count.saturating_sub(1) as usize).map(lies).collect::<Result<_, _>>()?;
         let ask = FdInfo { s_type: vk::StructureType(1_000_074_002), p_next: std::ptr::null(), memory, kind: DMA_BUF };
         let mut fd = -1;
         // SAFETY: memory that was allocated to be exported as this, and room for the answer.
@@ -371,10 +397,7 @@ impl Exporter {
             0 => unsafe { OwnedFd::from_raw_fd(fd) },
             e => return Err(fault("file")(vk::Result(e))),
         };
-        let too_far = |_| "its layout is out of range".to_owned();
-        let offset = layout.offset.try_into().map_err(too_far)?;
-        let stride = layout.row_pitch.try_into().map_err(too_far)?;
-        Ok((image, Shared { fd, offset, stride, modifier }))
+        Ok((image, Shared { fd, offset, stride, modifier, more }))
     }
 
     /// An image in the memory of `file`, or in new memory that others can open.
@@ -469,6 +492,8 @@ pub(super) struct Shared {
     pub offset: u32,
     pub stride: u32,
     pub modifier: u64,
+    /// Where the driver's own planes lie, if its layout has any.
+    pub more: Vec<(u32, u32)>,
 }
 
 impl Shared {
@@ -492,6 +517,12 @@ fn may_be(nodes: Option<gpu::DrmNodeIds>, device: u64) -> bool {
 
 /// The modifiers of a format that keep it in one plane, with which the device is able to do this.
 fn one_plane(device: &Device, format: vk::Format, able: vk::FormatFeatureFlags) -> Option<Vec<u64>> {
+    let all = layouts(device, format, able)?;
+    Some(all.into_iter().filter(|(_, planes)| *planes == 1).map(|(m, _)| m).collect())
+}
+
+/// The modifiers of a format with which the device is able to do this, and the planes of each.
+fn layouts(device: &Device, format: vk::Format, able: vk::FormatFeatureFlags) -> Option<Vec<(u64, u32)>> {
     let (instance, physical) = (device.try_raw_vk_instance()?, device.try_raw_physical_device()?);
     let ask = |list: &mut vk::DrmFormatModifierPropertiesListEXT| {
         let mut answer =
@@ -505,8 +536,8 @@ fn one_plane(device: &Device, format: vk::Format, able: vk::FormatFeatureFlags) 
     list.p_drm_format_modifier_properties = all.as_mut_ptr();
     ask(&mut list);
     all.truncate(list.drm_format_modifier_count as usize);
-    all.retain(|m| m.drm_format_modifier_plane_count == 1 && m.drm_format_modifier_tiling_features.contains(able));
-    Some(all.iter().map(|m| m.drm_format_modifier).collect())
+    all.retain(|m| m.drm_format_modifier_tiling_features.contains(able));
+    Some(all.iter().map(|m| (m.drm_format_modifier, m.drm_format_modifier_plane_count)).collect())
 }
 
 #[test]

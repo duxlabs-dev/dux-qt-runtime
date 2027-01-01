@@ -100,10 +100,20 @@ impl Link {
         }
     }
 
-    /// The orders since the last time, and whether there are no more to come.
-    pub fn orders(&self) -> (VecDeque<Order>, bool) {
-        let mut orders = lock(&self.orders);
-        (std::mem::take(&mut orders.list), orders.over)
+    /// The next order, if there is one.
+    pub fn next(&self) -> Option<Order> {
+        lock(&self.orders).list.pop_front()
+    }
+
+    pub fn is_over(&self) -> bool {
+        lock(&self.orders).over
+    }
+
+    /// Gives its orders another turn, if there are any left.
+    pub fn go_on(&self) {
+        if !lock(&self.orders).list.is_empty() {
+            tell(self.number);
+        }
     }
 
     pub fn push(&self, event: Event, bytes: usize) {
@@ -178,9 +188,8 @@ fn run() {
     drop(door);
     let error = format!("the sandbox stopped working: {error}");
     new.iter().for_each(|(link, _)| link.fail(error.clone()));
-    for mut session in sessions.into_values() {
-        session.end(-1, error.clone());
-    }
+    // None waits for the one before it to be over.
+    sessions.values_mut().for_each(|session| session.end(-1, error.clone()));
 }
 
 /// Until there is nothing left to look after.
@@ -200,6 +209,9 @@ fn look_after(
         drop(door);
         for (link, parts) in new {
             let number = link.number;
+            if link.is_over() {
+                continue;
+            }
             match catch_unwind(AssertUnwindSafe(|| Session::start(reactor, link.clone(), parts))) {
                 Ok(Ok(session)) => {
                     sessions.insert(number, session);

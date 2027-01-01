@@ -66,10 +66,23 @@ pub fn close_others(kept: &[RawFd]) -> io::Result<()> {
             // SAFETY: at the start of a worker nothing else holds files, and those it does hold are left out.
             let result = unsafe { libc::syscall(libc::SYS_close_range, from, end - 1, 0) };
             if result == -1 {
-                return Err(io::Error::last_os_error());
+                return close_each(kept);
             }
         }
         from = end.saturating_add(1);
+    }
+    Ok(())
+}
+
+/// Before Linux 5.9, or where that is forbidden.
+fn close_each(kept: &[RawFd]) -> io::Result<()> {
+    let open =
+        std::fs::read_dir("/proc/self/fd")?.map(|file| Ok(file?.file_name().to_str().and_then(|n| n.parse().ok())));
+    for number in open.collect::<io::Result<Vec<Option<RawFd>>>>()?.into_iter().flatten() {
+        if number > 2 && !kept.contains(&number) {
+            // SAFETY: as above. The list's own file is closed by now, which is an error that changes nothing.
+            unsafe { libc::close(number) };
+        }
     }
     Ok(())
 }

@@ -189,14 +189,15 @@ impl Channel {
         Ok(())
     }
 
-    /// Sends what it can at once and the rest when the other side takes it. An error if too much waits already.
-    pub fn send(&mut self, message: &Message) -> Result<(), Closed> {
-        let bytes = encode(message).ok_or(Closed::Broken("a message that is too long"))?;
+    /// Sends what it can at once and the rest when the other side takes it. An error if too much waits already. False for
+    /// a message that is too long, which changes nothing.
+    pub fn send(&mut self, message: &Message) -> Result<bool, Closed> {
+        let Some(bytes) = encode(message) else { return Ok(false) };
         if self.queue.len() + bytes.len() > MAX_QUEUED {
             return Err(Closed::Broken("it doesn't take what is sent to it"));
         }
         self.queue.extend(bytes);
-        self.flush().map(drop)
+        self.flush().map(|_| true)
     }
 
     /// For when the file can be written. True once nothing is left.

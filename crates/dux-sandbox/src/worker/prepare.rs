@@ -62,6 +62,12 @@ fn confine(
         return Err("no entry given".into());
     }
     let could_not = |what: &str| format!("could not confine the worker: {what}");
+    // Landlock holds for this thread and what it starts from here on, and another one may use the files closed below.
+    match threads() {
+        Some(1) => {}
+        Some(_) => return Err(could_not("it has other threads")),
+        None => return Err(could_not("its threads can't be counted")),
+    }
 
     // Bound before the worker loses the right to.
     let proxied = is("proxy");
@@ -92,12 +98,6 @@ fn confine(
         memory_limit: count("memoryLimit"),
         task_limit: count("taskLimit"),
     };
-    // Landlock holds for this thread and what it starts from here on.
-    match threads() {
-        Some(1) => {}
-        Some(_) => return Err(could_not("it has other threads")),
-        None => return Err(could_not("its threads can't be counted")),
-    }
     let landlock = confine_files(&confinement).map_err(|error| could_not(&error))?;
     confine_syscalls(&confinement).map_err(|error| could_not(&error))?;
 

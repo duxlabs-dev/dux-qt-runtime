@@ -15,6 +15,7 @@ use std::io::{self, IoSlice, IoSliceMut};
 use std::mem::MaybeUninit;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpListener, ToSocketAddrs};
 use std::os::fd::{AsFd, OwnedFd};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -38,6 +39,8 @@ const CHUNK: usize = 64 << 10;
 const SETUP_TIMEOUT: Duration = Duration::from_secs(15);
 /// A joined connection that carries nothing for this long is closed.
 const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+/// Threads that look up names, for all workers of this process.
+const MAX_HELPERS: usize = 32;
 const HTTPS_PORT: u16 = 443;
 /// The most of the IPv6 internet a home is usually given, as a prefix length.
 const HOME_PREFIX: u8 = 56;
@@ -200,8 +203,10 @@ fn addresses_of(message: &[u8]) -> Vec<(IpAddr, u8)> {
     all
 }
 
+type Found = Result<VecDeque<SocketAddr>, &'static str>;
+
 /// Where a host is, all of it on the internet at large, or how to answer.
-fn look_up(host: &str) -> Result<VecDeque<SocketAddr>, &'static str> {
+fn look_up(host: &str) -> Found {
     let found: VecDeque<_> = (host, HTTPS_PORT).to_socket_addrs().map_err(|_| BAD_GATEWAY)?.collect();
     let own = own_addresses().map_err(|_| BAD_GATEWAY)?;
     if found.is_empty() {
@@ -215,20 +220,47 @@ fn look_up(host: &str) -> Result<VecDeque<SocketAddr>, &'static str> {
 
 /// Names that wait to be looked up, and those that were. The system has no way to do that without waiting, so there is a
 /// thread for it, for as long as there are any. Each worker has its own, so that one with names that take long holds up
-/// only itself.
-#[derive(Default)]
+/// only itself. What is being looked up can't be called off, also not by the end of the worker, so there are only so many
+/// threads for all of them.
 struct Lookups {
     /// By the number of the connection, of which each has one at most.
     names: VecDeque<(u64, String)>,
-    found: Vec<(u64, Result<VecDeque<SocketAddr>, &'static str>)>,
+    found: Vec<(u64, Found)>,
     runs: bool,
+    look_up: fn(&str) -> Found,
+    helpers: &'static AtomicUsize,
+}
+
+impl Lookups {
+    fn new() -> Self {
+        static HELPERS: AtomicUsize = AtomicUsize::new(0);
+        Self { names: VecDeque::new(), found: Vec::new(), runs: false, look_up, helpers: &HELPERS }
+    }
+}
+
+/// One of the threads there may be.
+struct Helper(&'static AtomicUsize);
+
+impl Helper {
+    fn new(helpers: &'static AtomicUsize) -> Option<Self> {
+        let more = |count| (count < MAX_HELPERS).then_some(count + 1);
+        helpers.try_update(Relaxed, Relaxed, more).ok().map(|_| Self(helpers))
+    }
+}
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Relaxed);
+    }
 }
 
 fn add_lookup(lookups: &Arc<Mutex<Lookups>>, teller: Teller, number: u64, host: String) -> io::Result<()> {
     let mut list = lookups.lock().unwrap_or_else(PoisonError::into_inner);
     if !list.runs {
-        let lookups = lookups.clone();
+        let helper = Helper::new(list.helpers).ok_or(io::ErrorKind::WouldBlock)?;
+        let (lookups, look_up) = (lookups.clone(), list.look_up);
         let run = move || {
+            let _helper = helper;
             loop {
                 let next = {
                     let mut list = lookups.lock().unwrap_or_else(PoisonError::into_inner);
@@ -335,6 +367,12 @@ pub struct Proxy {
     messages: u32,
 }
 
+impl Drop for Proxy {
+    fn drop(&mut self) {
+        self.lookups.lock().unwrap_or_else(PoisonError::into_inner).names.clear();
+    }
+}
+
 /// One connection of a worker, from its CONNECT request to the end.
 struct Connection {
     number: u64,
@@ -356,13 +394,12 @@ impl Proxy {
         rustix::io::ioctl_fionbio(&requests, true)?;
         let (requests, looked_up) = (Some(scope.watch(requests, Interest::READ)?), scope.listen());
         let hosts = hosts.iter().map(|host| host.to_ascii_lowercase()).collect();
-        let (connections, lookups) = Default::default();
         Ok(Self {
             scope,
             requests,
             hosts,
-            connections,
-            lookups,
+            connections: Vec::new(),
+            lookups: Arc::new(Mutex::new(Lookups::new())),
             looked_up,
             last: 0,
             minute: None,
@@ -966,6 +1003,56 @@ mod tests {
         send(&setting.requests, &[0], SendFlags::empty()).unwrap();
         let requests = setting.requests.try_clone().unwrap();
         assert_eq!(setting.during(move || recv(&requests, &mut [0; 1][..], RecvFlags::empty()).unwrap().0), 0);
+    }
+
+    #[test]
+    fn names_that_take_long_are_not_gathered_by_workers_that_come_and_go() {
+        static HELPERS: AtomicUsize = AtomicUsize::new(0);
+        static ASKED: AtomicUsize = AtomicUsize::new(0);
+        static ANSWERS: Mutex<()> = Mutex::new(());
+        fn wait_for(count: &AtomicUsize, number: usize) {
+            let end = Instant::now() + Duration::from_secs(20);
+            while count.load(Relaxed) != number {
+                assert!(Instant::now() < end, "{} instead of {number}", count.load(Relaxed));
+                thread::sleep(Duration::from_millis(1));
+            }
+        }
+        let worker = || {
+            let mut setting = setting(&["example.com"]);
+            let mut lookups = setting.proxy.lookups.lock().unwrap();
+            lookups.helpers = &HELPERS;
+            lookups.look_up = |_| {
+                ASKED.fetch_add(1, Relaxed);
+                let _answer = ANSWERS.lock().unwrap();
+                Err(FORBIDDEN)
+            };
+            drop(lookups);
+            let open = [(); 3].map(|()| {
+                let mut socket = setting.ask().unwrap();
+                socket.write_all(b"CONNECT example.com:443 HTTP/1.1\r\n\r\n").unwrap();
+                socket
+            });
+            while setting.proxy.connections.iter().any(|one| matches!(one.state, State::Asking { .. })) {
+                let happened = setting.reactor.wait().unwrap();
+                setting.proxy.happened(happened.key, happened.what);
+            }
+            (setting, open)
+        };
+
+        let no_answers = ANSWERS.lock().unwrap();
+        for number in 1..=MAX_HELPERS {
+            let worker = worker();
+            wait_for(&ASKED, number);
+            drop(worker);
+        }
+        let (_, open) = worker();
+        assert!(read_all(&open[0]).starts_with(b"HTTP/1.1 502 "));
+        drop(no_answers);
+        wait_for(&HELPERS, 0);
+        // What the workers that are gone had asked besides isn't looked up any more.
+        assert_eq!(ASKED.load(Relaxed), MAX_HELPERS);
+        let (mut setting, open) = worker();
+        assert!(setting.during(move || read_all(&open[2])).starts_with(b"HTTP/1.1 403 "));
     }
 
     #[test]

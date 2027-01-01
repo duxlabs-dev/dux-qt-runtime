@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, PoisonError, Weak as ArcWeak};
 
-use dux_scene::{ClientBuffers, ClientDmabuf, ClientFrame, ClientGpu, ClientMemory, ClientSurface, ClientTold, Rect};
+use dux_scene::{
+    ClientBuffers, ClientDmabuf, ClientFrame, ClientGpu, ClientMemory, ClientSurface, ClientTold, Frame, Rect,
+};
 use rune_gpu::{self as gpu, TextureFormat};
 use rune_media_surface::NativeSurface;
 use rune_media_surface::native_surface::linux::{
@@ -17,10 +19,13 @@ use rune_media_surface::native_surface::linux::{
 
 use super::desktop::fresh;
 use super::{Later, RunePlatform};
+use crate::gpu::FORMAT;
 use crate::render::{ClientNews, ClientPicture, ClientPixels, Like};
 
 /// More parts of a picture than this count as all of it.
 const PARTS: usize = 256;
+/// No driver has more.
+const PLANES: usize = 4;
 
 /// How a DRM format is uploaded, and whether what it has in place of alpha says nothing.
 fn format_of(drm: u32) -> Option<(TextureFormat, bool)> {
@@ -112,7 +117,7 @@ impl ClientBuffers for Buffers {
         if rustix::fs::stat(&node).ok()?.st_rdev != device {
             return None;
         }
-        let formats: Vec<_> = exporter.formats().iter().filter(|f| format_of(f.0).is_some()).copied().collect();
+        let formats: Vec<_> = exporter.sampled().iter().filter(|f| format_of(f.0).is_some()).copied().collect();
         (!formats.is_empty()).then_some(ClientGpu { node, device, formats })
     }
 
@@ -273,12 +278,18 @@ fn ours(
     }
     let modifier = theirs.modifier();
     let exporter = p.exporter().ok_or("the GPU doesn't share its memory")?;
-    if !exporter.formats().contains(&(format, modifier)) {
+    if !exporter.sampled().contains(&(format, modifier)) {
         return Err(format!("no pictures in format {format:#x} with layout {modifier:#x}"));
     }
-    let [(file, offset, stride)] = theirs.planes()[..] else { return Err("it has several planes".into()) };
-    let fd = file.try_clone_to_owned().map_err(|e| e.to_string())?;
-    let ours = Arc::new(DmabufBuffer::new(DmabufPlane { fd, offset, stride, modifier }, size.into(), format)?);
+    let planes = theirs.planes();
+    if planes.len() > PLANES {
+        return Err("it has too many planes".into());
+    }
+    let plane = |(file, offset, stride): (BorrowedFd<'_>, u32, u32)| {
+        Ok(DmabufPlane { fd: file.try_clone_to_owned().map_err(|e| e.to_string())?, offset, stride, modifier })
+    };
+    let planes = planes.into_iter().map(plane).collect::<Result<_, String>>()?;
+    let ours = Arc::new(DmabufBuffer::from_planes(planes, size.into(), format)?);
     buffers.retain(|(b, _)| !std::ptr::addr_eq(b.as_ptr(), Arc::as_ptr(theirs)));
     buffers.push((Arc::downgrade(theirs), ours.clone()));
     Ok(ours)
@@ -351,39 +362,33 @@ impl ClientDmabuf for Filled {
     }
 
     fn planes(&self) -> Vec<(BorrowedFd<'_>, u32, u32)> {
-        vec![(self.0.fd.as_fd(), self.0.offset, self.0.stride)]
+        let first = (self.0.offset, self.0.stride);
+        let all = std::iter::once(first).chain(self.0.more.iter().copied());
+        all.map(|(offset, stride)| (self.0.fd.as_fd(), offset, stride)).collect()
     }
 }
 
 impl RunePlatform {
-    /// A picture of one colour and its format, as a client with the same GPU has it. To test with.
+    /// A frame as a client with the same GPU draws and has it, in this format and, if given, this layout. To test with.
+    /// `None` where it can't be drawn so.
     #[doc(hidden)]
     pub fn client_picture(
         &self,
-        size: (u32, u32),
-        opaque: bool,
-        [r, g, b, a]: [f64; 4],
-    ) -> Option<(u32, Arc<dyn ClientDmabuf>)> {
-        let exporter = self.exporter()?;
-        let (device, queue) = self.draw.with(|p| (p.gpu.device.clone(), p.gpu.queue.clone())).ok()?;
-        let made = exporter.picture(size, opaque, exporter.formats(), |texture, hand_over| {
+        frame: &Frame,
+        format: u32,
+        modifier: Option<u64>,
+    ) -> Option<Result<Arc<dyn ClientDmabuf>, String>> {
+        let exporter = self.exporter().filter(|_| format_of(format).is_some_and(|f| f.0 == FORMAT))?;
+        let of_it = exporter.sampled().iter().filter(|(f, m)| *f == format && modifier.is_none_or(|only| only == *m));
+        let modifiers: Vec<_> = of_it.map(|(_, m)| *m).filter(|m| exporter.draws(*m)).collect();
+        let size = (frame.size.w as u32, frame.size.h as u32);
+        let draw = |texture: &gpu::Texture, hand_over: &mut dyn FnMut(&mut gpu::CommandEncoder)| {
             let view = texture.create_view(&Default::default());
-            let mut encoder = device.create_command_encoder(&Default::default());
-            let ops =
-                gpu::Operations { load: gpu::LoadOp::Clear(gpu::Color { r, g, b, a }), store: gpu::StoreOp::Store };
-            encoder.begin_render_pass(&gpu::RenderPassDescriptor {
-                color_attachments: &[Some(gpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops,
-                })],
-                ..Default::default()
-            });
-            hand_over(&mut encoder);
-            queue.submit([encoder.finish()]);
-        })?;
-        made.ok().map(|(format, shared)| (format, Arc::new(Filled(shared)) as Arc<dyn ClientDmabuf>))
+            _ = self.draw.with(|p| p.paint(frame, 1.0, &view, size, |encoder| hand_over(encoder)));
+        };
+        let made = || exporter.drawn_as(size, (format, &modifiers), draw);
+        let shared = (!modifiers.is_empty()).then(made)?;
+        Some(shared.map(|shared| Arc::new(Filled(shared)) as Arc<dyn ClientDmabuf>))
     }
 }
 

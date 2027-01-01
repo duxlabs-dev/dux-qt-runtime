@@ -1,8 +1,9 @@
 //! What a worker's process starts as: the least that gets from an executable into the runtime, so that a worker carries
 //! nothing of the program its shell lives in. It is built into the library, which hands it to each sandbox.
 //!
-//! `/dux-qt-worker FILE ARGUMENTS` calls `dqr_main` of the library FILE with FILE and ARGUMENTS, or becomes FILE if that
-//! is a program of its own. Under any other name it stands in for the program of that name; see `stand_in.rs`.
+//! `/dux-qt-worker library FILE ARGUMENTS` calls `dqr_main` of the library FILE with FILE and ARGUMENTS, and
+//! `/dux-qt-worker program FILE ARGUMENTS` becomes the program FILE. Under any other name it stands in for the program of
+//! that name; see `stand_in.rs`.
 #![cfg_attr(target_os = "linux", no_main)]
 #![allow(unsafe_code)]
 
@@ -26,7 +27,7 @@ mod system {
     use std::ptr;
     use std::sync::atomic::{AtomicI32, AtomicU8, Ordering::Relaxed};
 
-    use crate::names::{RELAY_CALL_LENGTH, RELAY_SIGNAL_LENGTH, WORKER_PROGRAM};
+    use crate::names::{RELAY_CALL_LENGTH, RELAY_SIGNAL_LENGTH, RUNTIME_LIBRARY, RUNTIME_PROGRAM, WORKER_PROGRAM};
     use crate::stand_in::stand_in;
 
     const PR_SET_THP_DISABLE: c_int = 41;
@@ -121,17 +122,21 @@ mod system {
 
     fn load(arguments: &Arguments) -> c_int {
         let arguments = arguments.rest();
+        let kind = arguments.get(0);
+        let arguments = arguments.rest();
         let (Some(path), Some(file)) = (arguments.get(0), arguments.0.first()) else { return 64 };
         let (on, none): (c_ulong, c_ulong) = (1, 0);
         // Where the kernel gives out huge pages freely, each of a worker's many small heaps would hold a whole one.
         // SAFETY: changes nothing but that, with the five numbers it takes.
         unsafe { prctl(PR_SET_THP_DISABLE, on, none, none, none) };
 
-        let name = path.rsplit(|byte| *byte == b'/').next().unwrap_or(path);
-        if !name.windows(3).any(|part| part == b".so") {
+        if kind == Some(RUNTIME_PROGRAM.as_bytes()) {
             let error = arguments.execute(Path::new(std::ffi::OsStr::from_bytes(path)));
             eprintln!("{}: {error}", String::from_utf8_lossy(path));
             return 127;
+        }
+        if kind != Some(RUNTIME_LIBRARY.as_bytes()) {
+            return 64;
         }
 
         // SAFETY: the runtime, whose start runs nothing that counts on this program.
