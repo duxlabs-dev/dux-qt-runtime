@@ -133,6 +133,7 @@ impl I3 {
                     monitors: Model::default(),
                     workspaces: Model::default(),
                     status: I3Status::default(),
+                    is_new: true,
                     known: Default::default(),
                 }
             };
@@ -310,6 +311,8 @@ struct Service {
     monitors: Model<I3Monitor>,
     workspaces: Model<I3Workspace>,
     status: I3Status,
+    /// The next list of workspaces is the first of a connection. The focus may have moved while there was none.
+    is_new: bool,
     known: (Model<I3Monitor>, Model<I3Workspace>, I3Status),
 }
 
@@ -319,6 +322,7 @@ impl Linked for Service {
     }
 
     fn connected(&mut self) {
+        self.is_new = true;
         // In this order, as a monitor becomes the focused one with its workspace.
         self.link.request(GET_WORKSPACES, "");
         self.link.request(GET_OUTPUTS, "");
@@ -436,6 +440,9 @@ impl Service {
 
     fn update_workspaces(&mut self, data: &Value) {
         let Some(list) = data.as_array() else { return };
+        if std::mem::take(&mut self.is_new) {
+            self.status.focused_monitor = None;
+        }
         let mut listed = Vec::new();
         for data in list {
             let key = self.update_workspace(self.workspace_named(text(&data["name"])), data);
@@ -443,6 +450,10 @@ impl Service {
             let focused = self.status.focused_monitor.and_then(|key| self.monitors.get(key)?.active_workspace);
             if focused.is_none() && data["focused"] == true {
                 self.status.focused_monitor = self.workspaces.get(key).and_then(|workspace| workspace.monitor);
+                // What it showed before may be another one.
+                if let Some(monitor) = self.status.focused_monitor.and_then(|key| self.monitors.get_mut(key)) {
+                    monitor.active_workspace = Some(key);
+                }
             }
         }
         self.workspaces.keys_except(&listed).into_iter().for_each(|key| self.remove_workspace(key));

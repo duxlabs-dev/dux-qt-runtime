@@ -312,36 +312,38 @@ fn i3_workspaces_may_be_renamed_and_appear_with_focus() {
     wait("1,2,3: mail", "null");
 }
 
-/// As i3 does when it restarts in place, and with something that isn't the protocol.
+/// As i3 does when it restarts in place, and with something that isn't the protocol. The focus moves while there is no
+/// connection, and no event tells of it. Quickshell doesn't connect again.
 #[test]
 fn i3_is_connected_to_again() {
     let dir = TempDir::new();
     let path = dir.path().join("sway.sock");
-    let start = |number| {
-        let space = with(sway_workspace(number, number, "DP-1"), "focused", true);
-        FakeSway::start(path.clone(), json!([sway_output(3, "DP-1", 0, &number.to_string())]), json!([space]))
+    let outputs = json!([sway_output(3, "DP-1", 0, "1"), sway_output(4, "eDP-1", 1920, "2")]);
+    let spaces = |focused| {
+        let space = |number, output| with(sway_workspace(number, number, output), "focused", number == focused);
+        json!([space(1, "DP-1"), space(2, "eDP-1")])
     };
-    let sway = start(1);
+    let sway = FakeSway::start(path.clone(), outputs.clone(), spaces(1));
     let mut shell = I3Shell::start(&path);
-    let mut wait = |name: &str, connections| {
-        until(name, || {
+    let mut wait = |monitor: &str, workspace: &str, connections| {
+        until(monitor, || {
             let copy = shell.update();
-            copy.workspaces.len() == 1
+            copy.workspaces.len() == 2
                 && copy.connected == connections
-                && name_of(&copy.workspaces, copy.status.focused_workspace, |workspace| workspace.name.clone()) == name
+                && name_of(&copy.monitors, copy.status.focused_monitor, |monitor| monitor.name.clone()) == monitor
+                && name_of(&copy.workspaces, copy.status.focused_workspace, |space| space.name.clone()) == workspace
         });
     };
-    wait("1", 1);
+    wait("DP-1", "1", 1);
     std::fs::remove_file(&path).unwrap();
-    let again = start(2);
+    let again = FakeSway::start(path.clone(), outputs, spaces(2));
     for client in &sway.state.lock().unwrap().clients {
         client.shutdown(std::net::Shutdown::Both).unwrap();
     }
-    wait("2", 2);
-    again.state.lock().unwrap().workspaces = json!([with(sway_workspace(3, 3, "DP-1"), "focused", true)]);
-    again.state.lock().unwrap().outputs = json!([sway_output(3, "DP-1", 0, "3")]);
+    wait("eDP-1", "2", 2);
+    again.state.lock().unwrap().workspaces = spaces(0);
     again.send(b"HTTP/1.1 400 Bad Request\r\n\r\n");
-    wait("3", 3);
+    wait("null", "null", 3);
 }
 
 #[test]
