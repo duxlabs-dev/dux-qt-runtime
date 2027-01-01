@@ -92,6 +92,7 @@ jobs:
         with:
           path: ~/apt
           key: apt-${{ steps.image.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: apt-
       - name: Programs the tests use
         if: runner.os == 'Linux' && matrix.name != 'psychoscript'
         background: true
