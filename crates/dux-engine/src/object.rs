@@ -3597,13 +3597,13 @@ impl Obj {
     }
 
     /// A script owns it, or may once it is made.
-    fn is_loose(&self) -> bool {
+    pub(crate) fn is_loose(&self) -> bool {
         self.0.holder.get() != Holder::Parent
     }
 
     /// Keeps the wrapper of what this object holds. What a script owns is kept only as long as a script has the nearest object
     /// from here up that a script owns too, if there is one: the two may know each other. That one itself needs nothing.
-    fn pin(&self, target: &Self) -> Option<crate::js::JsRef> {
+    pub(crate) fn pin(&self, target: &Self) -> Option<crate::js::JsRef> {
         self.note_holding();
         // Another target stays for good, unless a script owns this one itself: to look further would cost every object.
         let whole = if target.is_loose() { self.whole() } else { Some(self.clone()).filter(Self::is_script_owned) };

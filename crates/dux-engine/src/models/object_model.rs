@@ -7,6 +7,7 @@ use crate::builtin::QT_OBJECT;
 use crate::class;
 use crate::error::Error;
 use crate::incubate::Mode;
+use crate::js::JsRef;
 use crate::model::Change;
 use crate::models::delegates::{Event, Instances, Listener, Listeners};
 use crate::models::item_model::int;
@@ -86,6 +87,8 @@ struct State {
 
 struct Row {
     object: Obj,
+    /// Of what a script owns, which no view may show.
+    pin: Option<JsRef>,
     held: Cell<u32>,
 }
 
@@ -112,9 +115,13 @@ impl State {
     }
 }
 
+fn pin(o: &Obj, row: &Obj) -> Option<JsRef> {
+    if row.is_loose() { o.pin(row) } else { None }
+}
+
 fn insert(o: &Obj, at: usize, object: Obj) {
-    let s = state(o);
-    s.rows.borrow_mut().insert(at, Row { object, held: Cell::new(0) });
+    let (s, pin) = (state(o), pin(o, &object));
+    s.rows.borrow_mut().insert(at, Row { object, pin, held: Cell::new(0) });
     s.renumber();
     s.listeners.tell(&Event::Rows(&[Change::Insert { at, count: 1 }]));
     o.announce(object_model::COUNT);
@@ -165,6 +172,14 @@ impl Native for State {
                 at.into_iter().for_each(|at| remove(o, at, 1));
             },
         })
+    }
+
+    fn pins(&self, o: &Obj) {
+        for i in 0..self.len() {
+            let row = self.rows.borrow()[i].object.clone();
+            let new = pin(o, &row);
+            let _old = std::mem::replace(&mut self.rows.borrow_mut()[i].pin, new);
+        }
     }
 
     fn append(&self, o: &Obj, slot: Slot, item: &Obj) -> bool {
