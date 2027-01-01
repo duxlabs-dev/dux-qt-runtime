@@ -251,3 +251,117 @@ impl Peer {
         assert!(over.contains(why), "{over}");
     }
 }
+
+/// What most tests need, bound once.
+pub struct Shell {
+    pub compositor: u32,
+    pub shm: u32,
+    pub wm: u32,
+}
+
+/// A window by the worker's numbers.
+#[derive(Clone, Copy, Debug)]
+pub struct Shown {
+    pub surface: u32,
+    pub window: u32,
+    pub role: u32,
+}
+
+impl Peer {
+    pub fn with_shell(settings: Settings) -> (Self, Shell) {
+        let mut peer = Self::new(settings);
+        let shell = Shell {
+            compositor: peer.bind("wl_compositor", 6),
+            shm: peer.bind("wl_shm", 1),
+            wm: peer.bind("xdg_wm_base", 6),
+        };
+        (peer, shell)
+    }
+
+    pub fn surface(&mut self, shell: &Shell) -> u32 {
+        self.make(shell.compositor, wl_compositor::REQ_CREATE_SURFACE_OPCODE, &[])
+    }
+
+    /// One with its role, which wasn't committed yet.
+    pub fn new_window(&mut self, shell: &Shell) -> Shown {
+        let surface = self.surface(shell);
+        let window = self.make(shell.wm, xdg_wm_base::REQ_GET_XDG_SURFACE_OPCODE, &[U(surface)]);
+        let role = self.make(window, xdg_surface::REQ_GET_TOPLEVEL_OPCODE, &[]);
+        Shown { surface, window, role }
+    }
+
+    /// One that may draw.
+    pub fn window(&mut self, shell: &Shell, title: &str) -> Shown {
+        let shown = self.new_window(shell);
+        self.send(shown.role, xdg_toplevel::REQ_SET_TITLE_OPCODE, &[S(title)]);
+        self.configured(shown);
+        shown
+    }
+
+    /// Asks for its first configure, and acknowledges all it was sent.
+    pub fn configured(&mut self, shown: Shown) {
+        self.commit(shown.surface);
+        self.sync();
+        for configure in self.take(shown.window, xdg_surface::EVT_CONFIGURE_OPCODE) {
+            self.send(shown.window, xdg_surface::REQ_ACK_CONFIGURE_OPCODE, &[U(configure.word(0))]);
+        }
+    }
+
+    pub fn positioner(&mut self, shell: &Shell, width: i32, height: i32) -> u32 {
+        let positioner = self.make(shell.wm, xdg_wm_base::REQ_CREATE_POSITIONER_OPCODE, &[]);
+        self.send(positioner, xdg_positioner::REQ_SET_SIZE_OPCODE, &[I(width), I(height)]);
+        self.send(positioner, xdg_positioner::REQ_SET_ANCHOR_RECT_OPCODE, &[I(10), I(20), I(30), I(10)]);
+        positioner
+    }
+
+    /// On an `xdg_surface`, or 0 for none.
+    pub fn popup(&mut self, shell: &Shell, parent: u32, positioner: u32) -> Shown {
+        let surface = self.surface(shell);
+        let window = self.make(shell.wm, xdg_wm_base::REQ_GET_XDG_SURFACE_OPCODE, &[U(surface)]);
+        let role = self.make(window, xdg_surface::REQ_GET_POPUP_OPCODE, &[U(parent), U(positioner)]);
+        Shown { surface, window, role }
+    }
+
+    pub fn pool(&mut self, shell: &Shell, size: i32, file: &OwnedFd) -> u32 {
+        self.make(shell.shm, wl_shm::REQ_CREATE_POOL_OPCODE, &[F(file.as_fd()), I(size)])
+    }
+
+    pub fn buffer(&mut self, shell: &Shell, width: i32, height: i32, file: &OwnedFd) -> u32 {
+        let pool = self.pool(shell, width * height * 4, file);
+        let args = [I(0), I(width), I(height), I(width * 4), U(0)];
+        let buffer = self.make(pool, wl_shm_pool::REQ_CREATE_BUFFER_OPCODE, &args);
+        self.send(pool, wl_shm_pool::REQ_DESTROY_OPCODE, &[]);
+        buffer
+    }
+
+    pub fn attach(&mut self, surface: u32, buffer: u32) {
+        self.send(surface, wl_surface::REQ_ATTACH_OPCODE, &[U(buffer), I(0), I(0)]);
+    }
+
+    pub fn damage(&mut self, surface: u32, x: i32, y: i32, width: i32, height: i32) {
+        self.send(surface, wl_surface::REQ_DAMAGE_BUFFER_OPCODE, &[I(x), I(y), I(width), I(height)]);
+    }
+
+    pub fn commit(&mut self, surface: u32) {
+        self.send(surface, wl_surface::REQ_COMMIT_OPCODE, &[]);
+    }
+
+    /// Shows a picture of this size.
+    pub fn draw(&mut self, shell: &Shell, surface: u32, width: i32, height: i32) {
+        let file = memory((width * height * 4) as usize, 0x55);
+        let buffer = self.buffer(shell, width, height, &file);
+        self.attach(surface, buffer);
+        self.commit(surface);
+        self.sync();
+        assert_eq!(self.over, None);
+    }
+}
+
+impl Peer {
+    /// A commit with a picture, allowed or not.
+    pub fn draw_unchecked(&mut self, shell: &Shell, surface: u32) {
+        let buffer = self.buffer(shell, 8, 8, &memory(256, 0));
+        self.attach(surface, buffer);
+        self.commit(surface);
+    }
+}
