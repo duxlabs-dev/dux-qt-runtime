@@ -112,6 +112,12 @@ impl App {
         crate::launch(self, arguments)
     }
 
+    /// Only the types, without what the app shows itself.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn types(self) -> Self {
+        Self { registrations: self.registrations, ..Self::default() }
+    }
+
     pub(crate) fn install(&self, engine: &Engine) {
         for register in &self.registrations {
             register(engine);

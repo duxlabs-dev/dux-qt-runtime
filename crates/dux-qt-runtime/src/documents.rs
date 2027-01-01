@@ -634,6 +634,10 @@ fn names(dir: &Path) -> Vec<String> {
 
 /// How many read a config at once.
 pub fn threads() -> usize {
+    // Many of them may start at once, and each counts for the memory.
+    if crate::sandboxed::is_worker() {
+        return 1;
+    }
     thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1)).clamp(1, 6)
 }
 

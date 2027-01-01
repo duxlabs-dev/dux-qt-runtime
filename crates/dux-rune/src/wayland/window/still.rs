@@ -117,6 +117,7 @@ impl WlWindow {
                 painter.prepare(frame, self.scale(), size);
                 painter.compare(kept, size, frame.clear);
                 self.external.borrow_mut().clone_from(painter.external_used());
+                platform.clients.hear(platform, painter.client_news());
                 let problems = painter.draw(Some((&view, &Region::whole(size))), done);
                 kept.show();
                 if painter.restless() {

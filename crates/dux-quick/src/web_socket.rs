@@ -282,7 +282,7 @@ impl Socket {
         o.set(socket::NEGOTIATED, Value::str(""));
         let protocols = texts(&o.get(socket::PROTOCOLS)).join(", ");
         let target = Mine { target: worker::target(o), turn };
-        let started = spawn(move || match connect(&url, &protocols) {
+        let started = spawn(move || match connect(&url, &protocols, proxy(&url).as_ref()) {
             Ok((ws, protocol)) => {
                 target.post(move |o| {
                     o.set(socket::STATUS, status::OPEN);
@@ -361,13 +361,27 @@ fn tls() -> Result<Arc<rustls::ClientConfig>, String> {
         .clone()
 }
 
-fn connect(url: &Url, protocols: &str) -> Result<(WebSocket<Stream>, String), String> {
+/// What `ALL_PROXY` says all connections go through, as those of a sandbox without a network. Servers on this machine are
+/// reached without it.
+fn proxy(url: &Url) -> Option<ureq::Proxy> {
+    ["ALL_PROXY", "all_proxy"].iter().find_map(std::env::var_os)?;
+    let is_here = match url.host()? {
+        url::Host::Domain(name) => name == "localhost",
+        url::Host::Ipv4(address) => address.is_loopback(),
+        url::Host::Ipv6(address) => address.is_loopback(),
+    };
+    let proxy = ureq::Proxy::try_from_env().filter(|proxy| proxy.protocol() == ureq::ProxyProtocol::Http)?;
+    (!is_here && !proxy.is_no_proxy(&url.as_str().parse().ok()?)).then_some(proxy)
+}
+
+fn connect(url: &Url, protocols: &str, proxy: Option<&ureq::Proxy>) -> Result<(WebSocket<Stream>, String), String> {
     let host = url.host_str().ok_or("Host not found")?;
     let bare = host.trim_start_matches('[').trim_end_matches(']');
     let port = url.port_or_known_default().unwrap_or(80);
     let mut last = "Host not found".to_owned();
     let mut found = None;
-    for at in (bare, port).to_socket_addrs().map_err(|_| last.clone())? {
+    let first = proxy.map_or((bare, port), |proxy| (proxy.host(), proxy.port()));
+    for at in first.to_socket_addrs().map_err(|_| last.clone())? {
         match TcpStream::connect_timeout(&at, PATIENCE) {
             Ok(s) => {
                 found = Some(s);
@@ -381,6 +395,9 @@ fn connect(url: &Url, protocols: &str) -> Result<(WebSocket<Stream>, String), St
         set(&tcp, Some(PATIENCE)).map_err(|e| told(&e))?;
     }
     _ = tcp.set_nodelay(true);
+    if let Some(proxy) = proxy {
+        pass_through(&tcp, proxy, &format!("{host}:{port}"))?;
+    }
     let stream = if url.scheme() == "wss" {
         let name = ServerName::try_from(bare.to_owned()).map_err(|e| e.to_string())?;
         let connection = rustls::ClientConnection::new(tls()?, name).map_err(|e| e.to_string())?;
@@ -389,6 +406,38 @@ fn connect(url: &Url, protocols: &str) -> Result<(WebSocket<Stream>, String), St
         Stream::Plain(tcp)
     };
     shake(stream, url, protocols)
+}
+
+/// Has a proxy join the connection to the server, which it is from then on.
+fn pass_through(mut tcp: &TcpStream, proxy: &ureq::Proxy, server: &str) -> Result<(), String> {
+    let mut request = format!("CONNECT {server} HTTP/1.1\r\nHost: {server}\r\n");
+    if let Some(user) = proxy.username() {
+        let both = format!("{user}:{}", proxy.password().unwrap_or_default());
+        let both = base64::engine::general_purpose::STANDARD.encode(both);
+        request += &format!("Proxy-Authorization: Basic {both}\r\n");
+    }
+    request += "\r\n";
+    tcp.write_all(request.as_bytes()).map_err(|e| told(&e))?;
+    let head = read_head(&mut tcp)?;
+    let line = head.lines().next().unwrap_or_default();
+    match line.split(' ').nth(1) {
+        Some(code) if code.len() == 3 && code.starts_with('2') => Ok(()),
+        _ => Err(format!("The proxy refused the connection: {line}")),
+    }
+}
+
+/// Byte by byte: what comes after the head is the conversation's.
+fn read_head(stream: &mut impl Read) -> Result<String, String> {
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        let mut byte = [0];
+        stream.read_exact(&mut byte).map_err(|e| told(&e))?;
+        head.push(byte[0]);
+        if head.len() > 64 * 1024 {
+            return Err("The answer of the server is too long".into());
+        }
+    }
+    Ok(String::from_utf8_lossy(&head).into_owned())
 }
 
 /// Qt takes a server that chooses none of the protocols, which tungstenite's own handshake refuses.
@@ -413,17 +462,7 @@ fn shake(mut stream: Stream, url: &Url, protocols: &str) -> Result<(WebSocket<St
     let io = |e: io::Error| told(&e);
     stream.write_all(request.as_bytes()).map_err(io)?;
     stream.flush().map_err(io)?;
-    // Byte by byte: what comes after the head is the conversation's.
-    let mut head = Vec::new();
-    while !head.ends_with(b"\r\n\r\n") {
-        let mut byte = [0];
-        stream.read_exact(&mut byte).map_err(io)?;
-        head.push(byte[0]);
-        if head.len() > 64 * 1024 {
-            return Err("The answer of the server is too long".into());
-        }
-    }
-    let head = String::from_utf8_lossy(&head);
+    let head = read_head(&mut stream)?;
     let mut lines = head.lines();
     let mut first = lines.next().unwrap_or_default().splitn(3, ' ').skip(1);
     let (code, reason) = (first.next().unwrap_or_default(), first.next().unwrap_or_default());
@@ -760,4 +799,29 @@ fn without_a_thread_there_is_an_error() {
     assert!(!o.string(socket::ERROR).is_empty());
     s.set(server::LISTEN, true);
     assert!(!s.string(server::ERROR).is_empty());
+}
+
+#[test]
+fn a_proxy_carries_the_conversation_or_says_why_not() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let proxy = ureq::Proxy::new(&format!("http://me:word@{}", listener.local_addr().unwrap())).unwrap();
+    let serving = thread::spawn(move || {
+        let mut stream = listener.accept().unwrap().0;
+        let asked = read_head(&mut stream).unwrap();
+        stream.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n").unwrap();
+        tungstenite::accept(stream).unwrap().send(Message::text("through")).unwrap();
+        let mut stream = listener.accept().unwrap().0;
+        read_head(&mut stream).unwrap();
+        stream.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").unwrap();
+        asked
+    });
+    // Only the proxy knows where that is.
+    let url = Url::parse("ws://listed.invalid/talk").unwrap();
+    let (mut ws, _) = connect(&url, "", Some(&proxy)).unwrap();
+    assert_eq!(ws.read().unwrap(), Message::text("through"));
+    let refused = connect(&url, "", Some(&proxy)).err().unwrap();
+    assert!(refused.contains("403 Forbidden"), "{refused}");
+    let asked = serving.join().unwrap();
+    assert!(asked.starts_with("CONNECT listed.invalid:80 HTTP/1.1\r\n"), "{asked}");
+    assert!(asked.contains("Proxy-Authorization: Basic bWU6d29yZA==\r\n"), "{asked}");
 }

@@ -1,0 +1,893 @@
+//! What a worker is started as: the arguments of bubblewrap, which decide what of the host it sees.
+//!
+//! Ported from `src/sandbox/launcher.cpp` of the C++ dux-qt-runtime.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io::Read;
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
+
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::fs::{Access, StatVfsMountFlags, access, major, minor, statvfs};
+use rustix::process::{Pid, PidfdFlags, pidfd_open};
+
+use super::{LaunchRequest, MAX_TASKS, Mount, SYSTEM_DIRS, WORKER_ARGUMENT};
+use crate::program::{
+    HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, WORKER_PROGRAM, runtime,
+};
+use crate::spawn::{CONTROL, PROGRAM, WAYLAND};
+
+/// The worker's own runtime directory.
+const RUNTIME_DIR: &str = "/run/sandbox";
+/// What a worker can put in memory through files, in bytes.
+const TMP_SIZE: &str = "67108864";
+const RUNTIME_SIZE: &str = "16777216";
+const HOME_SIZE: &str = "33554432";
+const SHM_SIZE: &str = "16777216";
+/// How long a probe may take.
+const PROBE: Duration = Duration::from_secs(5);
+
+/// Of the shell's environment, what a worker gets. It starts from an empty one otherwise: no session bus, no compositor,
+/// no tokens, and not the variable that makes a process a helper of QtMultimedia instead of a worker.
+const VARIABLES: [&str; 39] = [
+    "PATH",
+    "LANG",
+    "LANGUAGE",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "LC_COLLATE",
+    "LC_MONETARY",
+    "LC_MESSAGES",
+    "LC_MEASUREMENT",
+    "TZ",
+    "NO_COLOR",
+    "LD_LIBRARY_PATH",
+    "QML_IMPORT_PATH",
+    "QML2_IMPORT_PATH",
+    "NIXPKGS_QT6_QML_IMPORT_PATH",
+    "QT_LOGGING_RULES",
+    "WAYLAND_DEBUG",
+    "QS_ICON_THEME",
+    "FONTCONFIG_FILE",
+    "FONTCONFIG_PATH",
+    "XCURSOR_PATH",
+    "XCURSOR_THEME",
+    "XCURSOR_SIZE",
+    "XKB_CONFIG_ROOT",
+    "QT_XKB_CONFIG_ROOT",
+    "XDG_DATA_DIRS",
+    "XDG_CONFIG_DIRS",
+    // Who and where the user is, by name: code reads these to tell desktops apart and to find its files. None of them is
+    // a way to reach anything.
+    "USER",
+    "LOGNAME",
+    "XDG_CURRENT_DESKTOP",
+    "XDG_SESSION_DESKTOP",
+    "XDG_SESSION_TYPE",
+    "DESKTOP_SESSION",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+];
+/// Name the driver of the GPU the shell draws on. Without the GPU that driver draws nothing.
+const DRIVERS: [&str; 3] = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES"];
+
+/// How to start one worker, and what it is to confine itself to.
+#[derive(Debug, Default)]
+pub(crate) struct Plan {
+    pub program: PathBuf,
+    pub arguments: Vec<OsString>,
+    /// What ended up mounted, for the worker's own second layer of confinement.
+    pub read_paths: Vec<PathBuf>,
+    pub write_paths: Vec<PathBuf>,
+    /// The writable ones that hold nothing of the host's.
+    pub fifo_paths: Vec<PathBuf>,
+}
+
+/// What of this machine a plan goes by.
+pub(crate) struct Host {
+    bubblewrap: PathBuf,
+    env: PathBuf,
+    runtime: PathBuf,
+}
+
+/// An error says why there can be no workers. Found out once.
+pub(super) fn host() -> &'static Result<Host, String> {
+    static HOST: LazyLock<Result<Host, String>> = LazyLock::new(|| {
+        if !crate::confine::SUPPORTED {
+            return Err("sandboxed workers are not implemented for this architecture".into());
+        }
+        let bubblewrap = find("bwrap").ok_or("bubblewrap (bwrap) is not installed")?;
+        let env = find("env").ok_or("env is not installed")?;
+        let runtime = runtime().ok_or("the runtime's own file can't be found")?;
+        probe(&bubblewrap)?;
+        Ok(Host { bubblewrap, env, runtime })
+    });
+    &HOST
+}
+
+/// `systemd-run`, if it can make a transient scope in the user's systemd, which is what can limit a sandbox as a whole.
+pub(super) fn scope() -> Option<&'static Path> {
+    static SCOPE: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
+        let program = find("systemd-run")?;
+        let mut command = Command::new(&program);
+        command.args(["--user", "--scope", "--quiet", "--collect", "-p", "MemoryMax=64M", "-p", "TasksMax=16"]);
+        let (status, _) = run(command.args(["--", "true"])).ok()??;
+        status.success().then_some(program)
+    });
+    SCOPE.as_deref()
+}
+
+/// Starts an empty sandbox once, which finds a kernel or policy that denies unprivileged user namespaces before a plugin
+/// is blamed for it. With every kind of option the real one uses, so a bubblewrap too old for any of them is found.
+fn probe(bubblewrap: &Path) -> Result<(), String> {
+    let mut command = Command::new(bubblewrap);
+    command.args(["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-net", "--ro-bind", "/", "/"]);
+    command.args(["--proc", "/proc", "--dev", "/dev", "--size", "65536", "--tmpfs", "/tmp", "--remount-ro", "/tmp"]);
+    match run(command.args(["--", "/proc/self/exe", "--version"])) {
+        Ok(Some((status, _))) if status.success() => Ok(()),
+        Ok(Some((_, output))) => Err(format!("bubblewrap cannot create a sandbox here: {}", output.trim())),
+        Ok(None) => Err("bubblewrap did not start a test sandbox in time".into()),
+        Err(error) => Err(format!("bubblewrap cannot be started: {error}")),
+    }
+}
+
+/// Runs a program that says little. `None` if it took too long.
+fn run(command: &mut Command) -> std::io::Result<Option<(ExitStatus, String)>> {
+    let (mut output, theirs) = std::io::pipe()?;
+    let mut child = command.stdin(Stdio::null()).stdout(theirs.try_clone()?).stderr(theirs).spawn()?;
+    let end = Instant::now() + PROBE;
+    let ended = pidfd_open(Pid::from_child(&child), PidfdFlags::empty()).and_then(|ended| {
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let left = Timespec { tv_sec: left.as_secs() as i64, tv_nsec: left.subsec_nanos().into() };
+            match poll(&mut [PollFd::new(&ended, PollFlags::IN)], Some(&left)) {
+                Err(rustix::io::Errno::INTR) => {}
+                result => return result.map(|count| count > 0),
+            }
+        }
+    });
+    if !matches!(ended, Ok(true)) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return ended.map(|_| None).map_err(Into::into);
+    }
+    let status = child.wait()?;
+    // Only what is there: something it left running could hold the pipe open.
+    rustix::io::ioctl_fionbio(&output, true)?;
+    let mut text = vec![0; 4096];
+    let count = output.read(&mut text).unwrap_or(0);
+    Ok(Some((status, String::from_utf8_lossy(&text[..count]).into_owned())))
+}
+
+fn find(program: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(program))
+        .find(|file| is_program(file))
+}
+
+fn is_program(file: &Path) -> bool {
+    file.is_file() && access(file, Access::EXEC_OK).is_ok()
+}
+
+/// Absolute, without detours, and text, as the worker is told of it in JSON.
+fn is_clean(path: &Path) -> bool {
+    path.is_absolute()
+        && path.to_str().is_some_and(|text| !text.contains('\0'))
+        && path.components().all(|part| matches!(part, Component::RootDir | Component::Normal(_)))
+        && path.components().collect::<PathBuf>().as_os_str() == path.as_os_str()
+}
+
+fn is_link(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|info| info.is_symlink())
+}
+
+/// Whether no part of `inner` below `parent`, which it is beneath, is a link. A worker that can write to `parent` could
+/// have put one there in an earlier run, and bubblewrap follows it.
+fn has_no_links(inner: &Path, parent: &Path) -> bool {
+    inner.ancestors().take_while(|path| *path != parent).all(|path| !is_link(path))
+}
+
+/// Whether it names a camera, one that is not plugged in included.
+fn is_camera(path: &Path) -> bool {
+    let number = path.to_str().and_then(|path| {
+        let name = path.strip_prefix("/dev/")?;
+        name.strip_prefix("video").or_else(|| name.strip_prefix("media"))
+    });
+    number.is_some_and(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
+        && path.symlink_metadata().map_or(true, |info| info.file_type().is_char_device())
+}
+
+/// Whether a link that a worker could have made is on the way to where a path leads. Links outside of what it can write
+/// are followed, and those they lead to are looked at as well.
+fn leads_through_link_in(writable: &[PathBuf], path: &Path) -> bool {
+    let parts = |path: &Path| path.components().map(|part| part.as_os_str().to_owned()).collect::<VecDeque<_>>();
+    let (mut rest, mut current, mut links) = (parts(path), PathBuf::from("/"), 0);
+    while let Some(part) = rest.pop_front() {
+        if part == ".." {
+            current.pop();
+            continue;
+        }
+        // The root of a path replaces what is there.
+        let next = current.join(part);
+        let Some(target) = Some(&next).filter(|next| is_link(next)).and_then(|next| fs::read_link(next).ok()) else {
+            current = next;
+            continue;
+        };
+        links += 1;
+        if links > 40 || writable.iter().any(|other| next != *other && next.starts_with(other)) {
+            return true;
+        }
+        let mut before = parts(&target);
+        before.append(&mut rest);
+        rest = before;
+    }
+    false
+}
+
+/// What a worker may replace with a link before the next launch.
+struct Writable {
+    paths: Vec<PathBuf>,
+    /// The folder that is the worker's home, and the path it has there.
+    home: Option<(PathBuf, PathBuf)>,
+}
+
+impl Writable {
+    /// Why `source` cannot be shown at `target`.
+    fn refusal(&self, source: &Path, target: &Path) -> Option<String> {
+        for path in self.paths.iter().filter(|path| source != *path && source.starts_with(path)) {
+            if !has_no_links(source, path) || !(source.is_file() || source.is_dir()) {
+                return Some(format!(
+                    "{} is inside {}, which the worker can write, and is a link or missing",
+                    source.display(),
+                    path.display()
+                ));
+            }
+        }
+        if leads_through_link_in(&self.paths, source) {
+            return Some(format!("{} leads through a link that the worker could have made", source.display()));
+        }
+        // Where it goes can be a link as well. A path inside a granted one was looked at above, as the two are the same
+        // there.
+        let (real, home) = self.home.as_ref()?;
+        let place = real.join(target.strip_prefix(home).ok().filter(|rest| !rest.as_os_str().is_empty())?);
+        (!has_no_links(&place, real))
+            .then(|| format!("the place for {} in the worker's home is a link: {}", target.display(), place.display()))
+    }
+}
+
+#[derive(Clone)]
+struct Shown {
+    path: PathBuf,
+    writable: bool,
+}
+
+#[derive(Default)]
+struct Mounts(Vec<Shown>);
+
+impl Mounts {
+    fn covers(&self, path: &Path) -> bool {
+        self.0.iter().any(|mount| path.starts_with(&mount.path))
+    }
+
+    /// Skips what an earlier read only mount already shows.
+    fn read(&mut self, path: impl Into<PathBuf>) {
+        let path = path.into();
+        let covered = |mount: &Shown| !mount.writable && path.starts_with(&mount.path);
+        if path.exists() && !self.0.iter().any(covered) {
+            self.0.push(Shown { path, writable: false });
+        }
+    }
+}
+
+/// The arguments, as they are put together.
+#[derive(Default)]
+struct Arguments(Vec<OsString>);
+
+impl Arguments {
+    fn add<const N: usize>(&mut self, arguments: [&dyn AsRef<OsStr>; N]) {
+        self.0.extend(arguments.map(|argument| argument.as_ref().to_owned()));
+    }
+
+    fn variable(&mut self, name: &str, value: impl AsRef<OsStr>) {
+        self.add([&"--setenv", &name, &value]);
+    }
+}
+
+/// The nodes NVIDIA's driver talks to for the GPU at a PCI address: its own, not another GPU's.
+fn nvidia_devices(address: &OsStr) -> Vec<PathBuf> {
+    let information = Path::new("/proc/driver/nvidia/gpus").join(address).join("information");
+    let information = fs::read_to_string(information).unwrap_or_default();
+    let minors = information.lines().filter_map(|line| line.strip_prefix("Device Minor:"));
+    let own = minors.map(|minor| PathBuf::from(format!("/dev/nvidia{}", minor.trim())));
+    let shared = ["/dev/nvidiactl", "/dev/nvidia-uvm", "/dev/nvidia-uvm-tools"].map(PathBuf::from);
+    shared.into_iter().chain(own).filter(|device| device.exists()).collect()
+}
+
+/// The GPU the shell draws with, and only what a driver needs to know it by: the render node, never the mode setting
+/// one, and that device's own corner of sysfs.
+fn show_gpu(node: &Path, arguments: &mut Arguments, read_paths: &mut Vec<PathBuf>) {
+    arguments.add([&"--dev-bind", &node, &node]);
+    let Ok(info) = node.metadata() else { return };
+    let link = PathBuf::from(format!("/sys/dev/char/{}:{}", major(info.rdev()), minor(info.rdev())));
+    let Ok(drm) = link.canonicalize() else { return };
+    let Ok(device) = drm.join("device").canonicalize() else { return };
+    if !device.starts_with("/sys/devices") {
+        return;
+    }
+    arguments.add([&"--ro-bind", &device, &device]);
+    arguments.add([&"--symlink", &drm, &link]);
+    read_paths.push(device.clone());
+
+    // NVIDIA's driver gives up on Wayland unless the device's mode setting node is there to stat. It does not open it,
+    // so what is there is not the node.
+    if !fs::read_link(device.join("driver")).is_ok_and(|driver| driver.ends_with("nvidia")) {
+        return;
+    }
+    for entry in fs::read_dir(device.join("drm")).into_iter().flatten().flatten() {
+        if entry.file_name().as_encoded_bytes().starts_with(b"card") {
+            arguments.add([&"--ro-bind", &"/dev/null", &Path::new("/dev/dri").join(entry.file_name())]);
+        }
+    }
+    for device in nvidia_devices(device.file_name().unwrap_or_default()) {
+        arguments.add([&"--dev-bind", &device, &device]);
+    }
+    // It asks the kernel module if it is loaded before it does anything.
+    let module = Path::new("/sys/module/nvidia");
+    if module.exists() {
+        arguments.add([&"--ro-bind", &module, &module]);
+        read_paths.push(module.into());
+    }
+}
+
+/// Where Vulkan looks for drivers, as its loader and rune's `icd_search_dirs` go about it.
+fn driver_dirs(home: &Path) -> Vec<PathBuf> {
+    let variable = |name| std::env::var_os(name).filter(|value| !value.is_empty());
+    let list = |name, otherwise: &str| {
+        std::env::split_paths(&variable(name).unwrap_or_else(|| otherwise.into())).collect::<Vec<_>>()
+    };
+    let one = |name, otherwise| variable(name).map_or_else(|| home.join(otherwise), PathBuf::from);
+    let mut dirs = vec![one("XDG_CONFIG_HOME", ".config")];
+    dirs.extend(list("XDG_CONFIG_DIRS", "/etc/xdg"));
+    dirs.push("/etc".into());
+    dirs.push(one("XDG_DATA_HOME", ".local/share"));
+    dirs.extend(list("XDG_DATA_DIRS", "/usr/local/share:/usr/share"));
+    dirs.push("/run/opengl-driver/share".into());
+    dirs.retain(|dir| is_clean(dir));
+    dirs.iter().map(|dir| dir.join("vulkan/icd.d")).collect()
+}
+
+/// The description of Mesa's driver that draws on the processor, for this architecture.
+fn software_driver(dirs: &[PathBuf]) -> Option<PathBuf> {
+    let own = if cfg!(target_arch = "powerpc64") { "ppc64le" } else { std::env::consts::ARCH };
+    dirs.iter().find_map(|dir| {
+        let entries = fs::read_dir(dir).ok()?.flatten().take(256).map(|entry| entry.path());
+        entries.into_iter().find(|path| {
+            let name = path.file_name().and_then(OsStr::to_str).unwrap_or_default();
+            // `lvp_icd.json`, or with the architecture in between.
+            name.strip_prefix("lvp_icd.")
+                .and_then(|rest| rest.strip_suffix("json"))
+                .is_some_and(|arch| arch.is_empty() || arch.strip_suffix('.') == Some(own))
+        })
+    })
+}
+
+/// The script that is shown in the place of each host program, one for all workers of the user. `None` if there is no
+/// place for one that can be executed.
+fn stand_in_script() -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    if !is_clean(&dir) {
+        return None;
+    }
+    let file = dir.join("dux-sandbox-program");
+    let text = format!("#!{HOST_PROGRAMS_RUN}\n");
+    if !file.symlink_metadata().is_ok_and(|info| info.is_file() && info.mode() & 0o777 == 0o500)
+        || fs::read(&file).ok()? != text.as_bytes()
+    {
+        let new = dir.join(format!("dux-sandbox-program.{}", std::process::id()));
+        let _ = fs::remove_file(&new);
+        let made = fs::write(&new, text)
+            .and_then(|()| fs::set_permissions(&new, fs::Permissions::from_mode(0o500)))
+            .and_then(|()| fs::rename(&new, &file));
+        if made.is_err() {
+            let _ = fs::remove_file(&new);
+            return None;
+        }
+    }
+    let flags = statvfs(&file).ok()?.f_flag;
+    (!flags.contains(StatVfsMountFlags::NOEXEC)).then_some(file)
+}
+
+/// What puts a stand-in for each host program into the sandbox: on its PATH, and in the place of the program itself
+/// where the sandbox has the host's file.
+fn stand_ins(programs: &[String], mounts: &Mounts) -> Vec<OsString> {
+    // The first arguments of each that are the shell's, none for all of the program.
+    let mut names = BTreeMap::<&str, Vec<&str>>::new();
+    let is_simple = |word: &str| {
+        !word.is_empty()
+            && !word.starts_with(['.', '+'])
+            && word.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_.+-".contains(&byte))
+    };
+    for program in programs {
+        let (name, argument) = match program.split_once(' ') {
+            Some((name, argument)) => (name, Some(argument)),
+            None => (program.as_str(), None),
+        };
+        if !is_simple(name) || argument.is_some_and(|argument| !is_simple(argument)) {
+            continue;
+        }
+        let known = names.get_mut(name);
+        if known.is_none() && find(name).is_none() {
+            continue;
+        }
+        match (known, argument) {
+            (_, None) => drop(names.insert(name, Vec::new())),
+            (None, Some(argument)) => drop(names.insert(name, vec![argument])),
+            (Some(known), Some(argument)) if !known.is_empty() => known.push(argument),
+            _ => {}
+        }
+    }
+    let mut arguments = Arguments::default();
+    if names.is_empty() {
+        return arguments.0;
+    }
+
+    arguments.add([&"--dir", &HOST_PROGRAMS_DIR, &"--symlink", &WORKER_PROGRAM, &HOST_PROGRAMS_RUN]);
+    let script = stand_in_script();
+    let mut replaced = Vec::new();
+    for (name, only) in names {
+        arguments.add([&"--symlink", &WORKER_PROGRAM, &format!("{HOST_PROGRAMS_DIR}/{name}")]);
+        for argument in &only {
+            arguments.add([&"--dir", &format!("{HOST_PROGRAMS_ONLY}/{name}/{argument}")]);
+        }
+        let Some(script) = script.as_ref().filter(|_| only.is_empty()) else { continue };
+        for dir in SYSTEM_DIRS {
+            // Bubblewrap mounts on no link. The file one leads to can have other names, which the stand-in tells apart.
+            let Ok(path) = Path::new(dir).join(name).canonicalize() else { continue };
+            let shown = (path.starts_with("/usr") || path.starts_with("/bin")) && mounts.covers(&path);
+            if !is_program(&path) || replaced.contains(&path) || !shown {
+                continue;
+            }
+            let own = format!("{HOST_PROGRAMS_OWN}{}", path.display());
+            arguments.add([&"--ro-bind", &path, &own, &"--ro-bind", &script, &path]);
+            replaced.push(path);
+        }
+    }
+    arguments.0
+}
+
+/// An error, with a reason, if the request cannot be confined. `gpu` is the render node the worker draws with, or `None`
+/// to draw on the processor.
+pub(crate) fn plan(request: &LaunchRequest, gpu: Option<&Path>) -> Result<Plan, String> {
+    plan_on(host().as_ref().map_err(Clone::clone)?, scope(), request, gpu)
+}
+
+fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Option<&Path>) -> Result<Plan, String> {
+    for Mount { source, target } in &request.mounts {
+        if !is_clean(source) || !is_clean(target) || target == "/" {
+            return Err(format!("not a clean absolute path: {} -> {}", source.display(), target.display()));
+        }
+        if !source.exists() {
+            return Err(format!("mount source does not exist: {}", source.display()));
+        }
+    }
+    // The entry may be something only the sandbox has at that path.
+    let mounted = request.mounts.iter().rev().find_map(|mount| {
+        let rest = request.entry.strip_prefix(&mount.target).ok()?;
+        Some(if rest.as_os_str().is_empty() { mount.source.clone() } else { mount.source.join(rest) })
+    });
+    let entry_on_host = mounted.as_ref().unwrap_or(&request.entry);
+    if !is_clean(&request.entry) || !entry_on_host.is_file() {
+        return Err(format!("entry is not an absolute path to a file: {}", request.entry.display()));
+    }
+    for path in request.read_paths.iter().chain(&request.write_paths) {
+        if !is_clean(path) {
+            return Err(format!("not a clean absolute path: {}", path.display()));
+        }
+    }
+    if let Some(path) = request.device_paths.iter().find(|path| !is_camera(path)) {
+        return Err(format!("not a camera device: {}", path.display()));
+    }
+    if let Some(home) = request.home.as_ref().filter(|home| !is_clean(home) || !home.is_dir()) {
+        return Err(format!("home is not an existing directory: {}", home.display()));
+    }
+    if let Some(path) = request.write_paths.iter().find(|path| *path == "/" || !path.is_dir()) {
+        return Err(format!("writable path is not an existing directory: {}", path.display()));
+    }
+
+    // A home of the worker's own at the real path, so that the paths the shell passes mean the same on both sides. Only
+    // fonts and icons are shown from the real one.
+    let home = std::env::home_dir().filter(|home| is_clean(home) && home != "/").unwrap_or_else(|| "/tmp/home".into());
+
+    // One that may write all of the user's home reaches whatever a link of its would lead to anyway.
+    let writes_home = request.write_paths.iter().any(|path| home.starts_with(path));
+    let mut host_writable = if writes_home { Vec::new() } else { request.write_paths.clone() };
+    host_writable.extend(request.home.clone());
+    for path in host_writable.clone() {
+        if let Ok(real) = path.canonicalize()
+            && !host_writable.contains(&real)
+        {
+            host_writable.push(real);
+        }
+    }
+    let writable_now = Writable { paths: host_writable, home: request.home.clone().map(|real| (real, home.clone())) };
+
+    let asked = request.mounts.iter().map(|mount| (&mount.source, &mount.target));
+    let asked = asked.chain(request.home.iter().map(|real| (real, &home)));
+    let same = request.read_paths.iter().chain(&request.write_paths).map(|path| (path, path));
+    if let Some(reason) = asked.chain(same).find_map(|(source, target)| writable_now.refusal(source, target)) {
+        return Err(reason);
+    }
+
+    // Bubblewrap mounts on no link. One in a directory that is shown leads to where it does on the host, so that is where
+    // its target goes.
+    let entry_dir = request.entry.parent().unwrap_or(Path::new("/"));
+    let placed = |paths: &[PathBuf]| -> Vec<PathBuf> {
+        let place = |path: &PathBuf| {
+            let inside = |others: &[PathBuf], place: &Path| others.iter().any(|o| o != path && place.starts_with(o));
+            let Some(real) = path.canonicalize().ok().filter(|real| real != path) else { return Some(path.clone()) };
+            // Writable with the directory it is in.
+            if inside(&request.write_paths, path) && inside(&request.write_paths, &real) {
+                return None;
+            }
+            let shown = inside(&request.read_paths, path) || (mounted.is_none() && path.starts_with(entry_dir));
+            Some(if shown && !inside(&request.write_paths, path) { real } else { path.clone() })
+        };
+        paths.iter().filter_map(place).collect()
+    };
+    let (read_paths, write_paths) = (placed(&request.read_paths), placed(&request.write_paths));
+
+    let mut plan = Plan::default();
+    let mut all = Arguments::default();
+    all.add([&"--unshare-user", &"--unshare-pid", &"--unshare-ipc", &"--unshare-uts", &"--unshare-cgroup-try"]);
+    all.add([&"--die-with-parent", &"--new-session", &"--hostname", &"sandbox", &"--chdir", &"/"]);
+    if !request.network {
+        all.add([&"--unshare-net"]);
+    }
+    if rustix::process::geteuid().is_root() {
+        all.add([&"--cap-drop", &"ALL"]);
+    }
+
+    // Files in a tmpfs are memory, so each has a size.
+    all.add([&"--proc", &"/proc", &"--dev", &"/dev", &"--size", &SHM_SIZE, &"--tmpfs", &"/dev/shm"]);
+    all.add([&"--size", &TMP_SIZE, &"--tmpfs", &"/tmp"]);
+    // Not under /tmp, which a host can share with it.
+    all.add([&"--size", &RUNTIME_SIZE, &"--tmpfs", &RUNTIME_DIR]);
+
+    let gpu = gpu.filter(|_| !request.software_renderer);
+    if let Some(node) = gpu {
+        show_gpu(node, &mut all, &mut plan.read_paths);
+    }
+    // The worker's Landlock rules already let it use whatever there is in its /dev.
+    for path in &request.device_paths {
+        all.add([&"--dev-bind-try", path, path]);
+    }
+
+    // The system the worker runs on is the host's, read only. Nothing of /home, /run, /var or the rest of /etc comes
+    // along.
+    let mut mounts = Mounts::default();
+    mounts.read("/usr");
+    for path in ["/bin", "/sbin", "/lib", "/lib64", "/lib32", "/libx32"] {
+        match fs::read_link(path) {
+            Ok(target) => all.add([&"--symlink", &target, &path]),
+            Err(_) => mounts.read(path),
+        }
+    }
+    for path in [
+        "/etc/fonts",
+        "/etc/ld.so.cache",
+        "/etc/ld.so.conf",
+        "/etc/ld.so.conf.d",
+        "/etc/alternatives",
+        "/etc/drirc",
+        "/etc/static",
+        "/nix/store",
+        "/gnu/store",
+        "/run/current-system",
+        "/run/opengl-driver",
+        "/var/cache/fontconfig",
+    ] {
+        mounts.read(path);
+    }
+    // The drivers themselves are in the system's directories, which are there already.
+    let drivers = driver_dirs(&home);
+    let software = if gpu.is_none() { software_driver(&drivers) } else { None };
+    if gpu.is_some() { drivers } else { software.iter().cloned().collect() }
+        .into_iter()
+        .for_each(|path| mounts.read(path));
+
+    // Certificates, for a worker that makes TLS connections of its own.
+    if request.network || !request.network_hosts.is_empty() {
+        for path in ["/etc/ssl", "/etc/pki", "/etc/ca-certificates", "/etc/crypto-policies"] {
+            mounts.read(path);
+        }
+    }
+    if request.network {
+        for name in ["resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf", "services", "protocols"] {
+            mounts.read(Path::new("/etc").join(name));
+        }
+    }
+    // The zone's name is read from where the link points.
+    match fs::read_link("/etc/localtime") {
+        Ok(target) => all.add([&"--symlink", &target, &"/etc/localtime"]),
+        Err(_) => mounts.read("/etc/localtime"),
+    }
+
+    let mut writable: Vec<PathBuf> = ["/tmp", "/dev/shm", RUNTIME_DIR].map(PathBuf::from).to_vec();
+    writable.push(home.clone());
+    match &request.home {
+        Some(real) => all.add([&"--bind", real, &home]),
+        None => all.add([&"--size", &HOME_SIZE, &"--tmpfs", &home]),
+    }
+    for path in [
+        ".fonts",
+        ".local/share/fonts",
+        ".config/fontconfig",
+        ".cache/fontconfig",
+        ".icons",
+        ".local/share/icons",
+        ".nix-profile",
+    ] {
+        mounts.read(home.join(path));
+    }
+    if let Some(path) = std::env::var_os("FONTCONFIG_FILE").map(PathBuf::from).filter(|p| is_clean(p) && p.is_file()) {
+        mounts.read(path);
+    }
+    mounts.read(&host.runtime);
+
+    // None of these was asked for, so one the worker may have replaced is left out. One in a path it can write is there
+    // already, and must not become executable.
+    mounts.0.retain(|mount| {
+        writable_now.refusal(&mount.path, &mount.path).is_none()
+            && !write_paths.iter().any(|path| mount.path.starts_with(path))
+    });
+
+    // Deeper paths later, so a grant inside another is not hidden by it.
+    let mut granted = Vec::new();
+    if mounted.is_none() && !mounts.covers(entry_dir) && writable_now.refusal(entry_dir, entry_dir).is_none() {
+        granted.push(Shown { path: entry_dir.into(), writable: false });
+    }
+    // A readable path that isn't there is left out.
+    granted.extend(read_paths.into_iter().filter(|p| p.exists()).map(|path| Shown { path, writable: false }));
+    granted.extend(write_paths.iter().cloned().map(|path| Shown { path, writable: true }));
+    granted.sort_by_key(|mount| mount.path.as_os_str().len());
+    mounts.0.extend(granted);
+
+    for mount in &mounts.0 {
+        all.add([&if mount.writable { "--bind" } else { "--ro-bind" }, &mount.path, &mount.path]);
+        if mount.writable { &mut writable } else { &mut plan.read_paths }.push(mount.path.clone());
+    }
+    for mount in &request.mounts {
+        // Bubblewrap can only make the place for it where the sandbox's own file system is, not inside something of the
+        // host's.
+        let target = &mount.target;
+        if mounts.0.iter().any(|other| target.starts_with(&other.path) || other.path.starts_with(target)) {
+            return Err(format!("mount target overlaps another path of the sandbox: {}", target.display()));
+        }
+        all.add([&"--ro-bind", &mount.source, target]);
+        plan.read_paths.push(target.clone());
+        // A file lands in a directory bubblewrap makes for it, which the worker has to be able to list: a module is found
+        // by what its directory holds. One the worker can write to can be listed already, and nothing in it may be run.
+        let dir = target.parent().filter(|dir| *dir != "/" && mount.source.is_file());
+        if let Some(dir) = dir
+            && !plan.read_paths.iter().any(|path| path == dir)
+            && !writable.iter().any(|path| dir.starts_with(path))
+        {
+            plan.read_paths.push(dir.into());
+        }
+    }
+
+    all.add([&"--perms", &"0755", &"--ro-bind-data", &PROGRAM.to_string(), &WORKER_PROGRAM]);
+    plan.read_paths.push(WORKER_PROGRAM.into());
+    let host_programs = if request.host_processes { stand_ins(&request.host_programs, &mounts) } else { Vec::new() };
+    let has_stand_ins = !host_programs.is_empty();
+    all.0.extend(host_programs);
+    if has_stand_ins {
+        plan.read_paths.push(HOST_PROGRAMS_DIR.into());
+    }
+    // What bubblewrap made the places of the mounts in is not the worker's to write, and so not for a program that the
+    // shell gives one of its files.
+    all.add([&"--remount-ro", &"/"]);
+
+    // A right to a directory reaches what is mounted beneath it.
+    let shared: Vec<_> = write_paths.iter().chain(request.home.as_ref().map(|_| &home)).collect();
+    let holds_shared = |path: &PathBuf| shared.iter().any(|other| other.starts_with(path));
+    plan.fifo_paths = writable.iter().filter(|path| !holds_shared(path)).cloned().collect();
+    plan.write_paths = writable;
+
+    all.add([&"--clearenv"]);
+    let own = |name: &&'static str| std::env::var_os(name).map(|value| (*name, value));
+    for (name, value) in VARIABLES.iter().filter_map(own) {
+        all.variable(name, value);
+    }
+    if has_stand_ins {
+        let path = std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into());
+        all.variable("PATH", [OsStr::new(HOST_PROGRAMS_DIR), &path].join(OsStr::new(":")));
+    }
+    all.variable("HOME", &home);
+    all.variable("XDG_RUNTIME_DIR", RUNTIME_DIR);
+    all.variable("QT_QPA_PLATFORM", if request.offscreen { "offscreen" } else { "wayland" });
+    all.variable("WAYLAND_SOCKET", WAYLAND.to_string());
+    all.variable("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
+    all.variable("QS_DISABLE_CRASH_HANDLER", "1");
+    // Mesa's layer that picks a GPU would connect to the display on its own, and there is one GPU at most.
+    all.variable("NODEVICE_SELECT", "1");
+    if gpu.is_some() {
+        for (name, value) in DRIVERS.iter().filter_map(own) {
+            all.variable(name, value);
+        }
+    } else {
+        // No other driver is loaded. Shaders run on one thread: a worker's windows are small, and a core for each is not
+        // worth the memory.
+        if let Some(file) = software {
+            all.variable("VK_DRIVER_FILES", &file);
+            all.variable("VK_ICD_FILENAMES", &file);
+        }
+        all.variable("LP_NUM_THREADS", "1");
+    }
+    all.add([&"--", &WORKER_PROGRAM, &host.runtime, &WORKER_ARGUMENT, &CONTROL.to_string(), &WAYLAND.to_string()]);
+
+    // Bubblewrap stays in the sandbox as process 1, and what it was started with can be read there from /proc.
+    // systemd-run needs the real environment, so it is dropped in between.
+    let mut before = Arguments::default();
+    plan.program = host.env.clone();
+    if let Some(scope) = scope {
+        // systemd-run puts itself in the scope and then becomes the command, so the process tree, the inherited sockets
+        // and dying with the shell stay as they are without it.
+        before.add([&"--user", &"--scope", &"--quiet", &"--collect", &"-p", &format!("TasksMax={MAX_TASKS}")]);
+        if request.memory_limit > 0 {
+            before.add([&"-p", &format!("MemoryMax={}M", request.memory_limit), &"-p", &"MemorySwapMax=0"]);
+            // Over the limit the whole sandbox goes, not whichever process the kernel picks.
+            before.add([&"-p", &"OOMPolicy=kill"]);
+        }
+        before.add([&"--", &host.env]);
+        plan.program = scope.into();
+    }
+    before.add([&"-i", &host.bubblewrap]);
+    plan.arguments = before.0;
+    plan.arguments.append(&mut all.0);
+    Ok(plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    struct Setting {
+        base: PathBuf,
+        outer: PathBuf,
+        inner: PathBuf,
+    }
+
+    impl Setting {
+        fn new(name: &str) -> Self {
+            let base = std::env::temp_dir().canonicalize().unwrap();
+            let base = base.join(format!("dux-launcher-{name}-{}", std::process::id()));
+            let outer = base.join("outer");
+            let inner = outer.join("a/inner");
+            for dir in [&inner, &base.join("other/inner"), &base.join("plugin")] {
+                fs::create_dir_all(dir).unwrap();
+            }
+            fs::write(base.join("plugin/shell.qml"), "").unwrap();
+            fs::write(outer.join("a/shell.qml"), "").unwrap();
+            Self { base, outer, inner }
+        }
+
+        fn plan(&self, change: impl FnOnce(&mut LaunchRequest)) -> Result<Plan, String> {
+            let mut request = LaunchRequest { entry: self.base.join("plugin/shell.qml"), ..LaunchRequest::default() };
+            change(&mut request);
+            let host = Host {
+                bubblewrap: "/usr/bin/bwrap".into(),
+                env: "/usr/bin/env".into(),
+                runtime: std::env::current_exe().unwrap(),
+            };
+            plan_on(&host, None, &request, None)
+        }
+    }
+
+    impl Drop for Setting {
+        fn drop(&mut self) {
+            _ = fs::remove_dir_all(&self.base);
+        }
+    }
+
+    fn place(plan: &Plan, arguments: [&OsStr; 3]) -> Option<usize> {
+        plan.arguments.windows(3).position(|some| some == arguments)
+    }
+
+    /// Bubblewrap follows links, and a worker can put one in any path it can write, for its next start.
+    #[test]
+    fn a_link_a_worker_made_shows_it_nothing_else() {
+        let setting = Setting::new("links");
+        let Setting { base, outer, inner } = &setting;
+        let ways: [&dyn Fn(&mut LaunchRequest); 5] = [
+            &|request| (request.write_paths, request.read_paths) = (vec![outer.clone()], vec![inner.clone()]),
+            &|request| request.write_paths = vec![inner.clone(), outer.clone()],
+            &|request| {
+                request.write_paths = vec![outer.clone()];
+                request.mounts = vec![Mount { source: inner.clone(), target: "/shown".into() }];
+            },
+            &|request| (request.home, request.read_paths) = (Some(outer.clone()), vec![inner.clone()]),
+            &|request| (request.write_paths, request.home) = (vec![outer.clone()], Some(inner.clone())),
+        ];
+        let allowed = || ways.map(|way| setting.plan(way).is_ok());
+        assert_eq!(allowed(), [true; 5]);
+
+        // The user's own links are fine.
+        symlink(outer, base.join("alias")).unwrap();
+        let alias = setting.plan(|request| {
+            request.write_paths = vec![base.join("alias")];
+            request.read_paths = vec![base.join("alias/a/inner")];
+        });
+        assert!(alias.is_ok(), "{alias:?}");
+
+        // The last part is a link, then one in the middle, then the path is missing.
+        fs::rename(inner, outer.join("a/moved")).unwrap();
+        symlink(base.join("other/inner"), inner).unwrap();
+        assert_eq!(allowed(), [false; 5]);
+        fs::rename(outer.join("a"), outer.join("b")).unwrap();
+        symlink(base.join("other"), outer.join("a")).unwrap();
+        assert_eq!(allowed(), [false; 5]);
+        fs::remove_file(outer.join("a")).unwrap();
+        assert!(setting.plan(ways[0]).is_err());
+
+        // A home that is kept can hold a link where a path of the user's home goes.
+        let project = std::env::home_dir().unwrap().join("project");
+        let kept = Writable { paths: Vec::new(), home: Some((base.join("other"), std::env::home_dir().unwrap())) };
+        assert!(kept.refusal(Path::new("/usr"), &project).is_none());
+        symlink("/nowhere", base.join("other/project")).unwrap();
+        assert!(kept.refusal(Path::new("/usr"), &project).is_some());
+    }
+
+    #[test]
+    fn the_code_of_a_plugin_stays_read_only_in_a_folder_it_can_write() {
+        let setting = Setting::new("nested");
+        let Setting { outer, .. } = &setting;
+        let plan = setting.plan(|request| {
+            request.entry = outer.join("a/shell.qml");
+            request.write_paths = vec![outer.clone()];
+        });
+        let plan = plan.unwrap();
+        let writes = place(&plan, ["--bind".as_ref(), outer.as_ref(), outer.as_ref()]);
+        let code = outer.join("a");
+        let reads = place(&plan, ["--ro-bind".as_ref(), code.as_ref(), code.as_ref()]);
+        assert!(writes.is_some() && reads > writes, "{writes:?} {reads:?}");
+        // What is made in it is there for the host as well, which a named pipe could hold up.
+        assert!(plan.fifo_paths.iter().any(|path| path == Path::new("/dev/shm")));
+        assert!(!plan.fifo_paths.contains(outer));
+    }
+
+    #[test]
+    fn only_cameras_are_given_as_devices() {
+        let setting = Setting::new("devices");
+        let allowed = |path: &str| setting.plan(|request| request.device_paths = vec![path.into()]).is_ok();
+        assert!(allowed("/dev/video987") && allowed("/dev/media987"));
+        for path in ["/dev/sda", "/dev/video", "/dev/video0/../sda", "/dev/video1x", "/tmp/video0", "/dev/dri/card0"] {
+            assert!(!allowed(path), "{path}");
+        }
+    }
+
+    /// The environment holds tokens and the session's sockets. The one of bubblewrap can be read from the sandbox.
+    #[test]
+    fn nothing_starts_with_the_environment_of_the_shell() {
+        let setting = Setting::new("variables");
+        let plan = setting.plan(|_| {}).unwrap();
+        assert_eq!(plan.arguments[..2], [OsString::from("-i"), "/usr/bin/bwrap".into()]);
+        let first = |wanted: &str| plan.arguments.iter().position(|argument| argument == wanted);
+        assert!(first("--clearenv").is_some() && first("--clearenv") < first("--setenv"));
+        // This would make it a helper of QtMultimedia, which runs before anything is confined.
+        assert!(!VARIABLES.iter().any(|name| name.contains("GSTREAMER")));
+    }
+}

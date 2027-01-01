@@ -414,7 +414,7 @@ impl Generation {
             shell_dir: Path::new(config_path).parent().map(text).unwrap_or_default(),
             paths: Some(setup.clone()),
             working_directory: text(&setup.cwd),
-            watch_files: true,
+            watch_files: !crate::sandboxed::is_worker(),
             platform: Some(setup.platform.clone()),
             icons: Some(setup.icons.clone()),
             desktop: Some(setup.desktop.clone()),

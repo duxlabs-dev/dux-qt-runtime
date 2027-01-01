@@ -54,9 +54,9 @@ pub(crate) trait Linux: dux_scene::Platform {
         self.services().portal.get_or_init(|| Portal::new(&Env::current(), self.logger(), self.waker()))
     }
 
-    /// Unknown until the portal answers. The first call starts the watch.
+    /// Unknown until the portal answers. The first call starts the watch, except in a process that is to stay small.
     fn dark(&self) -> Option<bool> {
-        if !self.services().watched.replace(true) {
+        if !crate::small::is_small() && !self.services().watched.replace(true) {
             self.portal().watch_dark();
         }
         self.services().dark.get()

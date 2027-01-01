@@ -896,6 +896,7 @@ dependencies = [
  "dux-qt-labs",
  "dux-quick",
  "dux-rune",
+ "dux-sandbox",
  "dux-scene",
  "dux-services",
  "dux-shell",

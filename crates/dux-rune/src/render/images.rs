@@ -1,5 +1,8 @@
 //! Textures: decoded pixels, and display lists drawn ahead of the frame.
 
+#[cfg(target_os = "linux")]
+mod clients;
+
 use std::collections::{BTreeSet, HashMap};
 use std::rc::{Rc, Weak};
 
@@ -10,6 +13,9 @@ use rune_media_surface::{
     NativeSurface,
     native_surface::{ImportedSurface, SurfaceImporter},
 };
+
+#[cfg(target_os = "linux")]
+pub(crate) use clients::{ClientNews, ClientPicture, ClientPixels, Like};
 
 use super::damage::{Held, Marks, Region, mix};
 use super::planes::Planes;
@@ -177,9 +183,11 @@ pub(crate) struct Images {
     whole: HashMap<u64, Whole>,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     shared: HashMap<u64, Shared>,
-    /// While anything is shared.
+    /// While anything is shared, and then until the GPU is done with it: without this nobody would hear of that.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     importer: Option<SurfaceImporter>,
+    #[cfg(target_os = "linux")]
+    clients: clients::Clients,
     /// The external textures the paint asked for, there or not.
     pub external_used: BTreeSet<u64>,
     pyramids: Vec<Pyramid>,
@@ -210,6 +218,8 @@ impl Images {
             shared: HashMap::new(),
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             importer: None,
+            #[cfg(target_os = "linux")]
+            clients: Default::default(),
             external_used: BTreeSet::new(),
             pyramids: Vec::new(),
             scratch: Vec::new(),
@@ -225,7 +235,8 @@ impl Images {
     }
 
     /// Once a paint: frees what nothing refers to.
-    pub fn tick(&mut self, scale: f64) {
+    pub fn tick(&mut self, g: &Gpu, scale: f64) {
+        self.retire_importer(g);
         self.clock += 1;
         self.scale = scale;
         let clock = self.clock;
@@ -246,7 +257,8 @@ impl Images {
     }
 
     /// Keeps only what the last paint used. Another window may have to upload its own again.
-    pub fn rest(&mut self) {
+    pub fn rest(&mut self, g: &Gpu) {
+        self.retire_importer(g);
         let clock = self.clock;
         for (of, i) in self.pixels.values_mut().filter(|(_, i)| !i.only) {
             i.only = of.let_go();
@@ -336,12 +348,20 @@ impl Images {
             }
             TextureSource::External(id) => {
                 let first = self.external_used.insert(*id);
+                #[cfg(target_os = "linux")]
+                if first {
+                    self.take_client(g, *id);
+                }
                 #[cfg(any(target_os = "linux", target_os = "macos"))]
                 if first {
                     self.import(g, *id)?;
                 }
                 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
                 let _ = first;
+                #[cfg(target_os = "linux")]
+                if self.clients.knows(*id) && !self.external.contains_key(id) {
+                    return Ok(None);
+                }
                 Some(self.external.get_mut(id).ok_or_else(|| format!("no external texture {id}"))?)
             }
         };
@@ -450,19 +470,41 @@ impl Images {
         g.queue.submit([encoder.finish()]);
     }
 
+    /// Lets go of what an external texture draws. Shared memory goes back once the GPU is done with it.
+    fn forget_external(&mut self, id: u64) {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if self.shared.remove(&id).is_some() {
+            self.whole.remove(&id);
+            // It has the last frame as well, and more that no paint was submitted with. What others show is known to it
+            // again with the next paint.
+            if let Some(importer) = &mut self.importer {
+                importer.clear();
+            }
+        }
+        self.external.remove(&id);
+    }
+
+    fn retire_importer(&mut self, g: &Gpu) {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if self.importer.is_some()
+            && self.shared.is_empty()
+            && g.device.poll(gpu::PollType::Poll).is_ok_and(|p| p == gpu::PollStatus::QueueEmpty)
+        {
+            self.importer = None;
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let _ = g;
+    }
+
     /// Sets or removes what [`TextureSource::External`] draws.
     pub fn set_external(&mut self, g: &Gpu, id: u64, frame: Option<ExternalFrame>) -> Result<(), String> {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        if self.shared.remove(&id).is_some() {
-            self.external.remove(&id);
-            self.whole.remove(&id);
-            if self.shared.is_empty() {
-                self.importer = None;
-            }
+        if self.shared.contains_key(&id) {
+            self.forget_external(id);
         }
         let image = match frame {
             None => {
-                self.external.remove(&id);
+                self.forget_external(id);
                 return Ok(());
             }
             #[cfg(any(target_os = "linux", target_os = "macos"))]

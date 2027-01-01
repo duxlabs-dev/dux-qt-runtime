@@ -155,6 +155,17 @@ impl Exporter {
         may_be(self.nodes, device)
     }
 
+    /// What it can draw from, with one plane.
+    pub fn formats(&self) -> &[(u32, u64)] {
+        &self.formats
+    }
+
+    /// The number of its file that needs no rights to the screen.
+    pub fn render_node(&self) -> Option<(u32, u32)> {
+        let (major, minor) = self.nodes?.render?;
+        Some((major.try_into().ok()?, minor.try_into().ok()?))
+    }
+
     /// The best format of `offered` that we can draw from, with the layouts both sides know.
     pub fn choose(&self, offered: &[(u32, u64)]) -> Option<(u32, Vec<u64>)> {
         FORMATS.iter().find_map(|(format, _)| {

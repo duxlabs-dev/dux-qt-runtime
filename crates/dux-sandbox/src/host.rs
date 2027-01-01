@@ -3,6 +3,10 @@
 //! [`Worker`] is what the user interface has of one. It sends [`Order`]s and takes [`Event`]s, and neither waits. What
 //! they stand for is done on one thread for all workers, which starts with the first and ends when nothing of any is left.
 
+mod hub;
+mod outbox;
+mod session;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,6 +14,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use self::hub::Link;
 use crate::launch::LaunchRequest;
 use crate::window::{Gpu, Keyboard, Screen, WindowEvent, WindowOrder};
 
@@ -95,7 +100,7 @@ pub enum Order {
 #[derive(Clone, Debug)]
 pub struct SpawnOptions {
     pub command: Vec<String>,
-    /// `None` takes a variable away.
+    /// `None` takes a variable away, or with `clear_environment` keeps the shell's.
     pub environment: BTreeMap<String, Option<String>>,
     pub clear_environment: bool,
     /// `/` when there is none.
@@ -214,7 +219,7 @@ pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
 /// One worker. Dropping it ends it at once: nothing more is told of it, and the host cleans up after it.
 pub struct Worker {
-    _start: (),
+    link: Arc<Link>,
 }
 
 /// What there was to take, and whether there is more, for which the wake comes again.
@@ -226,14 +231,23 @@ pub struct Taken {
 
 impl Worker {
     /// An error if it can't be confined as asked. What goes wrong later comes as [`Event::Ended`].
-    pub fn start(_start: Start, _wake: Wake) -> Result<Self, String> {
-        Err("sandboxed workers are not available".into())
+    pub fn start(start: Start, wake: Wake) -> Result<Self, String> {
+        let parts = session::Parts::of(start)?;
+        Ok(Self { link: hub::add(parts, wake)? })
     }
 
-    pub fn order(&self, _order: Order) {}
+    pub fn order(&self, order: Order) {
+        self.link.order(order);
+    }
 
     /// Some of what it did, in order. A few at a time, so that a busy worker doesn't hold up the user interface.
     pub fn take(&self) -> Taken {
-        Taken::default()
+        self.link.take()
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.link.let_go();
     }
 }

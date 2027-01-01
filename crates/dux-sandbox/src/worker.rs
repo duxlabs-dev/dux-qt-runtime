@@ -1,11 +1,18 @@
 //! The worker's side: how it confines itself, and what its QML has of the shell.
+//!
+//! Ported from `src/sandbox/worker.cpp` of the C++ dux-qt-runtime.
+
+mod near;
+mod prepare;
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{OnceLock, PoisonError};
+use std::time::Duration;
 
 use serde_json::{Map, Value};
 
+pub use self::prepare::prepare;
 use crate::channel::Stream;
 use crate::host::RemoteTarget;
 use crate::process::{Finished, Streams};
@@ -126,6 +133,7 @@ pub struct Config {
 /// The connection to the shell, for as long as the process runs. Any thread may use it.
 pub struct Connection {
     config: Config,
+    far: near::Far,
 }
 
 static CONNECTION: OnceLock<Connection> = OnceLock::new();
@@ -135,6 +143,9 @@ pub fn connection() -> Option<&'static Connection> {
     CONNECTION.get()
 }
 
+/// How long the worker, which is about to end, waits for its last words to be taken.
+const LAST_WORDS: Duration = Duration::from_secs(1);
+
 impl Connection {
     pub fn config(&self) -> &Config {
         &self.config
@@ -142,28 +153,31 @@ impl Connection {
 
     /// The latest the shell set, also if a [`Notice::Context`] of it is still to be taken or was taken by another engine.
     pub fn context(&self) -> Map<String, Value> {
-        Map::new()
+        self.far.context.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Calls `wake` on any thread when there is something to take, not again until it was taken. Replaces the one before,
     /// and is called for what is there already.
-    pub fn on_notice(&self, _wake: crate::host::Wake) {}
+    pub fn on_notice(&self, wake: crate::host::Wake) {
+        self.far.on_notice(wake);
+    }
 
     /// What came since the last time, in order.
     pub fn take(&self) -> Vec<Notice> {
-        Vec::new()
+        self.far.take()
     }
 
-    pub fn send(&self, _request: Request) {}
+    /// With [`Request::Failed`] it returns once the shell has it, as the process ends after that.
+    pub fn send(&self, request: Request) {
+        let last = matches!(request, Request::Failed(_));
+        self.far.send(request);
+        if last {
+            self.far.wait_until_sent(LAST_WORDS);
+        }
+    }
 
     /// Whether the shell is asked to run this command, and not the sandbox.
     pub fn relays(&self, command: &[String]) -> bool {
         self.config.host_processes && crate::launch::is_host_program(&self.config.host_programs, command)
     }
-}
-
-/// Confines this process for good, as `dqr_main` was called for a worker, and connects it. With an exit code if that
-/// failed: nothing else may run then. To be called before anything starts a thread or reads a file.
-pub fn prepare(_arguments: &[std::ffi::OsString]) -> Result<&'static Connection, i32> {
-    Err(70)
 }

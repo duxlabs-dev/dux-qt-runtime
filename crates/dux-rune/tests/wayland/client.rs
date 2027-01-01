@@ -17,6 +17,8 @@ pub struct View {
     /// Whether it had become active when the last press came.
     pub pressed_active: Cell<Option<bool>>,
     pub on_press: RefCell<Option<Box<dyn FnOnce(&dyn Window)>>>,
+    /// Runs while each key is handled.
+    pub on_key: RefCell<Option<Box<dyn Fn()>>>,
     pub frames: Cell<u32>,
     pub input_only: Cell<bool>,
     pub transparent: Cell<bool>,
@@ -103,6 +105,11 @@ impl WindowHandler for View {
             && let Some(press) = self.on_press.take()
         {
             press(&*self.window());
+        }
+        if matches!(event, InputEvent::Key(_))
+            && let Some(key) = &*self.on_key.borrow()
+        {
+            key();
         }
         self.inputs.borrow_mut().push(event);
         true

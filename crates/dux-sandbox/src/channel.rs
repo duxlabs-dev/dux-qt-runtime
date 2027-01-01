@@ -123,7 +123,9 @@ impl Channel {
     }
 
     fn interest(&mut self) -> io::Result<()> {
-        let interest = Interest { read: self.reads, write: !self.queue.is_empty(), end: true };
+        // While it is held it can't be looked at, and its end would be told again and again.
+        let write = !self.queue.is_empty();
+        let interest = Interest { read: self.reads, write, end: self.reads || write };
         self.file.wait_for(interest)
     }
 
