@@ -276,9 +276,16 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
   the window's own content.
 - `Array.prototype.push.call(item.children, other)` adds the item here. Qt throws a `TypeError`.
 - `pop()` on the `children` of a `Flickable` or the `data` of an `ApplicationWindow` takes out its content item, as in Qt.
-- What a script takes out of the `contentData` of a finished `Container` (`SwipeView`, `TabBar`) is gone from it, and an
-  array that is assigned replaces what was there. In Qt the items stay visible and counted. Those of a `ScrollView` stay
+- `pop()` and `length` on the `contentData` of a finished `Container` (`SwipeView`, `TabBar`) take its items out, and it
+  lists them. In Qt the items stay, and it lists only what is no item, like a `Timer`. Those of a `ScrollView` stay
   visible in both, but its `contentData` lists what was put in, where Qt's is always empty.
+- `insertItem` at or before the current item of a `Container` keeps that one current, as rows of a `Repeater` do. In Qt
+  `currentIndex` stays and is another item's, without a signal. Qt's `currentIndex` is that of the last item, not 0, at
+  the start of a `TabBar` with a `Repeater` and an item after it.
+- Rows of a `Repeater` that are added or moved after `moveItem` keep to their own rows. In Qt all items go back to the
+  order that they were declared in.
+- A `Repeater` that a script puts into a finished `Container` makes nothing that counts, and a `SwipeView` keeps a
+  `contentWidth` of its own. In Qt it does and it doesn't.
 - A `Container` doesn't count what a `Repeater` inside its own `contentItem` makes, and a `ListView` as its `contentItem`
   doesn't show the `contentModel`. In Qt it does both.
 - A script-made item that only its parent shows ends with a script-made parent once no script has that. A JavaScript value

@@ -570,6 +570,11 @@ struct View {
     followed: RefCell<HashSet<u64>>,
 }
 
+/// Whether what was declared in it is in its place, for a ScrollView.
+pub(crate) fn is_ready(o: &Obj) -> bool {
+    o.state::<View>().is_none_or(|view| view.ready.get())
+}
+
 pub(crate) fn viewport_content(f: &Obj) -> Option<Obj> {
     f.get_named("contentItem")?.as_object()
 }
@@ -722,6 +727,7 @@ impl Native for View {
         }
         self.scrolled.replace(f.downgrade());
         self.ready.set(true);
+        crate::control::settle_children(o);
         self.scroll(o, &f);
         if !self.made.borrow().is(&f) || viewport_content(&f).is_some_and(|c| !item::children(&c).is_empty()) {
             effective_bars(o)

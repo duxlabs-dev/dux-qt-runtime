@@ -37,6 +37,21 @@ pub fn items(r: &Obj) -> Vec<Obj> {
     r.state::<State>().map_or_else(Vec::new, |s| s.items.borrow().iter().flatten().cloned().collect())
 }
 
+/// The items before and after a row.
+pub fn beside(r: &Obj, at: usize) -> (Option<Obj>, Option<Obj>) {
+    let Some(s) = r.state::<State>() else { return (None, None) };
+    let all = s.items.borrow();
+    let before = all.iter().take(at).rev().flatten().next().cloned();
+    (before, all.iter().skip(at + 1).flatten().next().cloned())
+}
+
+/// Calls `f` when its rows have another order. There is one such listener.
+pub fn on_moved(r: &Obj, f: impl Fn(&Obj) + 'static) {
+    if let Some(s) = r.state::<State>() {
+        s.moved.replace(Some(Rc::new(f)));
+    }
+}
+
 /// Whether it shows this one.
 pub fn shows(r: &Obj, item: &Obj) -> bool {
     r.state::<State>().is_some_and(|s| s.items.borrow().iter().rev().flatten().any(|i| i == item))
@@ -49,6 +64,7 @@ struct State {
     /// By row. Empty where one is still being made, or is no item.
     items: RefCell<Vec<Option<Obj>>>,
     refused: Cell<bool>,
+    moved: RefCell<Option<Rc<dyn Fn(&Obj)>>>,
 }
 
 impl State {
@@ -68,6 +84,7 @@ impl State {
             access: Shared::new(repeater::ACCESS),
             items: RefCell::default(),
             refused: Cell::new(false),
+            moved: RefCell::default(),
         }
     }
 
@@ -221,7 +238,13 @@ impl State {
                     }
                     self.fill(o, at, count);
                 }
-                Change::Move { from, to, count } => self.move_items(from, to, count),
+                Change::Move { from, to, count } => {
+                    self.move_items(from, to, count);
+                    let moved = self.moved.borrow().clone();
+                    if let Some(f) = moved {
+                        f(o)
+                    }
+                }
             }
         }
         if self.items.borrow().len() != before {

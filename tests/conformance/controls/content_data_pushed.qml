@@ -28,6 +28,26 @@ Item {
     Component { id: tab; TabButton { text: "tab" } }
     Container { id: emptied; contentItem: Item { } }
     Container { id: filled; contentItem: Item { } }
+    // Its handler takes the only item or adds it back. Changes inside a handler are heard of at once.
+    Item { id: page0 }
+    Container {
+        id: flipped
+        contentItem: Item { }
+        property bool changing: false
+        property int calls: 0
+        onCountChanged: {
+            if (changing || calls++ > 50) return
+            changing = true
+            if (count) takeItem(0); else addItem(page0)
+            changing = false
+        }
+    }
+    Container { id: same; contentItem: Item { } Item { id: stays; objectName: "stays"; property int told; onParentChanged: { told++; if (!parent) same.addItem(stays) } } }
+    // Read before what they declare is there.
+    Pane { id: paneEarly; property int n: contentChildren.length; Item { } Popup { } Item { } }
+    ScrollView { id: viewEarly; property int n: contentChildren.length; Item { } }
+    ScrollView { id: viewOwn; property int n: contentChildren.length; Flickable { Item { } Item { } } }
+    SwipeView { id: swipeEarly; property int n: contentChildren.length; Item { } Item { } }
     Item { id: spare }
     Control { id: listed; property int a; property int b; property bool c; property list<Item> own }
 
@@ -89,6 +109,25 @@ Item {
         filled.contentChildrenChanged.connect(() => { if (filled.count < 3) filled.addItem(make(filled.count + 1)) })
         filled.addItem(make("1"))
         console.log(names(emptied.contentChildren), emptied.count, names(filled.contentChildren), filled.count)
+        flipped.addItem(page0)
+        console.log(flipped.count, flipped.contentChildren.length, flipped.calls)
+        // Assigned contentData only adds.
+        stays.told = 0
+        same.contentData = [stays]
+        console.log(names(same.contentChildren), stays.told)
+        same.contentData = [make("1"), stays]
+        console.log(names(same.contentChildren), stays.told)
+        const early = [paneEarly, viewEarly, viewOwn, swipeEarly]
+        console.log(early.map(c => c.n))
+        make("new").parent = paneEarly.contentItem
+        make("new").parent = viewEarly.contentItem.contentItem
+        console.log(early.map(c => c.n))
+        // Without its items, which are there still but nowhere.
+        for (const c of [swipeEarly, paneEarly]) {
+            const was = c.contentChildren[0]
+            c.contentChildren = []
+            console.log(c.n, was.parent)
+        }
         // Another content item, and the first one again.
         let heard = 0
         pane.contentChildrenChanged.connect(() => heard++)

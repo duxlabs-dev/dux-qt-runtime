@@ -10,7 +10,7 @@ use dux_quick::item::{self, item as i};
 use dux_scene::Rect;
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     rc::Rc,
 };
 pub fn register(e: &Engine) {
@@ -231,23 +231,42 @@ pub(crate) fn follow_repeaters(o: &Obj) {
         let owner = o.downgrade();
         r.on(repeater::ADDED, move |r, args| {
             let (Some(o), Some(child)) = (owner.upgrade(), args.get(1).and_then(Value::as_object)) else { return };
-            if let Some(container) = o.state::<Container>() {
+            let container = o.state::<Container>();
+            if let Some(container) = &container {
                 container.hold(&o, &child)
             }
+            let (before, after) = repeaters::beside(r, number(args, 0) as usize);
             if let Value::List(data) = o.get(pane::DATA) {
-                let index = number(args, 0) as usize;
                 data.edit(|v| {
-                    let at = v
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, m)| m.parent().as_ref() == Some(r))
-                        .nth(index)
-                        .map_or(v.len(), |(i, _)| i);
+                    let place = |m: &Option<Obj>| m.as_ref().and_then(|m| v.iter().rposition(|x| x == m));
+                    let at = match place(&after) {
+                        Some(at) if before.is_none() || container.is_none() => at,
+                        // A Menu puts new rows last, as in Qt.
+                        _ if container.is_none() => v.len(),
+                        _ => place(&before).map(|at| at + 1).or_else(|| place(&Some(r.clone()))).unwrap_or(v.len()),
+                    };
                     v.insert(at, child);
                 });
                 o.list_changed(pane::DATA);
             }
         });
+        if o.state::<Container>().is_some() {
+            let owner = o.downgrade();
+            repeaters::on_moved(&r, move |r| {
+                let Some(o) = owner.upgrade() else { return };
+                let Value::List(data) = o.get(pane::DATA) else { return };
+                let rows = repeaters::items(r);
+                let ids: HashSet<u64> = rows.iter().map(Obj::id).collect();
+                data.edit(|v| {
+                    let places: Vec<_> = (0..v.len()).filter(|at| ids.contains(&v[*at].id())).collect();
+                    // All are there, unless a script took some out.
+                    if places.len() == rows.len() {
+                        places.into_iter().zip(rows).for_each(|(at, m)| v[at] = m)
+                    }
+                });
+                o.list_changed(pane::DATA)
+            });
+        }
         let owner = o.downgrade();
         r.on(repeater::REMOVED, move |_, args| {
             let (Some(o), Some(child)) = (owner.upgrade(), args.get(1).and_then(Value::as_object)) else { return };
@@ -263,8 +282,20 @@ pub(crate) fn follow_repeaters(o: &Obj) {
 }
 fn with_items<R>(o: &Obj, f: impl FnOnce(&mut dyn Iterator<Item = &Obj>) -> R) -> Option<R> {
     let Value::List(l) = o.get(pane::DATA) else { return None };
-    let is_one = |m: &&Obj| item::is_item(m) && !m.is_class(&dux_quick::repeater::REPEATER);
-    Some(l.edit(|v| f(&mut v.iter().filter(is_one))))
+    Some(l.edit(|v| f(&mut v.iter().filter(|m| counts(o, m)))))
+}
+/// A popup that is declared in a container is none of its items, but a menu has its submenus.
+fn counts(o: &Obj, m: &Obj) -> bool {
+    item::is_item(m)
+        && !m.is_class(&dux_quick::repeater::REPEATER)
+        && (!m.is_class(&crate::popup::POPUP) || o.is_class(&crate::popup::MENU))
+}
+/// Where the item of that number is in the list, or its end.
+fn place_of(o: &Obj, all: &[Obj], index: usize) -> usize {
+    if index >= all.len() {
+        return all.len();
+    }
+    all.iter().enumerate().filter(|(_, m)| counts(o, m)).nth(index).map_or(all.len(), |(at, _)| at)
 }
 pub(crate) fn items(o: &Obj) -> Vec<Obj> {
     with_items(o, |all| all.cloned().collect()).unwrap_or_default()
@@ -284,7 +315,7 @@ pub(crate) fn insert(o: &Obj, to: usize, m: Option<&Value>) {
     {
         l.edit(|v| {
             v.retain(|x| *x != m);
-            v.insert(to.min(v.len()), m.clone())
+            v.insert(place_of(o, v, to), m.clone())
         });
         if let Some(state) = o.state::<Container>() {
             state.hold(o, &m)
@@ -333,19 +364,22 @@ pub(crate) fn move_item(o: &Obj, a: &[Value]) {
     let Some(from) = index_at(a, 0) else { return };
     let to = index_at(a, 1).unwrap_or(usize::MAX);
     let Value::List(l) = o.get(pane::DATA) else { return };
-    if from >= l.len() {
+    let is_there = l.edit(|v| {
+        let at = place_of(o, v, from);
+        let m = (at < v.len()).then(|| v.remove(at));
+        m.map(|m| v.insert(place_of(o, v, to), m)).is_some()
+    });
+    if !is_there {
         return;
     }
-    l.edit(|v| {
-        let m = v.remove(from);
-        v.insert(to.min(v.len()), m)
-    });
     o.list_changed(pane::DATA)
 }
 #[derive(Default)]
 struct Container {
     /// It is being arranged.
     busy: Cell<bool>,
+    /// The `currentIndex` that this gives it.
+    index: Cell<i32>,
     /// How often it was. One that a handler causes is done at once, and the one around it has nothing left to do.
     turn: Cell<u32>,
     handles: RefCell<Vec<Obj>>,
@@ -443,7 +477,7 @@ impl Native for Container {
     fn complete(&self, o: &Obj) {
         follow_repeaters(o);
         items(o).iter().for_each(|m| self.hold(o, m));
-        sync(o);
+        run(o, false);
         self.ready.set(true);
         self.follow(o, &Value::Undefined)
     }
@@ -459,8 +493,23 @@ impl Native for Container {
         {
             data.edit(|v| v.extend(before.iter().filter(|m| item::is_item(m)).cloned()))
         }
+        if s == pane::CHILDREN
+            && o.is_complete()
+            && let Value::List(data) = o.get(pane::DATA)
+        {
+            let gone = items(o);
+            gone.iter().for_each(|m| self.forget(m));
+            data.edit(|v| v.retain(|m| !counts(o, m)));
+            o.list_changed(pane::DATA);
+            // Unless a handler put it back.
+            gone.iter().filter(|m| !self.held.borrow().contains_key(&m.id())).for_each(let_go)
+        }
     }
     fn append(&self, o: &Obj, s: Slot, m: &Obj) -> bool {
+        if s == pane::CHILDREN && (self.ready.get() || self.busy.get()) {
+            add(o, m);
+            return true;
+        }
         if s != pane::DATA || !o.is_complete() || !item::is_item(m) {
             return false;
         }
@@ -477,24 +526,21 @@ impl Native for Container {
         if s == c::CONTENT && self.ready.get() {
             self.follow(o, old)
         }
-        if o.is_complete()
-            && matches!(
-                s,
-                container::CURRENT
-                    | c::AVAILABLE_W
-                    | c::AVAILABLE_H
-                    | c::SPACING
-                    | swipe::ORIENTATION
-                    | split::ORIENTATION
-            )
+        // The rows of a Repeater come last. Without them `currentIndex` would be too large.
+        if s == container::CURRENT {
+            // Also when a handler picks another one while it is being arranged.
+            if if self.busy.get() { o.num(s) as i32 != self.index.get() } else { self.ready.get() } {
+                run(o, false)
+            }
+        } else if self.ready.get()
+            && matches!(s, c::AVAILABLE_W | c::AVAILABLE_H | c::SPACING | swipe::ORIENTATION | split::ORIENTATION)
         {
             sync(o)
         }
     }
     fn list_changed(&self, o: &Obj, s: Slot) {
-        if s == pane::DATA && o.is_complete() {
-            relist(o);
-            run(o)
+        if s == pane::DATA && (self.ready.get() || self.busy.get()) {
+            run(o, true)
         }
     }
 }
@@ -505,31 +551,30 @@ pub(crate) fn show(o: &Obj, m: &Obj) {
     item::set_parent_item(m, o.obj(c::CONTENT).as_ref());
     let _shown = arriving.borrow_mut().pop();
 }
-/// The list has changed, and the current item may have another place in it.
-fn relist(o: &Obj) {
-    if let Some(prev) = o.obj(container::ITEM)
-        && let Some(index) = with_items(o, |all| all.enumerate().find(|(_, m)| **m == prev).map(|(at, _)| at)).flatten()
-    {
-        o.set(container::CURRENT, index)
-    }
-}
 fn sync(o: &Obj) {
     if !o.state::<Container>().unwrap().busy.get() {
-        run(o)
+        run(o, true)
     }
 }
-/// Also while it is being arranged.
-fn run(o: &Obj) {
+/// Also while it is being arranged. `keep`: the current item stays it, wherever it is now, and when it is gone the one
+/// before it is next.
+fn run(o: &Obj, keep: bool) {
     let busy = &o.state::<Container>().unwrap().busy;
     let was = busy.replace(true);
-    let is_other = arrange(o);
+    let size = || (o.num(c::AVAILABLE_W), o.num(c::AVAILABLE_H));
+    let first = size();
+    let mut is_other = arrange(o, keep);
+    // Text in a page can need more height once it has its width. Once more is enough, and a size that follows itself ends.
+    if size() != first && !o.is_destroyed() {
+        is_other |= arrange(o, true)
+    }
     busy.set(was);
     if is_other && !o.is_destroyed() {
         o.announce(pane::CHILDREN)
     }
 }
 /// Whether it has other items than before.
-fn arrange(o: &Obj) -> bool {
+fn arrange(o: &Obj, keep: bool) -> bool {
     let turn = &o.state::<Container>().unwrap().turn;
     let now = turn.get().wrapping_add(1);
     turn.set(now);
@@ -540,6 +585,13 @@ fn arrange(o: &Obj) -> bool {
         crate::control::refresh(o);
     }
     let mut index = o.num(container::CURRENT) as i32;
+    let before = o.obj(container::ITEM);
+    if keep
+        && let Some(before) = &before
+        && all.get(index as usize) != Some(before)
+    {
+        index = all.iter().position(|m| m == before).map_or_else(|| (index - 1).max(0), |at| at as i32)
+    }
     if count == 0 {
         index = -1
     } else if index < 0 && o.num(container::COUNT) == 0. {
@@ -547,7 +599,8 @@ fn arrange(o: &Obj) -> bool {
     } else if index >= count as i32 {
         index = count as i32 - 1
     }
-    let (before, current) = (o.obj(container::ITEM), all.get(index as usize).cloned());
+    let current = all.get(index as usize).cloned();
+    o.state::<Container>().unwrap().index.set(index);
     o.set_together(&[
         (container::COUNT, count.into()),
         (container::CURRENT, index.into()),
@@ -564,7 +617,8 @@ fn arrange(o: &Obj) -> bool {
     }
     let (is_other, is_first) = match o.get(container::MODEL) {
         Value::List(before) => (before.edit(|v| v[..] != all[..]), false),
-        _ => (!all.is_empty(), true),
+        // As in Qt, nobody hears of those that were declared, unless a binding saw others.
+        _ => (crate::control::take_early(o).is_some_and(|early| early != all), true),
     };
     if is_other || is_first {
         o.set(container::MODEL, Value::List(ObjList::detached(all.clone())))
@@ -800,7 +854,7 @@ class! {
 #[derive(Default)]
 struct Stack {
     items: RefCell<Vec<Obj>>,
-    running: RefCell<std::collections::HashSet<u64>>,
+    running: RefCell<HashSet<u64>>,
 }
 fn pages(o: &Obj) -> Vec<Obj> {
     o.state::<Stack>().unwrap().items.borrow().clone()
