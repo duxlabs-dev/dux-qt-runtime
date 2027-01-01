@@ -88,7 +88,7 @@ pub enum Order {
 #[derive(Clone, Debug, Default)]
 pub struct SpawnOptions {
     pub command: Vec<String>,
-    /// `None` takes a variable away.
+    /// `None` takes a variable away, or with `clear_environment` keeps the shell's.
     pub environment: BTreeMap<String, Option<String>>,
     pub clear_environment: bool,
     /// `/` when there is none.

@@ -8,6 +8,7 @@
 #![cfg(target_os = "linux")]
 
 pub mod channel;
+pub mod files;
 pub mod host;
 pub mod launch;
 pub mod process;
@@ -16,5 +17,6 @@ pub mod proxy;
 pub mod reactor;
 pub mod relay;
 pub mod server;
+pub mod spawn;
 pub mod window;
 pub mod worker;
