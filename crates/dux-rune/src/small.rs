@@ -7,7 +7,7 @@ static GPU: OnceLock<Option<u64>> = OnceLock::new();
 
 /// Keeps this process small: nothing is made ahead on other threads, and the session isn't asked for its settings or
 /// whether it wants accessibility trees. It draws with the GPU whose render node has the device number `gpu`, or without one
-/// on the processor, and loads no other driver. Call it once, before there is a platform or text.
+/// on the processor, and loads no other driver: where that can't be, nothing is drawn and the error says why. Call it once, before there is a platform or text.
 ///
 /// The driver is found by `/sys/dev/char/MAJOR:MINOR/device` and the manifests of Vulkan's drivers. The one for the
 /// processor, lavapipe, has a thread for each core unless the environment has `LP_NUM_THREADS`.

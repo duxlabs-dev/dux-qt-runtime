@@ -3,8 +3,11 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
+use rune_core::task::block_on;
 use rune_gpu as gpu;
-use rune_gpu::pick::vulkan_icd::discovery::{ParsedManifest, icd_search_dirs, parse_manifest_json};
+use rune_gpu::pick::vulkan_icd::discovery::{
+    ParsedManifest, discover_candidate_libraries, has_override_env_process, icd_search_dirs, parse_manifest_json,
+};
 use rune_gpu::pick::{compositor_device_from_dev_t, compositor_instance, compositor_instance_for_device, pick};
 use rune_gpu::vulkan::with_direct_drivers;
 
@@ -12,27 +15,59 @@ const INSTALL: &str = "Install Vulkan's loader (libvulkan.so.1) and the Vulkan d
     vulkan-radeon, vulkan-intel, mesa-vulkan-drivers or nvidia-utils";
 
 /// The compositor's GPU through its driver alone, as others that are installed take time and memory and wake a laptop's
-/// second card. Where that can't be, or the user chose something else, all drivers are there to pick from.
+/// second card. Where that can't be, or the user chose something else, all drivers are there to pick from, but not for a
+/// process that was told what to draw with.
 pub fn open() -> Result<(gpu::Instance, gpu::Adapter), String> {
     // Vulkan's loader can crash in one thread that asks for the extensions while another makes an instance.
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let any = gpu::InstanceDescriptor::new_without_display_handle;
     // In a debug build Rune asks for Vulkan's checks, and all drivers with them. `VK_INSTANCE_LAYERS` still has both.
-    let plain = gpu::InstanceDescriptor { flags: gpu::InstanceFlags::empty(), ..any() };
-    let found = match crate::small::gpu() {
-        None => compositor_instance(plain).map(|(instance, found)| (instance, found.adapter)),
-        Some(Some(node)) => compositor_device_from_dev_t(node)
-            .and_then(|device| compositor_instance_for_device(plain, &device))
-            .map(|(instance, found)| (instance, found.adapter)),
-        Some(None) => on_the_processor(plain),
-    };
-    if let Some(found) = found {
-        return Ok(found);
+    let plain = || gpu::InstanceDescriptor { flags: gpu::InstanceFlags::empty(), ..any() };
+    match crate::small::gpu() {
+        None => {
+            if let Some((instance, found)) = compositor_instance(plain()) {
+                return Ok((instance, found.adapter));
+            }
+        }
+        Some(Some(node)) => {
+            let (major, minor) = (rustix::fs::major(node), rustix::fs::minor(node));
+            let none = || format!("no Vulkan driver for the GPU of render node {major}:{minor}. {INSTALL}");
+            return on_the_card(plain, node).ok_or_else(none);
+        }
+        Some(None) => {
+            let none = "no Vulkan driver that draws without a GPU. Install lavapipe, such as vulkan-swrast or \
+                mesa-vulkan-drivers";
+            return on_the_processor(plain()).ok_or_else(|| none.into());
+        }
     }
     let instance = gpu::Instance::new(any());
     let adapter = pick(&instance, None, true).map_err(helpful)?.adapter;
     Ok((instance, adapter))
+}
+
+/// The GPU with this render node, and no other.
+fn on_the_card(plain: impl Fn() -> gpu::InstanceDescriptor, node: u64) -> Option<(gpu::Instance, gpu::Adapter)> {
+    let card = compositor_device_from_dev_t(node)?;
+    if let Some((instance, found)) = compositor_instance_for_device(plain(), &card) {
+        return Some((instance, found.adapter));
+    }
+    // The environment names drivers, or a card, for all programs. Of those drivers one has to have this card.
+    let instance = if has_override_env_process() {
+        gpu::Instance::new(plain())
+    } else {
+        let drivers = discover_candidate_libraries(card.driver.as_deref()?).filter(|all| !all.is_empty())?;
+        with_direct_drivers(drivers, || gpu::Instance::new(plain()))
+    };
+    let all = block_on(instance.enumerate_adapters(gpu::Backends::VULKAN));
+    let found = all.into_iter().find(|a| {
+        let info = a.get_info();
+        match &card.pci {
+            Some(pci) => info.device_pci_bus_id.eq_ignore_ascii_case(pci),
+            None => info.device_type != gpu::DeviceType::Cpu,
+        }
+    })?;
+    Some((instance, found))
 }
 
 /// Mesa's driver that needs no GPU, and no other.
