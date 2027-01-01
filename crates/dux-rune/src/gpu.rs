@@ -83,6 +83,21 @@ pub(crate) fn finish(device: &gpu::Device, within: Duration) -> Result<(), Strin
     device.poll(all).map(drop).map_err(|e| format!("the GPU doesn't finish: {e}"))
 }
 
+/// Drops `what` on a thread of its own once the GPU is done with all it was given so far, or is lost. What is given back
+/// hangs up then.
+#[cfg(target_os = "linux")]
+pub(crate) fn drop_when_done(device: &gpu::Device, what: impl Send + 'static) -> std::sync::mpsc::Receiver<()> {
+    let (gone, told) = std::sync::mpsc::channel();
+    let device = device.clone();
+    let wait = move || {
+        _ = finish(&device, PATIENCE);
+        drop((what, device, gone));
+    };
+    // Without a thread it goes now.
+    _ = std::thread::Builder::new().name("gpu-done".into()).spawn(wait);
+    told
+}
+
 #[cfg(test)]
 pub(crate) type Turn = std::rc::Rc<std::sync::MutexGuard<'static, ()>>;
 

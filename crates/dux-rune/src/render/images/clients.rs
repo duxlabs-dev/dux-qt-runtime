@@ -79,7 +79,7 @@ impl Images {
     pub fn set_client(&mut self, g: &Gpu, id: u64, picture: Option<(u64, ClientPicture)>) -> Result<(), String> {
         let Some(picture) = picture else {
             self.clients.all.entry(id).and_modify(|c| (c.next, c.given) = (None, None)).or_default();
-            self.forget_client(g, id);
+            self.forget_external(g, id);
             return Ok(());
         };
         if let (_, ClientPicture::Pixels(p)) = &picture {
@@ -123,7 +123,7 @@ impl Images {
 
     pub fn drop_client(&mut self, g: &Gpu, id: u64) {
         self.clients.all.remove(&id);
-        self.forget_client(g, id);
+        self.forget_external(g, id);
     }
 
     pub fn client_news(&mut self) -> Vec<ClientNews> {
@@ -159,28 +159,11 @@ impl Images {
         }
     }
 
-    /// Lets go of what the texture draws, and of nothing else: the paint may have begun to draw what others show.
-    fn forget_client(&mut self, g: &Gpu, id: u64) {
-        if let Some(Shared { surface, .. }) = self.shared.remove(&id) {
-            self.whole.remove(&id);
-            self.let_go(g, &surface);
-        }
-        self.external.remove(&id);
-    }
-
-    /// Has the importer forget a surface. It would do so by itself only once others were drawn a few times.
-    fn let_go(&mut self, g: &Gpu, surface: &NativeSurface) {
-        surface.clear();
-        if let Some(importer) = &mut self.importer {
-            _ = importer.import(&g.queue, surface);
-        }
-    }
-
     fn take_shared(&mut self, g: &Gpu, id: u64, surface: NativeSurface) -> Result<(), String> {
         let importer = self.importer.get_or_insert_with(|| SurfaceImporter::new(&g.device));
         importer.import(&g.queue, &surface)?.ok_or("it isn't there")?;
         if let Some(Shared { surface: old, .. }) = self.shared.insert(id, Shared { surface, now: None }) {
-            self.let_go(g, &old);
+            self.evict(g, &old);
         }
         self.external.remove(&id);
         Ok(())
@@ -189,7 +172,7 @@ impl Images {
     fn take_pixels(&mut self, g: &Gpu, id: u64, p: &ClientPixels) {
         let Like { size, format, opaque } = p.like;
         if self.shared.contains_key(&id) {
-            self.forget_client(g, id);
+            self.forget_external(g, id);
         }
         let fits = self.external.get(&id).is_some_and(|i| i.size == size && i.texture.format() == format);
         if !fits {

@@ -5,6 +5,8 @@ mod clients;
 
 use std::collections::{BTreeSet, HashMap};
 use std::rc::{Rc, Weak};
+#[cfg(target_os = "linux")]
+use std::sync::mpsc::Receiver;
 
 use dux_scene::{Buffer, DisplayList, Picture, Pixels, Sampling, TextureDef, TextureId, TextureSource, Wrap};
 use rune_gpu as gpu;
@@ -187,6 +189,9 @@ pub(crate) struct Images {
     /// While anything is shared, and then until the GPU is done with it: without this nobody would hear of that.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     importer: Option<SurfaceImporter>,
+    /// Hangs up once the last one is gone.
+    #[cfg(target_os = "linux")]
+    leaving: Option<Receiver<()>>,
     #[cfg(target_os = "linux")]
     clients: clients::Clients,
     /// The external textures the paint asked for, there or not.
@@ -201,6 +206,16 @@ pub(crate) struct Images {
     clock: u64,
     #[cfg(test)]
     pub targets_made: usize,
+}
+
+/// The process may end next, which a driver that is in use doesn't survive.
+#[cfg(target_os = "linux")]
+impl Drop for Images {
+    fn drop(&mut self) {
+        if let Some(left) = self.leaving.take() {
+            _ = left.recv_timeout(std::time::Duration::from_secs(2));
+        }
+    }
 }
 
 impl Images {
@@ -220,6 +235,8 @@ impl Images {
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             importer: None,
             #[cfg(target_os = "linux")]
+            leaving: None,
+            #[cfg(target_os = "linux")]
             clients: Default::default(),
             external_used: BTreeSet::new(),
             pyramids: Vec::new(),
@@ -236,8 +253,7 @@ impl Images {
     }
 
     /// Once a paint: frees what nothing refers to.
-    pub fn tick(&mut self, g: &Gpu, scale: f64) {
-        self.retire_importer(g);
+    pub fn tick(&mut self, scale: f64) {
         self.clock += 1;
         self.scale = scale;
         let clock = self.clock;
@@ -258,8 +274,7 @@ impl Images {
     }
 
     /// Keeps only what the last paint used. Another window may have to upload its own again.
-    pub fn rest(&mut self, g: &Gpu) {
-        self.retire_importer(g);
+    pub fn rest(&mut self) {
         let clock = self.clock;
         for (of, i) in self.pixels.values_mut().filter(|(_, i)| !i.only) {
             i.only = of.let_go();
@@ -477,6 +492,7 @@ impl Images {
         if let Some(Shared { surface, .. }) = self.shared.remove(&id) {
             self.whole.remove(&id);
             self.evict(g, &surface);
+            self.retire_importer(g);
         }
         #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         let _ = g;
@@ -496,16 +512,25 @@ impl Images {
         }
     }
 
+    /// With nothing shared any more, has the importer go once the GPU has read the last frame: the memory of some of
+    /// them is only there for it.
+    #[cfg(target_os = "linux")]
     fn retire_importer(&mut self, g: &Gpu) {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        if self.importer.is_some()
-            && self.shared.is_empty()
-            && g.device.poll(gpu::PollType::Poll).is_ok_and(|p| p == gpu::PollStatus::QueueEmpty)
+        if self.shared.is_empty()
+            && let Some(importer) = self.importer.take()
         {
-            self.importer = None;
+            self.leaving = Some(crate::gpu::drop_when_done(&g.device, importer));
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-        let _ = g;
+    }
+
+    /// With nothing shared any more, has the importer end its threads once the GPU has read the last frame.
+    #[cfg(target_os = "macos")]
+    fn retire_importer(&mut self, _: &Gpu) {
+        if self.shared.is_empty()
+            && let Some(importer) = &mut self.importer
+        {
+            importer.trim_unused();
+        }
     }
 
     /// Sets or removes what [`TextureSource::External`] draws.

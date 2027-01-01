@@ -247,7 +247,7 @@ impl Painter {
             // What another shader had to draw.
             self.parts.lists.clear();
         }
-        self.parts.images.tick(g, scale);
+        self.parts.images.tick(scale);
         self.parts.shaders.tick();
         self.parts.masks.tick();
         self.text.fringes().tick();
