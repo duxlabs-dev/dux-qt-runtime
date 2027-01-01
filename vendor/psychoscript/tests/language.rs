@@ -39,6 +39,13 @@ fn sloppy() {
     );
 }
 #[test]
+fn compound_assignment_reads_its_target_first() {
+    check(
+        "let x=1;x+=x++;let y=1;y+=y+=2;let s='a';s+=(s='b');s+=`${s='c'}d`;return [x,y,s].join()",
+        "2,4,abcd",
+    );
+}
+#[test]
 fn symbols() {
     check(
         "let s=Symbol('x'),a=Symbol.for('y'),o={[s]:3,[a]:5,x:1},z={...o};return [s!==Symbol('x'),String(s),s.description,Symbol().description===undefined,Symbol.for('y')===a,Symbol.keyFor(a),z[s],Object.keys(o),Object.getOwnPropertySymbols(o).length,JSON.stringify(o),typeof Symbol.match].join('|')",

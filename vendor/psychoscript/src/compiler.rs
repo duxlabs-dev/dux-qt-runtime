@@ -3921,6 +3921,8 @@ impl<'a, 's> Compiler<'a, 's> {
             && a.operator == AssignmentOperator::Addition
             && let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left
             && let Some(l) = self.plain_local(id)
+            // The local is read after the right side, which mustn't have written it.
+            && !self.ident_symbol(id).is_some_and(|s| self.expr_writes_symbol(&a.right, s))
         {
             self.pos = a.span.start;
             if let Some(k) = self.i32_const(&a.right) {
