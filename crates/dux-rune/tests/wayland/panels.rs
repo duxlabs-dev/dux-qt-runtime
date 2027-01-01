@@ -551,6 +551,8 @@ fn windows_are_at_the_corner_of_their_output(name: &str) {
 fn popups_grab_and_are_dismissed(name: &str) {
     let (v, p, q) = (Kept::default(), Kept::default(), Kept::default());
     let below = v.clone();
+    let typed: Rc<Cell<u32>> = Rc::default();
+    let last = typed.clone();
     run(
         name,
         Options::default(),
@@ -573,12 +575,12 @@ fn popups_grab_and_are_dismissed(name: &str) {
             until(&p, "it has the focus, and so does its parent", move |_, p| {
                 p.heard(&WindowEvent::ActiveChanged(true)) && !below.get().heard(&WindowEvent::ActiveChanged(false))
             }),
-            act(&p, "type", |t, _| {
-                p_key(t);
-            }),
+            act(&p, "type", move |t, _| typed.set(p_key(t))),
             until(&p, "the menu hears it", |_, p| p.inputs.borrow().iter().any(|e| matches!(e, InputEvent::Key(..)))),
             popup(&q, &p, true),
-            is("popup1", "a menu of it shows", |s| s.frames > 0 && s.grabs.len() == 1),
+            is("popup1", "a menu of it shows, with the grab of the key that is up again", move |s| {
+                s.frames > 0 && s.grabs == [("popup", last.get(), 0)]
+            }),
             act(&q, "a press elsewhere", |t, _| {
                 t.server.get().named("popup1").unwrap().popup.as_ref().unwrap().wl.popup_done()
             }),
@@ -853,10 +855,12 @@ fn the_mouse_is_over_what_a_popup_uncovers(name: &str) {
     );
 }
 
-fn p_key(t: &Test) {
+/// Returns the serial of its release.
+fn p_key(t: &Test) -> u32 {
     let mut s = t.server.get();
     s.key(10, 30, true);
     s.key(11, 30, false);
+    s.serial
 }
 
 fn popups_go_with_their_parent(name: &str) {

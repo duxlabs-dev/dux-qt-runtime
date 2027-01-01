@@ -33,7 +33,7 @@ const HORIZONTAL: u32 = 1;
 /// A press or release the worker was told of.
 struct Given {
     serial: u32,
-    /// The user interface's number of it. `None` for a release.
+    /// The user interface's number of it, or of the press that a release of a key ends. `None` for a release of a button.
     press: Option<u64>,
     at: Instant,
 }
@@ -49,7 +49,8 @@ pub struct Seat {
     shape: u32,
     /// The surface that has the keyboard.
     pub focus: Option<Key>,
-    keys: Vec<u32>,
+    /// Those that are held, with the user interface's numbers of their presses.
+    keys: Vec<(u32, u64)>,
     given: VecDeque<Given>,
     keyboard: Option<Keyboard>,
     keymap: Option<Rc<Keymap>>,
@@ -240,18 +241,21 @@ impl Server {
             Input::Key { key, pressed, press, pastes } if on_keyboard => {
                 // The press of a release that comes alone went somewhere else: it would confuse the worker.
                 let keys = &mut self.seat.keys;
-                match keys.iter().position(|held| *held == key) {
-                    None if pressed => keys.push(key),
-                    Some(at) if !pressed => {
-                        keys.remove(at);
+                let press = match keys.iter().position(|(held, _)| *held == key) {
+                    None if pressed => {
+                        keys.push((key, press));
+                        press
                     }
+                    Some(at) if !pressed => keys.remove(at).1,
                     _ => return Ok(()),
-                }
+                };
                 if let Some(text) = pastes.filter(|_| pressed) {
                     self.paste(text)?;
                 }
                 let serial = self.next_serial();
-                self.seat.give(serial, pressed.then_some(press));
+                // Compositors take the serial of a key's release for a popup too, GNOME's only that once the key is up. So
+                // programs send the last one they have.
+                self.seat.give(serial, Some(press));
                 for (id, _) in self.objects.all(Object::Keyboard) {
                     let event = self.out.event(id, wl_keyboard::EVT_KEY_OPCODE);
                     event.uint(serial).uint(time()).uint(key).uint(pressed.into()).done();

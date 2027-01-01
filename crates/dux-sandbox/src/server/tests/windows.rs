@@ -195,10 +195,18 @@ fn a_popup_takes_the_keyboard_only_for_a_press_just_now() {
     let (mut peer, shell) = Peer::with_shell(settings());
     let seat = peer.bind("wl_seat", 9);
     let pointer = peer.make(seat, wl_seat::REQ_GET_POINTER_OPCODE, &[]);
+    let keyboard = peer.make(seat, wl_seat::REQ_GET_KEYBOARD_OPCODE, &[]);
     let owner = peer.window(&shell, "owner");
     peer.draw(&shell, owner.surface, 100, 100);
     let (_, surface) = keys(&peer.windows());
     let positioner = peer.positioner(&shell, 60, 40);
+    peer.order(WindowOrder::Input { surface, input: Input::KeyboardEnter });
+    for (pressed, press) in [(true, 76), (false, 0)] {
+        peer.order(WindowOrder::Input { surface, input: Input::Key { key: 57, pressed, press, pastes: None } });
+    }
+    peer.sync();
+    let typed = peer.take(keyboard, wl_keyboard::EVT_KEY_OPCODE);
+    let (down, up) = (typed[0].word(0), typed[1].word(0));
     peer.order(WindowOrder::Input { surface, input: Input::PointerEnter(1.0, 1.0) });
     let press = |peer: &mut Peer, pressed| {
         peer.order(WindowOrder::Input { surface, input: Input::Button { button: 0x110, pressed, press: 77 } });
@@ -206,18 +214,24 @@ fn a_popup_takes_the_keyboard_only_for_a_press_just_now() {
         peer.take(pointer, wl_pointer::EVT_BUTTON_OPCODE).pop().unwrap().word(0)
     };
     let (pressed, released) = (press(&mut peer, true), press(&mut peer, false));
-    for (serial, grabs) in [(pressed, true), (released, false), (pressed + 1000, false)] {
+    let serials = [
+        (pressed, Some(77)),
+        (down, Some(76)),
+        // As of a menu that opens when the key is let go.
+        (up, Some(76)),
+        (released, None),
+        (pressed + 1000, None),
+    ];
+    for (serial, press) in serials {
         peer.windows();
         let popup = peer.popup(&shell, owner.window, positioner);
         peer.send(popup.role, xdg_popup::REQ_GRAB_OPCODE, &[U(seat), U(serial)]);
         peer.configured(popup);
         peer.sync();
-        assert_eq!(peer.take(popup.role, xdg_popup::EVT_POPUP_DONE_OPCODE).is_empty(), grabs);
-        if !grabs {
-            continue;
-        }
+        assert_eq!(peer.take(popup.role, xdg_popup::EVT_POPUP_DONE_OPCODE).is_empty(), press.is_some(), "{serial}");
+        let Some(press) = press else { continue };
         peer.draw(&shell, popup.surface, 8, 8);
-        assert_eq!(short(&peer.windows()), ["popup", "content 8x8", "grab Some(77)", "mapped true"]);
+        assert_eq!(short(&peer.windows()), ["popup", "content 8x8", &format!("grab Some({press})"), "mapped true"]);
         peer.attach(popup.surface, 0);
         peer.configured(popup);
         peer.draw(&shell, popup.surface, 8, 8);

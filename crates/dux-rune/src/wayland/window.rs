@@ -810,6 +810,7 @@ impl WlWindow {
                 self.offset.set(place.corner());
                 let seat = platform.seat();
                 let serial = |s: &Seat| match press {
+                    // Of a key that is up again it is the release's. GNOME takes no other by then.
                     None => s.serial.get(),
                     Some(_) if self.disturbs_a_grab(platform) => None,
                     Some(press) => s.last_press.get().filter(|(number, _)| number == press).map(|(_, serial)| serial),
