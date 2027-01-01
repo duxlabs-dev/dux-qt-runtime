@@ -1,5 +1,6 @@
 //! Copying and pasting with a worker that doesn't play along.
 
+use std::cell::Cell;
 use std::os::fd::{AsFd, OwnedFd};
 use std::time::{Duration, Instant};
 
@@ -7,7 +8,7 @@ use rune_wayland::__bindings::all::*;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::{OFlags, fcntl_setfl};
 use rustix::io::{Errno, read, write};
-use rustix::pipe::pipe;
+use rustix::pipe::{PipeFlags, pipe_with};
 
 use super::peer::*;
 use crate::server::ServerEvent;
@@ -80,7 +81,7 @@ impl Clicked {
     }
 
     fn receive(&mut self, offer: u32) -> OwnedFd {
-        let (ours, theirs) = pipe().unwrap();
+        let (ours, theirs) = pipe_with(PipeFlags::CLOEXEC).unwrap();
         fcntl_setfl(&ours, OFlags::NONBLOCK).unwrap();
         self.peer.send(offer, wl_data_offer::REQ_RECEIVE_OPCODE, &[S("text/plain"), F(theirs.as_fd())]);
         drop(theirs);
@@ -90,8 +91,13 @@ impl Clicked {
 }
 
 fn has_hung_up(pipe: &OwnedFd) -> bool {
+    hangs_up_within(pipe, 0)
+}
+
+/// A program that another test starts has the files of all tests for a moment.
+fn hangs_up_within(pipe: &OwnedFd, seconds: i64) -> bool {
     let mut files = [PollFd::new(pipe, PollFlags::empty())];
-    poll(&mut files, Some(&Timespec::default())).unwrap() == 1
+    poll(&mut files, Some(&Timespec { tv_sec: seconds, tv_nsec: 0 })).unwrap() == 1
 }
 
 #[test]
@@ -140,7 +146,7 @@ fn what_the_worker_copied_is_not_pasted_once_the_user_copied_something_else() {
     // That isn't text.
     clicked.paste("");
     assert_eq!(clicked.peer.take(source, wl_data_source::EVT_CANCELLED_OPCODE).len(), 1);
-    assert!(has_hung_up(&pipe));
+    assert!(hangs_up_within(&pipe, 1));
 }
 
 #[test]
@@ -161,10 +167,11 @@ fn what_is_pasted_can_be_read_for_a_while_and_the_shell_waits_for_no_reader() {
 
     // Four that nobody reads, and one too many.
     let pipes: Vec<_> = (0..5).map(|_| clicked.receive(offer)).collect();
-    assert_eq!(pipes.iter().filter(|pipe| has_hung_up(pipe)).count(), 1);
+    assert!(hangs_up_within(&pipes[4], 1) && !pipes[..4].iter().any(has_hung_up));
     clicked.peer.until(|_| pipes.iter().all(has_hung_up));
     assert_eq!(clicked.peer.take(clicked.device, wl_data_device::EVT_SELECTION_OPCODE)[0].word(0), 0);
     let late = clicked.receive(offer);
+    assert!(hangs_up_within(&late, 1));
     assert_eq!(read(&late, &mut [0; 8]).unwrap(), 0);
 
     // Too long to be pasted, and a file that isn't a pipe.
@@ -219,8 +226,17 @@ fn a_worker_that_is_behind_gets_each_of_the_pastes_up_to_a_limit() {
     let offers = clicked.offers();
     assert_eq!(offers.iter().map(|offer| *offer == 0).collect::<Vec<_>>(), [false, false, false, false, true]);
     // The first is still there, and with it gone there is room again.
-    assert_eq!(read(clicked.receive(offers[0]), &mut [0; 64]).unwrap(), 64);
-    clicked.peer.sync();
+    let (pipe, count) = (clicked.receive(offers[0]), Cell::new(0));
+    clicked.peer.until(|_| {
+        loop {
+            match read(&pipe, &mut [0; 65536]) {
+                Ok(0) => return true,
+                Ok(more) => count.set(count.get() + more),
+                Err(_) => return false,
+            }
+        }
+    });
+    assert_eq!(count.get(), 1 << 20);
     clicked.peer.send(offers[0], wl_data_offer::REQ_DESTROY_OPCODE, &[]);
     clicked.peer.sync();
     clicked.paste("short");
@@ -231,5 +247,7 @@ fn a_worker_that_is_behind_gets_each_of_the_pastes_up_to_a_limit() {
         peer.heard.iter().any(|heard| (heard.object, heard.opcode) == (device, wl_data_device::EVT_SELECTION_OPCODE))
     });
     assert_eq!(clicked.offers(), [0]);
-    assert_eq!(clicked.text(offer), "");
+    let late = clicked.receive(offer);
+    assert!(hangs_up_within(&late, 1));
+    assert_eq!(read(&late, &mut [0; 8]).unwrap(), 0);
 }

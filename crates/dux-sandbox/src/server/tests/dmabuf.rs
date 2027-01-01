@@ -4,7 +4,7 @@
 use std::os::fd::{AsFd, OwnedFd};
 
 use rune_wayland::__bindings::all::*;
-use rustix::pipe::pipe;
+use rustix::pipe::{PipeFlags, pipe_with};
 
 use super::peer::*;
 use crate::server::fence::tests::{NEXT, dmabuf};
@@ -49,7 +49,7 @@ fn buffer(peer: &mut Peer, dmabufs: u32, planes: &[Plane], size: (i32, i32), for
 
 /// The GPU's work on the next buffer that is committed, which ends when this is dropped.
 fn work() -> OwnedFd {
-    let (fence, work) = pipe().unwrap();
+    let (fence, work) = pipe_with(PipeFlags::CLOEXEC).unwrap();
     NEXT.with_borrow_mut(|next| next.push_back(fence));
     work
 }

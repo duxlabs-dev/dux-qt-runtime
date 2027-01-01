@@ -807,8 +807,11 @@ mod tests {
         // Also if it takes the last of it just when the worker sends more.
         shell.wanted.clear();
         shell.shell(3, "exec cat > /dev/null");
+        shell.processes.signal(3, libc::SIGSTOP);
         shell.write(3, &piece);
         shell.write(3, &piece);
+        assert_eq!(shell.wanted, [false]);
+        shell.processes.signal(3, libc::SIGCONT);
         let end = Instant::now() + Duration::from_secs(20);
         while shell.wanted != [false, true] {
             shell.write(3, b"");

@@ -674,13 +674,15 @@ mod tests {
     fn a_program_is_stopped_and_finishes_however_the_script_ends_it() {
         let Some(mut setting) = Setting::new("ends") else { return };
         let saving = "trap \"echo saved; exit 4\" INT USR2 RTMIN; echo up >&2; while :; do sleep 0.05; done";
+        // Waits until the program has said that it is up.
+        let (up, is_up) = ("mkfifo up;", "2> up & read _ < up;");
         for signal in ["INT", "USR2", "RTMIN"] {
-            let script = format!("sh -c '{saving}' & sleep 0.5; kill -{signal} $!; wait $!; echo $?");
+            let script = format!("{up} sh -c '{saving}' {is_up} kill -{signal} $!; wait $!; echo $?");
             assert_eq!(setting.script(&script), "saved\n4\n", "{signal}");
         }
         // As nohup leaves it, a program hears nothing of the end of the terminal.
         let hup = saving.replace("trap", "trap \"echo hup\" HUP; trap");
-        let script = format!("trap '' HUP; sh -c '{hup}' & sleep 0.5; kill -HUP $!; sleep 0.3; kill -INT $!; wait $!");
+        let script = format!("{up} trap '' HUP; sh -c '{hup}' {is_up} kill -HUP $!; sleep 0.3; kill -INT $!; wait $!");
         assert_eq!(setting.script(&script), "saved\n");
         for signal in ["TERM", "HUP"] {
             setting.pids.clear();
@@ -690,8 +692,8 @@ mod tests {
         // Killed in the sandbox it can pass nothing on any more.
         let saved = setting.host("saved");
         let script = format!(
-            "sh -c 'trap \"sleep 0.3; echo saving; echo > {saved}; exit\" TERM; {}' & sleep 0.5; kill -9 $!",
-            "while :; do sleep 0.05; done"
+            "{up} sh -c 'trap \"sleep 0.3; echo saving; echo > {saved}; exit\" TERM; {}' {is_up} kill -9 $!",
+            "echo up >&2; while :; do sleep 0.05; done"
         );
         setting.script(&script);
         setting.until(|setting| setting.shell.is_empty());
