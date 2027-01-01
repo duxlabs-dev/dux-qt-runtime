@@ -156,9 +156,9 @@ pub(crate) fn wait_for_leaving() {
     let mut leaving = Leaving::lock();
     leaving.run();
     let waits = |leaving: &mut Leaving| leaving.runs;
-    let (_leaving, late) =
+    let (leaving, _) =
         ALL_LEFT.wait_timeout_while(leaving, Duration::from_secs(2), waits).unwrap_or_else(PoisonError::into_inner);
-    if late.timed_out() {
+    if leaving.runs || !leaving.all.is_empty() {
         eprintln!("dux-rune: the GPU doesn't finish, and the process ends without it");
     }
 }
