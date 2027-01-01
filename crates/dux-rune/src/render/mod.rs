@@ -129,6 +129,13 @@ pub(crate) struct Painter {
     settled: bool,
 }
 
+#[cfg(target_os = "linux")]
+impl Drop for Painter {
+    fn drop(&mut self) {
+        self.parts.images.end_importer(&self.gpu);
+    }
+}
+
 /// What takes long to make and any thread can.
 pub(crate) struct Warm {
     gpu: Gpu,
@@ -490,8 +497,10 @@ impl Painter {
         self.text.restless() || self.scene.lacks
     }
 
-    /// Makes nothing ahead any more.
+    /// Makes nothing ahead any more, and has the threads that wait for the GPU end.
     pub fn cool_down(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.parts.images.end_importer(&self.gpu);
         self.parts.quads.later.stop();
         self.parts.shaders.programs.stop();
     }
