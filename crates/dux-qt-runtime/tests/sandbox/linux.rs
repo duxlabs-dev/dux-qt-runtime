@@ -1,8 +1,11 @@
 #[path = "calls.rs"]
 mod calls;
+#[path = "library.rs"]
+mod library;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -24,16 +27,22 @@ pub fn main() -> i32 {
     if arguments.get(1).is_some_and(|argument| argument == calls::ARGUMENT) {
         return calls::probe();
     }
+    if arguments.get(1).is_some_and(|argument| argument == library::ARGUMENT) {
+        return library::run(&arguments[2..]);
+    }
     if let Some(reason) = unavailable() {
         println!("Skipped, as no worker can be confined here: {reason}");
         return 0;
     }
-    let tests: [(&str, fn()); 6] = [
+    let tests: [(&str, fn()); 9] = [
         ("a_worker_and_the_shell_exchange_messages_and_calls", exchange),
         ("a_plugin_reaches_only_what_it_was_given", confined),
         ("a_plugin_runs_programs_of_the_shell_only_through_it", programs),
         ("a_window_of_a_plugin_is_shown_by_the_shell", window),
         ("a_config_that_does_not_load_says_why", broken),
+        ("a_shell_that_opens_the_library_has_workers", opened),
+        ("a_worker_that_floods_the_shell_keeps_no_other_from_its_answers", floods),
+        ("a_plugin_reaches_the_hosts_it_may_over_https_and_no_other", https),
         ("nothing_of_a_worker_is_left_once_the_shell_lets_it_go", ends),
     ];
     let wanted = arguments.get(1).filter(|argument| !argument.starts_with('-'));
@@ -55,6 +64,20 @@ fn answer() {
                 Notice::Message { name, data } if name == "ask" => {
                     let name = data.as_str().unwrap_or_default().to_owned();
                     shell.send(Request::Call { call: next_call(), name, arguments: json!({ "of": shell.context() }) });
+                }
+                Notice::Message { name, .. } if name == "flood" => {
+                    std::thread::spawn(move || {
+                        loop {
+                            shell.send(Request::Message { name: "flood".into(), data: json!("x".repeat(1000)) });
+                        }
+                    });
+                }
+                Notice::Message { name, .. } if name == "print" => {
+                    std::thread::spawn(|| {
+                        loop {
+                            println!("{}", "x".repeat(1000));
+                        }
+                    });
                 }
                 Notice::Message { name, data } => shell.send(Request::Message { name, data }),
                 Notice::Reply { result, .. } => {
@@ -177,6 +200,17 @@ Scope {
         lines
     }
 
+    fn lines(&mut self, count: usize) -> Vec<String> {
+        (0..count)
+            .map(|_| {
+                self.until(|event| {
+                    let Event::Log(line) = event else { return None };
+                    Some(line.split_once("qml: ")?.1.to_owned())
+                })
+            })
+            .collect()
+    }
+
     fn at(&self, name: &str) -> PathBuf {
         self.dir.path().canonicalize().unwrap().join(name)
     }
@@ -290,6 +324,101 @@ FloatingWindow {
     plugin.until(|event| matches!(event, Event::Window(WindowEvent::Mapped { mapped: true, .. })).then_some(()));
 }
 
+/// The program that has the shell is another one than the library, and the worker starts from the library alone.
+fn opened() {
+    let Some(library) = library::path() else {
+        return println!("Skipped, as the library isn't built");
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, text: &str| fs::write(dir.path().join(name), text).unwrap();
+    fs::create_dir(dir.path().join("worker")).unwrap();
+    write(
+        "shell.qml",
+        r#"
+import Quickshell
+import Quickshell.Sandbox
+Scope {
+    Sandbox {
+        entry: Quickshell.shellPath("worker/shell.qml")
+        softwareRenderer: true
+        context: ({ name: "shell" })
+        running: true
+        onRequest: request => request.reply({ twice: request.args.number * 2 })
+        onMessage: (name, data) => {
+            console.warn(name, JSON.stringify(data));
+            Qt.exit(5);
+        }
+        onExited: code => {
+            console.warn("ended", code, error);
+            Qt.exit(3);
+        }
+    }
+}"#,
+    );
+    write(
+        "worker/shell.qml",
+        r#"
+import QtQuick
+import Quickshell
+import Quickshell.Sandbox
+Scope {
+    Component.onCompleted: SandboxHost.call("double", { number: 21 }, result => {
+        SandboxHost.send("answer", { result: result, context: SandboxHost.context });
+    })
+}"#,
+    );
+    let mut shell = Command::new(std::env::current_exe().unwrap());
+    shell.arg(library::ARGUMENT).arg(library).arg("--no-color").arg("--path").arg(dir.path());
+    let output = shell.env("QT_QPA_PLATFORM", "offscreen").output().unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains(r#"answer {"result":{"twice":42},"context":{"name":"shell"}}"#), "{text}");
+    assert_eq!(output.status.code(), Some(5));
+}
+
+fn floods() {
+    let plain = || Plugin::start("import Quickshell\nScope {}", "", |_, _| {});
+    let (mut answers, mut sends, prints) = (plain(), plain(), plain());
+    let say = |plugin: &Plugin, name: &str| plugin.order(Order::Send { name: name.into(), data: json!(1) });
+    answers.ready();
+    say(&sends, "flood");
+    // Nobody takes what this one prints, so it has to wait.
+    say(&prints, "print");
+    let start = Instant::now();
+    for _ in 0..200 {
+        say(&answers, "echo");
+        answers.message("echo");
+    }
+    assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
+    let error = sends.until(|event| if let Event::Ended { error, .. } = event { Some(error.clone()) } else { None });
+    assert!(error.contains("too much") || error.contains("too many"), "{error}");
+}
+
+/// Only when asked for, as it needs the internet.
+fn https() {
+    if std::env::var_os("DUX_TEST_INTERNET").is_none() {
+        return println!("Skipped without DUX_TEST_INTERNET=1");
+    }
+    let qml = r#"
+import QtQuick
+import Quickshell
+Scope {
+    function get(url) {
+        const request = new XMLHttpRequest();
+        request.onreadystatechange = () => {
+            if (request.readyState === XMLHttpRequest.DONE)
+                console.warn(url, request.status, request.responseText.includes("Example Domain"));
+        };
+        request.open("GET", url);
+        request.send();
+    }
+    Component.onCompleted: ["https://example.com/", "https://example.org/", "http://example.com/"].forEach(get)
+}"#;
+    let mut plugin = Plugin::start(qml, "", |_, request| request.network_hosts = vec!["example.com".into()]);
+    let mut lines = plugin.lines(3);
+    lines.sort();
+    assert_eq!(lines, ["http://example.com/ 0 false", "https://example.com/ 200 true", "https://example.org/ 0 false"]);
+}
+
 fn broken() {
     let mut plugin = Plugin::start("import Quickshell\nScope { nothing: 1 }", "", |_, _| {});
     let (code, error) = plugin.until(|event| match event {
@@ -326,4 +455,12 @@ fn children(pid: i32) -> Vec<i32> {
     let direct: Vec<i32> =
         lists.flat_map(|list| list.split(' ').filter_map(|pid| pid.parse().ok()).collect::<Vec<_>>()).collect();
     direct.into_iter().flat_map(|pid: i32| std::iter::once(pid).chain(children(pid))).collect()
+}
+
+/// Of this process: open files, threads, child processes and megabytes of memory.
+fn left() -> [usize; 4] {
+    let count = |path: &str| fs::read_dir(path).unwrap().count();
+    let pages = fs::read_to_string("/proc/self/statm").unwrap();
+    let resident: usize = pages.split(' ').nth(1).unwrap().parse().unwrap();
+    [count("/proc/self/fd"), count("/proc/self/task"), children(std::process::id() as i32).len(), resident / 256]
 }

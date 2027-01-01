@@ -369,6 +369,7 @@ fn driver_dirs(home: &Path) -> Vec<PathBuf> {
 
 /// The description of Mesa's driver that draws on the processor, for this architecture.
 fn software_driver(dirs: &[PathBuf]) -> Option<PathBuf> {
+    let own = if cfg!(target_arch = "powerpc64") { "ppc64le" } else { std::env::consts::ARCH };
     dirs.iter().find_map(|dir| {
         let entries = fs::read_dir(dir).ok()?.flatten().take(256).map(|entry| entry.path());
         entries.into_iter().find(|path| {
@@ -376,7 +377,7 @@ fn software_driver(dirs: &[PathBuf]) -> Option<PathBuf> {
             // `lvp_icd.json`, or with the architecture in between.
             name.strip_prefix("lvp_icd.")
                 .and_then(|rest| rest.strip_suffix("json"))
-                .is_some_and(|arch| arch.is_empty() || arch.strip_suffix('.') == Some(std::env::consts::ARCH))
+                .is_some_and(|arch| arch.is_empty() || arch.strip_suffix('.') == Some(own))
         })
     })
 }

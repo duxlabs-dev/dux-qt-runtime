@@ -73,7 +73,9 @@ pub fn launch(request: LaunchRequest, env: &Env, mut app: crate::App) -> i32 {
             platform = Some(make_platform());
         }
     };
-    let Some(launch) = Launch::prepare_with_source(&config_path, DateTime::now(), env, &logger, read) else {
+    let Some(launch) =
+        Launch::prepare_with_source(&config_path, DateTime::now(), env, &logger, sandboxed::start_log(), read)
+    else {
         return FAILURE;
     };
     if debug_port.is_some() {
@@ -228,7 +230,8 @@ impl App {
                 #[cfg(feature = "native")]
                 new.layers.show();
                 post_reload(&new.engine);
-                log!(logger, DEFAULT, Info, "Configuration Loaded");
+                let (category, level) = sandboxed::start_log();
+                logger.log(category, level, "Configuration Loaded");
                 if reloading {
                     reload_finished(&new.engine, Ok(()));
                 }

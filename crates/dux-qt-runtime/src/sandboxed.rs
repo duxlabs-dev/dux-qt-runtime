@@ -1,5 +1,7 @@
 //! A worker that a shell has started for QML it doesn't trust. See `dux-sandbox`.
 
+use dux_services::log::{Category, DEFAULT, Level};
+
 #[cfg(target_os = "linux")]
 pub fn is_meant(arguments: &[String]) -> bool {
     arguments.get(1).is_some_and(|argument| argument == dux_sandbox::launch::WORKER_ARGUMENT)
@@ -11,6 +13,12 @@ pub fn is_worker() -> bool {
     return dux_sandbox::worker::connection().is_some();
     #[cfg(not(target_os = "linux"))]
     false
+}
+
+/// Where it is logged that a config starts. A shell may start many workers, and its log is not about them.
+pub fn start_log() -> (&'static Category, Level) {
+    static WORKER: Category = Category::new("quickshell.sandbox.start", Level::Warning);
+    if is_worker() { (&WORKER, Level::Debug) } else { (&DEFAULT, Level::Info) }
 }
 
 /// Confines the process before anything else happens, and runs what the shell asked for.

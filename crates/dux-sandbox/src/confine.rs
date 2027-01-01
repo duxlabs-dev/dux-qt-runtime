@@ -15,7 +15,13 @@ use rustix::io::{Errno, FdFlags, fcntl_setfd};
 use rustix::process::{Resource, Rlimit, setrlimit};
 
 /// Whether the syscall filter exists for this architecture.
-pub const SUPPORTED: bool = cfg!(any(target_arch = "x86_64", target_arch = "aarch64"));
+pub const SUPPORTED: bool = cfg!(any(
+    target_arch = "x86_64",
+    target_arch = "aarch64",
+    target_arch = "riscv64",
+    target_arch = "loongarch64",
+    all(target_arch = "powerpc64", target_endian = "little"),
+));
 
 #[derive(Debug, Default)]
 pub struct Confinement {
@@ -275,14 +281,26 @@ mod landlock {
     }
 }
 
-#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(not(any(
+    target_arch = "x86_64",
+    target_arch = "aarch64",
+    target_arch = "riscv64",
+    target_arch = "loongarch64",
+    all(target_arch = "powerpc64", target_endian = "little"),
+)))]
 mod filter {
     pub fn apply(_: &super::Confinement) -> Result<(), String> {
         Err("no syscall filter for this architecture".into())
     }
 }
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(
+    target_arch = "x86_64",
+    target_arch = "aarch64",
+    target_arch = "riscv64",
+    target_arch = "loongarch64",
+    all(target_arch = "powerpc64", target_endian = "little"),
+))]
 mod filter {
     use std::mem::offset_of;
 
@@ -297,6 +315,19 @@ mod filter {
     const ARCHITECTURE: u32 = 0xC000_003E;
     #[cfg(target_arch = "aarch64")]
     const ARCHITECTURE: u32 = 0xC000_00B7;
+    // These three were never built, as no machine here has one of them.
+    #[cfg(target_arch = "riscv64")]
+    const ARCHITECTURE: u32 = 0xC000_00F3;
+    #[cfg(target_arch = "loongarch64")]
+    const ARCHITECTURE: u32 = 0xC000_0102;
+    #[cfg(target_arch = "powerpc64")]
+    const ARCHITECTURE: u32 = 0xC000_0015;
+
+    #[cfg(not(target_arch = "riscv64"))]
+    const KEXEC_FILE_LOAD: libc::c_long = libc::SYS_kexec_file_load;
+    /// Missing in the libc crate.
+    #[cfg(target_arch = "riscv64")]
+    const KEXEC_FILE_LOAD: libc::c_long = 294;
 
     /// The flags of `clone` that make one. The one for time, 0x80, is part of the exit signal there, which ignores it.
     const NAMESPACES: u32 = 0x7E02_0000;
@@ -338,7 +369,7 @@ mod filter {
         libc::SYS_adjtimex,
         libc::SYS_open_by_handle_at,
         libc::SYS_name_to_handle_at,
-        libc::SYS_kexec_file_load,
+        KEXEC_FILE_LOAD,
         libc::SYS_pidfd_getfd,
         libc::SYS_io_uring_setup,
         libc::SYS_io_uring_enter,
@@ -416,6 +447,9 @@ mod filter {
         for number in DENIED {
             all.rule(number, |rule| rule.deny(EPERM));
         }
+        // All calls for sockets in one, with what they are about behind a pointer. libc has the others.
+        #[cfg(target_arch = "powerpc64")]
+        all.rule(libc::SYS_socketcall, |rule| rule.deny(ENOSYS));
         // Its flags are behind a pointer the filter cannot read. libc falls back to clone.
         all.rule(libc::SYS_clone3, |rule| rule.deny(ENOSYS));
         // clone may make threads and processes, not namespaces.
