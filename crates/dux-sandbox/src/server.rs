@@ -42,6 +42,8 @@ use crate::window::{self, Gpu, GpuBuffer, Keyboard, Placement, Screen, WindowEve
 
 /// What a worker gets done before others have their turn.
 const REQUESTS: usize = 128;
+/// Bytes of pictures copied after which the turn ends. The picture that reaches this is copied whole, up to the 64 MiB of
+/// the largest there can be: other workers wait for that long, the user interface never does.
 const COPIED: i64 = 16 << 20;
 
 #[derive(Debug)]
