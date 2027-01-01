@@ -7,6 +7,7 @@ use dux_scene::{Frame, Window};
 use rune_wayland::protocol::{wl_buffer::WlBuffer, wl_shm::Format};
 
 use super::super::RunePlatform;
+use super::super::client::Shows;
 use super::super::link::Link;
 use super::{Canvas, Live, WlWindow};
 use crate::render::Region;
@@ -100,7 +101,8 @@ impl WlWindow {
         max.is_ok_and(|max| is_large(self.buffer_size(self.logical_size(), max)))
     }
 
-    /// Draws `frame` into the buffer that [`WlWindow::deliver`] shows. `false` if there is none.
+    /// Draws `frame` into the buffer that [`WlWindow::deliver`] shows. Gives what of other processes can be seen in it, or
+    /// `None` if there is no buffer.
     pub(super) fn open_on_one_buffer(
         &self,
         platform: &RunePlatform,
@@ -108,8 +110,9 @@ impl WlWindow {
         live: &mut Live,
         frame: &Frame,
         size: (u32, u32),
-    ) -> bool {
+    ) -> Option<Shows> {
         let mut problems = Err("the GPU is gone".to_owned());
+        let mut shows = Shows::new();
         let kept = &mut live.kept;
         let made = platform.share_picture_now(link, size, !self.transparent, live.of, |texture, done| {
             let view = texture.create_view(&Default::default());
@@ -117,7 +120,7 @@ impl WlWindow {
                 painter.prepare(frame, self.scale(), size);
                 painter.compare(kept, size, frame.clear);
                 self.external.borrow_mut().clone_from(painter.external_used());
-                platform.clients.hear(platform, painter.client_news());
+                shows = platform.clients.drawn(platform, painter);
                 let problems = painter.draw(Some((&view, &Region::whole(size))), done);
                 kept.show();
                 if painter.restless() {
@@ -132,7 +135,7 @@ impl WlWindow {
                 live.still = Still::First(buffer);
                 live.pixels = size;
                 live.made = platform.draw.times_lost();
-                return true;
+                return Some(shows);
             }
             (Some(Ok(buffer)), problems) => {
                 buffer.destroy();
@@ -144,7 +147,7 @@ impl WlWindow {
             platform.complain(&format!("a window opens on several images: {e}"));
         }
         live.kept = Default::default();
-        false
+        None
     }
 
     pub(super) fn keep_still(&self, frame: &Frame) -> bool {

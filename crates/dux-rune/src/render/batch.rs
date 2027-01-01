@@ -236,7 +236,12 @@ impl Batches {
                 Op::Rune { range, .. } => *range = gather(&b.ranges, &from.instances, &mut out.instances),
                 Op::Quads { range, .. } => *range = gather(&b.ranges, &from.quads, &mut out.quads),
                 Op::Glyphs { range, .. } => *range = gather(&b.ranges, &from.glyphs, &mut out.glyphs),
-                Op::Shader { .. } | Op::Effect { .. } | Op::Down { .. } | Op::Kept(_) | Op::Parked(_) => {}
+                Op::Shader { .. }
+                | Op::Effect { .. }
+                | Op::Down { .. }
+                | Op::Kept(_)
+                | Op::Parked(_)
+                | Op::Shows(_) => {}
             }
             ops.push(Step { op: b.op, area: b.whole });
             b.areas.clear();

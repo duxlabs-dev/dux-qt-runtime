@@ -37,6 +37,7 @@ use rune_wayland::{Connection, Dispatch, Proxy, QueueHandle};
 
 use super::activation;
 use super::blur::{self, Blur};
+use super::client::Shows;
 use super::desktop::Heard;
 use super::frame::{self, Look, Part};
 use super::leaving;
@@ -146,6 +147,8 @@ struct Drawn {
     target: Option<gpu::SurfaceTexture>,
     size: Size,
     scale: f64,
+    /// What of other processes can be seen in it.
+    shows: Shows,
 }
 
 /// What became of a frame.
@@ -1456,7 +1459,7 @@ impl WlWindow {
             self.not_before.set(Some(Instant::now() + self.refresh()));
             return;
         }
-        live.drawn = Some(Drawn { target: None, size: logical, scale });
+        live.drawn = Some(Drawn { target: None, size: logical, scale, shows: Shows::new() });
     }
 
     fn paint(&self, frame: &Frame) {
@@ -1496,8 +1499,9 @@ impl WlWindow {
         if opens {
             let max = platform.draw.with(|painter| painter.gpu.max_texture()).unwrap_or(u32::MAX);
             live.drop_unshown();
-            if self.open_on_one_buffer(&platform, &link, live, frame, self.buffer_size(logical, max)) {
-                live.drawn = Some(Drawn { target: None, size: logical, scale });
+            if let Some(shows) = self.open_on_one_buffer(&platform, &link, live, frame, self.buffer_size(logical, max))
+            {
+                live.drawn = Some(Drawn { target: None, size: logical, scale, shows });
                 self.changed.set(Some(Instant::now()));
                 return;
             }
@@ -1522,13 +1526,13 @@ impl WlWindow {
             painter.prepare(frame, self.scale(), size);
             painter.compare(&mut live.kept, size, frame.clear);
             self.external.borrow_mut().clone_from(painter.external_used());
-            platform.clients.hear(&platform, painter.client_news());
+            let shows = platform.clients.drawn(&platform, painter);
             if live.kept.is_shown() {
-                if platform.clients.wait_for(&self.external.borrow()) {
-                    // The compositor says when the next is worth drawing, as it does for what looks different.
-                    live.drawn = Some(Drawn { target: None, size: logical, scale });
-                } else {
+                if shows.is_empty() {
                     self.unchanged(live, logical, scale);
+                } else {
+                    // The compositor says when the next is worth drawing, as it does for what looks different.
+                    live.drawn = Some(Drawn { target: None, size: logical, scale, shows });
                 }
                 return Ok(Painted::Done(painter.draw(None, |_| {})));
             }
@@ -1568,7 +1572,7 @@ impl WlWindow {
                     r.target.set_present_rects(&rects);
                 }
             }
-            live.drawn = Some(Drawn { target: Some(target), size: logical, scale });
+            live.drawn = Some(Drawn { target: Some(target), size: logical, scale, shows });
             self.changed.set(Some(Instant::now()));
             if painter.restless() {
                 self.repaint.set(true);
@@ -1597,7 +1601,7 @@ impl WlWindow {
         }
         let delivered = self.with(|live, _| {
             let pending = std::mem::take(&mut live.pending) || live.placement.is_some();
-            let Some(Drawn { target, size, scale }) = live.drawn.take() else {
+            let Some(Drawn { target, size, scale, shows }) = live.drawn.take() else {
                 if pending {
                     live.commit();
                 }
@@ -1633,7 +1637,9 @@ impl WlWindow {
                     t.present();
                     if live.canvas.lacks_last() {
                         live.canvas.wear();
-                        return Some(false);
+                        // It would look as if the next one was there already.
+                        live.kept.forget_images();
+                        return Some(Err(()));
                     }
                     self.stirred(live, &link);
                 }
@@ -1653,17 +1659,17 @@ impl WlWindow {
                     }
                 }
             }
-            Some(true)
+            Some(Ok(shows))
         });
-        match delivered {
-            Some(Some(true)) => {}
-            Some(Some(false)) => return self.try_later(),
+        let shows = match delivered {
+            Some(Some(Ok(shows))) => shows,
+            Some(Some(Err(()))) => return self.try_later(),
             _ => return,
-        }
+        };
         self.waiting.set(Some(Instant::now()));
         self.owed.set(self.owed.get() + 1);
         if let Some(p) = self.platform.upgrade() {
-            p.clients.presented(&p, &self.external.borrow());
+            p.clients.presented(&p, &shows);
         }
         if !self.mapped.replace(true) {
             self.later(WindowEvent::Shown);
