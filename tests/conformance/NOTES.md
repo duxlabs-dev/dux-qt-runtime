@@ -233,10 +233,15 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
   what a SortFilterProxyModel does. Qt 6.12.1 crashes on `rowCount()` of one
   without a source, on `model = null`, on `function filter(x)` without types
   and on a proxy declared on another one: these work here and have no case.
-  Three things differ on purpose. A source that comes after the proxy was
+  Five things differ on purpose. A source that comes after the proxy was
   made is sorted at once, not at the next change of a sorter. New `filters`
   are applied together and before `filtersChanged`, not one by one after it.
-  A role that a ListModel gets later is found.
+  A role that a ListModel gets later is found. What a handler asks of a proxy
+  in the middle of a change waits until the change is through: `rowCount()`
+  read right after changing the filter there is the one from before, where Qt
+  has the new one at once but can keep rows that don't fit or have no source
+  row. A proxy that gets its source from a handler of that source's
+  `rowsInserted` tells `modelReset` once more.
 - Kept different from Qt on purpose, without cases: a ListElement also takes
   `(3)`, `+3` and `("p")`; `incubateObject` warns of a missing required property; a worker script
   can use `.import`.

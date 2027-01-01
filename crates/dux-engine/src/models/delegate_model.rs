@@ -1,6 +1,7 @@
 //! `DelegateModel` and its groups: the rows of a model in an order and a selection of their own.
 
 use std::cell::{Cell, RefCell};
+use std::ops::Range;
 use std::rc::{Rc, Weak};
 
 use rustc_hash::FxHashSet;
@@ -181,6 +182,8 @@ struct State {
     /// The group shown, by its bit.
     shown: Cell<u32>,
     listeners: Listeners,
+    /// How often `entries` or what is shown of them changed.
+    edits: Cell<usize>,
     /// How often rows moved: each time gets a number of its own in `changed`.
     moves: Cell<usize>,
     member_type: RefCell<Option<Rc<Type>>>,
@@ -319,6 +322,7 @@ impl State {
             entries: RefCell::default(),
             shown: Cell::new(ITEMS),
             listeners: Listeners::default(),
+            edits: Cell::default(),
             moves: Cell::default(),
             member_type: RefCell::default(),
         };
@@ -349,6 +353,21 @@ impl State {
 
     fn of_row(&self, row: usize) -> Option<Rc<Entry>> {
         self.entries.borrow().iter().find(|e| e.row.get() == row && !e.marker).cloned()
+    }
+
+    /// Those of these rows that are shown, each with its place.
+    fn places(&self, rows: Range<usize>) -> Vec<(usize, usize)> {
+        let all = self.entries.borrow();
+        let mut shown = 0;
+        let with_place = all.iter().map(|e| {
+            let place = (e.groups.get() & self.shown.get() != 0).then_some(shown);
+            shown += usize::from(place.is_some());
+            (e, place)
+        });
+        let wanted = with_place.filter(|(e, _)| rows.contains(&e.row.get()) && !e.marker).take(rows.len());
+        let mut places: Vec<_> = wanted.filter_map(|(e, place)| Some((e.row.get(), place?))).collect();
+        places.sort_unstable();
+        places
     }
 
     fn default_groups(o: &Obj) -> u32 {
@@ -405,12 +424,19 @@ impl State {
     fn rows_changed(&self, o: &Obj, c: &Change) {
         match *c {
             Change::Data { at, count, ref roles } => {
-                for row in at..at + count {
-                    if let Some(e) = self.of_row(row).filter(|e| e.groups.get() & self.shown.get() != 0) {
-                        let at = self.index(self.shown.get(), &e);
+                let mut rows = at..at + count;
+                'again: while !rows.is_empty() {
+                    let edits = self.edits.get();
+                    for (row, at) in self.places(rows.clone()) {
                         let c = Change::Data { at, count: 1, roles: roles.clone() };
                         self.listeners.tell(&Event::Rows(&[c]));
+                        rows.start = row + 1;
+                        // A delegate that heard of it may have left the group.
+                        if self.edits.get() != edits {
+                            continue 'again;
+                        }
                     }
+                    break;
                 }
             }
             Change::Reset => {
@@ -536,6 +562,7 @@ impl State {
         let groups = groups(o);
         let before: Vec<_> = groups.iter().map(|(bit, _)| self.members(*bit)).collect();
         f(&mut self.entries.borrow_mut());
+        self.edits.set(self.edits.get() + 1);
         let mut shown = Vec::new();
         let mut told = Vec::new();
         for ((bit, g), old) in groups.iter().zip(before) {
@@ -588,6 +615,7 @@ impl State {
         let name = o.string(delegate_model::FILTER);
         let bit = groups(o).iter().find(|(_, g)| g.string(group::NAME) == name).map_or(ITEMS, |g| g.0);
         let old = self.members(self.shown.replace(bit));
+        self.edits.set(self.edits.get() + 1);
         let changes = differences(&old, &self.members(bit), None);
         self.show(o, &changes);
     }

@@ -31,20 +31,22 @@ class! {
         signals { PRIMARY_SORTER_CHANGED "primarySorterChanged"; }
         methods {
             "invalidate()" => |o, _| {
-                let p = state(o);
-                tell_layout(o, signals::LAYOUT_ABOUT_TO_BE_CHANGED, false, true);
-                p.reload(o);
-                p.tell_order(o);
+                state(o).request(o, |p| {
+                    let count = p.rows.borrow().len();
+                    tell_layout(o, signals::LAYOUT_ABOUT_TO_BE_CHANGED, false, true);
+                    p.reload(o);
+                    p.tell_order(o, count);
+                });
                 Ok(Value::Undefined)
             };
-            "invalidateSorter()" => |o, _| { state(o).sort(o); Ok(Value::Undefined) };
+            "invalidateSorter()" => |o, _| { state(o).request(o, |p| p.sort(o)); Ok(Value::Undefined) };
             "setPrimarySorter(QQmlSorterBase*)" => |o, a| {
                 let new = a.first().and_then(Value::as_object).filter(|s| s.is_class(&SORTER));
                 let p = state(o);
                 if p.primary.borrow().upgrade() != new {
                     *p.primary.borrow_mut() = new.map(|s| s.downgrade()).unwrap_or_default();
                     o.emit(proxy::PRIMARY_SORTER_CHANGED, &[]);
-                    p.sort(o);
+                    p.request(o, |p| p.sort(o));
                 }
                 Ok(Value::Undefined)
             };
@@ -52,7 +54,7 @@ class! {
                 let number = |i: usize| a.get(i).map_or(0.0, Value::number) as i32;
                 let p = state(o);
                 if p.sorted_by.replace((number(0), number(1))) != (number(0), number(1)) {
-                    p.sort(o);
+                    p.request(o, |p| p.sort(o));
                 }
                 Ok(Value::Undefined)
             };
@@ -115,6 +117,13 @@ struct Proxy {
     none: OnceCell<Obj>,
     /// Of the source, in the order they have here.
     rows: RefCell<Vec<usize>>,
+    /// How many rows of the source `rows` stands for. The source has others while its handlers hear of a change before
+    /// this model does. None when `rows` can't follow the source, and has to be read anew.
+    known: Cell<Option<usize>>,
+    /// Something changes `rows`, and handlers run in between.
+    busy: Cell<bool>,
+    /// The filters and sorters have to be asked again as soon as that is possible.
+    again: Cell<bool>,
     watchers: Watchers,
     /// Keeps the source telling of its changes, and of rows that are about to go.
     watch: RefCell<Option<(Watcher, Watcher)>>,
@@ -136,6 +145,9 @@ impl Proxy {
             source: RefCell::default(),
             none: OnceCell::new(),
             rows: RefCell::default(),
+            known: Cell::new(Some(0)),
+            busy: Cell::new(false),
+            again: Cell::new(false),
             watchers: Watchers::default(),
             watch: RefCell::default(),
             filters: Links::default(),
@@ -161,21 +173,77 @@ impl Proxy {
         self.watchers.tell(c);
     }
 
+    /// Of the source, as it is now.
+    fn live(&self) -> usize {
+        self.source().and_then(|s| Some(s.as_model()?.count())).unwrap_or(0)
+    }
+
+    /// Whether `rows` can be changed right now. If not, the filters and sorters are asked later.
+    fn is_free(&self) -> bool {
+        let free = !self.busy.get() && self.known.get() == Some(self.live());
+        self.again.set(self.again.get() || !free);
+        free
+    }
+
+    fn request(&self, o: &Obj, f: impl FnOnce(&Self)) {
+        if self.is_free() {
+            self.work(o, || f(self));
+        }
+    }
+
+    /// Asks the filters and sorters again, now or as soon as that is possible.
+    fn refresh(&self, o: &Obj) {
+        self.again.set(true);
+        if !self.busy.get() {
+            self.work(o, || {});
+        }
+    }
+
+    /// Everything that changes `rows` goes through here, one at a time. What handlers ask for meanwhile is done at the
+    /// end, or when the source has told of its change.
+    fn work(&self, o: &Obj, f: impl FnOnce()) {
+        self.busy.set(true);
+        f();
+        for _ in 0..10 {
+            if self.known.get().is_none() {
+                self.reset(o);
+            } else if self.again.get() && self.known.get() == Some(self.live()) {
+                self.again.set(false);
+                self.refilter(o);
+                self.sort(o);
+            } else {
+                return self.busy.set(false);
+            }
+        }
+        self.busy.set(false);
+        o.warn("the filters, sorters or handlers keep changing what they are asked about");
+    }
+
     fn follow(&self, o: &Obj, new: Option<Obj>) {
         self.watch.take();
         *self.source.borrow_mut() = new.as_ref().map(Obj::downgrade).unwrap_or_default();
         let Some((new, model)) = new.as_ref().and_then(|n| Some((n, n.as_model()?))) else { return };
-        let me = o.downgrade();
+        // A call that was on its way can still come after another source was given.
+        let (me, from) = (o.downgrade(), new.downgrade());
+        let of = move || me.upgrade().filter(|o| state(o).source() == from.upgrade());
+        let proxy = of.clone();
         let w: Watcher = Rc::new(move |c| {
-            if let Some(o) = me.upgrade() {
+            if let Some(o) = proxy() {
                 state(&o).source_changed(&o, c);
             }
         });
         model.watch(&w);
-        let me = o.downgrade();
         let about: Watcher = Rc::new(move |c| {
-            if let (Some(o), Change::Remove { at, count }) = (me.upgrade(), c) {
-                state(&o).drop_rows(&o, |r| (*at..at + count).contains(&r));
+            let (Some(o), Change::Remove { at, count }) = (of(), c) else { return };
+            let p = state(&o);
+            if !p.busy.get() && p.known.get() == Some(p.live()) {
+                p.busy.set(true);
+                p.drop_rows(&o, |r| (*at..at + count).contains(&r));
+                p.busy.set(false);
+                // A handler gave another source, and this one's change is no longer heard.
+                if of().is_none() {
+                    p.refresh(&o);
+                }
             }
         });
         item_model::watch_before(new, &about);
@@ -210,6 +278,9 @@ impl Proxy {
     }
 
     fn reload(&self, o: &Obj) {
+        // Before the filters are asked, which may change the source.
+        self.known.set(Some(self.live()));
+        self.again.set(false);
         let source = self.source();
         let mut rows = Vec::new();
         if let Some(s) = source.as_ref().and_then(Source::of) {
@@ -232,7 +303,7 @@ impl Proxy {
         let Some(s) = source.as_ref().and_then(Source::of).filter(|_| o.is_complete()) else { return };
         tell_layout(o, signals::LAYOUT_ABOUT_TO_BE_CHANGED, false, true);
         self.arrange(o, &s);
-        self.tell_order(o);
+        self.tell_order(o, self.rows.borrow().len());
     }
 
     fn arrange(&self, o: &Obj, s: &Source) {
@@ -243,11 +314,13 @@ impl Proxy {
         *self.rows.borrow_mut() = rows;
     }
 
-    /// Views take another order as other values in every row.
-    fn tell_order(&self, o: &Obj) {
+    /// Views take another order as other values in every row, if there are as many as `before`.
+    fn tell_order(&self, o: &Obj, before: usize) {
         tell_layout(o, signals::LAYOUT_CHANGED, false, true);
         let count = self.rows.borrow().len();
-        if count > 0 {
+        if count != before {
+            self.watchers.tell(&Change::Reset);
+        } else if count > 0 {
             self.watchers.tell(&Change::Data { at: 0, count, roles: Vec::new() });
         }
     }
@@ -256,7 +329,7 @@ impl Proxy {
 
     fn drop_rows(&self, o: &Obj, gone: impl Fn(usize) -> bool) {
         let places: Vec<_> = self.rows.borrow().iter().enumerate().filter(|(_, r)| gone(**r)).map(|(i, _)| i).collect();
-        for part in runs(&places).into_iter().rev() {
+        for part in runs(&places).into_iter().rev().take_while(|_| self.known.get().is_some()) {
             self.change(o, &Change::Remove { at: part.start, count: part.len() }, |rows| {
                 drop(rows.drain(part.clone()))
             });
@@ -284,7 +357,7 @@ impl Proxy {
                 from = at;
             }
         }
-        for (at, part) in parts.into_iter().rev() {
+        for (at, part) in parts.into_iter().rev().take_while(|_| self.known.get().is_some()) {
             self.change(o, &Change::Insert { at, count: part.len() }, |rows| drop(rows.splice(at..at, part)));
         }
     }
@@ -295,7 +368,8 @@ impl Proxy {
         // The rows that are here first, as Qt asks.
         let here = self.rows.borrow().clone();
         let gone: Vec<_> = here.iter().copied().filter(|r| !accepts(o, &s, *r)).collect();
-        let mut known = vec![false; s.model.count()];
+        let Some(count) = self.known.get() else { return };
+        let mut known = vec![false; count];
         here.iter().for_each(|r| known[*r] = true);
         let new = (0..known.len()).filter(|r| !known[*r] && accepts(o, &s, *r)).collect();
         if !gone.is_empty() {
@@ -309,44 +383,74 @@ impl Proxy {
     fn source_changed(&self, o: &Obj, c: &Change) {
         let source = self.source();
         let Some(s) = source.as_ref().and_then(Source::of) else { return };
-        match c {
-            Change::Reset => self.reset(o),
+        let (known, live) = (self.known.get(), s.model.count());
+        if let Change::Data { at, count, roles } = c {
+            let range = *at..at + count;
+            if o.flag(proxy::DYNAMIC) {
+                self.request(o, |p| p.data_changed(o, &s, range, roles));
+            } else {
+                // While the numbers stand for other rows, any row may be meant.
+                let range = if known == Some(live) { range } else { 0..known.unwrap_or(0) };
+                self.data_changed(o, &s, range, roles);
+            }
+            return;
+        }
+        // One step that leads from the rows known to those there are now.
+        let follows = known.is_some_and(|known| match c {
+            Change::Insert { at, count } => known + count == live && *at <= known,
+            Change::Remove { count, .. } => live + count == known,
+            Change::Move { .. } => known == live,
+            _ => false,
+        });
+        if self.busy.get() || !follows {
+            self.known.set(None);
+            return self.refresh(o);
+        }
+        self.work(o, || match c {
             Change::Insert { at, count } => {
                 self.rows.borrow_mut().iter_mut().filter(|r| **r >= *at).for_each(|r| *r += count);
+                self.known.set(Some(live));
                 self.add_rows(o, &s, (*at..at + count).filter(|r| accepts(o, &s, *r)).collect());
             }
             Change::Remove { at, count } => {
                 self.drop_rows(o, |r| (*at..at + count).contains(&r));
-                self.rows.borrow_mut().iter_mut().filter(|r| **r >= at + count).for_each(|r| *r -= count);
+                if self.known.get().is_some() {
+                    self.rows.borrow_mut().iter_mut().filter(|r| **r >= at + count).for_each(|r| *r -= count);
+                    self.known.set(Some(live));
+                }
             }
             // As in Qt, which starts over.
-            Change::Move { .. } => {
+            _ => {
                 tell_layout(o, signals::LAYOUT_ABOUT_TO_BE_CHANGED, true, false);
                 self.reload(o);
                 tell_layout(o, signals::LAYOUT_CHANGED, true, false);
                 self.watchers.tell(&Change::Reset);
             }
-            Change::Data { at, count, roles } => self.data_changed(o, &s, *at..at + count, roles),
-        }
+        });
     }
 
     fn data_changed(&self, o: &Obj, s: &Source, range: Range<usize>, roles: &[Atom]) {
         let dynamic = o.flag(proxy::DYNAMIC);
-        let mut kept = vec![false; range.len()];
-        let mut new = Vec::new();
-        let mut gone = Vec::new();
-        for row in range.clone() {
-            let here = self.place(row).is_some();
-            let fits = if dynamic { accepts(o, s, row) } else { here };
-            kept[row - range.start] = here && fits;
-            match (here, fits) {
-                (false, true) => new.push(row),
-                (true, false) => gone.push(row),
-                _ => {}
+        let mut here = vec![false; range.len()];
+        if let [one] = &mut here[..] {
+            *one = self.place(range.start).is_some();
+        } else {
+            // All at once, as the range can be most of the source.
+            for r in self.rows.borrow().iter().filter(|r| range.contains(*r)) {
+                here[r - range.start] = true;
             }
         }
-        if !gone.is_empty() {
-            self.drop_rows(o, |r| gone.contains(&r));
+        let mut kept = vec![false; range.len()];
+        let mut new = Vec::new();
+        for (i, row) in range.clone().enumerate() {
+            let fits = if dynamic { accepts(o, s, row) } else { here[i] };
+            kept[i] = here[i] && fits;
+            if fits && !here[i] {
+                new.push(row);
+            }
+        }
+        if here != kept {
+            self.drop_rows(o, |r| range.contains(&r) && !kept[r - range.start]);
         }
         let kept = |r: usize| range.contains(&r) && kept[r - range.start];
         if dynamic {
@@ -468,12 +572,20 @@ impl Native for Proxy {
         if new == self.source() {
             return None;
         }
-        item_model::before(o, &Change::Reset);
-        self.follow(o, new);
-        self.reload(o);
-        o.announce(proxy::SOURCE);
-        item_model::after(o, &Change::Reset);
-        self.watchers.tell(&Change::Reset);
+        if self.busy.get() {
+            self.follow(o, new);
+            self.known.set(None);
+            o.announce(proxy::SOURCE);
+        } else {
+            self.work(o, || {
+                item_model::before(o, &Change::Reset);
+                self.follow(o, new);
+                self.reload(o);
+                o.announce(proxy::SOURCE);
+                item_model::after(o, &Change::Reset);
+                self.watchers.tell(&Change::Reset);
+            });
+        }
         if slot == proxy::MODEL {
             o.announce(slot);
         }
@@ -487,29 +599,31 @@ impl Native for Proxy {
             all.iter().for_each(filters::attached);
             self.filters.renew(&all, filter::INVALIDATE_MODEL, move |_| {
                 if let Some(o) = me.upgrade() {
-                    state(&o).refilter(&o);
-                    state(&o).sort(&o);
+                    state(&o).refresh(&o);
                 }
             });
-            self.refilter(o);
+            self.request(o, |p| p.refilter(o));
         } else if slot == proxy::SORTERS {
             let all = o.objects(slot);
             all.iter().for_each(sorters::attached);
             self.sorters.renew(&all, sorter::INVALIDATE_MODEL, move |_| {
                 if let Some(o) = me.upgrade() {
-                    state(&o).sort(&o);
+                    state(&o).request(&o, |p| p.sort(&o));
                 }
             });
             if self.sorted_by.get().0 >= 0 {
-                self.sort(o);
+                self.request(o, |p| p.sort(o));
             }
         }
     }
 
     /// The filters and sorters start only now, when all of them have what they need.
     fn complete(&self, o: &Obj) {
-        self.refilter(o);
-        self.sort(o);
+        // A source can get its first rows without a word.
+        if self.known.get() != Some(self.live()) {
+            self.known.set(None);
+        }
+        self.refresh(o);
     }
 
     fn as_model(&self) -> Option<&dyn Model> {

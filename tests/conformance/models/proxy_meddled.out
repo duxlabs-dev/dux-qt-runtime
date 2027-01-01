@@ -1,0 +1,18 @@
+remove from 10 in it 7
+remove end 7 [3,4,5,6,7,8,9]
+remove on 7 [3,4,5,6,7,8,9]
+remove off 7 [3,4,5,6,7,8,9]
+insert from 2 in it 2
+insert end 6 [0,1,90,91,2,3]
+insert on 3 [1,90,3]
+insert off 6 [0,1,90,91,2,3]
+reset from 10 in it 10
+reset end 3 [0,1,2]
+reset on 3 [0,1,2]
+reset off 3 [0,1,2]
+order from 6 in it 4
+order end 4 [5,4,3,0]
+order on 4 [5,4,3,0]
+order off 4 [5,4,3,0]
+set in it 4 [0,1,2,3]
+set end 5 [0,1,2,3,44]

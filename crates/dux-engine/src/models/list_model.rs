@@ -422,12 +422,11 @@ fn insert(o: &Obj, at: usize, v: Option<&Value>, what: &str) -> R {
     }
     let count = rows.len();
     if count > 0 {
-        let c = Change::Insert { at, count };
-        item_model::before(o, &c);
+        item_model::before(o, &Change::Insert { at, count });
         // Whoever heard of it may have changed the model.
         let at = at.min(state(o).rows.borrow().len());
         state(o).rows.borrow_mut().splice(at..at, rows);
-        tell(o, &c);
+        tell(o, &Change::Insert { at, count });
         o.announce(list_model::COUNT);
     }
     Ok(Value::Undefined)

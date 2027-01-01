@@ -13,7 +13,9 @@ Item {
     SortFilterProxyModel { id: c; model: tm; filters: [ ValueFilter { roleName: "display"; column: 1; value: 3 }, RangeFilter { roleName: "edit"; column: 0; maximum: 3 } ] }
     SortFilterProxyModel { id: f; model: tm; filters: FunctionFilter { id: ff; function filter(display: var): bool { console.log("f", display); return display == 3 } } }
     SortFilterProxyModel { id: any; model: tm; filters: AnyOfFilter { id: af; ValueFilter { roleName: "display"; column: 1; value: 3 } ValueFilter { id: v2; roleName: "display"; column: 0; value: 3 } } }
+    SortFilterProxyModel { id: own; model: TableModel { TableModelColumn { display: "n" } rows: [{ n: 4 }, { n: 3 }] } filters: RangeFilter { roleName: "display"; minimum: 4 } }
     Component.onCompleted: {
+        console.log("own", own.rowCount(), own.data(own.index(0, 0), 0))
         console.log("columns", p.columnCount(), names(p))
         for (var i of [0, 1, 2, -1, -5]) { vf.column = i; console.log("filter", i, names(p)) }
         for (var i of [0, 1, 2, -1]) { s.column = i; console.log("sort", i, names(q)) }
