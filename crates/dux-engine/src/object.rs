@@ -2591,7 +2591,11 @@ impl Obj {
         self.replace_known(slot, value, always, self.0.ty.brief(slot).declared())
     }
 
+    #[inline(always)]
     fn replace_known(&self, slot: Slot, value: Value, always: bool, declared: bool) -> Option<Value> {
+        if declared && matches!(value, Value::Array(_)) {
+            return self.replace_array(slot, value, always);
+        }
         let target = match &value {
             Value::Object(o) if o != self && !o.is_destroyed() && (o.is_script_owned() || declared) => Some(o.clone()),
             _ => None,
@@ -2670,6 +2674,30 @@ impl Obj {
             self.add_extra(Extra::Pin { slot: slot as u32, _target: pin });
         }
         Some(old)
+    }
+
+    /// An array of a document's property. A `list<var>` keeps what a script owns as a list of objects does.
+    #[inline(never)]
+    fn replace_array(&self, slot: Slot, new: Value, always: bool) -> Option<Value> {
+        // The first value is told of, whatever it is.
+        let always = always || self.0.value(slot).is_none();
+        let Value::Array(all) = &new else { return None };
+        if !matches!(self.ty().props[slot].ty, PropTy::Native(Ty::Seq(Ty::Var))) {
+            return self.replace_known(slot, new, always, false);
+        }
+        let old = self.read_stored(slot, Value::clone);
+        let old: &[Value] = if let Value::Array(old) = &old { old } else { &[] };
+        // Most changes are at the end.
+        let same = old.iter().zip(&**all).take_while(|(a, b)| a.same(b)).count();
+        // Those that ended were counted too.
+        let object = |v: &Value| if let Value::Object(o) = v { Some(o.clone()) } else { None };
+        let objects = |all: &[Value]| all[same..].iter().filter_map(object).collect::<Items>();
+        let mut replaced = None;
+        self.hold_listed(slot, &objects(all), || {
+            replaced = self.replace_known(slot, new.clone(), always, false);
+            objects(old)
+        });
+        replaced
     }
 
     /// Remembers the property, to tell its readers when the object goes. Not for objects that go together.
@@ -3622,7 +3650,8 @@ impl Obj {
     /// from when it is made, or never, so that it is counted each time it comes.
     pub(crate) fn hold_listed(&self, slot: Slot, came: &[Self], edit: impl FnOnce() -> Items) -> Items {
         let this = |e: &Extra| matches!(e, Extra::Listed(s, _) if *s as Slot == slot);
-        let loose = came.iter().any(Self::is_loose) && matches!(self.ty().props[slot].ty, PropTy::ListOf(_));
+        let loose = came.iter().any(Self::is_loose)
+            && matches!(self.ty().props[slot].ty, PropTy::ListOf(_) | PropTy::Native(Ty::Seq(Ty::Var)));
         // A new wrapper of the whole renews the pins in it, which takes the list and its pins as they were. So it is made
         // before the change, if it must be, and kept until the new pins are there.
         let _whole = if loose { self.whole().and_then(|w| self.engine().js().pin_object(None, &w)) } else { None };
@@ -3677,7 +3706,11 @@ impl Obj {
         for old in &self.take_extras(|e| matches!(e, Extra::Listed(..))) {
             if let Extra::Listed(slot, _) = old {
                 let slot = *slot as Slot;
-                self.hold_listed(slot, &self.engine().untracked(|| self.objects(slot)), Items::default);
+                let all = self.engine().untracked(|| match self.get(slot) {
+                    Value::Array(all) => all.iter().filter_map(Value::as_object).collect(),
+                    _ => self.objects(slot),
+                });
+                self.hold_listed(slot, &all, Items::default);
             }
         }
         // Groups and attached objects too.

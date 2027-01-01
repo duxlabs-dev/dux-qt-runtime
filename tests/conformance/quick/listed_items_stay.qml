@@ -5,6 +5,7 @@ Item {
     id: root
     property list<Item> made
     property list<Item> given
+    property list<var> mixed: [make("bound")]
     property var gone: ({})
     property int turns
     property int more: 5
@@ -35,6 +36,8 @@ Item {
         given = [make("given"), make("twice")]
         given.push(given[1])
         given.pop()
+        mixed.push(make("mixed"), 1, make("mixed out"), make("mixed last"))
+        mixed.splice(3, 1)
         for (const owner of [null, root]) {
             const o = holder.createObject(owner)
             o.own.push(make(owner ? "in an item's" : "in a script's"))
@@ -56,7 +59,7 @@ Item {
             for (let i = 0; i < 20000; i++) ({ i: [i] })
             if (root.gone.unheld) root.more--
             if (root.more && ++root.turns < 300) return
-            console.log(names(made), "-", names(given), "-", names(panel.part.own))
+            console.log(names(made), "-", names(given), "-", names(panel.part.own), "-", names(mixed))
             console.log("gone:", Object.keys(root.gone).sort().join(", "))
             Qt.quit()
         }
