@@ -438,13 +438,13 @@ import Quickshell
 import Quickshell.Sandbox
 Scope {
     Component.onCompleted: {
-        for (let i = 0; i < 500; i++) SandboxHost.send("number", i);
-        Qt.callLater(() => Qt.exit(7));
+        for (let i = 0; i < 50; i++) SandboxHost.send("part", "x".repeat(50000) + i);
+        Qt.exit(7);
     }
 }"#;
     let mut plugin = Plugin::start(qml, "", |_, _| {});
-    for number in 0..500 {
-        assert_eq!(plugin.message("number"), json!(number));
+    for number in 0..50 {
+        assert_eq!(plugin.message("part"), format!("{}{number}", "x".repeat(50000)));
     }
     let end = plugin.until(|event| match event {
         Event::Ended { code, error } => Some((*code, error.clone())),
