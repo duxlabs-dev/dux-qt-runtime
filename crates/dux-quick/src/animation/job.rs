@@ -5,7 +5,7 @@ use crate::{
     motion,
 };
 use dux_engine::value::Easing;
-use dux_engine::{Atom, CustomValue, Ty, coerce, create::Pos, types::PropTy};
+use dux_engine::{Atom, CustomValue, Ty, coerce, create::Pos, flag, types::PropTy};
 use dux_scene::{Point, Size};
 use std::time::{Duration, Instant};
 
@@ -841,6 +841,10 @@ fn tracks(o: &Obj, changes: &mut [Change], fallback: Option<&Obj>, reverse: bool
         for target in &targets {
             for name in &names {
                 if let Some((obj, slot, field)) = resolve(target, name) {
+                    if is_readonly(target, name, &obj, slot) {
+                        o.warn(&format!("Cannot animate read-only property \"{name}\""));
+                        continue;
+                    }
                     if !changes.iter().any(|c| c.used && c.target == obj && c.slot == slot && c.field == field) {
                         add(&obj, slot, field, Value::Undefined);
                     }
@@ -874,6 +878,16 @@ pub(crate) fn resolve(target: &Obj, path: &str) -> Option<(Obj, Slot, Option<Ato
         }
     }
     None
+}
+
+/// Whether a document can't change what `path` leads to, be it the property or the alias of that name. A list of objects
+/// takes others all the same.
+pub(crate) fn is_readonly(from: &Obj, path: &str, o: &Obj, slot: Slot) -> bool {
+    let is = |o: &Obj, slot: Slot| {
+        let prop = &o.ty().props[slot];
+        prop.has(flag::READONLY) && !matches!(prop.ty, PropTy::ListOf(_))
+    };
+    is(o, slot) || from.ty().slot(Atom::new(path)).is_some_and(|slot| is(from, slot))
 }
 
 impl Track {

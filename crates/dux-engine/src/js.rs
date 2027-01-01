@@ -3551,15 +3551,25 @@ fn object_keys(o: &Obj) -> Vec<Rc<str>> {
     }
     let named = ty.class.added_name().map(|s| ty.props[s].name.str());
     named.iter().for_each(|n| add((*n).into()));
-    ty.props.iter().for_each(|p| add(p.name.str().into()));
     let mut levels: Vec<&crate::types::Type> = std::iter::successors(Some(&**ty), |t| t.base.as_deref()).collect();
     levels.reverse();
+    // The aliases of a document come after its other properties.
+    let own = |t: &crate::types::Type, from: usize| {
+        let (aliases, others): (Vec<Slot>, Vec<Slot>) =
+            (from..t.props.len()).partition(|s| t.props[*s].has(flag::ALIAS));
+        others.into_iter().chain(aliases)
+    };
+    let mut props = 0;
+    for t in &levels {
+        own(t, props).for_each(|s| add(t.props[s].name.str().into()));
+        props = t.props.len();
+    }
     let (mut props, mut signals, mut methods) = (0, 0, 0);
     if named.is_some() {
         add("objectNameChanged".into())
     }
     for t in levels {
-        for (slot, _) in t.props.iter().enumerate().skip(props).filter(|(_, p)| !p.has(flag::CONSTANT)) {
+        for slot in own(t, props).filter(|s| !t.props[*s].has(flag::CONSTANT)) {
             add(Rc::from(t.change_name(slot)));
         }
         t.signals.iter().skip(signals).for_each(|s| add(s.name.str().into()));
