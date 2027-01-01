@@ -19,10 +19,11 @@ use crate::field_view::{Echo, Page, Row, View, document_rtl, shift};
 use crate::item::{self, ITEM, Visual, item as i};
 use crate::mask::Mask;
 use crate::rich::{self, is_break};
+use crate::rich_field::{self, Written};
 use crate::text_document;
 use crate::text_edit::text_edit as e;
 use crate::text_input::{self, TEXT_INPUT, text_input as t};
-use crate::{fonts, host, pictures, rich_field, text};
+use crate::{fonts, host, pictures, text};
 
 type R = Result<Value, Error>;
 
@@ -274,7 +275,7 @@ pub struct Field {
     sized: Cell<(bool, bool)>,
     /// `selectByKeyboard` was set, and holds for a text that is read only too.
     pub(crate) by_keyboard: Cell<bool>,
-    /// `text`. A plain document's is only made when it is read: a key typed in a long one would copy all of it.
+    /// `text`. A document's is only made when it is read: a key typed in a long one would copy or write all of it.
     pub(crate) text: RefCell<Option<Value>>,
     /// The editor's text that was told.
     version: Cell<u64>,
@@ -853,6 +854,8 @@ pub fn ensure_visible(o: &Obj, at: usize) {
     let x = page.caret(read(o, |e| view(o).to(e.text(), at))).x;
     let old = s.offset.get();
     s.offset.set(Point::new(scrolled(old.x, free, page.size.w, x, x), old.y));
+    // Whoever hears of it may lay the text out again, which would copy a page somebody holds.
+    drop(page);
     item::update(o);
     let mut told = 0;
     keep(o, &mut told, Told::CursorRectangle, field::CURSOR_RECTANGLE, Value::rect(caret(o)));
@@ -983,19 +986,36 @@ pub fn publish(o: &Obj, edited: bool) {
     let view = view(o);
     let mut told = u32::from(edited) << Told::Edited as u32;
     // Before the layout, which goes by its font.
-    let written = if s.is_line() { None } else { rich_field::written(o) };
+    let written = if s.is_line() { Written::Same } else { rich_field::written(o) };
+    let written = match written {
+        // Whether it is another one is only asked before anybody can have read it.
+        Written::Anew if !o.is_complete() => Written::Given(rich_field::text(o)),
+        w => w,
+    };
     let page = lay_out(o, &view);
+    // Before the alignment, whose handlers read them.
+    if let Written::Given(text) = written {
+        keep_text(o, &mut told, text);
+    } else if let Written::Anew = written {
+        // Told even if only formats changed that `text` doesn't show.
+        s.text.take();
+        told |= 1 << Told::Text as u32;
+    } else if s.is_line() {
+        let text =
+            read(o, |e| s.mask.borrow().as_ref().map_or_else(|| e.text().into(), |m| m.stripped(e.text()).into()));
+        keep_text(o, &mut told, text);
+    } else if !rich_field::is_rich(o) && s.version.get() != read(o, Editor::version) && !is_waiting(o, field::TEXT) {
+        s.text.take();
+        told |= 1 << Told::Text as u32;
+    }
+    read(o, |e| {
+        s.version.set(e.version());
+        o.set_quiet(field::LENGTH, e.to_utf16(e.text().len()));
+    });
     if let Some(page) = page {
         let caret = page.caret(read(o, |e| view.caret(e.text())));
         s.page.replace(Some(page.clone()));
         s.offset.set(settle(o, &page, caret));
-        if !s.aligned.get() {
-            let side = if page.right_to_left { 2.0 } else { 1.0 };
-            let before = s.following.replace(true);
-            o.set(field::H_ALIGN, side);
-            s.following.set(before);
-            o.set(field::EFFECTIVE_H_ALIGN, side);
-        }
         let m = 2.0 * margin(o);
         keep(o, &mut told, Told::Content, field::CONTENT_WIDTH, (page.size.w + m).into());
         keep(o, &mut told, Told::Content, field::CONTENT_HEIGHT, (page.size.h + m).into());
@@ -1004,26 +1024,21 @@ pub fn publish(o: &Obj, edited: bool) {
             keep(o, &mut told, Told::Content, e::PAINTED_HEIGHT, (page.size.h + m).into());
             keep(o, &mut told, Told::Lines, e::LINE_COUNT, page.lines().into());
         }
+        let side = if page.right_to_left { 2.0 } else { 1.0 };
+        // Another alignment lays the text out again, which would copy a page somebody holds.
+        drop(page);
+        if !s.aligned.get() {
+            let before = s.following.replace(true);
+            o.set(field::H_ALIGN, side);
+            s.following.set(before);
+            o.set(field::EFFECTIVE_H_ALIGN, side);
+        }
         told |= 1 << Told::Implicit as u32 | 1 << Told::Baseline as u32;
     }
     let changeable = !(s.is_line() && o.flag(field::READ_ONLY));
     {
         let e = s.editor.borrow();
         let of = e.selection();
-        if let Some(text) = written {
-            // Told even if only formats changed that `text` doesn't show.
-            let before = told;
-            keep_text(o, &mut told, text);
-            told = if o.is_complete() { before | 1 << Told::Text as u32 } else { told };
-        } else if s.is_line() {
-            let text = s.mask.borrow().as_ref().map_or_else(|| e.text().into(), |m| m.stripped(e.text()).into());
-            keep_text(o, &mut told, text);
-        } else if !rich_field::is_rich(o) && s.version.get() != e.version() && !is_waiting(o, field::TEXT) {
-            s.text.take();
-            told |= 1 << Told::Text as u32;
-        }
-        s.version.set(e.version());
-        o.set_quiet(field::LENGTH, e.to_utf16(e.text().len()));
         let selected = rich_field::part(o, of.clone()).into();
         if e.restored_selection {
             // TextInput undo restores selectedText silently. The last reported
@@ -1143,9 +1158,12 @@ fn size(o: &Obj) {
     let down = o.num(field::TOP_PADDING) + o.num(field::BOTTOM_PADDING) + m;
     // A line is as wide as whole pixels take, though its width isn't when nothing sets it.
     let wide = if s.is_line() { page.natural.ceil() } else { page.natural };
+    let high = page.size.h;
+    // Another height lays the text out again, which would copy a page somebody holds.
+    drop(page);
     let own = s.sized.get();
     let before = s.following.replace(true);
-    item::set_implicit(o, (!own.0).then_some(wide + across), (!own.1).then_some(page.size.h + down));
+    item::set_implicit(o, (!own.0).then_some(wide + across), (!own.1).then_some(high + down));
     s.following.set(before);
 }
 
@@ -1160,7 +1178,9 @@ fn set_baseline(o: &Obj) {
         128 => free / 2.0,
         _ => 0.0,
     };
-    o.set(i::BASELINE_OFFSET, o.num(field::TOP_PADDING) + margin(o) + down + page.baseline);
+    let baseline = page.baseline;
+    drop(page);
+    o.set(i::BASELINE_OFFSET, o.num(field::TOP_PADDING) + margin(o) + down + baseline);
 }
 
 // The caret
@@ -1249,8 +1269,10 @@ impl Native for Field {
         match slot {
             field::TEXT => {
                 let text = value.text();
-                let is_same = match &*self.text.borrow() {
+                let old = self.text.borrow().clone();
+                let is_same = match old {
                     Some(old) => old.text() == text,
+                    None if rich_field::is_rich(o) => self.read(o, slot).text() == text,
                     None => read(o, |e| e.text() == &*text),
                 };
                 if !is_same {
@@ -1369,7 +1391,14 @@ impl Native for Field {
 
     fn read(&self, o: &Obj, slot: Slot) -> Value {
         match slot {
-            field::TEXT => self.text.borrow_mut().get_or_insert_with(|| read(o, |e| e.text().into())).clone(),
+            field::TEXT => {
+                let known = self.text.borrow().clone();
+                known.unwrap_or_else(|| {
+                    let text = rich_field::text(o);
+                    self.text.replace(Some(text.clone()));
+                    text
+                })
+            }
             field::CAN_PASTE => watch_paste(o).into(),
             _ => Value::Undefined,
         }
@@ -1486,6 +1515,25 @@ impl Visual for Draw {
             }));
         }
     }
+}
+
+#[test]
+fn formatted_text_is_written_when_it_is_read() {
+    let o = crate::fixture::create("import QtQuick\nTextEdit { textFormat: TextEdit.RichText; text: '<b>a</b>' }");
+    let heard = Rc::new(Cell::new(0));
+    let hears = heard.clone();
+    o.on(SigId::changed(field::TEXT), move |_, _| hears.set(hears.get() + 1));
+    for i in 1..=3 {
+        rich_field::append(&o, "<i>b</i>");
+        publish(&o, false);
+        assert!(state(&o).text.borrow().is_none(), "nobody asked for it");
+        assert_eq!(heard.get(), i);
+    }
+    let text = o.string(field::TEXT);
+    assert_eq!(text.matches("font-style:italic;\">b</span>").count(), 3, "{text}");
+    // The same again is no change.
+    o.set(field::TEXT, text.clone());
+    assert_eq!((heard.get(), o.string(field::TEXT)), (3, text));
 }
 
 #[test]

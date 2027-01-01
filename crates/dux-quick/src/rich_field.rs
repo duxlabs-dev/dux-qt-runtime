@@ -94,7 +94,9 @@ pub fn set_format(o: &Obj) {
         my.format.set(Format::Markdown);
         my.told.take();
     } else {
-        let text = my.raw.borrow().clone().unwrap_or_else(|| o.string(f::TEXT));
+        // Reading it can have a font come that sets the text.
+        let raw = my.raw.borrow().clone();
+        let text = raw.unwrap_or_else(|| o.string(f::TEXT));
         set_text(o, &text);
     }
     publish(o, false);
@@ -104,22 +106,31 @@ pub fn set_format(o: &Obj) {
 pub fn complete(o: &Obj) {
     my(o).raw.take();
     if !state(o).is_line() {
-        // A plain one is made when it is read.
-        let text = written(o);
-        state(o).text.replace(text);
+        written(o);
+        // It is made when it is read.
+        state(o).text.take();
     }
 }
 
-/// Gives formatted text the item's font, and `text` when it has to be written anew.
-pub fn written(o: &Obj) -> Option<Value> {
+/// What became of `text` since the last time.
+pub enum Written {
+    Same,
+    /// It is still what was given.
+    Given(Value),
+    /// Its formats may have changed too, which [`text`] doesn't show for a plain one.
+    Anew,
+}
+
+/// Gives formatted text the item's font, and tells whether `text` has to be written anew.
+pub fn written(o: &Obj) -> Written {
     let (s, my) = (state(o), my(o));
     if let Some(raw) = my.raw.borrow().clone() {
-        return Some(raw.into());
+        return Written::Given(raw.into());
     }
     let doc = read(o, |e| e.doc().cloned());
     let told = my.told.borrow().clone();
     let changed = match (&doc, &told) {
-        (None, None) => return None,
+        (None, None) => return Written::Same,
         (Some(a), Some(b)) => !Rc::ptr_eq(a, b),
         _ => true,
     };
@@ -130,10 +141,15 @@ pub fn written(o: &Obj) -> Option<Value> {
         s.editor.borrow_mut().set_doc(new);
     }
     my.told.replace(read(o, |e| e.doc().cloned()));
-    changed.then(|| text(o))
+    if changed { Written::Anew } else { Written::Same }
 }
 
-fn text(o: &Obj) -> Value {
+/// `text` as it is to be read. Of a long one with formats that takes much longer than an edit, so only who reads it
+/// has it written, as in Qt.
+pub fn text(o: &Obj) -> Value {
+    if !is_rich(o) {
+        return read(o, |e| e.text().into());
+    }
     let points = match o.get(f::FONT) {
         Value::Font(f) => f.points,
         _ => None,

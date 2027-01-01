@@ -142,13 +142,16 @@ pub struct Row {
     right_to_left: bool,
     /// The table's cell it is in.
     cell: Option<Rect>,
+    /// How wide the widest of a plain text's rows is up to this one, as laid out and without wrapping. A change goes on
+    /// from there.
+    widest: [f64; 2],
 }
 
 impl Row {
     fn new(start: usize, len: usize, at: Point, layout: Rc<dyn TextLayout>, cell: Option<Rect>) -> Self {
         let (size, natural, lines) = (layout.size(), layout.natural_width(), layout.lines());
         let (lines, right_to_left) = (lines.len(), lines.first().is_some_and(|l| l.right_to_left));
-        Self { start, len, at, layout, size, natural, lines, right_to_left, cell }
+        Self { start, len, at, layout, size, natural, lines, right_to_left, cell, widest: [0.0; 2] }
     }
 }
 
@@ -167,6 +170,8 @@ pub struct Page {
     /// Of the first line, from the top.
     pub baseline: f64,
     pub right_to_left: bool,
+    /// How many lines the rows have.
+    lines: usize,
     /// Of a text without formats, for the page after it.
     source: Option<Source>,
 }
@@ -180,6 +185,8 @@ struct Source {
     composed: Range<usize>,
     base: Rc<TextRequest>,
     epoch: u64,
+    /// What lines that don't wrap are aligned in.
+    room: f64,
 }
 
 /// How far a box moves in the room it has to itself. Below nothing when it has less than it needs.
@@ -207,8 +214,14 @@ impl Page {
         formats: Option<&crate::text_document::lines::Lines>,
     ) -> Self {
         let epoch = t.epoch();
-        let before = before.and_then(|p| Some((p.rows, p.source?)));
-        let (mut rows, old) = before.filter(|(_, s)| s.epoch == epoch && *s.base == base).unzip();
+        let mut before = before.filter(|p| p.source.as_ref().is_some_and(|s| s.epoch == epoch && *s.base == base));
+        if let Some(p) =
+            before.take_if(|p| kept[0] == text.len() && composed.is_empty() && p.is_whole(text.len(), room))
+        {
+            return p;
+        }
+        let mut lines = before.as_ref().map_or(0, |p| p.lines);
+        let (mut rows, old) = before.and_then(|p| Some((p.rows, p.source?))).unzip();
         // The rows that aren't the same any more, and how long the text was.
         let (first, last, old_len) =
             rows.as_ref().zip(old.as_ref()).map_or((0, 0, 0), |(rows, old): (&Vec<Row>, &Source)| {
@@ -216,10 +229,12 @@ impl Page {
                 let plain = |r: &Row, composed: &Range<usize>, at: usize| {
                     composed.is_empty() || at + r.len <= composed.start || at >= composed.end
                 };
+                // Mostly nothing is, and then no row has to be looked at.
+                let composing = !old.composed.is_empty() || !composed.is_empty();
                 let same = head == old.len && head == text.len();
                 // A paragraph ends with its line break, which has to be the same too.
                 let first = if same { rows.len() } else { rows.partition_point(|r| r.start + r.len < head) };
-                let first = rows[..first]
+                let first = rows[..if composing { first } else { 0 }]
                     .iter()
                     .position(|r| !plain(r, &old.composed, r.start) || !plain(r, &composed, r.start))
                     .unwrap_or(first);
@@ -229,7 +244,7 @@ impl Page {
                 let last = first + rows[first..].partition_point(|r| r.start <= old.len - tail);
                 let moved = |r: &Row| text.len() - (old.len - r.start);
                 let last = last
-                    + rows[last..]
+                    + rows[if composing { last } else { rows.len() }..]
                         .iter()
                         .rposition(|r| !plain(r, &old.composed, r.start) || !plain(r, &composed, moved(r)))
                         .map_or(0, |i| i + 1);
@@ -237,15 +252,17 @@ impl Page {
             });
         let mut rows = rows.take().unwrap_or_default();
         let start = rows[..first].last().map_or(0, |r| r.start + r.len + 1);
-        for r in &mut rows[last..] {
-            r.start = text.len() - (old_len - r.start);
+        if text.len() != old_len {
+            for r in &mut rows[last..] {
+                r.start = text.len() - (old_len - r.start);
+            }
         }
         // Where the rest starts, past the line break before it.
         let end = rows.get(last).map_or(text.len(), |r| r.start - 1);
         let mut new = Vec::new();
-        let base = match old {
-            Some(old) => old.base,
-            None => Rc::new(base),
+        let (base, old_room) = match old {
+            Some(old) => (old.base, Some(old.room)),
+            None => (Rc::new(base), None),
         };
         if start <= end {
             let long = text.len() > LONG;
@@ -275,30 +292,60 @@ impl Page {
                 start = end + 1;
             }
         }
+        let known = first + new.len();
+        let count = |rows: &[Row]| rows.iter().map(|r| r.lines).sum::<usize>();
+        lines = lines - count(&rows[first..last]) + count(&new);
         rows.splice(first..last, new);
-        let mut p = Self::default();
+        let mut p = Self { lines, ..Self::default() };
         if let Some(first) = rows.first().and_then(|r| r.layout.lines().first()) {
             (p.baseline, p.right_to_left) = (first.baseline, first.right_to_left);
         }
-        for r in &mut rows {
-            p.natural = p.natural.max(r.natural);
-            p.size.w = p.size.w.max(r.size.w);
-            r.at = Point::new(0.0, p.size.h);
-            p.size.h += r.size.h;
+        // Down from the first new row, until one after them is where it was.
+        let below = |r: &Row| r.at.y + r.size.h;
+        let (mut y, mut widest) = rows[..first].last().map_or_else(Default::default, |r| (below(r), r.widest));
+        for (i, r) in rows.iter_mut().enumerate().skip(first) {
+            widest = [widest[0].max(r.size.w), widest[1].max(r.natural)];
+            if i >= known && (r.at.y, r.widest) == (y, widest) {
+                break;
+            }
+            (r.at.y, r.widest) = (y, widest);
+            y += r.size.h;
         }
+        if let Some(last) = rows.last() {
+            [p.size.w, p.natural] = last.widest;
+            p.size.h = below(last);
+        }
+        let room = p.room(room);
         if base.width.is_none() {
-            let room = if room.is_finite() { room } else { p.size.w };
-            for r in &mut rows {
+            let moved = if old_room == Some(room) { first..known } else { 0..rows.len() };
+            for r in &mut rows[moved] {
                 let align = if base.align == HAlign::Start && r.right_to_left { HAlign::Right } else { base.align };
                 r.at.x = shift(align, room - r.size.w).max(0.0);
             }
         }
-        Self { rows, source: Some(Source { len: text.len(), text: None, composed, base, epoch }), ..p }
+        Self { rows, source: Some(Source { len: text.len(), text: None, composed, base, epoch, room }), ..p }
     }
 
     /// What the page after it goes by.
     pub fn for_next(&self) -> Self {
-        Self { rows: self.rows.clone(), source: self.source.clone(), ..Self::default() }
+        Self {
+            rows: self.rows.clone(),
+            size: self.size,
+            natural: self.natural,
+            baseline: self.baseline,
+            right_to_left: self.right_to_left,
+            lines: self.lines,
+            source: self.source.clone(),
+            ..Self::default()
+        }
+    }
+
+    fn room(&self, room: f64) -> f64 {
+        if room.is_finite() { room } else { self.size.w }
+    }
+
+    fn is_whole(&self, len: usize, room: f64) -> bool {
+        self.source.as_ref().is_some_and(|s| s.len == len && s.composed.is_empty() && s.room == self.room(room))
     }
 
     /// Keeps the text it shows, see [`Self::kept_in`].
@@ -338,6 +385,7 @@ impl Page {
                 None => marks.push(p),
             }
         }
+        let lines = rows.iter().map(|r| r.lines).sum();
         let around = |b: Range<usize>| [starts[b.start - 1] + doc.blocks[b.start - 1].text.len(), starts[b.end]];
         Self {
             tables: page.tables.into_iter().map(|(b, r)| (around(b), r)).collect(),
@@ -349,6 +397,7 @@ impl Page {
             natural: page.natural_width,
             baseline: page.baseline,
             right_to_left: page.right_to_left,
+            lines,
             source: None,
         }
     }
@@ -465,7 +514,7 @@ impl Page {
     }
 
     pub fn lines(&self) -> usize {
-        self.rows.iter().map(|r| r.lines).sum()
+        self.lines
     }
 }
 
@@ -569,6 +618,12 @@ mod tests {
             seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
             (seed >> 16) as usize % n
         };
+        let laid = |r: &Row| {
+            let l = r.layout.as_any().downcast_ref::<Laid>().unwrap();
+            (r.start, r.len, r.at, l.0.text.clone(), l.0.spans.iter().map(|s| s.range.clone()).collect::<Vec<_>>())
+        };
+        let rows = |p: &Page| p.rows.iter().map(laid).collect::<Vec<_>>();
+        let rest = |p: &Page| (p.size, p.natural, p.baseline, p.right_to_left, p.lines);
         let mut text = String::new();
         let mut last = Page::default();
         for _ in 0..4000 {
@@ -583,18 +638,15 @@ mod tests {
                 // Fewer than there are.
                 kept = kept.map(|n| n.saturating_sub(random(4)));
             }
+            let room = [9.0, 9.0, 12.0, f64::INFINITY][random(4)];
             let page = |before| {
-                Page::new(&t, &text, kept, composed.clone(), base.clone(), 9.0, before, None)
+                Page::new(&t, &text, kept, composed.clone(), base.clone(), room, before, None)
                     .with_text(text.as_str().into())
             };
-            let (next, fresh) = (page(Some(last)), page(None));
-            let laid = |r: &Row| {
-                let l = r.layout.as_any().downcast_ref::<Laid>().unwrap();
-                (r.start, r.len, r.at, l.0.text.clone(), l.0.spans.iter().map(|s| s.range.clone()).collect::<Vec<_>>())
-            };
-            let rows = |p: &Page| p.rows.iter().map(laid).collect::<Vec<_>>();
+            // Somebody may hold the one before.
+            let before = if random(2) == 0 { last.for_next() } else { last };
+            let (next, fresh) = (page(Some(before)), page(None));
             assert_eq!(rows(&next), rows(&fresh), "{text:?} {composed:?}");
-            let rest = |p: &Page| (p.size, p.natural, p.baseline, p.right_to_left);
             assert_eq!(rest(&next), rest(&fresh), "{text:?}");
             last = next;
         }
@@ -612,8 +664,10 @@ mod tests {
             ("a\nbb\nccc\ndddde", 1),
         ] {
             t.0.set(0);
-            page(text, Some(first.for_next()));
+            let next = page(text, Some(first.for_next()));
             assert!(t.0.get() <= max_layouts, "{text:?} took {}", t.0.get());
+            let fresh = page(text, None);
+            assert_eq!((rows(&next), rest(&next)), (rows(&fresh), rest(&fresh)), "{text:?}");
         }
     }
 
