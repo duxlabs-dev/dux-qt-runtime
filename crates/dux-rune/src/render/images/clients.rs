@@ -141,6 +141,15 @@ impl Images {
         Ok(())
     }
 
+    /// Lets go of each picture in the GPU's memory that is out of sight while another waits in its place: its owner has
+    /// few to draw into. If what waits turns out to be one that can't be drawn, there is nothing.
+    pub fn forget_unseen(&mut self, g: &Gpu, seen: impl Fn(u64) -> bool) {
+        let waits = |c: &Client| matches!(c.next, Some((_, ClientPicture::Gpu(_) | ClientPicture::Pixels(_))));
+        let all = self.clients.all.iter().filter(|(id, c)| waits(c) && self.shared.contains_key(id) && !seen(**id));
+        let all: Vec<_> = all.map(|(id, _)| *id).collect();
+        all.into_iter().for_each(|id| self.forget_external(g, id));
+    }
+
     pub fn drop_client(&mut self, g: &Gpu, id: u64) {
         self.clients.all.remove(&id);
         self.forget_external(g, id);

@@ -369,15 +369,17 @@ impl Clients {
         }
     }
 
-    /// Sees to it that a GPU has all pictures that came in place of a lost one, or later than they did. To call each time
-    /// around the loop.
+    /// Sees to it that a GPU has all pictures that came in place of a lost one, or later than they did, and no more of
+    /// them than are needed. To call each time around the loop.
     pub fn settle(&self, p: &RunePlatform) {
         self.forget_gone(p);
         // Whether it was lost shows only once it is used.
-        if self.all.borrow().is_empty()
-            || p.draw.with(|_| ()).is_err()
-            || self.settled.get() == p.draw.times_lost() && !self.lacks.get()
-        {
+        if self.all.borrow().is_empty() || p.draw.with(|_| ()).is_err() {
+            return;
+        }
+        if self.settled.get() == p.draw.times_lost() && !self.lacks.get() {
+            let windows = p.windows();
+            _ = p.draw.with(|painter| painter.forget_unseen(|id| windows.iter().any(|w| w.shows_external(id))));
             return;
         }
         self.settled.set(p.draw.times_lost());

@@ -3,8 +3,7 @@
 use std::cell::RefCell;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use dux_scene::*;
@@ -43,19 +42,19 @@ const BLUE: [f64; 4] = [0.0, 0.0, 1.0, 1.0];
 
 type Told = Log<ClientTold>;
 
-/// Another process's surface, and how many of its pictures it has back.
+/// Another process's surface, and the commits whose pictures it has back.
 #[derive(Clone)]
 struct Theirs {
     surface: Rc<RefCell<Option<Rc<dyn ClientSurface>>>>,
     told: Told,
-    back: Arc<AtomicUsize>,
+    back: Arc<Mutex<Vec<u64>>>,
 }
 
-struct Counted(Arc<AtomicUsize>);
+struct Lent(u64, Arc<Mutex<Vec<u64>>>);
 
-impl Drop for Counted {
+impl Drop for Lent {
     fn drop(&mut self) {
-        self.0.fetch_add(1, Ordering::Relaxed);
+        self.1.lock().unwrap().push(self.0);
     }
 }
 
@@ -91,7 +90,12 @@ impl Theirs {
     }
 
     fn memory(&self, commit: u64, (format, buffer): (u32, Arc<dyn ClientDmabuf>)) {
-        self.show(commit, commit, format, ClientMemory::Gpu { buffer, lease: Box::new(Counted(self.back.clone())) });
+        self.show(
+            commit,
+            commit,
+            format,
+            ClientMemory::Gpu { buffer, lease: Box::new(Lent(commit, self.back.clone())) },
+        );
     }
 
     /// What is in the window at two places that are far apart.
@@ -106,12 +110,14 @@ impl Theirs {
         [0, drawn.len() - 4].map(|at| drawn[at..at + 4].try_into().unwrap())
     }
 
-    fn has_back(&self, n: usize) -> Step {
-        let back = self.back.clone();
+    /// The pictures of these commits, in order, and no others.
+    fn has_back(&self, commits: &[u64]) -> Step {
+        let (back, commits) = (self.back.clone(), commits.to_vec());
         step("pictures come back", move |_| {
-            let now = back.load(Ordering::Relaxed);
-            assert!(now <= n, "{now} came back, not {n}");
-            now == n
+            let mut now = back.lock().unwrap().clone();
+            now.sort_unstable();
+            assert!(now.iter().all(|c| commits.contains(c)), "{now:?} came back, not {commits:?}");
+            now == commits
         })
     }
 
@@ -222,7 +228,7 @@ fn shows_every_layout_it_offers(name: &str) {
             let Some(made) = t.platform.client_picture(&theirs, format, Some(modifier)) else { continue };
             let buffer = made.unwrap_or_else(|e| panic!("{format:#x} {modifier:#x}: {e}"));
             let planes = buffer.planes().len();
-            let memory = ClientMemory::Gpu { buffer, lease: Box::new(Counted(a.back.clone())) };
+            let memory = ClientMemory::Gpu { buffer, lease: Box::new(Lent(commit, a.back.clone())) };
             a.surface().show(Some(ClientFrame { commit, serial: commit, size, format, memory }));
             let whole = Rect::new(0.0, 0.0, all.w, all.h);
             let image = ImageCmd {
@@ -269,7 +275,7 @@ fn shows_the_gpu_memory_of_another_process(name: &str) {
             a.act("from memory", |_, a| a.pixels(3, DRM_FORMAT_ARGB8888, [0, 255, 0, 255], None)),
             a.tells("it was shown", &[1, 2, 3]),
             a.act("it draws", |t, a| assert_eq!(a.looks(t), [[0, 255, 0, 255]; 2])),
-            a.has_back(2),
+            a.has_back(&[1, 2]),
         ],
     );
 }
@@ -278,7 +284,7 @@ fn gives_every_picture_back(name: &str) {
     needs_shared_memory();
     let (a, v) = (Theirs::new(), Kept::default());
     let (drawn, other) = (Rc::new(RefCell::new(None)), Theirs::new());
-    let (first, again) = (drawn.clone(), drawn);
+    let (first, again, window) = (drawn.clone(), drawn, v.clone());
     run(
         name,
         Options::default(),
@@ -292,19 +298,20 @@ fn gives_every_picture_back(name: &str) {
             }),
             a.tells("it was shown", &[1]),
             a.act("another", |t, a| a.memory(2, picture(t, BLUE))),
-            a.has_back(1),
+            a.has_back(&[1]),
             a.tells("it was shown", &[1, 2]),
             a.act("the first again", move |_, a| a.memory(3, again.borrow().clone().unwrap())),
-            a.has_back(2),
+            a.has_back(&[1, 2]),
             a.tells("it was shown", &[1, 2, 3]),
             act(&v, "nobody looks", |_, v| v.window().hide()),
             a.act("two that are never drawn", |t, a| {
                 a.memory(4, picture(t, BLUE));
                 a.memory(5, picture(t, RED));
             }),
-            a.has_back(3),
+            // Nor is what was shown last needed again.
+            a.has_back(&[1, 2, 3, 4]),
             a.act("nothing any more", |_, a| a.surface().show(None)),
-            a.has_back(5),
+            a.has_back(&[1, 2, 3, 4, 5]),
             step("no thread waits for the GPU any more", |_| {
                 let names = std::fs::read_dir("/proc/self/task").unwrap().flatten();
                 let names = names.filter_map(|t| std::fs::read_to_string(t.path().join("comm")).ok());
@@ -313,6 +320,14 @@ fn gives_every_picture_back(name: &str) {
             act(&v, "look again", |_, v| v.window().show()),
             a.act("one more", |t, a| a.memory(6, picture(t, BLUE))),
             a.tells("it was shown", &[1, 2, 3, 6]),
+            a.act("nobody looks by the time the next would be drawn", move |t, a| {
+                a.memory(7, picture(t, RED));
+                window.get().window().hide();
+            }),
+            a.has_back(&[1, 2, 3, 4, 5, 6]),
+            act(&v, "look again", |_, v| v.window().show()),
+            a.tells("it was shown", &[1, 2, 3, 6, 7]),
+            a.act("it draws", |t, a| assert_eq!(a.looks(t), [[255, 0, 0, 255]; 2])),
             // While another process still shows something.
             other.act("another process", move |t, o| {
                 let buffers = t.platform.client_buffers().unwrap();
@@ -321,16 +336,16 @@ fn gives_every_picture_back(name: &str) {
                 _ = o.looks(t);
             }),
             a.act("nothing any more", |_, a| a.surface().show(None)),
-            a.has_back(6),
-            a.act("one more", |t, a| a.memory(7, picture(t, BLUE))),
-            a.tells("it was shown", &[1, 2, 3, 6, 7]),
+            a.has_back(&[1, 2, 3, 4, 5, 6, 7]),
+            a.act("one more", |t, a| a.memory(8, picture(t, BLUE))),
+            a.tells("it was shown", &[1, 2, 3, 6, 7, 8]),
             a.act("the GPU is lost", |t, _| t.platform.lose_gpu()),
             wait(Duration::from_millis(300)),
             a.act("the process ends", |_, a| _ = a.surface.take()),
-            a.has_back(7),
-            other.has_back(0),
+            a.has_back(&[1, 2, 3, 4, 5, 6, 7, 8]),
+            other.has_back(&[]),
             other.act("the other as well", |_, o| _ = o.surface.take()),
-            other.has_back(1),
+            other.has_back(&[1]),
         ],
     );
 }
@@ -351,10 +366,10 @@ fn shows_what_was_drawn_into_the_same_memory(name: &str) {
         a.tells("it was shown", &[1]),
         a.act("the next in the same memory", move |_, a| a.memory(2, kept.take().unwrap())),
         a.tells("it was shown", &[1, 2]),
-        a.has_back(1),
+        a.has_back(&[1]),
         a.act("it draws", |t, a| assert_eq!(a.looks(t), [[255, 0, 0, 255]; 2])),
         a.act("nothing any more", |_, a| a.surface().show(None)),
-        a.has_back(2),
+        a.has_back(&[1, 2]),
     ];
     run(name, Options::default(), steps);
 }
@@ -384,7 +399,7 @@ fn refuses_what_it_cannot_draw(name: &str) {
                 return false;
             }
             assert_eq!(a.looks(t), [[255, 0, 0, 255]; 2], "the one before doesn't stay");
-            assert_eq!(a.back.load(Ordering::Relaxed), n);
+            assert_eq!(a.back.lock().unwrap().len(), n);
             true
         })
     };
@@ -559,7 +574,7 @@ fn draws_no_more_at_once_than_it_can_hand_back(name: &str) {
             let one = picture(t, RED);
             let all: Vec<_> = (0..65).map(|_| buffers.surface(a.told.sink())).collect();
             for surface in &all {
-                let memory = ClientMemory::Gpu { buffer: one.1.clone(), lease: Box::new(Counted(a.back.clone())) };
+                let memory = ClientMemory::Gpu { buffer: one.1.clone(), lease: Box::new(Lent(1, a.back.clone())) };
                 surface.show(Some(ClientFrame { commit: 1, serial: 1, size: SIZE, format: one.0, memory }));
             }
             let draw = |of: &[Rc<dyn ClientSurface>]| {
@@ -571,7 +586,7 @@ fn draws_no_more_at_once_than_it_can_hand_back(name: &str) {
             assert!(why.contains("more than 64"), "{why}");
             draw(&all[..64]).expect("as many as that can be drawn");
         }),
-        a.has_back(65),
+        a.has_back(&[1; 65]),
     ];
     run(name, Options::default(), steps);
 }

@@ -213,6 +213,12 @@ impl Painter {
         self.parts.images.set_client(&self.gpu, id, picture)
     }
 
+    /// Lets go of what of other processes isn't `seen` and has a picture waiting in its place. Not within a paint.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn forget_unseen(&mut self, seen: impl Fn(u64) -> bool) {
+        self.parts.images.forget_unseen(&self.gpu, seen);
+    }
+
     #[cfg(target_os = "linux")]
     pub(crate) fn drop_client(&mut self, id: u64) {
         self.parts.images.drop_client(&self.gpu, id);
