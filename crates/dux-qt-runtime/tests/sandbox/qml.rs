@@ -264,7 +264,7 @@ pub fn plugin() {
     shell.looks(((120, 40), [0, 255, 0, 255]));
 
     let panel = shell.until("the panel", Shell::panel);
-    eprintln!("{:?} {:?}", panel.spec.size, panel.layer.borrow());
+
     shell.looks(((80, 30), [255, 0, 0, 255]));
     // The mark is on top of what the plugin draws, so it can't keep the user from it.
     click(&panel, 40., 5.);

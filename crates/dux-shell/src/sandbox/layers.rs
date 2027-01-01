@@ -273,12 +273,6 @@ pub(super) fn open(s: &Rc<Session>, o: &Obj, w: &Rc<Window>) {
     };
     add_mark(s, &window);
     let (session, weak) = (Rc::downgrade(s), Rc::downgrade(w));
-    // On the screen, the window has the size the shell's own compositor gave it.
-    window.on(SigId::changed(base::BACKING), |window, _| {
-        if let Some(content) = window.get_named("content").and_then(|c| c.as_object()) {
-            surface::ask_for_size(&content)
-        }
-    });
     // Closed from outside, as by the screen going away: the worker is told its window is gone.
     window.on(SigId::changed(base::VISIBLE), move |window, _| {
         if let (Some(s), Some(w)) = (session.upgrade(), weak.upgrade())

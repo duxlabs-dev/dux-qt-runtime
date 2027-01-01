@@ -1228,6 +1228,7 @@ impl WindowHandler for Surface {
                 b.mapped.set(true);
                 crate::panel::mapping_changed(&o);
                 o.set(BACKING, true);
+                b.scene.shown();
                 present_followers(&o)
             }
             // What was hidden here has told of it, and can show again by now.

@@ -250,6 +250,7 @@ fn scene_changed(o: &Obj) {
             match change {
                 SceneChange::Visibility => showing_changed(&o),
                 SceneChange::Scale | SceneChange::Screen => take_scale(&o),
+                SceneChange::Shown => ask_for_size(&o),
                 _ => {}
             }
         });
