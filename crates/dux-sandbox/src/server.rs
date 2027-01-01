@@ -170,7 +170,7 @@ enum Deadline {
     Reading,
     /// The worker had its time to read some of what was pasted.
     Writing,
-    /// What was pasted can't be asked for any more.
+    /// The oldest of what was pasted can't be asked for any more.
     Pasted,
 }
 
@@ -463,7 +463,7 @@ impl Server {
                 Deadline::Copy => self.read_copy(),
                 Deadline::Reading => self.stop_reading(),
                 Deadline::Writing => self.stop_writing(),
-                Deadline::Pasted => self.withdraw(),
+                Deadline::Pasted => self.forget_old_pastes(),
             }
         }
         self.timer.set(self.deadlines.iter().map(|(at, _)| *at).min());

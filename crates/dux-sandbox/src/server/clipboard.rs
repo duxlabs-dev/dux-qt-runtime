@@ -1,5 +1,6 @@
 //! Text that the user copies in a window of the worker, or pastes into one.
 
+use std::collections::VecDeque;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -18,6 +19,8 @@ use crate::window::Key;
 const COPY: usize = 64 << 10;
 /// A longer text isn't offered at all, as half of one isn't what the user pasted.
 const PASTE: usize = 1 << 20;
+/// Bytes of all pasted text the shell holds for a worker at a time, as it can still ask for it or is reading it.
+const HELD: usize = 4 * PASTE;
 /// For a worker to write what it copied, or read what was pasted.
 const PIPE: Duration = Duration::from_secs(2);
 /// Copies that come faster aren't lost: the last of them is read when it is time again.
@@ -46,10 +49,29 @@ pub struct Clipboard {
     /// It is read once that is long enough ago.
     queued: bool,
     reader: Option<(Watched<OwnedFd>, Vec<u8>)>,
-    /// What the user pasted just now, and the number of the offers of it.
-    pasted: Option<Arc<str>>,
+    /// What the user pasted just now, the oldest first. A worker that is behind is offered the next before it asks for one.
+    pasted: VecDeque<Pasted>,
+    /// The number of the last of them.
     paste: u32,
+    /// The worker was told of one as what is on the clipboard.
+    offered: bool,
     writers: Vec<Writer>,
+}
+
+struct Pasted {
+    /// Of its offers.
+    number: u32,
+    text: Arc<str>,
+    until: Instant,
+}
+
+impl Clipboard {
+    fn held(&self) -> usize {
+        let pasted = self.pasted.iter().map(|pasted| &pasted.text);
+        let written = self.writers.iter().map(|writer| &writer.text);
+        let others = written.filter(|text| !pasted.clone().any(|pasted| Arc::ptr_eq(pasted, text)));
+        pasted.clone().chain(others).map(|text| text.len()).sum()
+    }
 }
 
 struct Writer {
@@ -231,47 +253,76 @@ impl Server {
     pub(super) fn paste(&mut self, text: Arc<str>) -> Done {
         let devices = self.objects.all(Object::Clipboard);
         let own = self.clipboard.source.is_some_and(|(_, at)| at.elapsed() < OWN_COPY);
-        if devices.is_empty() || own || text.is_empty() || text.len() > PASTE {
+        if devices.is_empty() || own {
+            return Ok(());
+        }
+        if text.is_empty() || text.len() > PASTE || self.clipboard.held() + text.len() > HELD {
+            // Or it would paste the one before again.
+            self.offer_nothing();
             return Ok(());
         }
         if let Some((source, _)) = self.clipboard.source.take() {
             self.cancel(source);
         }
-        self.clipboard.pasted = Some(text);
-        self.clipboard.paste = self.clipboard.paste.wrapping_add(1);
+        let number = self.clipboard.paste.wrapping_add(1);
+        self.clipboard.paste = number;
+        self.clipboard.pasted.push_back(Pasted { number, text, until: Instant::now() + PASTED });
+        self.clipboard.offered = true;
         for (device, version) in devices {
             if self.objects.is_full() {
                 return Err(Fault::Limit("too many protocol objects"));
             }
-            let offer = self.objects.add(Entry { object: Object::Offer(self.clipboard.paste), version });
+            let offer = self.objects.add(Entry { object: Object::Offer(number), version });
             self.out.event(device, wl_data_device::EVT_DATA_OFFER_OPCODE).uint(offer).done();
             for name in TYPES {
                 self.out.event(offer, wl_data_offer::EVT_OFFER_OPCODE).text(name).done();
             }
             self.out.event(device, wl_data_device::EVT_SELECTION_OPCODE).uint(offer).done();
         }
-        self.set_deadline(Deadline::Pasted, Some(PASTED));
+        self.forget_old_pastes();
         Ok(())
     }
 
+    /// The worker had its time to ask for them.
+    pub(super) fn forget_old_pastes(&mut self) {
+        let now = Instant::now();
+        let pasted = &mut self.clipboard.pasted;
+        pasted.retain(|pasted| pasted.until > now);
+        let next = pasted.front().map(|pasted| pasted.until - now);
+        self.set_deadline(Deadline::Pasted, next);
+        if next.is_none() {
+            self.offer_nothing();
+        }
+    }
+
     /// The worker can't have what the user pasted any more.
-    pub(super) fn withdraw(&mut self) {
-        if self.clipboard.pasted.take().is_none() {
+    fn withdraw(&mut self) {
+        self.clipboard.pasted.clear();
+        self.forget_old_pastes();
+    }
+
+    fn offer_nothing(&mut self) {
+        if !std::mem::take(&mut self.clipboard.offered) {
             return;
         }
-        self.set_deadline(Deadline::Pasted, None);
         for (device, _) in self.objects.all(Object::Clipboard) {
             self.out.event(device, wl_data_device::EVT_SELECTION_OPCODE).uint(0).done();
         }
     }
 
     pub(super) fn data_offer(&mut self, paste: u32, call: &mut Call) -> Done {
+        if call.opcode == wl_data_offer::REQ_DESTROY_OPCODE && self.objects.all(Object::Offer(paste)).len() <= 1 {
+            // Nothing is left to ask for it with.
+            self.clipboard.pasted.retain(|pasted| pasted.number != paste);
+        }
         if call.opcode != wl_data_offer::REQ_RECEIVE_OPCODE {
             return Ok(());
         }
         let (name, file) = (call.text()?, call.file()?);
-        let text = self.clipboard.pasted.clone().filter(|_| paste == self.clipboard.paste);
-        let Some(text) = text.filter(|_| TYPES.contains(&name.as_str())) else { return Ok(()) };
+        let pasted = self.clipboard.pasted.iter().find(|pasted| pasted.number == paste);
+        let Some(text) = pasted.map(|pasted| pasted.text.clone()).filter(|_| TYPES.contains(&name.as_str())) else {
+            return Ok(());
+        };
         if self.clipboard.writers.len() >= WRITERS {
             return Ok(());
         }
