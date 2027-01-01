@@ -22,12 +22,15 @@ pub struct Area {
 /// [`WindowEvent::Gone`] or [`WindowEvent::SurfaceGone`]: what was committed before one of these isn't told after it.
 #[derive(Debug)]
 pub enum WindowEvent {
-    /// A window to show by its title, or, `floating`, one of the worker's own among the user's. Comes when it is about to be
-    /// shown first, as only then it is settled which, and before its title and bounds.
+    /// A window, before the worker is told a size for it. By its title an item may show it and ask for one.
     Toplevel {
         window: Key,
         surface: Key,
-        floating: bool,
+    },
+    /// It isn't to be shown by its title but is one of the worker's own among the user's. Comes before the first
+    /// [`WindowEvent::Mapped`], or never: only then it is settled.
+    Floating {
+        window: Key,
     },
     Title {
         window: Key,

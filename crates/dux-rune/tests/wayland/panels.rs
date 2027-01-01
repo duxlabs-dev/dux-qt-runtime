@@ -86,7 +86,7 @@ pub fn panel(v: &Kept, spec: impl Fn() -> LayerSpec + 'static) -> Step {
 pub fn popup(v: &Kept, of: &Kept, grab: bool) -> Step {
     let (v, of) = (v.clone(), of.clone());
     step("open a popup", move |t| {
-        let role = WindowRole::Popup { parent: of.get().window(), anchor: ANCHOR, grab };
+        let role = WindowRole::Popup { parent: of.get().window(), anchor: ANCHOR, grab, press: None };
         v.set(t.open(WindowSpec { role, size: Size::new(120.0, 80.0), ..Test::spec("") }))
     })
 }
@@ -720,7 +720,7 @@ fn a_press_before_a_menu_shows_is_for_the_menu(name: &str) {
             until(&v, "the click arrives", |_, v| v.released()),
             act(&v, "open it and press at once", move |t, v| {
                 v.inputs.take();
-                let role = WindowRole::Popup { parent: v.window(), anchor: ANCHOR, grab: true };
+                let role = WindowRole::Popup { parent: v.window(), anchor: ANCHOR, grab: true, press: None };
                 menu.set(t.open(WindowSpec { role, size: Size::new(120.0, 80.0), ..Test::spec("") }));
                 t.server.get().button(3, LEFT, true);
             }),
