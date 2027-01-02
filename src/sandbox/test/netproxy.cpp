@@ -12,6 +12,7 @@
 #include <qhostinfo.h>
 #include <qlist.h>
 #include <qlocalsocket.h>
+#include <qlogging.h>
 #include <qobject.h>
 #include <qscopeguard.h>
 #include <qstring.h>
@@ -246,7 +247,7 @@ void TestNetProxy::workerSocketIgnored() {
 	QVERIFY(answer.answered);
 	QVERIFY(answer.fd != -1);
 
-	QCOMPARE(recv(own.at(0), &byte, 1, MSG_DONTWAIT), 0);
+	QTRY_COMPARE(recv(own.at(0), &byte, 1, MSG_DONTWAIT), 0);
 	close(own.at(0));
 
 	// O_NONBLOCK belongs to one end only.
@@ -373,21 +374,32 @@ void TestNetProxy::lookups() {
 	close(control.at(1));
 }
 
-void TestNetProxy::relay() {
-	std::array<int, 2> control {};
-	QCOMPARE(socketpair(AF_UNIX, SOCK_STREAM, 0, control.data()), 0);
-	auto proxy = NetProxy(control.at(0), {"example.com"}, nullptr);
-
+namespace {
+// Listens on this machine, on a port of its own.
+int listenHere(quint16& port) {
 	const auto listener = socket(AF_INET, SOCK_STREAM, 0);
 	sockaddr_in address = {};
 	address.sin_family = AF_INET;
 	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 	socklen_t size = sizeof(address);
 	// NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast)
-	QCOMPARE(bind(listener, reinterpret_cast<sockaddr*>(&address), size), 0);
-	QCOMPARE(listen(listener, 64), 0);
-	QCOMPARE(getsockname(listener, reinterpret_cast<sockaddr*>(&address), &size), 0);
+	const auto listens = bind(listener, reinterpret_cast<sockaddr*>(&address), size) == 0
+	                  && listen(listener, 64) == 0
+	                  && getsockname(listener, reinterpret_cast<sockaddr*>(&address), &size) == 0;
 	// NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
+	if (!listens) qFatal("could not listen");
+	port = ntohs(address.sin_port);
+	return listener;
+}
+} // namespace
+
+void TestNetProxy::relay() {
+	std::array<int, 2> control {};
+	QCOMPARE(socketpair(AF_UNIX, SOCK_STREAM, 0, control.data()), 0);
+	auto proxy = NetProxy(control.at(0), {"example.com"}, nullptr);
+
+	quint16 port = 0;
+	const auto listener = listenHere(port);
 
 	const auto closeControl = qScopeGuard([&] { close(control.at(1)); });
 	auto relay = NetRelay(listener, control.at(1), nullptr);
@@ -395,7 +407,7 @@ void TestNetProxy::relay() {
 	std::array<QTcpSocket, 60> clients;
 
 	for (auto& client: clients) {
-		client.connectToHost(QHostAddress::LocalHost, ntohs(address.sin_port));
+		client.connectToHost(QHostAddress::LocalHost, port);
 	}
 
 	for (auto& client: clients) QTRY_COMPARE(client.state(), QAbstractSocket::ConnectedState);
@@ -410,6 +422,41 @@ void TestNetProxy::relay() {
 		QVERIFY(client.readAll().startsWith("HTTP/1.1 403 "));
 		QTRY_COMPARE(client.state(), QAbstractSocket::UnconnectedState);
 	}
+}
+
+// Those that give up while they wait for a turn take none.
+void TestNetProxy::goneBeforeTheirTurn() {
+	std::array<int, 2> control {};
+	QCOMPARE(socketpair(AF_UNIX, SOCK_STREAM, 0, control.data()), 0);
+	auto proxy = NetProxy(control.at(0), {"example.com"}, nullptr);
+	const auto closeControl = qScopeGuard([&] { close(control.at(1)); });
+	quint16 port = 0;
+	const auto listener = listenHere(port);
+	auto relay = NetRelay(listener, control.at(1), nullptr);
+	const auto opened = [&] { return proxy.findChildren<QLocalSocket*>().size(); };
+
+	std::array<QTcpSocket, 24> busy;
+	for (auto& client: busy) client.connectToHost(QHostAddress::LocalHost, port);
+	QTRY_COMPARE(opened(), 24);
+
+	{
+		std::array<QTcpSocket, 24> gone;
+		for (auto& client: gone) client.connectToHost(QHostAddress::LocalHost, port);
+		for (auto& client: gone) QTRY_COMPARE(client.state(), QAbstractSocket::ConnectedState);
+		// For the relay to have them waiting before they leave, and to hear of that.
+		QTest::qWait(100);
+		for (auto& client: gone) client.abort();
+		QTest::qWait(100);
+	}
+
+	for (auto& client: busy) client.abort();
+	QTRY_COMPARE(opened(), 0);
+
+	QTcpSocket next;
+	next.connectToHost(QHostAddress::LocalHost, port);
+	next.write("CONNECT other.example.org:443 HTTP/1.1\r\n\r\n");
+	QTRY_VERIFY(next.bytesAvailable() > 0);
+	QVERIFY(next.readAll().startsWith("HTTP/1.1 403 "));
 }
 
 // One address of a name can be of no use, such as its IPv6 one on a network without.

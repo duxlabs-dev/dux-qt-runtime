@@ -18,6 +18,7 @@ private slots:
 	static void connectionsPerMinute();
 	static void lookups();
 	static void relay();
+	static void goneBeforeTheirTurn();
 	static void nextAddress();
 	static void farEndCloses();
 };

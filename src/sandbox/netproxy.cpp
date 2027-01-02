@@ -542,6 +542,13 @@ void NetRelay::onNewConnection() {
 	while (this->open < AT_ONCE) {
 		auto* client = this->server.nextPendingConnection();
 		if (!client) return;
+
+		// Gone while it waited. Nothing would tell of its end any more.
+		if (client->state() != QAbstractSocket::ConnectedState) {
+			client->deleteLater();
+			continue;
+		}
+
 		this->open++;
 
 		QObject::connect(
