@@ -218,6 +218,12 @@ pub(super) fn showing_changed(o: &Obj) {
         // The scene of a window that goes keeps its focus and who has the mouse, and so the item isn't told.
         take_pointer_back(o);
         leave_keyboard(o);
+        // The shell's window for one only goes with the window the item is in.
+        for popup in s.popups(w.key) {
+            if popup.host().is_some_and(|host| host.parent().as_ref() == Some(o)) {
+                s.dismiss(&popup)
+            }
+        }
         return s.pass_size_on(&w, o);
     }
     focus_again(o);

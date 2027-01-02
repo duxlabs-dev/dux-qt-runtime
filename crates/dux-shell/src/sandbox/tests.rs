@@ -1039,6 +1039,21 @@ fn hidden_windows_get_no_input_and_open_no_popups() {
     assert_eq!((bar.region.borrow().clone(), bar.keyboard.get()), (None, 1));
 }
 
+/// As a tab of a window that shows another one.
+#[test]
+fn a_popup_goes_with_the_item_that_its_window_is_in() {
+    let stage = shown();
+    stage.windows(named(1, "main"));
+    let drawn = [drawn(102, (20, 20)), WindowEvent::Mapped { window: Key(2), mapped: true }];
+    stage.windows([popup(2, 1)].into_iter().chain(drawn));
+    assert_eq!(stage.glass().len(), 2);
+    stage.told();
+    set(&stage.surface(), "visible", false);
+    stage.turn();
+    assert!(stage.told().contains(&"Window(Close { window: Key(2) })".to_owned()));
+    assert!(stage.glass()[1..].iter().all(|g| g.asked.borrow().last().is_some_and(|a| a == "hide")));
+}
+
 #[test]
 fn a_popup_takes_the_keyboard_only_for_the_last_press_there_was() {
     for is_last in [true, false] {
@@ -1143,9 +1158,8 @@ fn a_window_has_the_keyboard_again_once_its_popup_is_gone() {
     let over = stage.glass().last().unwrap().clone();
     over.handler.event(dux_scene::WindowEvent::ActiveChanged(true));
     assert!(stage.given().contains(&Input::KeyboardEnter));
-    let surface = stage.root.get_named("surface").unwrap().as_object().unwrap();
-    for visible in [false, true] {
-        set(&surface, "visible", visible);
+    for is_active in [false, true] {
+        glass.handler.event(dux_scene::WindowEvent::ActiveChanged(is_active));
         stage.turn();
     }
     assert_eq!(stage.given(), []);
