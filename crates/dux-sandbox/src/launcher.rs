@@ -843,6 +843,8 @@ fn plan_on(
             && !writable.iter().any(|path| dir.starts_with(path))
         {
             plan.read_paths.push(dir.into());
+            // It would allow that for all that is below it. The file itself has a right of its own.
+            plan.data_paths.push(dir.into());
         }
     }
 
@@ -1282,10 +1284,12 @@ mod tests {
         assert!(moved().unwrap_err().contains("could have made"));
         // Nothing that the worker writes runs by another name.
         let plan = setting.plan(|request| {
-            request.mounts = vec![Mount { source: real.clone(), target: "/plugin".into() }];
+            let mount = |source: PathBuf, target: &str| Mount { source, target: target.into() };
+            request.mounts =
+                vec![mount(real.clone(), "/plugin/its"), mount(real.join("worker/shell.qml"), "/plugin/shell.qml")];
             request.write_paths = vec![real.join("worker/data")];
         });
-        assert!(plan.unwrap().data_paths.contains(&"/plugin".into()));
+        assert_eq!(plan.unwrap().data_paths, paths(&["/plugin/its", "/plugin"]));
         let plan = setting.plan(|request| {
             request.read_paths = vec![real.clone()];
             request.write_paths = vec![shell.join("worker/data")];
