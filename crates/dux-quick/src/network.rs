@@ -19,8 +19,14 @@ use url::Url;
 mod pool;
 mod reach;
 
+/// What a WebSocket goes by too, as a proxy has few places for both.
+#[cfg(unix)]
+pub(crate) struct Shared(pub Arc<Pool>);
+
 pub fn register(e: &Engine) {
     let pool = Arc::new(Pool::default());
+    #[cfg(unix)]
+    e.provided_or(|| Shared(pool.clone()));
     e.provided_or(|| Network(Arc::new(Client { pool: pool.clone(), stall: None, secure: false })));
     image::set_network_provider(e, Arc::new(Client { pool, stall: Some(TIMEOUT), secure: true }));
 }

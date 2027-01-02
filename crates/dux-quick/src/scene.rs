@@ -1160,6 +1160,25 @@ mod tests {
     }
 
     #[test]
+    fn what_is_under_a_point_goes_with_the_content_item() {
+        let w = crate::fixture::create(
+            "import QtQuick
+            Window { visible: true; property int clicks: 0; MouseArea { width: 9; height: 9; onClicked: clicks++ } }",
+        );
+        let s = crate::window::scene_of(&w).unwrap();
+        s.set_size(Size::new(200., 100.));
+        s.content().set(i::X, 50.);
+        let click = |x| {
+            let (pos, button, modifiers, time_ms) =
+                (Point::new(x, 5.), dux_scene::Button::LEFT, dux_scene::Modifiers(0), 1);
+            s.input(&InputEvent::PointerPress { pos, button, modifiers, time_ms });
+            s.input(&InputEvent::PointerRelease { pos, button, modifiers, time_ms });
+            w.get_named("clicks").unwrap().number()
+        };
+        assert_eq!([5., 55.].map(click), [0., 1.]);
+    }
+
+    #[test]
     fn draws_when_something_changed() {
         let w = crate::fixture::create("import QtQuick\nWindow { visible: true; Rectangle { anchors.fill: parent } }");
         let s = crate::window::scene_of(&w).unwrap();

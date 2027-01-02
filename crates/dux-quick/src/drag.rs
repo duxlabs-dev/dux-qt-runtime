@@ -328,7 +328,8 @@ impl Hovering {
     fn go(&self, s: &Scene, at: Point, drag: &Rc<Carried>) -> bool {
         let old = self.target();
         let mut under = Vec::new();
-        drop_items(s.content(), at, &mut under);
+        let (top, place) = crate::pointer::top(s, at);
+        drop_items(top, place, &mut under);
         under.retain(|o| Self::matches(o, drag));
         let restless = self.restless.take();
         let moved = self.at.replace(at) != at || restless;

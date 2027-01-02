@@ -282,15 +282,21 @@ impl Socket {
         o.set(socket::NEGOTIATED, Value::str(""));
         let protocols = texts(&o.get(socket::PROTOCOLS)).join(", ");
         let target = Mine { target: worker::target(o), turn };
-        let started = spawn(move || match connect(&url, &protocols, proxy(&url).as_ref()) {
-            Ok((ws, protocol)) => {
-                target.post(move |o| {
-                    o.set(socket::STATUS, status::OPEN);
-                    o.set(socket::NEGOTIATED, Value::str(protocol));
-                });
-                talk(ws, &rx, &wake, &target)
+        let pool = o.engine().provided::<crate::network::Shared>().map(|shared| shared.0.clone());
+        let started = spawn(move || {
+            let proxy = proxy(&url);
+            // Requests that are over can have all the places there.
+            let _place = proxy.as_ref().and(pool).map(|pool| pool.place());
+            match connect(&url, &protocols, proxy.as_ref()) {
+                Ok((ws, protocol)) => {
+                    target.post(move |o| {
+                        o.set(socket::STATUS, status::OPEN);
+                        o.set(socket::NEGOTIATED, Value::str(protocol));
+                    });
+                    talk(ws, &rx, &wake, &target)
+                }
+                Err(message) => target.post(move |o| fail(o, &message)),
             }
-            Err(message) => target.post(move |o| fail(o, &message)),
         });
         if let Err(e) = started
             && self.turn.get() == turn

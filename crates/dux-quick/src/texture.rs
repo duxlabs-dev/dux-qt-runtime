@@ -250,6 +250,10 @@ impl Source {
         }
         let asked = opt.live;
         opt.live |= scheduled;
+        if scheduled {
+            // Another program's window in it can look different with nothing here having changed.
+            self.texture.raw.take();
+        }
         // An effect samples the layer before the effect itself is applied.
         let def = if self.layer_input.get() {
             let layer = enabled(&src)?;
@@ -601,6 +605,23 @@ Item {
         o.set(rect::COLOR, Value::Color(Color::WHITE));
         // What goes on by itself in it stands still as well.
         assert_eq!((first + 1) | TextureDef::FROZEN, revision(&o));
+    }
+    #[test]
+    fn an_update_that_was_asked_for_takes_a_new_picture() {
+        let o = create(
+            "import QtQuick
+            Item {
+                Rectangle { id: shown; width: 9; height: 9 }
+                ShaderEffectSource { sourceItem: shown; width: 9; height: 9; live: false }
+            }",
+        );
+        let grab = item::children(&o)[1].clone();
+        let first = revision(&grab);
+        item::update(&grab);
+        assert_eq!(revision(&grab), first);
+        // Another program draws in it, which nothing here hears of.
+        grab.engine().invoke(&grab, "scheduleUpdate", &[]).unwrap().unwrap();
+        assert!(revision(&grab) > first);
     }
     #[test]
     fn hidden_source_captures_visible_descendants() {

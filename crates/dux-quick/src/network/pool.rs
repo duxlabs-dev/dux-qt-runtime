@@ -165,6 +165,13 @@ impl Pool {
         drop(oldest);
     }
 
+    /// For a connection through the proxy that is no request's. It has a place there as long as this is held.
+    #[cfg(any(unix, test))]
+    pub fn place(&self) -> Arc<()> {
+        self.make_room(1);
+        self.lines.clone()
+    }
+
     /// Keeps the connection, if the server left it open.
     pub fn put(self: &Arc<Self>, mut line: Line) {
         if !line.open() {
@@ -506,7 +513,14 @@ mod tests {
         assert_eq!(kept(&client), 0);
         fetch(0);
         assert_eq!(kept(&client), 0, "the others wait for its place");
+        // So does what is no request's.
+        used.pop();
+        fetch(0);
+        assert_eq!(kept(&client), 1);
+        let place = client.pool.place();
+        assert_eq!(kept(&client), 0);
         // Once nothing asks any more, there is room for what else connects.
+        drop(place);
         used.clear();
         (0..PLACES).for_each(fetch);
         assert!(client.pool.close_unused().unwrap() <= SOON);

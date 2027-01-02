@@ -242,7 +242,7 @@ fn compose(o: &Obj, signal: SigId, e: &Pointer, click: bool) -> bool {
         return false;
     }
     let Some(s) = scene::of(o) else { return false };
-    let below = pointer::under(s.content(), e.scene).into_iter().skip_while(|x| x != o).skip(1);
+    let below = pointer::under(&s, e.scene).into_iter().skip_while(|x| x != o).skip(1);
     below.filter(|x| x.is_class(&MOUSE_AREA) && x.is_listened(signal)).any(|x| !x.is_destroyed() && one(&x))
 }
 
