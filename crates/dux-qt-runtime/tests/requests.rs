@@ -192,7 +192,8 @@ ShellRoot {
     for hard in ["false", "true"] {
         assert!(config.start(&["ipc", "call", "test", "reload", hard]).wait().unwrap().success());
         let told = loaded();
-        let at = |text| told.iter().position(|l| l.contains(text)).unwrap_or_else(|| panic!("no {text}: {told:?}"));
+        // The last, as the plugin before can have failed in the meantime.
+        let at = |text| told.iter().rposition(|l| l.contains(text)).unwrap_or_else(|| panic!("no {text}: {told:?}"));
         assert!(at("old one gone") < at("plugin starts"), "hard: {hard}");
     }
 }
