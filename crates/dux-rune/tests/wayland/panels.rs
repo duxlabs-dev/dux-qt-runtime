@@ -1069,11 +1069,11 @@ fn unchanged_animation_step_needs_no_commit(name: &str) {
         vec![
             panel(&v, bar),
             is("bar", "one picture", |s| s.frames == 1),
-            act(&v, "ask for four identical frames", move |t, v| {
+            act(&v, "ask for twenty identical frames", move |t, v| {
                 let s = t.server.get();
                 let bar = s.named("bar").unwrap();
                 before.set((bar.commits, v.frames.get()));
-                let remaining = Cell::new(3);
+                let remaining = Cell::new(19);
                 *v.each.borrow_mut() = Some(Box::new(move |w| {
                     if remaining.get() > 0 {
                         remaining.set(remaining.get() - 1);
@@ -1082,9 +1082,9 @@ fn unchanged_animation_step_needs_no_commit(name: &str) {
                 }));
                 v.window().request_frame();
             }),
-            until(&v, "all four arrived", move |t, v| {
+            until(&v, "all twenty arrived", move |t, v| {
                 let (commits, frames) = count.get();
-                if v.frames.get() < frames + 4 {
+                if v.frames.get() < frames + 20 {
                     return false;
                 }
                 let s = t.server.get();
