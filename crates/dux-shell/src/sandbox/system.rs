@@ -95,11 +95,15 @@ impl Native for Sandbox {
             _ => Some(value),
         }
     }
+    /// Once the worker of the config before is told to go: it can have the same folders to write.
     fn complete(&self, o: &Obj) {
-        self.is_complete.set(true);
-        if self.wanted.get() {
-            start(o)
-        }
+        crate::reload::after(o, |o| {
+            let Some(sandbox) = state(o) else { return };
+            sandbox.is_complete.set(true);
+            if sandbox.wanted.get() {
+                start(o)
+            }
+        })
     }
     fn changed(&self, o: &Obj, slot: Slot, _: &Value) {
         let Some(s) = session(o) else { return };
