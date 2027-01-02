@@ -1007,6 +1007,7 @@ fn launcher_initial_keeps_utf16_and_replaced_methods() {
             property int hits: 0
             function upper(text, i) { return text.charAt(i).toUpperCase() }
             function lower(text) { return text.toLowerCase() }
+            function trimmed(text) { return text.trim() }
             function replace() {
                 Object.defineProperty(String.prototype, "charAt", {
                     get() { ++hits; return function() { return "ok" } }
@@ -1024,6 +1025,10 @@ fn launcher_initial_keeps_utf16_and_replaced_methods() {
                 output.push(e.invoke(&o, "upper", &[s.into(), Value::Number(index)]).unwrap().unwrap().text());
             }
             output.push(e.invoke(&o, "lower", &[s.into()]).unwrap().unwrap().text());
+            let spaced = format!("\u{85}\u{feff} {s}\n\u{a0}");
+            for text in [spaced.as_str(), spaced[2..].trim_end(), &spaced[2..]] {
+                output.push(e.invoke(&o, "trimmed", &[text.into()]).unwrap().unwrap().text());
+            }
         }
         e.invoke(&o, "replace", &[]).unwrap().unwrap();
         let text = e.invoke(&o, "upper", &["app".into(), 0.into()]).unwrap().unwrap().text();
@@ -1032,6 +1037,49 @@ fn launcher_initial_keeps_utf16_and_replaced_methods() {
         o.destroy();
         e.shut_down();
         output
+    };
+    assert_eq!(run(true), run(false));
+}
+
+#[test]
+fn push_adds_once_to_any_array() {
+    let unit = compile(
+        URL,
+        r#"import QtQml
+        QtObject {
+            property var all: []
+            property int hits: 0
+            function add(v) { return all.push(v) }
+            function use(n) {
+                all = [[], [,], Object.freeze([1]), Object.assign([], {push: () => ++hits}), {length: 2, push: [].push}][n]
+                if (n === 1) all.length = 5e6
+            }
+            function replace() { Array.prototype.push = function(v) { ++hits; return this.length } }
+            function shown() { return Object.keys(all).join() + all.length + String(all[all.length - 1]) + hits }
+        }"#,
+    )
+    .unwrap();
+    assert!(unit.functions.iter().find(|f| &*f.name == "add").unwrap().native.is_some());
+    let run = |native| {
+        let e = engine(unit.clone(), native);
+        let o = e.create(URL).unwrap();
+        let invoke = |name, args: &[Value]| {
+            e.invoke(&o, name, args).unwrap().map_or_else(|e| e.to_string(), |v| v.text().to_string())
+        };
+        let mut out = Vec::new();
+        for n in [0, 1, 2, 3, 4, 0] {
+            invoke("use", &[n.into()]);
+            for v in ["é".into(), 2.5.into(), true.into(), Value::Null, o.clone().into()] {
+                out.push(invoke("add", &[v]));
+                out.push(invoke("shown", &[]));
+            }
+            if out.len() == 50 {
+                invoke("replace", &[]);
+            }
+        }
+        o.destroy();
+        e.shut_down();
+        out
     };
     assert_eq!(run(true), run(false));
 }

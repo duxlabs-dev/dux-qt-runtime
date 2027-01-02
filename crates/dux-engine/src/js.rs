@@ -1677,6 +1677,15 @@ impl Js {
         })
     }
 
+    /// What `push` gives for an array that only has its items. `None` is not having done it.
+    pub(crate) fn push(&self, r: &JsRef, v: &Value) -> Option<Value> {
+        self.with(|ctx| {
+            let array = r.get(ctx)?;
+            let v = self.operand(ctx, v);
+            ctx.push_data(array, v).map(Value::from)
+        })
+    }
+
     /// `to_js` for an operation compiled code leaves to the VM. It hands a text over once to find a method and again to
     /// call it.
     fn operand<'a>(&self, ctx: &mut HostCtx<'a>, v: &Value) -> Val<'a> {

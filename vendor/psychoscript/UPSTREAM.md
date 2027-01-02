@@ -53,6 +53,7 @@ Changes in this copy are listed here.
   `Look::same_date_field` checks the original getter once for two plain dates. Calendar getters
   skip the time within the day and time getters skip the calendar conversion.
   `Look::same_calendar_day` checks all three original getters before comparing local day numbers.
+- `HostCtx::push_data` appends to an array that only has its items while `push` is the original one.
 - `HostCtx::original_string_method` checks a builtin on `String.prototype` without invoking a getter
   before handling a string method itself.
 - Added `HostCtx::object_literal` for a new object whose fields are defined without calling

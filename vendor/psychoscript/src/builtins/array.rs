@@ -1376,6 +1376,12 @@ pub(crate) fn from_like_step(vm: &mut Vm, fr: Frame, input: Input) -> Result<Ste
     fr.call_slots(vm, f, this_arg, [Slot::pack(v), Slot::index(i)])
 }
 
+/// Whether arrays have the `push` they came with.
+pub(crate) fn has_original_push(vm: &Vm) -> bool {
+    super::native_fn_prop(vm, vm.realm.array_proto, "push")
+        .is_some_and(|f| std::ptr::fn_addr_eq(f, a_push as crate::vm::NativeFn))
+}
+
 fn a_push(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
     if !is_array(vm, &this) {
         return generic_mutation(vm, this, args, callee);
