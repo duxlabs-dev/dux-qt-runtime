@@ -1,0 +1,73 @@
+W file:///conformance/quick/image_source_size.qml:17:5: QML Picture: Cannot open: file:///conformance/quick/image_source_size/missing.svg
+start plain 40 20 40 20 1 1
+start 0x0 0 0 40 20 1 2
+start -1x-1 40 20 40 20 1 1
+start -1x10 40 10 40 20 1 2
+start 80x-1 80 20 40 20 1 2
+start 80x0 80 0 80 40 1 2
+start width 80 0 80 40 1 2
+start no source 0 0 0 0 0 0
+start no picture 0 0 0 0 3 2
+0x0 plain 0 0 40 20 1 3
+0x0 0x0 0 0 40 20 1 2
+0x0 -1x-1 0 0 40 20 1 3
+0x0 -1x10 0 0 40 20 1 4
+0x0 80x-1 0 0 40 20 1 4
+0x0 80x0 0 0 40 20 1 4
+0x0 width 0 0 40 20 1 4
+0x0 no source 0 0 0 0 0 2
+0x0 no picture 0 0 0 0 3 2
+another plain 0 0 30 60 1 3
+another 0x0 0 0 30 60 1 2
+another -1x-1 0 0 30 60 1 3
+another -1x10 0 0 30 60 1 4
+another 80x-1 0 0 30 60 1 4
+another 80x0 0 0 30 60 1 4
+another width 0 0 30 60 1 4
+another no source 0 0 30 60 1 2
+another no picture 0 0 30 60 1 2
+reset plain 30 60 30 60 1 5
+reset 0x0 30 60 30 60 1 4
+reset -1x-1 30 60 30 60 1 5
+reset -1x10 30 60 30 60 1 6
+reset 80x-1 30 60 30 60 1 6
+reset 80x0 30 60 30 60 1 6
+reset width 30 60 30 60 1 6
+reset no source 30 60 30 60 1 4
+reset no picture 30 60 30 60 1 4
+width plain 7 60 7 60 1 7
+width 0x0 7 60 7 60 1 6
+width -1x-1 7 60 7 60 1 7
+width -1x10 7 60 7 60 1 8
+width 80x-1 7 60 7 60 1 8
+width 80x0 7 60 7 60 1 8
+width width 7 60 7 60 1 8
+width no source 7 60 7 60 1 6
+width no picture 7 60 7 60 1 6
+-1x12 plain 30 12 30 60 1 9
+-1x12 0x0 30 12 30 60 1 8
+-1x12 -1x-1 30 12 30 60 1 9
+-1x12 -1x10 30 12 30 60 1 10
+-1x12 80x-1 30 12 30 60 1 10
+-1x12 80x0 30 12 30 60 1 10
+-1x12 width 30 12 30 60 1 10
+-1x12 no source 30 12 30 60 1 8
+-1x12 no picture 30 12 30 60 1 8
+none plain 0 12 0 0 0 10
+none 0x0 0 12 0 0 0 9
+none -1x-1 0 12 0 0 0 10
+none -1x10 0 12 0 0 0 11
+none 80x-1 0 12 0 0 0 11
+none 80x0 0 12 0 0 0 11
+none width 0 12 0 0 0 11
+none no source 0 12 0 0 0 9
+none no picture 0 12 0 0 0 9
+none, reset plain 0 0 0 0 0 12
+none, reset 0x0 0 0 0 0 0 11
+none, reset -1x-1 0 0 0 0 0 12
+none, reset -1x10 0 0 0 0 0 13
+none, reset 80x-1 0 0 0 0 0 13
+none, reset 80x0 0 0 0 0 0 13
+none, reset width 0 0 0 0 0 13
+none, reset no source 0 0 0 0 0 11
+none, reset no picture 0 0 0 0 0 11

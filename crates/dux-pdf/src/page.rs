@@ -14,19 +14,10 @@ class! {
 }
 #[derive(Default)]
 struct Page {
-    requested: Cell<Size>,
     subscription: Subscription,
     cancel: RefCell<Arc<AtomicBool>>,
 }
 impl Native for Page {
-    fn filter(&self, _: &Obj, s: Slot, v: Value) -> Option<Value> {
-        if s == SIZE
-            && let Value::IntSize(size) = v
-        {
-            self.requested.set(size)
-        }
-        Some(v)
-    }
     fn begin(&self, o: &Obj) {
         image::use_external_frames(o)
     }
@@ -58,7 +49,7 @@ fn render(o: &Obj) {
     };
     let i = o.num(FRAME) as usize;
     let count = doc.sizes.len();
-    let size = o.state::<Page>().unwrap().requested.get();
+    let size = image::size_of_frames(o);
     if let Some(owner) = o.obj(page_image::DOC) {
         o.set(image::image_base::SOURCE, owner.get(doc::SOURCE))
     }
@@ -69,18 +60,6 @@ fn render(o: &Obj) {
             return;
         }
         let status = if pixels.is_some() { 1 } else { 3 };
-        if size == Size::default()
-            && let Some(p) = &pixels
-        {
-            let v = Value::IntSize(Size::new(p.width.into(), p.height.into()));
-            if !o.get(SIZE).same(&v) {
-                o.set_quiet(SIZE, v);
-                o.announce(SIZE)
-            }
-        }
-        if guard.load(Ordering::Relaxed) {
-            return;
-        }
         image::set_external_frame(o, pixels.map(Rc::new));
         if !guard.load(Ordering::Relaxed) {
             o.set_together(&[(COUNT, count.into()), (PROGRESS, 1.into()), (STATUS, status.into())])

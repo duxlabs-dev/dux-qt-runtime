@@ -51,7 +51,7 @@ class! {
             PH "paintedHeight":Ty::Real,flag::READONLY;
             H "horizontalAlignment":Ty::Enum("HAlignment")=>Def::Num(4.);
             V "verticalAlignment":Ty::Enum("VAlignment")=>Def::Num(128.);
-            SIZE "sourceSize":Ty::IntSize,flag::RESET;
+            SIZE "sourceSize":Ty::IntSize,flag::RESET|flag::ALWAYS;
             MIPMAP "mipmap":Ty::Bool;
             AUTO "autoTransform":Ty::Bool;
             CLIP "sourceClipRect":Ty::Rect;
@@ -548,13 +548,30 @@ impl Frames {
     }
 }
 
+/// The `sourceSize` of an image. A part of -1 is that of the picture.
+#[derive(Clone, Copy)]
+struct Sizes {
+    asked: Size,
+    /// What it was after the last picture, which the next one is compared with.
+    told: Size,
+    /// Whether it changed with the picture, and that is still to be told.
+    is_new: bool,
+}
+
+impl Default for Sizes {
+    fn default() -> Self {
+        let none = Size::new(-1., -1.);
+        Self { asked: none, told: none, is_new: false }
+    }
+}
+
 #[derive(Default)]
 struct State {
     network: RefCell<Option<Part>>,
     measuring: Cell<bool>,
     external: Cell<bool>,
     generation: Cell<u64>,
-    requested: Cell<Size>,
+    sizes: Cell<Sizes>,
     /// Whether it takes pictures pixel for pixel, whatever the screen's scale.
     unscaled: Cell<bool>,
     /// The scale of the window that it was loaded for.
@@ -617,14 +634,12 @@ impl State {
         }
         if source.is_empty() {
             self.clear(o);
-            if self.requested.get() == Size::default() {
-                let slot = if o.is_class(&BORDER) { border::SIZE } else { image::SIZE };
-                if !o.get(slot).same(&Value::IntSize(Size::default())) {
-                    o.set_quiet(slot, Value::IntSize(Size::default()));
-                    o.announce(slot);
-                }
+            if generation == self.generation.get() {
+                o.set_together(&[(PROGRESS, 0.into()), (STATUS, 0.into())]);
             }
-            o.set_together(&[(PROGRESS, 0.into()), (STATUS, 0.into())]);
+            if generation == self.generation.get() {
+                self.tell_size(o);
+            }
             return;
         }
         if !retain {
@@ -635,11 +650,11 @@ impl State {
         self.scale.set(scale(o));
         let mut r = Request {
             url: resolve(o, &source),
-            size: self.requested.get(),
+            size: self.size_to_load(o),
             scale: if self.unscaled.get() { 1. } else { self.scale.get() },
             clip: Rect::default(),
             auto: false,
-            preserve_aspect: o.is_class(&IMAGE) && matches!(o.num(image::MODE) as i32, 1 | 2),
+            preserve_aspect: keeps_shape(o),
             provider: 0,
             in_full: false,
             every_frame: o.is_class(&ANIMATED),
@@ -665,7 +680,9 @@ impl State {
                     if o.is_class(&ANIMATED) && o.num(FRAME) as usize >= count {
                         o.set(FRAME, 0)
                     }
-                    s.select(o);
+                    s.note_size(o);
+                    s.measure(o);
+                    item::update(o);
                     if generation != s.generation.get() {
                         return;
                     }
@@ -687,6 +704,10 @@ impl State {
                         o.set(PROGRESS, 1);
                     } else {
                         o.set_together(&[(PROGRESS, 1.into()), (STATUS, 1.into())]);
+                        if generation != s.generation.get() {
+                            return;
+                        }
+                        s.tell_size(o);
                     }
                     if generation == s.generation.get() {
                         o.set(COUNT, count as i32);
@@ -694,9 +715,14 @@ impl State {
                     }
                 }
                 Err(e) => {
-                    s.clear(o);
                     o.warn(&complaint(o, &resolve(o, &o.string(SOURCE)), &e));
-                    o.set_together(&[(PROGRESS, 1.into()), (STATUS, 3.into())]);
+                    s.clear(o);
+                    if generation == s.generation.get() {
+                        o.set_together(&[(PROGRESS, 1.into()), (STATUS, 3.into())]);
+                    }
+                    if generation == s.generation.get() {
+                        s.tell_size(o);
+                    }
                 }
             }
         };
@@ -715,20 +741,67 @@ impl State {
     fn clear(&self, o: &Obj) {
         self.discard_pixels(o);
         o.set(COUNT, 0);
+        self.note_size(o);
         self.measure(o);
+    }
+    /// The pixels of the frame that is shown.
+    fn picture_size(&self, o: &Obj) -> Size {
+        if self.external.get() {
+            return self.natural();
+        }
+        let data = self.data.borrow();
+        let shown = data.as_ref().and_then(|d| d.frames.get(d.shown(o.num(FRAME) as usize)));
+        shown.map_or_else(Size::default, |p| Size::new(p.width.into(), p.height.into()))
+    }
+    /// As in Qt a picture comes in its own size unless both parts are given, or the one that is decides as its shape is
+    /// kept.
+    fn size_to_load(&self, o: &Obj) -> Size {
+        let Size { w, h } = self.sizes.get().asked;
+        let is_own = (w < 0. || h < 0.) && !o.is_class(&ANIMATED) && !keeps_shape(o);
+        if is_own { Size::default() } else { Size::new(w.max(0.), h.max(0.)) }
+    }
+    /// What `sourceSize` is with these parts asked for.
+    fn source_size(&self, o: &Obj, asked: Size) -> Size {
+        if asked.w != -1. && asked.h != -1. {
+            return asked;
+        }
+        let own = self.picture_size(o);
+        let part = |asked, own| if asked == -1. { own } else { asked };
+        Size::new(part(asked.w, own.w), part(asked.h, own.h))
+    }
+    /// The picture is another one, or there is none any more. As in Qt the size is there at once, and told last.
+    fn note_size(&self, o: &Obj) {
+        if o.is_class(&BORDER) {
+            o.set(border::SIZE, Value::IntSize(self.picture_size(o)));
+            return;
+        }
+        let sizes = self.sizes.get();
+        let value = Value::IntSize(self.source_size(o, sizes.asked));
+        if !o.get(image::SIZE).same(&value) {
+            o.set_quiet(image::SIZE, value);
+            self.sizes.set(Sizes { is_new: true, ..sizes });
+        }
+    }
+    fn tell_size(&self, o: &Obj) {
+        if o.is_class(&BORDER) {
+            return;
+        }
+        let Sizes { asked, told, is_new } = self.sizes.get();
+        let size = self.source_size(o, asked);
+        if is_new || size != told {
+            self.sizes.set(Sizes { asked, told: size, is_new: false });
+            o.announce(image::SIZE)
+        }
     }
     fn select(&self, o: &Obj) {
         let Some(data) = self.data.borrow().clone() else { return };
-        let Some(p) = data.frames.get(data.shown(o.num(FRAME) as usize)) else { return };
-        let size = Size::new(p.width.into(), p.height.into());
-        if o.is_class(&BORDER) {
-            o.set(border::SIZE, Value::IntSize(size))
-        } else if self.requested.get() == Size::default() && !o.get(image::SIZE).same(&Value::IntSize(size)) {
-            o.set_quiet(image::SIZE, Value::IntSize(size));
-            o.announce(image::SIZE)
+        if data.frames.get(data.shown(o.num(FRAME) as usize)).is_none() {
+            return;
         }
+        self.note_size(o);
         self.measure(o);
         item::update(o);
+        self.tell_size(o);
     }
     fn natural(&self) -> Size {
         if self.external.get() {
@@ -837,7 +910,7 @@ impl Native for State {
     fn reset(&self, o: &Obj, s: Slot) -> bool {
         let own = o.is_class(&IMAGE) && s == image::SIZE;
         if own {
-            o.set(s, Value::IntSize(Size::default()));
+            o.set(s, Value::IntSize(Sizes::default().asked));
         }
         own
     }
@@ -845,7 +918,9 @@ impl Native for State {
         if o.is_class(&IMAGE) {
             self.paint_size(o, false);
         }
-        self.load(o)
+        if !o.string(SOURCE).is_empty() {
+            self.load(o)
+        }
     }
     fn leaving(&self, o: &Obj) {
         self.leave_transfer();
@@ -857,13 +932,14 @@ impl Native for State {
     fn filter(&self, o: &Obj, s: Slot, v: Value) -> Option<Value> {
         if s == image::SIZE
             && o.is_class(&IMAGE)
-            && let Value::IntSize(size) = v
+            && let Value::IntSize(asked) = v
         {
-            // A part that isn't given is as wide as the picture, which is still to come.
-            let part = |n: f64| if n == -1. { 0. } else { n };
-            let size = Size::new(part(size.w), part(size.h));
-            self.requested.set(size);
-            return Some(Value::IntSize(size));
+            let sizes = self.sizes.get();
+            if sizes.asked == asked {
+                return None;
+            }
+            self.sizes.set(Sizes { asked, ..sizes });
+            return Some(Value::IntSize(self.source_size(o, asked)));
         }
         if s == FRAME && (v.number() < 0. || (o.num(COUNT) > 0. && v.number() >= o.num(COUNT))) {
             return None;
@@ -906,6 +982,9 @@ impl Native for State {
         }
     }
 }
+fn keeps_shape(o: &Obj) -> bool {
+    o.is_class(&IMAGE) && matches!(o.num(image::MODE) as i32, 1 | 2)
+}
 fn destination(o: &Obj, n: Size) -> Rect {
     let mut r = item::local_rect(o);
     let (w, h) = (r.w, r.h);
@@ -947,8 +1026,14 @@ pub fn use_external_frames(o: &Obj) {
 pub fn set_external_frame(o: &Obj, pixels: Option<Rc<Pixels>>) {
     let s = state(o);
     s.external_pixels.replace(pixels);
+    s.note_size(o);
     s.measure(o);
-    item::update(o)
+    item::update(o);
+    s.tell_size(o)
+}
+/// The size to make its frames in, 0 where that is left open.
+pub fn size_of_frames(o: &Obj) -> Size {
+    state(o).size_to_load(o)
 }
 /// Loads a picture that no item shows, as an image of its own.
 pub(crate) fn load(e: &Engine, url: &str, size: Size) -> Obj {
