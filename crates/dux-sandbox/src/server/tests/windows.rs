@@ -22,7 +22,7 @@ fn short(events: &[WindowEvent]) -> Vec<String> {
 }
 
 /// The window and surface of the only one among these that is new.
-fn keys(events: &[WindowEvent]) -> (Key, Key) {
+pub fn keys(events: &[WindowEvent]) -> (Key, Key) {
     let key = |event: &WindowEvent| match event {
         WindowEvent::Toplevel { window, surface, .. }
         | WindowEvent::Popup { window, surface, .. }

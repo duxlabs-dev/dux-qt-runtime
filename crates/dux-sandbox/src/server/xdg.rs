@@ -420,6 +420,7 @@ impl Server {
                 popup.placement = placement;
                 self.out.event(popup.id, xdg_popup::EVT_REPOSITIONED_OPCODE).uint(token).done();
                 if popup.told {
+                    self.count(1)?;
                     self.say(WindowEvent::PopupMoved { window: key, placement });
                 }
                 self.configure_popup(key);

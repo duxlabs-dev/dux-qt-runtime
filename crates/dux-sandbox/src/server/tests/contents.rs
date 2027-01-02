@@ -5,8 +5,9 @@ use std::os::fd::AsFd;
 use rune_wayland::__bindings::all::*;
 
 use super::peer::*;
+use super::windows::keys;
 use crate::server::limits;
-use crate::window::{Area, Content, Memory, WindowEvent};
+use crate::window::{Area, Content, Input, Memory, WindowEvent, WindowOrder};
 
 fn contents(events: Vec<WindowEvent>) -> Vec<Content> {
     let content = |event| if let WindowEvent::Content { content, .. } = event { Some(content) } else { None };
@@ -165,7 +166,7 @@ fn a_buffer_outside_of_its_memory_is_refused() {
 #[test]
 fn a_worker_over_a_limit_is_disconnected() {
     let busy = "committing faster than frames can be shown";
-    let cases: [(&str, &dyn Fn(&mut Peer, &Shell)); 9] = [
+    let cases: [(&str, &dyn Fn(&mut Peer, &Shell)); 11] = [
         ("buffer size out of range", &|peer, shell| {
             let file = memory(4, 0);
             peer.buffer(shell, limits::BUFFER_AXIS + 1, 4, &file);
@@ -234,6 +235,37 @@ fn a_worker_over_a_limit_is_disconnected() {
             let surface = peer.surface(shell);
             for _ in 0..30 {
                 (0..100).for_each(|_| peer.commit(surface));
+                peer.sync();
+            }
+        }),
+        (busy, &|peer, shell| {
+            let owner = peer.window(shell, "owner");
+            peer.draw(shell, owner.surface, 8, 8);
+            let positioner = peer.positioner(shell, 8, 8);
+            let popup = peer.popup(shell, owner.window, positioner);
+            peer.configured(popup);
+            peer.draw(shell, popup.surface, 8, 8);
+            for _ in 0..30 {
+                for token in 0..100 {
+                    peer.send(popup.role, xdg_popup::REQ_REPOSITION_OPCODE, &[U(positioner), U(token)]);
+                }
+                peer.sync();
+            }
+        }),
+        (busy, &|peer, shell| {
+            let (seat, cursors) = (peer.bind("wl_seat", 9), peer.bind("wp_cursor_shape_manager_v1", 1));
+            let pointer = peer.make(seat, wl_seat::REQ_GET_POINTER_OPCODE, &[]);
+            let cursor = peer.make(cursors, wp_cursor_shape_manager_v1::REQ_GET_POINTER_OPCODE, &[U(pointer)]);
+            let window = peer.window(shell, "one");
+            peer.draw(shell, window.surface, 8, 8);
+            let (_, surface) = keys(&peer.windows());
+            peer.order(WindowOrder::Input { surface, input: Input::PointerEnter(1.0, 1.0) });
+            peer.sync();
+            let serial = peer.take(pointer, wl_pointer::EVT_ENTER_OPCODE)[0].word(0);
+            for _ in 0..30 {
+                for shape in [3, 4].repeat(50) {
+                    peer.send(cursor, wp_cursor_shape_device_v1::REQ_SET_SHAPE_OPCODE, &[U(serial), U(shape)]);
+                }
                 peer.sync();
             }
         }),

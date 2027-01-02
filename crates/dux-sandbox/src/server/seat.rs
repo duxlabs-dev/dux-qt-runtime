@@ -165,7 +165,7 @@ impl Server {
             let serial = call.uint()?;
             // A picture of the worker's own isn't shown.
             if call.object(&self.objects)?.is_none() {
-                self.set_shape(serial, HIDDEN);
+                self.set_shape(serial, HIDDEN)?;
             }
         }
         Ok(())
@@ -184,18 +184,20 @@ impl Server {
             if !(USUAL..=wp_cursor_shape_device_v1::Shape::ZoomOut.into()).contains(&shape) {
                 return call.wrong(wp_cursor_shape_device_v1::Error::InvalidShape, "not a shape");
             }
-            self.set_shape(serial, shape);
+            self.set_shape(serial, shape)?;
         }
         Ok(())
     }
 
-    fn set_shape(&mut self, serial: u32, shape: u32) {
+    fn set_shape(&mut self, serial: u32, shape: u32) -> Done {
         if let Some(surface) = self.seat.pointer
             && serial == self.seat.entered
             && std::mem::replace(&mut self.seat.shape, shape) != shape
         {
+            self.count(1)?;
             self.say(WindowEvent::Cursor { surface, shape });
         }
+        Ok(())
     }
 
     pub(super) fn input(&mut self, key: Key, input: Input) -> Done {
