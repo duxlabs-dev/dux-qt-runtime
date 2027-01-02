@@ -160,7 +160,7 @@ pub fn written(o: &Obj) -> Written {
         _ => true,
     };
     let font = fonts::font(o, f::FONT);
-    if let Some(old) = doc.filter(|d| d.base != *font) {
+    if let Some(old) = doc.filter(|d| d.base != font) {
         let mut new = (*old).clone();
         new.rebase(&font);
         s.editor.borrow_mut().set_doc(new);

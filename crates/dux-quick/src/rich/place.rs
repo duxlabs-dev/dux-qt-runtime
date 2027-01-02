@@ -5,8 +5,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use dux_scene::{
-    Cmd, Color, DisplayList, FontSpec, HAlign, LineHeight, Paint, Point, Rect, RectCmd, Size, TextEngine, TextLayout,
-    TextRequest, TextSpan, TextWrap,
+    Cmd, Color, DisplayList, FontMetrics, FontSpec, HAlign, LineHeight, Paint, Point, Rect, RectCmd, Size, TextEngine,
+    TextLayout, TextRequest, TextSpan, TextWrap,
 };
 
 use super::grid::{self, Frame};
@@ -70,6 +70,38 @@ pub struct Setting<'a> {
     /// Where a paragraph has none of its own.
     pub line_height: LineHeight,
     pub tab_stop: f64,
+    /// Lays out a paragraph of a document that is mostly out of sight.
+    pub far: Option<&'a Far<'a>>,
+}
+
+pub type Far<'a> = dyn Fn(&Rc<Block>, Option<f64>) -> Rc<dyn TextLayout> + 'a;
+
+impl Setting<'_> {
+    /// What a block is laid out from, in a document with the font `base`. `metrics` measures a font.
+    pub fn request(
+        &self,
+        b: &Block,
+        base: &FontSpec,
+        width: Option<f64>,
+        metrics: &dyn Fn(&FontSpec) -> FontMetrics,
+    ) -> TextRequest {
+        let left = b.left + INDENT * b.depth as f64;
+        let empty = b.blank.as_ref().filter(|_| b.text.is_empty());
+        let mut r = TextRequest::new(b.text.as_str(), empty.map_or(self.font, |l| &l.font).clone());
+        r.spans = spans(b, base, metrics);
+        r.width = width.map(|w| (w - left - b.right).max(0.0));
+        r.wrap = if b.pre { TextWrap::None } else { self.wrap };
+        r.align = b.align.unwrap_or(self.align);
+        r.line_height = b.line_height.unwrap_or(self.line_height);
+        r.indent = b.first;
+        r.document = true;
+        r.leading = true;
+        r.tab_stop = self.tab_stop;
+        if b.images.iter().any(|i| i.stand != Stand::Top) {
+            r.object_leading = -1.0;
+        }
+        r
+    }
 }
 
 /// Makes room for the pictures of some blocks. `size` gives that of one by its place among them.
@@ -139,7 +171,7 @@ pub(super) enum Known {
 }
 
 /// The spans of a block for the engine: raised text is smaller, and pictures have theirs.
-pub fn spans(b: &Block, base: &FontSpec, t: &dyn TextEngine) -> Vec<TextSpan> {
+fn spans(b: &Block, base: &FontSpec, metrics: &dyn Fn(&FontSpec) -> FontMetrics) -> Vec<TextSpan> {
     let mut out = Vec::with_capacity(b.spans.len() + b.images.len());
     let mut push = |range: Range<usize>, look: Option<&Look>, image: Option<&Image>| {
         if range.is_empty() || look.is_none() && image.is_none() {
@@ -148,7 +180,7 @@ pub fn spans(b: &Block, base: &FontSpec, t: &dyn TextEngine) -> Vec<TextSpan> {
         let mut font = look.map_or(base, |l| &l.font).clone();
         let mut rise = 0.0;
         if let Some(by) = look.map(|l| l.rise).filter(|r| *r != Rise::None) {
-            let m = t.metrics(&font);
+            let m = metrics(&font);
             rise = if by == Rise::Super { m.ascent / 2.0 } else { -m.descent / 2.0 } as f32;
             font.pixel_size = (font.pixel_size * 2.0 / 3.0).floor();
         }
@@ -285,10 +317,11 @@ impl<'a> Placer<'a> {
             (at.below, at.after_table) = (0.0, true);
             return table.blocks.end;
         }
-        let b = &*self.doc.blocks[i];
-        let layout = || match known {
-            Known::Paragraph(l) => l,
-            _ => self.t.layout(&self.request(b, width)),
+        let b = &self.doc.blocks[i];
+        let layout = || match (known, self.s.far) {
+            (Known::Paragraph(l), _) => l,
+            (_, Some(far)) if b.images.is_empty() => far(b, width),
+            _ => self.t.layout(&self.s.request(b, &self.doc.base, width, &|font| self.t.metrics(font))),
         };
         let is_empty = b.text.is_empty() && !b.rule;
         // An empty paragraph beside a table takes no room. Before one its margin does.
@@ -312,25 +345,6 @@ impl<'a> Placer<'a> {
         at.below = b.bottom;
         at.y += self.paragraph(page, i, layout(), width, at.y, i == blocks.start);
         i + 1
-    }
-
-    fn request(&self, b: &Block, width: Option<f64>) -> TextRequest {
-        let left = b.left + INDENT * b.depth as f64;
-        let empty = b.blank.as_ref().filter(|_| b.text.is_empty());
-        let mut r = TextRequest::new(b.text.as_str(), empty.map_or(self.s.font, |l| &l.font).clone());
-        r.spans = spans(b, &self.doc.base, self.t);
-        r.width = width.map(|w| (w - left - b.right).max(0.0));
-        r.wrap = if b.pre { TextWrap::None } else { self.s.wrap };
-        r.align = b.align.unwrap_or(self.s.align);
-        r.line_height = b.line_height.unwrap_or(self.s.line_height);
-        r.indent = b.first;
-        r.document = true;
-        r.leading = true;
-        r.tab_stop = self.s.tab_stop;
-        if b.images.iter().any(|i| i.stand != Stand::Top) {
-            r.object_leading = -1.0;
-        }
-        r
     }
 
     /// Gives its height.

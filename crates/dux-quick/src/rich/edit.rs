@@ -72,6 +72,16 @@ impl Block {
         self.rule &= self.text.is_empty();
     }
 
+    pub(super) fn has_looks(&self) -> bool {
+        self.blank.is_some() || !self.spans.is_empty()
+    }
+
+    pub(super) fn rebase(&mut self, old: &FontSpec, new: &FontSpec) {
+        for look in self.spans.iter_mut().map(|s| &mut s.look).chain(&mut self.blank) {
+            look.rebase(old, new);
+        }
+    }
+
     fn write(&mut self, text: &str, look: Option<&Look>) {
         let start = self.text.len();
         self.text += text;
@@ -85,7 +95,7 @@ impl Block {
 impl Document {
     pub fn plain(text: &str, base: &FontSpec) -> Self {
         let blocks = text.split('\n').map(|l| Block { text: l.into(), ..Block::default() }).collect();
-        Self { blocks, base: base.clone(), ..Self::default() }
+        Self { blocks, base: Rc::new(base.clone()), ..Self::default() }
     }
 
     /// What is before each block, but for the first. `None` if those are all line feeds.
@@ -239,7 +249,9 @@ impl Document {
     /// Puts blocks in the place of others, with the tables among them.
     fn put(&mut self, r: Range<usize>, blocks: Vec<Block>, tables: Vec<Table>) {
         let n = blocks.len();
-        self.blocks.splice(r.clone(), blocks.into_iter().map(Rc::new));
+        // What is put in after a block leaves that as it was, and undoing keeps both.
+        let same = usize::from(!r.is_empty() && blocks.first() == Some(&*self.blocks[r.start]));
+        self.blocks.splice(r.start + same..r.end, blocks.into_iter().skip(same).map(Rc::new));
         // The first block of a table's only cell is no reason to drop the table: one that goes has a block before it.
         self.tables.retain(|t| t.blocks.start <= r.start || t.blocks.end > r.end);
         let shifted = |at: usize| if at > r.start { at - r.len() + n } else { at };
@@ -513,14 +525,9 @@ impl Document {
     }
 
     /// Gives all text without a font of its own another one.
-    pub fn rebase(&mut self, base: &FontSpec) {
+    pub fn rebase(&mut self, base: &Rc<FontSpec>) {
         let old = std::mem::replace(&mut self.base, base.clone());
-        let has_looks = |b: &Block| b.blank.is_some() || !b.spans.is_empty();
-        self.blocks.change_some(0..self.blocks.len(), has_looks, |_, b| {
-            for look in b.spans.iter_mut().map(|s| &mut s.look).chain(&mut b.blank) {
-                look.rebase(&old, base);
-            }
-        });
+        self.blocks.change_some(0..self.blocks.len(), Block::has_looks, |_, b| b.rebase(&old, base));
     }
 }
 

@@ -263,12 +263,19 @@ pub struct FontInfo {
     pub italic: bool,
 }
 
+/// Describes a text, given what measures fonts.
+pub type MakeRequest = dyn Fn(&dyn Fn(&FontSpec) -> FontMetrics) -> TextRequest;
+
 pub trait TextEngine: Any {
     fn layout(&self, request: &TextRequest) -> Rc<dyn TextLayout>;
     /// The same for one of the many paragraphs of a long text, most of which are out of sight: an engine may keep only
     /// their measures, and lay them out again when they are asked for more. `how` has no text and no spans.
     fn paragraph(&self, text: Rc<str>, how: &Rc<TextRequest>) -> Rc<dyn TextLayout> {
         self.layout(&TextRequest { text, ..(**how).clone() })
+    }
+    /// The same for a paragraph with formats, which `make` describes whenever it is laid out.
+    fn formatted(&self, make: Rc<MakeRequest>) -> Rc<dyn TextLayout> {
+        self.layout(&make(&|font| self.metrics(font)))
     }
     fn metrics(&self, font: &FontSpec) -> FontMetrics;
     /// Width of one line, without a layout.

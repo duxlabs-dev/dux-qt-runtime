@@ -10,7 +10,7 @@ use icu_properties::CodePointSetData;
 use icu_properties::props::{Emoji, EmojiModifier, EmojiModifierBase, EmojiPresentation};
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
-use crate::rich::{Document, is_break};
+use crate::rich::{Difference, Document, is_break};
 
 /// What differs between `TextInput` and `TextEdit`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,8 +56,32 @@ struct Step {
     changes: Vec<Change>,
     /// The caret before, and the selection's other end if the selection is what went first.
     before: (usize, usize),
-    /// The formatted text before and after, if it was one.
-    docs: [Option<Rc<Document>>; 2],
+    docs: Docs,
+}
+
+/// The formatted text before and after a step, if it was one. There can be thousands of steps, so what a long one has
+/// in both is left out.
+#[derive(Debug)]
+enum Docs {
+    Whole([Option<Rc<Document>>; 2]),
+    Differing(Box<Difference>),
+}
+
+impl Docs {
+    fn new(old: Option<Rc<Document>>, new: Option<Rc<Document>>) -> Self {
+        match (&old, &new) {
+            (Some(a), Some(b)) if Rc::ptr_eq(&a.base, &b.base) => Self::Differing(Box::new(Difference::new(a, b))),
+            _ => Self::Whole([old, new]),
+        }
+    }
+
+    /// The one before or after, given the other as it is now.
+    fn get(&self, after: bool, other: Option<&Rc<Document>>) -> Option<Rc<Document>> {
+        match self {
+            Self::Whole(docs) => docs[usize::from(after)].clone(),
+            Self::Differing(d) => other.map(|doc| Rc::new(d.apply(doc, after))),
+        }
+    }
 }
 
 /// What happened to the text since a document last heard of it.
@@ -345,7 +369,7 @@ impl Editor {
     /// The same text with other formats.
     pub fn restyle(&mut self, doc: Document) {
         let doc = Some(Rc::new(doc));
-        let docs = [std::mem::replace(&mut self.doc, doc.clone()), doc];
+        let docs = Docs::new(std::mem::replace(&mut self.doc, doc.clone()), doc);
         self.forget_undone();
         self.done.push(Step {
             kind: How::Single,
@@ -389,7 +413,7 @@ impl Editor {
             Some(s) => {
                 (s.kind, s.emptied) = (kind, emptied);
                 s.changes.push(change);
-                s.docs[1] = doc;
+                s.docs = Docs::new(s.docs.get(false, old.as_ref()), doc);
             }
             None => self.done.push(Step {
                 kind,
@@ -397,7 +421,7 @@ impl Editor {
                 word_caret,
                 changes: vec![change],
                 before: (self.cursor, anchor),
-                docs: [old, doc],
+                docs: Docs::new(old, doc),
             }),
         }
         self.sealed = false;
@@ -424,7 +448,7 @@ impl Editor {
             self.text.replace_range(range, &c.removed);
             self.cursor = c.at + c.removed.len();
         }
-        self.doc.clone_from(&step.docs[0]);
+        self.doc = step.docs.get(false, self.doc.as_ref());
         if step.kind == How::Delete {
             self.cursor = step.changes[0].at + step.changes.iter().map(|c| c.removed.len()).sum::<usize>();
         }
@@ -446,7 +470,7 @@ impl Editor {
             self.text.replace_range(range, &c.inserted);
             self.cursor = c.at + c.inserted.len();
         }
-        self.doc.clone_from(&step.docs[1]);
+        self.doc = step.docs.get(true, self.doc.as_ref());
         self.anchor = self.cursor;
         self.done.push(step);
         self.sealed = true;

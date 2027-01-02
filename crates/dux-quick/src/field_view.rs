@@ -9,7 +9,7 @@ use icu_properties::{CodePointMapData, props::BidiClass};
 
 use crate::edit;
 use crate::pictures::{self, Ink, Picture};
-use crate::rich::{self, Document, Part, Shape};
+use crate::rich::{self, Block, Document, Part, Shape};
 use dux_scene::{
     Affinity, FontSpec, HAlign, LineHeight, Point, Rect, Size, TextEngine, TextLayout, TextRequest, TextSpan,
 };
@@ -177,17 +177,30 @@ pub struct Page {
     /// Of a text without formats, for the page after it.
     source: Option<Source>,
     /// The same of one with formats.
-    done: Option<Box<(rich::Done, How)>>,
+    done: Option<Box<(rich::Done, Rc<How>)>>,
 }
 
 /// What a page with formats was laid out by, but for its document.
-#[derive(Clone)]
 struct How {
     base: TextRequest,
     /// Of the document.
-    font: FontSpec,
+    font: Rc<FontSpec>,
     room: f64,
     epoch: u64,
+}
+
+impl How {
+    fn setting<'a>(&'a self, far: Option<&'a rich::Far<'a>>) -> rich::Setting<'a> {
+        rich::Setting {
+            line_height: LineHeight::Proportional(1.0),
+            font: &self.base.font,
+            width: Some(self.room).filter(|r| r.is_finite()),
+            wrap: self.base.wrap,
+            align: self.base.align,
+            tab_stop: self.base.tab_stop,
+            far,
+        }
+    }
 }
 
 /// What a page was made from.
@@ -390,15 +403,15 @@ impl Page {
             return p;
         }
         let (done, how) = p.done.take().map(|d| *d).unzip();
-        let how = how.unwrap_or_else(|| How { base: base.clone(), font: doc.base.clone(), room, epoch });
-        let setting = rich::Setting {
-            line_height: LineHeight::Proportional(1.0),
-            font: &base.font,
-            width: Some(room).filter(|r| r.is_finite()),
-            wrap: base.wrap,
-            align: base.align,
-            tab_stop: base.tab_stop,
+        let how = how.unwrap_or_else(|| Rc::new(How { base: base.clone(), font: doc.base.clone(), room, epoch }));
+        let far = |b: &Rc<Block>, width| {
+            let (how, b) = (how.clone(), b.clone());
+            t.formatted(Rc::new(move |metrics| how.setting(None).request(&b, &how.font, width, metrics)))
         };
+        // What is aligned in the widest line is laid out whenever that changes, and needs its letters then.
+        let goes_by_widest = room.is_infinite() && (base.align != HAlign::Start || doc.blocks.is_aligned());
+        let is_long = !goes_by_widest && doc.blocks.bytes() > LONG;
+        let setting = how.setting(is_long.then_some(&far));
         let row = |i: usize| p.rows.get(i).filter(|r| r.cell.is_none()).map(|r| r.layout.clone());
         let (new, done, from) = rich::place_again(doc, t, &setting, done, row);
         p.lines -= p.rows.drain(from.block..).map(|r| r.lines).sum::<usize>();
@@ -438,7 +451,8 @@ impl Page {
     }
 
     pub fn link_at(&self, p: Point) -> Option<Rc<str>> {
-        self.rows.iter().find_map(|r| r.layout.link_at(Point::new(p.x - r.at.x, p.y - r.at.y)))
+        let here = self.rows.iter().filter(|r| (r.at.y..r.at.y + r.size.h).contains(&p.y));
+        here.filter_map(|r| r.layout.link_at(Point::new(p.x - r.at.x, p.y - r.at.y))).next()
     }
 
     fn row(&self, at: usize) -> &Row {
@@ -562,6 +576,7 @@ impl Page {
 mod tests {
     use super::*;
     use crate::pictures::{Found, Roomy};
+    use crate::rich::Difference;
     use dux_scene::{FontMetrics, FontSpec, Path, TextLine};
     use std::any::Any;
     use std::cell::Cell;
@@ -757,6 +772,7 @@ mod tests {
             let text = doc.flat();
             let at = text.floor_char_boundary(random(text.len() + 1));
             let end = text.floor_char_boundary((at + random(12)).min(text.len()));
+            let old = doc.clone();
             let now = Rc::make_mut(&mut doc);
             match random(if text.len() > 400 { 4 } else { 12 }) {
                 0..4 => _ = now.remove(at..end),
@@ -765,6 +781,8 @@ mod tests {
                 6 => now.write(at, "q\nr", &rich::Look::plain(&FontSpec::default())),
                 _ => now.insert(at, read(parts[random(parts.len())])),
             }
+            let d = Difference::new(&old, &doc);
+            assert_eq!([d.apply(&doc, false), d.apply(&old, true)], [&old, &doc].map(|d| (**d).clone()), "{i}");
             let text = doc.flat();
             assert_eq!(doc.len(), text.len(), "{i}");
             let at = text.floor_char_boundary(random(text.len() + 1));

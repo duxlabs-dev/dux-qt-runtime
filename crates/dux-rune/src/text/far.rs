@@ -5,7 +5,7 @@ use std::any::Any;
 use std::ops::{Deref, Range};
 use std::rc::Rc;
 
-use dux_scene::{Affinity, Point, Rect, Size, TextLayout, TextLine, TextRequest};
+use dux_scene::{Affinity, MakeRequest, Point, Rect, Size, TextLayout, TextLine, TextRequest};
 use smallvec::SmallVec;
 
 use super::Maker;
@@ -16,12 +16,29 @@ pub const NEAR_BYTES: usize = 512 << 10;
 /// The longest text for which it is worth it. The cache doesn't take what is much larger.
 pub const LONGEST: usize = 8 << 10;
 
+/// What a paragraph is laid out from.
+pub enum Paragraph {
+    Plain(Rc<str>, Rc<TextRequest>),
+    Formatted(Rc<MakeRequest>),
+}
+
+impl Paragraph {
+    fn lay_out(&self, maker: &Maker) -> Layout {
+        match self {
+            Self::Plain(text, how) => maker.lay_out_once(text, how),
+            Self::Formatted(make) => {
+                let how = make(&|font| maker.font(font).metrics);
+                maker.lay_out_once(&how.text, &how)
+            }
+        }
+    }
+}
+
 pub struct Far {
     maker: Rc<Maker>,
     /// Its name in the cache.
     id: u64,
-    text: Rc<str>,
-    how: Rc<TextRequest>,
+    of: Paragraph,
     size: Size,
     natural: f64,
     truncated: bool,
@@ -30,26 +47,27 @@ pub struct Far {
 
 impl std::fmt::Debug for Far {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Far").field("text", &self.text).field("lines", &self.lines).finish_non_exhaustive()
+        f.debug_struct("Far").field("lines", &self.lines).finish_non_exhaustive()
     }
 }
 
 impl Far {
-    pub fn new(maker: &Rc<Maker>, text: Rc<str>, how: &Rc<TextRequest>) -> Self {
+    /// One that is laid out as `l` now.
+    pub fn new(maker: &Rc<Maker>, of: Paragraph, l: Layout) -> Self {
         let id = maker.names.get();
         maker.names.set(id + 1);
-        let l = maker.lay_out_near(id, &text, how);
+        let l = maker.keep_near(id, l);
         let (size, natural, truncated) = (l.size, l.natural, l.truncated);
-        Self { maker: maker.clone(), id, text, how: how.clone(), size, natural, truncated, lines: l.lines.clone() }
+        Self { maker: maker.clone(), id, of, size, natural, truncated, lines: l.lines.clone() }
     }
 
     pub fn is_of(&self, text: &str, how: &Rc<TextRequest>) -> bool {
-        Rc::ptr_eq(&self.how, how) && *self.text == *text
+        matches!(&self.of, Paragraph::Plain(t, h) if Rc::ptr_eq(h, how) && **t == *text)
     }
 
     pub fn layout(&self) -> Rc<Layout> {
         let known = self.maker.near.borrow_mut().get(self.id, |_| true);
-        known.unwrap_or_else(|| self.maker.lay_out_near(self.id, &self.text, &self.how))
+        known.unwrap_or_else(|| self.maker.keep_near(self.id, self.of.lay_out(&self.maker)))
     }
 }
 
@@ -113,13 +131,12 @@ impl TextLayout for Far {
         self.layout().range_rects(range)
     }
 
-    fn link_at(&self, _: Point) -> Option<Rc<str>> {
-        // Links are of spans.
-        None
+    fn link_at(&self, p: Point) -> Option<Rc<str>> {
+        self.layout().link_at(p)
     }
 
     fn objects(&self) -> Vec<(usize, Rect)> {
-        Vec::new()
+        self.layout().objects()
     }
 
     fn ink(&self) -> Rect {

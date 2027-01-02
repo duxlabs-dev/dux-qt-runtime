@@ -4,6 +4,7 @@
 
 mod again;
 mod blocks;
+mod difference;
 mod edit;
 mod grid;
 mod html;
@@ -20,10 +21,11 @@ use dux_scene::{Color, FontSpec, HAlign, LineHeight, Size};
 
 pub use again::{Done, place_again};
 pub use blocks::Blocks;
+pub use difference::Difference;
 pub use edit::{AFTER_TABLE, CELL, is_break};
 pub use html::html;
 pub use markdown::markdown;
-pub use place::{Page, Part, Setting, Shape, make_room, paint, place};
+pub use place::{Far, Page, Part, Setting, Shape, make_room, paint, place};
 pub use write_html::{fragment, html as to_html};
 pub use write_markdown::markdown as to_markdown;
 
@@ -38,7 +40,7 @@ pub struct Document {
     pub tables: Vec<Rc<Table>>,
     pub lists: Vec<List>,
     /// The font of what has none of its own.
-    pub base: FontSpec,
+    pub base: Rc<FontSpec>,
 }
 
 /// How text looks.
@@ -511,7 +513,7 @@ impl Builder {
         }
         self.tables.retain(|t| !t.cells.is_empty());
         let tables = self.tables.into_iter().map(Rc::new).collect();
-        Document { blocks: self.blocks.into_iter().collect(), tables, lists: self.all_lists, base: self.base }
+        Document { blocks: self.blocks.into_iter().collect(), tables, lists: self.all_lists, base: self.base.into() }
     }
 
     fn depth(&self) -> usize {
@@ -537,7 +539,11 @@ impl Block {
     fn push_span(&mut self, span: Span) {
         match self.spans.last_mut() {
             Some(l) if l.range.end == span.range.start && l.look == span.look => l.range.end = span.range.end,
-            _ => self.spans.push(span),
+            _ => {
+                // Mostly it's the only one, and a vector starts with room for four.
+                self.spans.reserve_exact(usize::from(self.spans.is_empty()));
+                self.spans.push(span);
+            }
         }
     }
 }
@@ -709,7 +715,7 @@ mod tests {
     // Qt keeps the font of the document then, so `font.bold` does nothing to a text that was saved and loaded again.
     #[test]
     fn a_whole_document_follows_the_font_it_was_written_with() {
-        let (font, bold) = (FontSpec::default(), FontSpec { weight: 700, ..FontSpec::default() });
+        let (font, bold) = (Rc::default(), FontSpec { weight: 700, ..FontSpec::default() }.into());
         let saved = to_html(&html("a<b>b</b>", &font, Color::BLACK), None);
         let mut doc = html(&saved, &font, Color::BLACK);
         let weights = |doc: &Document| {

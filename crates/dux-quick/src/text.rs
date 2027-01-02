@@ -596,7 +596,7 @@ fn rich_text(o: &Obj, t: &dyn TextEngine, font: &FontSpec, width: Option<f64>) -
     let page = rich::place(
         doc,
         t,
-        &rich::Setting { font, width, wrap, align: h_align(o), line_height: line_height(o), tab_stop: 80.0 },
+        &rich::Setting { font, width, wrap, align: h_align(o), line_height: line_height(o), tab_stop: 80.0, far: None },
     );
     let last = page.parts.last().and_then(|p| p.layout.lines().last().cloned());
     let below = stretched(o, last.as_ref());
