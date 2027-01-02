@@ -1,8 +1,6 @@
 //! Coverage masks of paths, rasterized with exact area coverage at the pixels they land on and kept in one texture.
 //! Those a paint needs get their places while it is prepared, and are drawn together after.
 
-use std::collections::HashMap;
-use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
@@ -14,6 +12,7 @@ use super::sheet::Sheet;
 use crate::gpu::Gpu;
 use crate::share::share;
 use crate::shelves::Shelves;
+use crate::text::cache::{Fx, FxMap};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Key {
@@ -32,9 +31,9 @@ struct Key {
 #[derive(Default)]
 struct Shapes {
     /// The path seen first with the shape of the one at an address, and that one, so that the address isn't used again.
-    seen: HashMap<*const Path, (Rc<Path>, Rc<Path>)>,
+    seen: FxMap<*const Path, (Rc<Path>, Rc<Path>)>,
     /// Those seen first, by a hash of their elements.
-    first: HashMap<u64, Vec<Rc<Path>>>,
+    first: FxMap<u64, Vec<Rc<Path>>>,
     /// As many of `seen` as may come before the ones that are gone are looked for.
     enough: usize,
 }
@@ -68,7 +67,7 @@ impl Shapes {
 }
 
 fn hash(path: &Path) -> u64 {
-    let mut h = DefaultHasher::new();
+    let mut h = Fx::default();
     for el in &path.0 {
         let (kind, points): (u8, &[Point]) = match el {
             PathEl::Move(a) => (0, &[*a]),
@@ -113,7 +112,7 @@ pub(crate) struct Masks {
     pub sheet: Sheet,
     shapes: Shapes,
     /// Where each is in the texture.
-    entries: HashMap<Key, (u32, u32)>,
+    entries: FxMap<Key, (u32, u32)>,
     pub(super) shelves: Shelves,
     /// Set when a mask found no room, which spoils the frame being built.
     pub full: bool,
@@ -127,7 +126,7 @@ impl Masks {
         Self {
             sheet: Sheet::new(g, gpu::TextureFormat::R8Unorm),
             shapes: Shapes::default(),
-            entries: HashMap::new(),
+            entries: FxMap::default(),
             shelves: Shelves::default(),
             full: false,
             generation: 0,
@@ -234,13 +233,39 @@ impl Masks {
             all.map(|n| (n, jobs[n].draw(&mut scratch))).collect::<Vec<_>>()
         });
         self.sheet.fit(g, self.shelves.size());
-        for (n, mask) in drawn.into_iter().flatten() {
-            self.sheet.write(g, jobs[n].at, jobs[n].size, &mask);
+        let mut drawn: Vec<(&Job, Vec<u8>)> = drawn.into_iter().flatten().map(|(n, mask)| (&jobs[n], mask)).collect();
+        drawn.sort_unstable_by_key(|(job, _)| (job.at.1, job.at.0));
+        for side_by_side in drawn.chunk_by(|(a, _), (b, _)| a.is_small() && b.is_small() && b.follows(a)) {
+            let ((first, mask), (last, _)) = (&side_by_side[0], &side_by_side[side_by_side.len() - 1]);
+            if side_by_side.len() == 1 {
+                self.sheet.write(g, first.at, first.size, mask);
+                continue;
+            }
+            let width = last.at.0 + last.size.0 - first.at.0;
+            let height = side_by_side.iter().map(|(job, _)| job.size.1).max().unwrap_or_default();
+            // What is below a lower one belongs to none.
+            let mut all = vec![0; width as usize * height as usize];
+            for (job, mask) in side_by_side {
+                let (x, w) = ((job.at.0 - first.at.0) as usize, job.size.0 as usize);
+                for (to, from) in all.chunks_exact_mut(width as usize).zip(mask.chunks_exact(w)) {
+                    to[x..x + w].copy_from_slice(from);
+                }
+            }
+            self.sheet.write(g, first.at, (width, height), &all);
         }
     }
 }
 
 impl Job {
+    /// Whether copying it costs less than a transfer of its own.
+    fn is_small(&self) -> bool {
+        self.size.0 * self.size.1 <= 1 << 14
+    }
+
+    fn follows(&self, other: &Job) -> bool {
+        self.at == (other.at.0 + other.size.0, other.at.1)
+    }
+
     fn draw(&self, scratch: &mut svg::Scratch) -> Vec<u8> {
         let mask = svg::Mask::with_scratch(&self.commands, scratch);
         let mask = match &self.line {

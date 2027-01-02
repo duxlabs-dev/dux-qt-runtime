@@ -10,7 +10,7 @@ thread_local! {
 
 mod again;
 use again::Repeated;
-mod cache;
+pub(crate) mod cache;
 mod emit;
 mod far;
 mod fills;
