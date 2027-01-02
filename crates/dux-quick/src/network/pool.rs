@@ -160,7 +160,12 @@ impl Pool {
         if !line.open() {
             return;
         }
-        let most = if self.has_proxy() { AT_PROXY } else { IDLE };
+        let has_proxy = self.has_proxy();
+        // Others wait for its place.
+        if has_proxy && Arc::strong_count(&self.lines) - 1 > AT_PROXY {
+            return;
+        }
+        let most = if has_proxy { AT_PROXY } else { IDLE };
         let (mut idle, now) = self.idle();
         line.since = now;
         idle.lines.push(line);
@@ -471,6 +476,12 @@ mod tests {
         drop(used);
         _ = client.pool.take(&url(103), "GET", config);
         assert_eq!(kept(&client), AT_PROXY - 3, "there is room");
+        let used = (200..).take(AT_PROXY).map(|host| client.pool.take(&url(host), "GET", config)).collect::<Vec<_>>();
+        ask(&client, "GET", "http://another.invalid/x".into()).unwrap();
+        assert_eq!(kept(&client), 0, "the others wait for its place");
+        drop(used);
+        ask(&client, "GET", "http://another.invalid/x".into()).unwrap();
+        assert_eq!(kept(&client), 1);
         assert!(client.pool.close_unused().unwrap() <= KEEP_AT_PROXY);
         for line in &mut lock(&client.pool.idle).lines {
             line.since -= KEEP_AT_PROXY;
