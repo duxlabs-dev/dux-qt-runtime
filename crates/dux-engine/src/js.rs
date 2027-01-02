@@ -1005,6 +1005,23 @@ impl Js {
         })
     }
 
+    /// Keeps the wrapper of `o`, or of the function of it with this handle, with what a program put on it: for good, or as
+    /// long as scripts have `by`. `None` where there is none any more.
+    pub(crate) fn pin_own(&self, by: Option<&Obj>, o: &Obj, function: Option<u64>) -> Option<Hold> {
+        let (class, handle) = match function {
+            Some(h) => {
+                self.0.functions.get(h).filter(|f| f.id == o.id())?;
+                (self.classes().function, h)
+            }
+            None => (self.classes().object, u64::from(o.js_handle().get().checked_sub(1)?)),
+        };
+        self.with(|ctx| {
+            let v = ctx.live_host_object(class, handle)?;
+            let by = by.map(|by| self.wrap_object(ctx, by));
+            ctx.keep_while(by, v)
+        })
+    }
+
     /// Nothing counts any more that the VM was told for as long as some object is there.
     pub(crate) fn end_lasting(&self) {
         if let Some(lasting) = self.0.lasting.get() {
@@ -3106,7 +3123,8 @@ impl HostClass for Bridge {
     fn get<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, key: PropKey) -> Js2<'a, Option<Val<'a>>> {
         let js = self.js(ctx)?;
         if self.kind == Kind::Object {
-            let Some(o) = Self::object(&js, handle) else { return Ok(None) };
+            // Nor does one that ended show what a program put on it.
+            let Some(o) = Self::object(&js, handle) else { return Ok(Some(Val::undefined())) };
             if let Some(slot) = js.place(&o, key)
                 && let Some(v) = js.ready(ctx, &o, slot)
             {
@@ -3249,6 +3267,8 @@ impl HostClass for Bridge {
                         crate::models::list_model::set_role(&o, name, v);
                         Ok(())
                     }
+                    // Lost.
+                    None if o.is_class(&crate::builtin::QT) => Ok(()),
                     None if o.is_extensible() => {
                         o.add_property(name, v);
                         Ok(())
@@ -3492,6 +3512,22 @@ impl HostClass for Bridge {
             Kind::Function | Kind::Binding => Vec::new(),
         };
         Ok(names.iter().map(|n| ctx.prop_key(n)).collect())
+    }
+
+    fn has_own(&self, ctx: &mut HostCtx<'_>, handle: u64) {
+        let Some(js) = self.js.upgrade().map(Js) else { return };
+        match self.kind {
+            Kind::Object => {
+                if let Some(o) = Self::object(&js, handle) {
+                    ctx.with_reentry(|| o.keep_own(None));
+                }
+            }
+            Kind::Function => {
+                let Some(o) = js.0.functions.get(handle).and_then(|f| f.obj) else { return };
+                ctx.with_reentry(|| o.keep_own(Some(handle)));
+            }
+            _ => {}
+        }
     }
 
     fn hidden_keys(&self) -> &'static [&'static str] {

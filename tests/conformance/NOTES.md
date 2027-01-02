@@ -60,6 +60,12 @@ even when the order is not specified by the public API.
 - [closure_after_destroy](js/closure_after_destroy.qml) retains a callable
   function, but reading the destroyed object's property by name raises
   ReferenceError.
+- What a program puts on an object itself stays as long as the object: `Object.defineProperty`, a symbol, a prototype,
+  `Object.freeze`, an entry of a `WeakMap`. By name alone only an object that no document made takes one, and any function
+  of a document's, each object's apart ([own_properties](js/own_properties.qml)). Differs: a signal and a native method
+  are other functions in Qt each time they are read, here they keep what is put on them, as `Application` by its type's
+  name does, and an object that a `WeakMap` leads to by itself alone ends. What has no owner, as an event, has them as long
+  as the program has it.
 - [keys_qobject](js/keys_qobject.qml) includes notify signals and methods.
   [json_qobject](js/json_qobject.qml) serializes only the data properties.
 - [async_syntax](js/async_syntax.qml) reports SyntaxError for an async

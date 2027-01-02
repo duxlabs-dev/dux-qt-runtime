@@ -442,6 +442,177 @@ QtObject {
     e.shut_down();
 }
 
+/// What a program put on an object stays when the object gets an owner or loses it, and goes with it.
+#[test]
+fn own_properties_follow_the_owner_of_their_object() {
+    let e = Engine::new(Text(
+        "import QtQml
+        QtObject {
+            id: root
+            property QtObject child: QtObject { function f() { } }
+            function mark(back) {
+                Object.defineProperty(root, 'own', { value: 'top' });
+                Object.defineProperty(child, 'own', { value: back });
+                child.f.own = back;
+            }
+            function read() { return [root.own, child.own === root, child.f.own === root].join() }
+        }",
+    ));
+    let made = || {
+        let o = e.create("file:///Own.qml").unwrap();
+        o.set_script_owned(true);
+        let keeper = e.js().object(&[("o", Value::Object(o.clone()))]);
+        e.invoke(&o, "mark", &[Value::Object(o.clone())]).unwrap().unwrap();
+        (o, keeper)
+    };
+    let collect = || {
+        for _ in 0..3 {
+            e.js().collect_garbage();
+            e.poll();
+        }
+    };
+    let read = |o: &Obj| e.invoke(o, "read", &[]).unwrap().unwrap().text();
+
+    let (o, keeper) = made();
+    collect();
+    assert_eq!(&*read(&o), "top,true,true");
+    drop(keeper);
+    collect();
+    assert!(o.is_destroyed());
+
+    let parent = Obj::of(&e, &QT_OBJECT);
+    let (o, keeper) = made();
+    o.set_parent(Some(&parent));
+    drop(keeper);
+    collect();
+    assert_eq!(&*read(&o), "top,true,true");
+    o.set_parent(None);
+    o.set_script_owned(true);
+    collect();
+    assert!(o.is_destroyed());
+
+    let (o, keeper) = made();
+    o.set_parent(Some(&parent));
+    drop(keeper);
+    parent.destroy();
+    assert!(o.is_destroyed());
+    e.shut_down();
+}
+
+/// An event has no owner that could end it, and a screen only until it is unplugged.
+#[test]
+fn what_a_program_puts_on_an_event_goes_with_it() {
+    let e = Engine::new(Text(
+        "import QtQml
+        QtObject {
+            id: root
+            property Component part: QtObject { property var back }
+            property var seen: new WeakSet()
+            function mark(o) {
+                Object.defineProperty(o, 'own', { value: o });
+                seen.add(o);
+                o.saved = part.createObject(null);
+                o.saved.back = o;
+            }
+            function read(o) { return o.own === o && seen.has(o) }
+        }",
+    ));
+    let root = e.create("file:///Own.qml").unwrap();
+    let collect = || {
+        for _ in 0..3 {
+            e.js().collect_garbage();
+            e.poll();
+        }
+    };
+    let made = |lasting: bool| {
+        let o = Obj::of(&e, &QT_OBJECT);
+        o.set_lasting(lasting);
+        e.invoke(&root, "mark", &[Value::Object(o.clone())]).unwrap().unwrap();
+        o
+    };
+    let event = made(false).downgrade();
+    collect();
+    assert!(event.upgrade().is_none());
+
+    let screen = made(true);
+    collect();
+    assert_eq!(&*e.invoke(&root, "read", &[Value::Object(screen.clone())]).unwrap().unwrap().text(), "true");
+    screen.set_lasting(false);
+    let weak = screen.downgrade();
+    drop(screen);
+    collect();
+    assert!(weak.upgrade().is_none());
+    root.destroy();
+    e.shut_down();
+}
+
+/// Only the program has a component it asked for, though that knows the document.
+#[test]
+fn what_a_program_puts_on_a_component_goes_with_it() {
+    let e = Engine::new(Text(
+        "import QtQml
+        QtObject {
+            property var seen: new WeakSet()
+            property var refs: []
+            property Component own: QtObject { }
+            function make() {
+                for (const put of [c => seen.add(c), c => Object.defineProperty(c, 'own', { value: c }), c => seen.add(c.createObject)]) {
+                    const c = Qt.createComponent('Nothing.qml');
+                    put(c);
+                    refs.push(new WeakRef(c));
+                }
+                seen.add(own);
+            }
+            function left() { return [refs.filter(r => r.deref()).length, seen.has(own)].join() }
+        }",
+    ));
+    let root = e.create("file:///Own.qml").unwrap();
+    e.invoke(&root, "make", &[]).unwrap().unwrap();
+    for _ in 0..3 {
+        e.js().collect_garbage();
+        e.poll();
+    }
+    assert_eq!(&*e.invoke(&root, "left", &[]).unwrap().unwrap().text(), "0,true");
+    root.destroy();
+    e.shut_down();
+}
+
+/// The content of a window a script made may lead back to it.
+#[test]
+fn what_an_object_keeps_can_lead_back_to_it() {
+    let e = Engine::new(Text(
+        "import QtQml
+        QtObject {
+            property var info: new WeakMap()
+            function mark(kept, whole) {
+                Object.defineProperty(kept, 'whole', { value: whole });
+                info.set(kept, { whole });
+                kept.named = whole;
+            }
+        }",
+    ));
+    let root = e.create("file:///Own.qml").unwrap();
+    for owned_first in [true, false] {
+        let (whole, kept) = (Obj::of(&e, &QT_OBJECT), Obj::of(&e, &QT_OBJECT));
+        whole.own(kept.clone());
+        whole.set_script_owned(owned_first);
+        let keeper = e.js().object(&[("o", Value::Object(whole.clone()))]);
+        e.invoke(&root, "mark", &[Value::Object(kept.clone()), Value::Object(whole.clone())]).unwrap().unwrap();
+        whole.set_script_owned(true);
+        e.js().collect_garbage();
+        e.poll();
+        assert!(!whole.is_destroyed());
+        drop(keeper);
+        for _ in 0..3 {
+            e.js().collect_garbage();
+            e.poll();
+        }
+        assert!(whole.is_destroyed() && kept.is_destroyed(), "{owned_first}");
+    }
+    root.destroy();
+    e.shut_down();
+}
+
 #[test]
 fn script_owned_property_cycles_follow_js_reachability() {
     let e = Engine::new(INPUT);

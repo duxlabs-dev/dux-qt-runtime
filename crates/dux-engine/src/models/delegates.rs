@@ -758,7 +758,7 @@ impl Delegates {
         let start = move || {
             let me = weak.upgrade().map(Self).ok_or_else(|| Error::new("The view is gone"))?;
             let mut m = builtin::begin(&i2.from, None, Some(&i2.row))?;
-            m.root().own(i2.row.clone());
+            m.root().own_row(i2.row.clone());
             me.supply(&mut m, &i2.row)?;
             if let Some(at) = i2.index.get() {
                 me.0.listeners.tell(&Event::Init(at, m.root()));

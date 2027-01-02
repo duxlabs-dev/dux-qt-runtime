@@ -138,13 +138,17 @@ pub fn objects(e: &Engine) -> Vec<Obj> {
     for s in &now {
         let old = known.0.borrow().iter().find(|(id, _)| *id == s.id).map(|(_, o)| o.clone());
         let o = old.unwrap_or_else(|| Obj::of(e, &SCREEN_INFO));
+        o.set_lasting(true);
         if let Some(i) = o.state::<Info>() {
             *i.0.borrow_mut() = Some(s.clone());
         }
         made.push((s.id, o));
     }
-    let gone = known.0.replace(made.clone());
-    drop(gone);
+    for (id, o) in known.0.replace(made.clone()) {
+        if !made.iter().any(|(other, _)| *other == id) {
+            o.set_lasting(false);
+        }
+    }
     made.into_iter().map(|(_, o)| o).collect()
 }
 

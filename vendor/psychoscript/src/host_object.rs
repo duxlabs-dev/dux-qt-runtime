@@ -1,7 +1,7 @@
 //! Single-threaded Rust objects in a live session.
 use crate::{
     Args, HostCtx, Val,
-    object::{Kind, Obj, SYM_LAST},
+    object::{ENUMERABLE, Kind, Obj, SYM_LAST},
     strings::Atom,
     value::{Id, Slot, Value},
     vm::{FrameKind, Res, Vm},
@@ -206,6 +206,10 @@ pub trait HostClass: 'static {
     ) -> Result<bool, Val<'a>> {
         Ok(!self.has(ctx, handle, key)?)
     }
+    /// A program put something on the object itself: a property of its own, another prototype, or that it takes no
+    /// more, or it is the key of a `WeakMap` or `WeakSet`. Gone with the object, so a host that gives another one for
+    /// the same handle later has to keep this one.
+    fn has_own(&self, ctx: &mut HostCtx<'_>, handle: u64) {}
     /// Shared methods installed once on the prototype, including e.g. toString.
     fn methods(&self) -> &'static [&'static str] {
         &[]
@@ -770,6 +774,23 @@ impl Vm {
         }
     }
 
+    /// See [`HostClass::has_own`].
+    pub(crate) fn note_own(&mut self, id: Id) -> Result<(), Value> {
+        let Kind::HostObject(obj) = self.heap[id as usize].kind else {
+            return Ok(());
+        };
+        self.with_class(obj, |c, ctx| {
+            c.has_own(ctx, obj.handle);
+            Ok(())
+        })
+    }
+
+    /// What a program put on an object of the host itself: whether it is enumerable, by its name.
+    pub(crate) fn own_of_host(&self, id: Id) -> impl Iterator<Item = (Atom, bool)> + '_ {
+        let props = self.heap[id as usize].props.iter(&self.shapes);
+        props.map(|p| (p.key, p.flags & ENUMERABLE != 0))
+    }
+
     pub(crate) fn host_has(&mut self, id: Id, key: Atom) -> Result<bool, Value> {
         if matches!(self.heap[id as usize].kind, Kind::Proxy(_)) {
             let k = crate::conversion::key_value(self, key);
@@ -778,13 +799,17 @@ impl Vm {
         }
         if let Kind::HostObject(obj) = self.heap[id as usize].kind
             && !self.atoms.is_symbol(key)
+            && self.host_class_has(obj, key)?
         {
-            let k = self.pin_key(key);
-            if self.with_class(obj, |c, ctx| c.has(ctx, obj.handle, k))? {
-                return Ok(true);
-            }
+            return Ok(true);
         }
         Ok(self.has_own(id, key))
+    }
+
+    /// Whether the host itself has it.
+    pub(crate) fn host_class_has(&mut self, obj: HostObject, key: Atom) -> Result<bool, Value> {
+        let k = self.pin_key(key);
+        self.with_class(obj, |c, ctx| c.has(ctx, obj.handle, k))
     }
 
     pub(crate) fn host_delete(&mut self, obj: HostObject, key: Atom) -> Result<bool, Value> {
@@ -792,7 +817,8 @@ impl Vm {
         self.with_class(obj, |c, ctx| c.delete(ctx, obj.handle, k))
     }
 
-    pub(crate) fn host_keys(&mut self, obj: HostObject) -> Result<Vec<Atom>, Value> {
+    /// The host's names, and then what a program put on the object itself.
+    pub(crate) fn host_keys(&mut self, id: Id, obj: HostObject) -> Result<Vec<Atom>, Value> {
         let keys = self.with_class(obj, |c, ctx| c.own_keys(ctx, obj.handle))?;
         let reg = &self.live.as_ref().unwrap().classes;
         let mut seen = rustc_hash::FxHashSet::default();
@@ -805,6 +831,8 @@ impl Vm {
                 out.push(k)
             }
         }
+        let own = self.own_of_host(id).filter(|&(k, listed)| listed && !self.atoms.is_symbol(k));
+        out.extend(own.map(|(k, _)| k).filter(|&k| seen.insert(k)));
         out.sort_by_key(|&k| self.atoms.index(k).unwrap_or(u32::MAX));
         Ok(out)
     }

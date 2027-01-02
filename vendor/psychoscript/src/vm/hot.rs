@@ -270,7 +270,7 @@ impl Vm {
 
     /// Writes one. `None` for what the whole loop has to do.
     #[inline(never)]
-    fn write_host(&mut self, o: Slot, key: Atom, v: Slot, sloppy: bool) -> Result<Option<()>, Value> {
+    fn write_host(&mut self, o: Slot, key: Atom, v: Slot) -> Result<Option<()>, Value> {
         let Some(id) = o.obj().filter(|_| !v.is_lbl()) else {
             return Ok(None);
         };
@@ -279,15 +279,15 @@ impl Vm {
             && object.flags & (FROZEN | NON_EXTENSIBLE) == 0
             // An object is looked through first where it mustn't get into itself.
             && (v.obj().is_none() || self.live.is_some())
+            // What a program put on the object itself may take it, or call a setter.
+            && !obj.callable
+            && object.props.is_empty()
             && !self.atoms.is_symbol(key)
         {
             self.host_set(obj, key, v)?;
             return Ok(Some(()));
         }
-        let v = v.get();
-        self.check_assignment_at(&Value::Obj(id), key, &v)?;
-        self.set_obj_computed(id, key, v, false, sloppy)?;
-        Ok(Some(()))
+        Ok(None)
     }
 
     /// A method as an instruction reads it, of an object or a primitive.
@@ -1278,7 +1278,7 @@ impl Vm {
                             put2!(v);
                         }
                         if is_host(&self.heap, o) {
-                            if host!(self.write_host(o, a, v, func.meta.sloppy)).is_some() {
+                            if host!(self.write_host(o, a, v)).is_some() {
                                 put2!(v);
                             }
                         } else if let Some(id) = o.obj()

@@ -378,6 +378,10 @@ Changes in this copy are listed here.
   end refuses `splice` and its like with nothing done, and one that takes only some values leaves the others out.
 - `HostCtx::keep_while` keeps an object as long as another is reachable, as the entry of a `WeakMap` does, or for good.
   The collector goes through all that the host keeps so (`KeptSlots`) after the tables, without a table for each.
+- `HostClass::has_own` tells a host that a program put something on one of its objects itself, or has it as the key of a
+  `WeakMap` or `WeakSet`: with the object, which is only held weakly, that would go too. A callable object of the host
+  takes names the host doesn't have, as any function does. What a program put on an object is listed after the host's
+  names, can be deleted, and is written where it is a value that can be.
 - `HostClass::tag` names a host object for `Object.prototype.toString`, and `HostClass::spreads` has `[].concat` take the
   items of one.
 - In a live session a sort without a comparator orders everything by its string, numbers and objects too, and

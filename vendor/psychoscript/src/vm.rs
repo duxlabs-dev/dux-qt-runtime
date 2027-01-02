@@ -3888,12 +3888,18 @@ impl Vm {
         }
         if fast == FastMath::WeakSet {
             let held = k.obj()?;
-            if matches!(self.heap[held as usize].kind, Kind::Namespace(_)) {
-                return None;
-            }
+            let of_host = match self.heap[held as usize].kind {
+                Kind::Namespace(_) => return None,
+                Kind::HostObject(_) => true,
+                _ => false,
+            };
             let Kind::WeakMap(m) = &mut self.heap[id as usize].kind else {
                 return None;
             };
+            // The host hears of its first entry.
+            if of_host && !m.has(MapKey::Obj(held)) {
+                return None;
+            }
             m.compact_before_growing();
             m.set(MapKey::Obj(held), k.get(), v.get());
             return Some(this);

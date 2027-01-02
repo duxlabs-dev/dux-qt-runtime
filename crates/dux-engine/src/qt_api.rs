@@ -219,6 +219,7 @@ pub fn update(e: &Engine) {
 pub fn register(q: &Obj) {
     let e = q.engine();
     let platform = Obj::of(e, &PLATFORM);
+    platform.set_lasting(true);
     let os = match std::env::consts::OS {
         "macos" => "osx",
         x => x,
@@ -232,7 +233,10 @@ pub fn register(q: &Obj) {
         ),
     );
     let hints = Obj::of(e, &HINTS);
-    hints.set(hints::ACCESSIBILITY, Obj::of(e, &ACCESSIBILITY));
+    let accessibility = Obj::of(e, &ACCESSIBILITY);
+    hints.set_lasting(true);
+    accessibility.set_lasting(true);
+    hints.set(hints::ACCESSIBILITY, accessibility);
     let app = e.singleton(&e.native_type(&APPLICATION)).expect("Application needs nothing to be made");
     app.set(application::HINTS, hints.clone());
     let args: Vec<_> = std::env::args_os().map(|a| Value::str(a.to_string_lossy())).collect();

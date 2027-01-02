@@ -115,7 +115,11 @@ impl Touches {
     fn point(&self, o: &Obj) -> Obj {
         let declared = o.objects(area::TOUCH_POINTS);
         let used = |p: &Obj| self.fingers.borrow().iter().any(|f| f.shown.as_ref() == Some(p));
-        declared.into_iter().find(|p| !used(p)).unwrap_or_else(|| Obj::of(o.engine(), &TOUCH_POINT))
+        declared.into_iter().find(|p| !used(p)).unwrap_or_else(|| {
+            let p = Obj::of(o.engine(), &TOUCH_POINT);
+            p.set_lasting(true);
+            p
+        })
     }
 
     fn shown(&self) -> Vec<Obj> {
@@ -191,6 +195,7 @@ impl Touches {
                 tell(o, area::TOUCH_UPDATED, &self.shown());
             }
         }
+        released.iter().for_each(|p| p.set_lasting(false));
         if self.fingers.borrow().is_empty() {
             self.end(o);
         }
@@ -233,6 +238,7 @@ impl Touches {
         shown.iter().for_each(|p| p.set(touch::PRESSED, false));
         tell(o, area::CANCELED, &shown);
         tell(o, area::TOUCH_UPDATED, &[]);
+        shown.iter().for_each(|p| p.set_lasting(false));
     }
 }
 

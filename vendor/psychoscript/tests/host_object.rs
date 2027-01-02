@@ -613,6 +613,50 @@ fn a_host_is_asked_again_only_where_its_answer_can_have_changed() {
 }
 
 #[test]
+fn a_host_hears_of_what_a_program_puts_on_its_objects() {
+    #[derive(Default)]
+    struct Told(Rc<Cell<u32>>, bool);
+
+    impl HostClass for Told {
+        fn get<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, key: PropKey) -> Result<Option<Val<'a>>, Val<'a>> {
+            Ok((ctx.prop_name(key).as_deref() == Some("name")).then(|| Val::num(1.)))
+        }
+
+        fn has_own(&self, _: &mut HostCtx<'_>, _: u64) {
+            self.0.set(self.0.get() + 1);
+        }
+
+        fn callable(&self) -> bool {
+            self.1
+        }
+    }
+
+    let told = Rc::new(Cell::new(0));
+    let mut session = Runtime::make().live_session("undefined;", &ProgramOptions::new()).unwrap();
+    session
+        .enter(|ctx| {
+            let class = ctx.register_host_class(Told(told.clone(), false)).unwrap();
+            let function = ctx.register_host_class(Told(told.clone(), true)).unwrap();
+            let args = [ctx.host_object(class, 1).unwrap(), ctx.host_object(function, 1).unwrap()];
+            let mut check = |code: &str, times: u32, expected: &str| {
+                let module = format!("const m = new WeakMap(), run = (o, f) => {{ {code} }}; return (o, f) => String(run(o, f))");
+                let run = ctx.eval_module(&module, "own.js").unwrap();
+                told.set(0);
+                let out = ctx.call(run, Val::undefined(), &args).unwrap_or_else(|e| e);
+                assert_eq!((&*ctx.text(out).unwrap(), told.get()), (expected, times), "{code}");
+            };
+            check("Object.defineProperty(o, 'a', { value: 1, writable: true }); return o.a", 1, "1");
+            check("for (let i = 0; i < 3; i++) o.a = i; return o.a", 3, "2");
+            check("o[Symbol.iterator] = 1; Object.setPrototypeOf(o, { b: 2 }); return o.b", 2, "2");
+            check("for (let i = 0; i < 9; i++) m.set(o, i); new WeakSet([o]); new WeakMap([[o, 1]]); return m.get(o)", 3, "8");
+            check("for (let i = 0; i < 3; i++) f.n = (f.n || 0) + 1; return [f.n, Object.keys(f), delete f.n, f.n].join()", 3, "3,n,true,");
+            check("Object.defineProperty(f, 's', { set(v) { this.t = v } }); f.s = 4; return f.t", 3, "4");
+            check("Object.freeze(f); let r; try { f.n = 1 } catch (e) { r = e.name } return [r, f.n, Object.isFrozen(f)].join()", 1, "TypeError,,true");
+        })
+        .unwrap();
+}
+
+#[test]
 fn a_write_can_make_what_was_not_there() {
     struct Late(Cell<Option<f64>>);
 
