@@ -79,7 +79,7 @@ pub fn unavailable() -> Option<String> {
 
 /// Whether the system counts the memory and processes of a worker with all it starts.
 pub fn limits_enforced() -> bool {
-    launcher::scope().is_some()
+    launcher::limiter().is_some()
 }
 
 /// Where a program is the system's, whatever path it is called by.

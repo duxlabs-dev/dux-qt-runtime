@@ -282,13 +282,22 @@ echo done
     assert_eq!(fs::read_to_string(plugin.at("shared/new")).unwrap(), "written\n");
 }
 
-/// The file is replaced when the network changes, so the worker has a copy that follows it.
+/// Its files are replaced when the network or the time zone changes, so the worker has copies that follow them.
 fn network() {
-    let script = "grep . /etc/resolv.conf; (echo x > /etc/resolv.conf) 2>/dev/null && echo wrote it; echo done";
-    let mut plugin = Plugin::running(script, |_, request| request.network = true);
+    let script =
+        "grep . /etc/resolv.conf; (echo x > /etc/resolv.conf) 2>/dev/null && echo wrote it; date +%Z; echo done";
     let servers = fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
-    let expected: Vec<_> = servers.lines().filter(|line| !line.is_empty()).chain(["done"]).collect();
-    assert_eq!(plugin.printed(), expected);
+    let zone = Command::new("date").arg("+%Z").output().unwrap().stdout;
+    let zone = String::from_utf8(zone).unwrap();
+    let expected: Vec<_> = servers.lines().filter(|line| !line.is_empty()).chain([zone.trim(), "done"]).collect();
+    // Also where the host's own are in the place of theirs.
+    for paths in [&[][..], &["/etc"], &["/etc/resolv.conf", "/etc/localtime"]] {
+        let mut plugin = Plugin::running(script, |_, request| {
+            request.network = true;
+            request.read_paths.extend(paths.iter().map(PathBuf::from));
+        });
+        assert_eq!(plugin.printed(), expected, "with {paths:?}");
+    }
 }
 
 fn programs() {

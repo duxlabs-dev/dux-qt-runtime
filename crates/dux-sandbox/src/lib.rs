@@ -10,6 +10,7 @@
 pub mod channel;
 pub mod confine;
 pub mod files;
+mod follow;
 pub mod host;
 pub mod launch;
 pub mod process;
@@ -17,7 +18,6 @@ pub mod program;
 pub mod proxy;
 pub mod reactor;
 pub mod relay;
-mod resolver;
 pub mod server;
 pub mod spawn;
 pub mod window;

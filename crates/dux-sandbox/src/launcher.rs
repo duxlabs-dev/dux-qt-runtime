@@ -19,17 +19,17 @@ use rustix::fs::{Access, StatVfsMountFlags, access, major, minor, statvfs};
 use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
 use super::{LaunchRequest, MAX_TASKS, Mount, SYSTEM_DIRS, WORKER_ARGUMENT};
+use crate::follow::Copy;
 use crate::program::{
     HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, RUNTIME_FILE, Runtime, WORKER_PROGRAM,
     runtime,
 };
-use crate::resolver;
 use crate::spawn::{CONTROL, PROGRAM, WAYLAND};
 
+const NAME_SERVERS: &str = "/etc/resolv.conf";
+const ZONE: &str = "/etc/localtime";
 /// The worker's own runtime directory.
 const RUNTIME_DIR: &str = "/run/sandbox";
-/// Where the copy of `/etc/resolv.conf` is.
-const RESOLVER_DIR: &str = "/run/dux-sandbox-resolver";
 /// What a worker can put in memory through files, in bytes.
 const TMP_SIZE: &str = "67108864";
 const RUNTIME_SIZE: &str = "16777216";
@@ -121,16 +121,30 @@ pub(super) fn host() -> &'static Result<Host, String> {
     &HOST
 }
 
-/// `systemd-run`, if it can make a transient scope in the user's systemd, which is what can limit a sandbox as a whole.
-pub(super) fn scope() -> Option<&'static Path> {
-    static SCOPE: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
+/// `systemd-run`, which can limit a sandbox as a whole.
+pub(super) struct Limiter {
+    program: PathBuf,
+    /// Over the limit the whole sandbox goes, not whichever process the kernel picks. Systemd can do it since 253.
+    ends_all: bool,
+}
+
+/// `None` if it can't make a transient scope in the user's systemd.
+pub(super) fn limiter() -> Option<&'static Limiter> {
+    static LIMITER: LazyLock<Option<Limiter>> = LazyLock::new(|| {
         let program = find("systemd-run")?;
-        let mut command = Command::new(&program);
-        command.args(["--user", "--scope", "--quiet", "--collect", "-p", "MemoryMax=64M", "-p", "TasksMax=16"]);
-        let (status, _) = run(command.args(["--", "true"])).ok()??;
-        status.success().then_some(program)
+        let works = |ends_all: bool| {
+            let mut command = Command::new(&program);
+            command.args(["--user", "--scope", "--quiet", "--collect", "-p", "MemoryMax=64M", "-p", "TasksMax=16"]);
+            command.args(["-p", "MemorySwapMax=0"]);
+            if ends_all {
+                command.args(["-p", "OOMPolicy=kill"]);
+            }
+            matches!(run(command.args(["--", "true"])), Ok(Some((status, _))) if status.success())
+        };
+        let ends_all = [true, false].into_iter().find(|ends_all| works(*ends_all))?;
+        Some(Limiter { program, ends_all })
     });
-    SCOPE.as_deref()
+    LIMITER.as_ref()
 }
 
 /// Starts an empty sandbox once, which finds a kernel or policy that denies unprivileged user namespaces before a plugin
@@ -516,10 +530,15 @@ fn stand_ins(programs: &[String], mounts: &Mounts) -> Vec<OsString> {
 /// An error, with a reason, if the request cannot be confined. `gpu` is the render node the worker draws with, or `None`
 /// to draw on the processor.
 pub(crate) fn plan(request: &LaunchRequest, gpu: Option<&Path>) -> Result<Plan, String> {
-    plan_on(host().as_ref().map_err(Clone::clone)?, scope(), request, gpu)
+    plan_on(host().as_ref().map_err(Clone::clone)?, limiter(), request, gpu)
 }
 
-fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Option<&Path>) -> Result<Plan, String> {
+fn plan_on(
+    host: &Host,
+    limiter: Option<&Limiter>,
+    request: &LaunchRequest,
+    gpu: Option<&Path>,
+) -> Result<Plan, String> {
     for Mount { source, target } in &request.mounts {
         if !is_clean(source) || !is_clean(target) || target == "/" {
             return Err(format!("not a clean absolute path: {} -> {}", source.display(), target.display()));
@@ -623,10 +642,15 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     // The system the worker runs on is the host's, read only. Nothing of /home, /run, /var or the rest of /etc comes
     // along.
     let mut mounts = Mounts::default();
+    // Bubblewrap mounts nothing on these. What they lead to is there.
+    let mut links: Vec<PathBuf> = Vec::new();
     mounts.read("/usr");
     for path in ["/bin", "/sbin", "/lib", "/lib64", "/lib32", "/libx32"] {
         match fs::read_link(path) {
-            Ok(target) => all.add([&"--symlink", &target, &path]),
+            Ok(target) => {
+                all.add([&"--symlink", &target, &path]);
+                links.push(path.into());
+            }
             Err(_) => mounts.read(path),
         }
     }
@@ -673,17 +697,34 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
             mounts.read(path);
         }
     }
-    if request.network {
-        let changes = resolver::Copy::of_system().map(|copy| copy.dir).filter(|dir| {
+    // Shows a copy that is kept as the file is, if there is one that the worker can't change. Gives where it is seen.
+    let mut follow = |copy: Option<Copy>| {
+        let copy = copy.filter(|Copy { dir, .. }| {
             let is_its_own = write_paths.iter().chain(&request.home).any(|path| dir.starts_with(path));
             is_clean(dir) && !is_its_own && writable_now.refusal(dir, dir).is_none()
-        });
-        if let Some(dir) = changes {
-            let file = Path::new(RESOLVER_DIR).join(resolver::NAME);
-            all.add([&"--ro-bind", &dir, &RESOLVER_DIR, &"--symlink", &file, &"/etc/resolv.conf"]);
-            plan.read_paths.push(RESOLVER_DIR.into());
-        } else {
-            mounts.read("/etc/resolv.conf");
+        })?;
+        let dir = Path::new("/run").join(copy.dir.file_name()?);
+        let file = dir.join(copy.from.file_name()?);
+        all.add([&"--ro-bind", &copy.dir, &dir, &"--symlink", &file, &copy.from]);
+        plan.read_paths.push(dir);
+        links.push(copy.from);
+        Some(file)
+    };
+    // The zone's name is read from where the link leads.
+    let has_zone = follow(Copy::time_zone()).is_some();
+    let name_servers = if request.network { follow(Copy::name_servers()) } else { None };
+    if !has_zone {
+        match fs::read_link(ZONE) {
+            Ok(target) => {
+                all.add([&"--symlink", &target, &ZONE]);
+                links.push(ZONE.into());
+            }
+            Err(_) => mounts.read(ZONE),
+        }
+    }
+    if request.network {
+        if name_servers.is_none() {
+            mounts.read(NAME_SERVERS);
         }
         for name in ["hosts", "nsswitch.conf", "host.conf", "gai.conf", "services", "protocols"] {
             mounts.read(Path::new("/etc").join(name));
@@ -692,11 +733,6 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     // A runtime of the system's stays where it is, as it can need libraries that are beside it.
     let is_the_systems = mounts.covers(&host.runtime.path)
         && !write_paths.iter().chain([&home]).any(|path| host.runtime.path.starts_with(path));
-    // The zone's name is read from where the link points.
-    match fs::read_link("/etc/localtime") {
-        Ok(target) => all.add([&"--symlink", &target, &"/etc/localtime"]),
-        Err(_) => mounts.read("/etc/localtime"),
-    }
 
     let mut writable: Vec<PathBuf> = ["/tmp", "/dev/shm", RUNTIME_DIR].map(PathBuf::from).to_vec();
     writable.push(home.clone());
@@ -715,6 +751,8 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
         ".local/state/nix/profile",
         ".guix-profile",
         ".guix-home/profile",
+        ".local/share/flatpak/exports/share",
+        ".local/share/flatpak/app",
     ] {
         mounts.read(home.join(path));
     }
@@ -735,7 +773,8 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
         granted.push(Shown { path: entry_dir.into(), writable: false });
     }
     // A readable path that isn't there is left out.
-    granted.extend(read_paths.into_iter().filter(|p| p.exists()).map(|path| Shown { path, writable: false }));
+    let read_paths = read_paths.into_iter().filter(|path| path.exists() && !links.contains(path));
+    granted.extend(read_paths.map(|path| Shown { path, writable: false }));
     granted.extend(write_paths.iter().cloned().map(|path| Shown { path, writable: true }));
     granted.sort_by_key(|mount| mount.path.as_os_str().len());
     mounts.0.extend(granted);
@@ -743,6 +782,13 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     for mount in &mounts.0 {
         all.add([&if mount.writable { "--bind" } else { "--ro-bind" }, &mount.path, &mount.path]);
         if mount.writable { &mut writable } else { &mut plan.read_paths }.push(mount.path.clone());
+    }
+    // With all of `/etc` shown, the host's own link is in the place of ours. The worker gets the copy where that leads.
+    if let Some(file) = name_servers
+        && let Some(place) = leads_out(Path::new(NAME_SERVERS), |path| mounts.covers(path))
+        && place != Path::new(NAME_SERVERS)
+    {
+        all.add([&"--symlink", &file, &place]);
     }
     for mount in &request.mounts {
         // Bubblewrap can only make the place for it where the sandbox's own file system is, not inside something of the
@@ -833,23 +879,38 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
     // systemd-run needs the real environment, so it is dropped in between.
     let mut before = Arguments::default();
     plan.program = host.env.clone();
-    if let Some(scope) = scope {
+    if let Some(limiter) = limiter {
         // systemd-run puts itself in the scope and then becomes the command, so the process tree, the inherited sockets
         // and dying with the shell stay as they are without it.
         before.add([&"--user", &"--scope", &"--quiet", &"--collect", &"-p", &format!("TasksMax={MAX_TASKS}")]);
         if request.memory_limit > 0 {
             before.add([&"-p", &format!("MemoryMax={}M", request.memory_limit), &"-p", &"MemorySwapMax=0"]);
-            // Over the limit the whole sandbox goes, not whichever process the kernel picks.
-            before.add([&"-p", &"OOMPolicy=kill"]);
+            if limiter.ends_all {
+                before.add([&"-p", &"OOMPolicy=kill"]);
+            }
         }
         before.add([&"--", &host.env]);
-        plan.program = scope.into();
+        plan.program = limiter.program.clone();
     }
     before.add([&"-i", &host.bubblewrap]);
     plan.arguments = before.0;
     plan.arguments.append(&mut all.0);
     plan.write_paths = writable;
     Ok(plan)
+}
+
+/// The first place on the way from `link` to what it leads to that isn't shown.
+fn leads_out(link: &Path, is_shown: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    let mut path = link.to_owned();
+    for _ in 0..8 {
+        let dir = path.parent()?.canonicalize().ok()?;
+        path = dir.join(path.file_name()?);
+        if !is_shown(&path) {
+            return Some(path);
+        }
+        path = dir.join(fs::read_link(&path).ok()?);
+    }
+    None
 }
 
 /// Where else a worker looks for libraries, as far as it can't put one there: they are loaded before it confines itself.
@@ -1003,6 +1064,33 @@ mod tests {
         let given = format!("{own}:{other}/;{to_own}:relative::{other}/missing:{to_other}:{own_to_other}");
         let kept = format!("{other}:{to_other}:{other}");
         assert_eq!(libraries(given.as_ref(), std::slice::from_ref(outer)), *kept);
+    }
+
+    #[test]
+    fn what_follows_the_system_can_be_asked_for_too() {
+        let setting = Setting::new("follows");
+        let plan = setting.plan(|request| {
+            request.network = true;
+            request.read_paths = [NAME_SERVERS, ZONE, "/bin"].map(PathBuf::from).to_vec();
+        });
+        let plan = plan.unwrap();
+        for path in [NAME_SERVERS, ZONE, "/bin"] {
+            let links = plan.arguments.windows(3).filter(|a| a[0] == "--symlink" && a[2] == path).count();
+            let mounts = plan.arguments.windows(3).filter(|a| a[0] == "--ro-bind" && a[2] == path).count();
+            assert!(links + mounts <= 1, "{path} has two things in its place");
+        }
+
+        // As where a link in `/etc` leads to a folder in `/run` by way of another.
+        let base = setting.base.join("system");
+        let (etc, run) = (base.join("etc"), base.join("run"));
+        [&etc, &run].into_iter().for_each(|dir| fs::create_dir_all(dir).unwrap());
+        fs::write(run.join("servers"), "").unwrap();
+        symlink("../run", etc.join("run")).unwrap();
+        symlink("run/servers", etc.join("resolv.conf")).unwrap();
+        let out = |shown: &Path| leads_out(&etc.join("resolv.conf"), |path| path.starts_with(shown));
+        assert_eq!(out(&etc), Some(run.join("servers")));
+        assert_eq!(out(&run), Some(etc.join("resolv.conf")));
+        assert_eq!(out(&base), None);
     }
 
     #[test]

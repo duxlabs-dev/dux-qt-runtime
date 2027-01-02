@@ -23,11 +23,11 @@ use super::{
     Event, MAX_NAME, MAX_PENDING, MAX_PENDING_BYTES, Order, RemoteFunction, RemoteTarget, SpawnOptions, Start,
 };
 use crate::channel::{Channel, Closed, Message, Rate, Stream};
+use crate::follow::{Copy, Follower};
 use crate::launch::{LaunchRequest, MAX_TASKS, is_host_program, limits_enforced, plan};
 use crate::process::{MAX_QUEUED, ProcessEvent, Processes, Streams};
 use crate::proxy::Proxy;
 use crate::reactor::{Interest, Key, Owner, Reactor, Scope, Timer, Watched, What};
-use crate::resolver::{Copy, Follower};
 use crate::server::{Disconnected, Server, ServerEvent, Settings};
 use crate::spawn;
 use crate::window::Gpu;
@@ -230,8 +230,8 @@ pub struct Session {
     within: Vec<Watched<OwnedFd>>,
     writes: Vec<PathBuf>,
     scope: Scope,
-    /// For a worker on the host's network.
-    resolver: Option<Follower>,
+    /// Keeps what the worker sees of the system as it is.
+    follower: Option<Follower>,
     output: Option<Watched<OwnedFd>>,
     lines: Lines,
     /// When more of its output is read.
@@ -283,9 +283,9 @@ impl Session {
         let process = watch(&main, child).map_err(failed)?;
         link.push(Event::Started { pid }, 0);
 
-        // Without one it has the name servers of now.
-        let copy = Some(()).filter(|()| network).and_then(|()| Copy::of_system());
-        let resolver = copy.and_then(|copy| Follower::new(&main, copy).ok());
+        // Without it the worker has the time zone and the name servers of now.
+        let name_servers = if network { Copy::name_servers() } else { None };
+        let follower = Follower::new(&main, Copy::time_zone().into_iter().chain(name_servers).collect()).ok();
         let (soon, print_later) = (main.timer(), main.timer());
         let told = channel.send(&config);
         let mut session = Self {
@@ -294,7 +294,7 @@ impl Session {
             process: Some(process),
             within: Vec::new(),
             writes,
-            resolver,
+            follower,
             scope: main,
             output: Some(output),
             lines: Lines::default(),
@@ -341,7 +341,7 @@ impl Session {
         self.channel = None;
         self.proxy = None;
         self.server = None;
-        self.resolver = None;
+        self.follower = None;
     }
 
     /// Once, and while bubblewrap is there: nobody knows them after that.
@@ -416,9 +416,9 @@ impl Session {
             }
             _ if self.process.as_ref().is_some_and(|(_, ended)| ended.key() == key) => self.ended(),
             _ if self.within.iter().any(|ended| ended.key() == key) => self.within.retain(|ended| ended.key() != key),
-            _ if self.resolver.as_ref().is_some_and(|resolver| resolver.key() == key) => {
-                if self.resolver.as_ref().is_some_and(|resolver| resolver.happened().is_err()) {
-                    self.resolver = None;
+            _ if self.follower.as_ref().is_some_and(|follower| follower.key() == key) => {
+                if self.follower.as_ref().is_some_and(|follower| follower.happened().is_err()) {
+                    self.follower = None;
                 }
             }
             _ if key == self.print_later.key() => {
