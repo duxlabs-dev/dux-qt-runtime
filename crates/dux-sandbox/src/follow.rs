@@ -17,7 +17,7 @@ use rustix::io::Errno;
 use crate::reactor::{Interest, Key, Scope, Watched};
 
 /// Links that are followed from one.
-const LINKS: usize = 8;
+const LINKS: usize = 32;
 
 #[derive(Clone)]
 pub struct Copy {
@@ -94,17 +94,23 @@ impl Copy {
         fs::rename(&new, &file)
     }
 
-    /// The folders in which something can replace the file.
+    /// The folders in which something can replace the file, or a link on the way to it.
     fn folders(&self) -> Vec<PathBuf> {
         let (mut folders, mut path) = (Vec::new(), self.from.clone());
-        for _ in 0..LINKS {
-            let Some(folder) = path.parent().map(Path::to_owned) else { break };
-            let next = fs::read_link(&path).map(|to| folder.join(to));
-            folders.push(folder);
-            match next {
-                Ok(next) => path = next,
-                Err(_) => break,
+        'links: for _ in 0..LINKS {
+            let mut way = PathBuf::new();
+            let mut parts = path.components();
+            while let Some(part) = parts.next() {
+                let folder = way.clone();
+                way.push(part);
+                if let Ok(to) = fs::read_link(&way) {
+                    path = folder.join(to).join(parts.as_path());
+                    folders.push(folder);
+                    continue 'links;
+                }
             }
+            folders.extend(path.parent().map(Path::to_owned));
+            break;
         }
         folders
     }
@@ -197,6 +203,29 @@ mod tests {
         wait(&mut reactor, &follower, || fs::symlink_metadata(&file).is_err());
         fs::write(&from, "rules").unwrap();
         wait(&mut reactor, &follower, || fs::read(&file).is_ok_and(|text| text == b"rules"));
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn a_worker_hears_of_a_folder_on_the_way_that_leads_elsewhere() {
+        let base = std::env::temp_dir().join(format!("dux-way-{}", std::process::id()));
+        let (etc, run) = (base.join("etc"), base.join("run"));
+        fs::create_dir_all(&etc).unwrap();
+        for version in ["1", "2"] {
+            fs::create_dir_all(run.join(version)).unwrap();
+            fs::write(run.join(version).join(NAME), version).unwrap();
+        }
+        let (from, current) = (etc.join(NAME), run.join("current"));
+        symlink("1", &current).unwrap();
+        symlink(Path::new("../run/current").join(NAME), &from).unwrap();
+        let mut reactor = Reactor::new().unwrap();
+        let copy = Copy { from, dir: base.join("copy"), is_link: false };
+        let file = copy.file();
+        let follower = Follower::new(&reactor.scope(Owner { worker: 1, part: 0 }), vec![copy]).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"1");
+        fs::remove_file(&current).unwrap();
+        symlink("2", &current).unwrap();
+        wait(&mut reactor, &follower, || fs::read(&file).is_ok_and(|text| text == b"2"));
         fs::remove_dir_all(base).unwrap();
     }
 

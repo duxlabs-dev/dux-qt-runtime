@@ -274,6 +274,10 @@ pub(super) fn fills(o: &Obj) -> bool {
     let (width, height) = own_size(o);
     o.flag(own::FILL) && is_showing(o) && width > 0 && height > 0
 }
+/// Another item shows the window where it can be seen.
+pub(super) fn is_seen_besides(w: &Window, o: &Obj) -> bool {
+    w.surface.viewers().iter().any(|other| other != o && is_showing(other))
+}
 /// What the item shows of its window.
 pub(super) fn shown_size(o: &Obj) -> (i32, i32) {
     let size = bound(o).map_or((0, 0), |(_, w)| w.surface.shown.get().size);
@@ -296,9 +300,16 @@ pub(super) fn ask_for_size(o: &Obj) {
             }
         }
         // While nobody sees it, it isn't drawn for every size on the way to the one it shows with.
-        Kind::Toplevel if o.flag(own::FILL) && !fills(o) && s.has_size(&w) => s.pass_size_on(&w, o),
+        Kind::Toplevel if o.flag(own::FILL) && !fills(o) && (s.has_size(&w) || is_seen_besides(&w, o)) => {
+            s.pass_size_on(&w, o)
+        }
         Kind::Toplevel if o.flag(own::FILL) => s.set_size(&w, o, size),
-        Kind::Toplevel => s.release_size(&w, o),
+        Kind::Toplevel => {
+            s.release_size(&w, o);
+            if is_showing(o) {
+                s.take_size_from_hidden(&w)
+            }
+        }
         Kind::Popup(_) => {}
     }
 }

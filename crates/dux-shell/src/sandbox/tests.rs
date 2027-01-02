@@ -995,6 +995,33 @@ fn a_window_in_two_items_is_as_large_as_one_that_shows() {
 }
 
 #[test]
+fn a_hidden_item_gives_no_size_to_a_window_that_another_shows_as_it_is() {
+    let stage = shown();
+    let item = |name: &str| stage.root.get_named(name).unwrap().as_object().unwrap();
+    let (one, two) = (item("surface"), item("other"));
+    for (name, value) in [("width", 200), ("height", 90)] {
+        set(&one, name, value);
+    }
+    set(&one, "fill", true);
+    set(&two, "visible", false);
+    set(&two, "name", "main");
+    stage.windows([toplevel(1, "main")]);
+    let sizes = || stage.told().into_iter().filter(|o| o.contains("Resize")).collect::<Vec<_>>();
+    let free = ["Window(Resize { window: Key(1), size: None })"];
+    sizes();
+    set(&one, "visible", false);
+    assert!(sizes().is_empty());
+    set(&two, "visible", true);
+    assert_eq!(sizes(), free);
+    set(&one, "width", 210);
+    assert!(sizes().is_empty());
+    set(&one, "visible", true);
+    assert_eq!(sizes(), ["Window(Resize { window: Key(1), size: Some((210, 90)) })"]);
+    set(&one, "visible", false);
+    assert_eq!(sizes(), free);
+}
+
+#[test]
 fn a_window_on_two_screens_is_drawn_for_the_sharper_one() {
     let stage = shown_as(
         r#"Scope {

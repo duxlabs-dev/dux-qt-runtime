@@ -520,12 +520,22 @@ impl Session {
     pub fn has_size(&self, w: &Window) -> bool {
         w.requested.get().flatten().is_some() && w.sized_by.borrow().upgrade().is_some()
     }
-    /// The item is out of sight, so one that isn't decides.
+    /// The item is out of sight, so one that isn't decides, or the worker if that shows the window as it is.
     pub fn pass_size_on(&self, w: &Window, by: &Obj) {
-        if w.sized_by.borrow().is(by)
-            && let Some(other) = w.surface.viewers().iter().find(|v| *v != by && surface::fills(v))
-        {
+        if !w.sized_by.borrow().is(by) {
+            return;
+        }
+        if let Some(other) = w.surface.viewers().iter().find(|v| *v != by && surface::fills(v)) {
             surface::ask_for_size(other)
+        } else if surface::is_seen_besides(w, by) {
+            self.release_size(w, by)
+        }
+    }
+    /// Another item shows the window now.
+    pub fn take_size_from_hidden(&self, w: &Window) {
+        let by = w.sized_by.borrow().upgrade().filter(|by| !surface::fills(by));
+        if let Some(by) = by {
+            self.pass_size_on(w, &by)
         }
     }
     pub fn release_size(&self, w: &Window, by: &Obj) {
