@@ -7,7 +7,7 @@ use dux_engine::color;
 use dux_scene::{Color, FontSpec, Size, TextSpan};
 
 use crate::entities::ENTITIES;
-use crate::rich::{Stand, monospace};
+use crate::rich::{Stand, courier};
 
 #[derive(Debug, Default)]
 pub struct Document {
@@ -384,7 +384,7 @@ impl Parser<'_> {
                 self.block();
                 self.open(|s| {
                     s.pre = true;
-                    s.font.families = monospace();
+                    s.font.families = courier();
                 });
             }
             ("pre", true) => {

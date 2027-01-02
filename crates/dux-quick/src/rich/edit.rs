@@ -346,7 +346,7 @@ impl Document {
     }
 
     /// Puts another document in. At the start of the text its first block keeps its format, elsewhere it takes on that of
-    /// the block it comes to.
+    /// the block it comes to. A list and a rule start a block there.
     pub fn insert(&mut self, at: usize, mut new: Self) {
         let (index, offset) = self.locate(at);
         let old = self.blocks[index].clone();
@@ -357,23 +357,22 @@ impl Document {
         self.lists.append(&mut new.lists);
         let mut tables: Vec<Table> = new.tables.into_iter().map(Rc::unwrap_or_clone).collect();
         let before = old.cut(0..offset);
-        if blocks[0].rule && offset > 0 {
+        if blocks[0].rule || at > 0 && blocks[0].item.is_some() && old.item.is_none() {
             blocks.insert(0, Block::default());
             tables.iter_mut().for_each(|t| t.shift(|at| at + 1));
         }
-        if blocks.last().is_some_and(|b| b.rule) {
+        let rest = old.cut(offset..old.text.len());
+        // In Qt the rule goes through it, and `text` doesn't have it.
+        if blocks.last().is_some_and(|b| b.rule) && !rest.text.is_empty() {
             blocks.push(old.empty());
         }
         let last = blocks.len() - 1;
         let first = std::mem::take(&mut blocks[0]);
-        let format = if at == 0 || first.rule { first.empty() } else { old.empty() };
+        let format = if at == 0 { first.empty() } else { old.empty() };
         let mut joined = before.dressed(&format);
         joined.join(first);
         blocks[0] = joined;
-        let rest = old.cut(offset..old.text.len());
-        if last > 0 && tables.iter().any(|t| t.blocks.end == last) && blocks[last].text.is_empty() {
-            blocks[last] = rest.dressed(&old);
-        } else if !rest.text.is_empty() {
+        if !rest.text.is_empty() {
             blocks[last].join(rest);
         }
         self.put(index..index + 1, blocks, tables);

@@ -103,7 +103,7 @@ impl Writer<'_> {
         }
         if b.text.is_empty() && b.item.is_none() {
             // There are no empty paragraphs in Markdown.
-            self.out += if index > 0 { "\n" } else { "" };
+            self.out += if index > 0 && !self.out.ends_with("\n\n") { "\n" } else { "" };
             return;
         }
         let mut hang = inner.clone();
@@ -223,10 +223,10 @@ impl Writer<'_> {
                 '\\' | '`' => out.extend(['\\', c]),
                 '*' if !(space(before) && space(after)) => *out += "\\*",
                 '_' if !(space(before) && space(after) || word(before) && word(after)) => *out += "\\_",
-                '~' if after == Some('~') => *out += "\\~",
+                '~' if after == Some('~') || !space(before) && b.text[..at].contains('~') => *out += "\\~",
                 '<' if after.is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '/' | '!')) => *out += "\\<",
                 '&' if after.is_some_and(|c| c.is_ascii_alphabetic() || c == '#') => *out += "\\&",
-                '[' if at == 0 => *out += "\\[",
+                '[' if at == 0 || b.text[at..].contains("](") => *out += "\\[",
                 c => out.push(c),
             }
         }

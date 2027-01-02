@@ -583,7 +583,7 @@ fn rich_text(o: &Obj, t: &dyn TextEngine, font: &FontSpec, width: Option<f64>) -
             Value::Font(f) if s.gap.get().is_some() => f.points,
             _ => base_font().points,
         };
-        s.gap.set(Some((points.unwrap_or(0.0).floor() * 2.0 / 3.0).floor()));
+        s.gap.set(Some(rich::paragraph_gap(points)));
     }
     let key = (font.clone(), o.get(text::LINK_COLOR).as_color()?);
     if s.read.borrow().as_ref().is_none_or(|r| r.key != key) {

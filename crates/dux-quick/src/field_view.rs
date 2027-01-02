@@ -465,6 +465,15 @@ impl Page {
 
     /// The caret's place, without a width.
     pub fn caret(&self, at: usize) -> Rect {
+        let (row, mut r) = (self.row(at), self.caret_in_row(at));
+        // An empty paragraph after a table has no room of its own, and the caret stands beside the table.
+        if row.len == 0 && self.tables.binary_search_by_key(&row.start, |t| t.0[1]).is_ok() {
+            r.y -= row.size.h
+        }
+        r
+    }
+
+    fn caret_in_row(&self, at: usize) -> Rect {
         let row = self.row(at);
         let r = row.layout.caret((at - row.start).min(row.len), Affinity::After);
         Rect::new(r.x + row.at.x, r.y + row.at.y, 0.0, r.h)
@@ -535,7 +544,7 @@ impl Page {
 
     /// The caret's place a line up or down, at `x`. `None` past the first and the last.
     pub fn next_line(&self, at: usize, x: f64, down: bool) -> Option<usize> {
-        let r = self.caret(at);
+        let r = self.caret_in_row(at);
         let lines = self.rows.iter().flat_map(|r| r.layout.lines().iter().map(|l| (r.at.y + l.rect.y, l.rect.h)));
         // The nearest line may be in a cell that isn't above or below this one.
         let mut to: Vec<f64> = if down {
@@ -545,7 +554,7 @@ impl Page {
         };
         to.sort_by(|a, b| if down { a.total_cmp(b) } else { b.total_cmp(a) });
         to.into_iter().map(|y| self.hit(Point::new(x, y))).find(|at| {
-            let new = self.caret(*at);
+            let new = self.caret_in_row(*at);
             if down { new.y > r.bottom() - 0.5 } else { new.bottom() < r.y + 0.5 }
         })
     }

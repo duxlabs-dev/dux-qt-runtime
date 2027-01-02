@@ -106,6 +106,18 @@ e t.select(3, 6)
 k Delete
 k Z ctrl
 
+= a table at the end
+textFormat: TextEdit.RichText; width: 300
+text: "x<table><tr><td>a<tr><td>b</table>"
+
+e t.cursorPosition = 4
+k Down
+k Down
+k Up
+k Up
+k Down
+k Down shift
+
 = words and lines
 textFormat: TextEdit.RichText; width: 300
 text: "x<table border=1><tr><td>ab<td>cd<tr><td>ef<td>gh</table>yz"

@@ -5,14 +5,18 @@ use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
 
-use dux_engine::{Font, Obj, Value, link::resolve_url, valuetype::pixels_per_point};
+use dux_engine::{
+    Font, Obj, Value,
+    link::resolve_url,
+    valuetype::{base_font, pixels_per_point},
+};
 use dux_scene::{Clipboard, Color, HAlign, Point, TextEngine, TextRequest};
 
 use crate::edit::{self, Editor, How};
 use crate::field::{self, field as f, publish, read, state};
 use crate::field_view::{Page, View};
 use crate::pictures::{Pictures, Roomy};
-use crate::rich::{self, AFTER_TABLE, Block, CELL, Document, Look, SizeBy};
+use crate::rich::{self, AFTER_TABLE, Block, CELL, Document, SizeBy};
 use crate::text_edit::{TEXT_EDIT, text_edit as e};
 use crate::{fonts, image, styled};
 
@@ -32,6 +36,8 @@ pub struct State {
     format: Cell<Format>,
     /// `text` as it was given, until the item is complete.
     raw: RefCell<Option<Rc<str>>>,
+    /// The room around its paragraphs.
+    gap: Cell<f64>,
     /// How often that was.
     given: Cell<u32>,
     /// The one `text` was last written from.
@@ -52,13 +58,29 @@ pub fn is_rich(o: &Obj) -> bool {
     my(o).format.get() != Format::Plain
 }
 
-fn parse(o: &Obj, format: Format, text: &str) -> Document {
+/// The size the item's font was given in points.
+fn points(o: &Obj) -> Option<f64> {
+    match o.get(f::FONT) {
+        Value::Font(f) => f.points,
+        _ => None,
+    }
+}
+
+fn parse(o: &Obj, format: Format, text: &str, whole: bool) -> Document {
     let font = fonts::font(o, f::FONT);
     match format {
         Format::Plain => Document::plain(&edit::unix(text), &font),
         Format::Html => rich::html(text, &font, LINK),
-        // `Text` has room around paragraphs.
-        Format::Markdown => rich::markdown(text, &font, LINK, 0.0),
+        Format::Markdown => {
+            // With a size in pixels only what is put into a text has room around its paragraphs, by the application's
+            // font.
+            let points = points(o).or_else(|| base_font().points.filter(|_| !whole));
+            let gap = rich::paragraph_gap(points);
+            if whole {
+                my(o).gap.set(gap)
+            }
+            rich::markdown(text, &font, LINK, gap)
+        }
     }
 }
 
@@ -71,7 +93,7 @@ fn load(o: &Obj, format: Format, text: &str) {
     if format == Format::Plain {
         s.editor.borrow_mut().set_text(edit::unix(text).into_owned());
     } else {
-        let doc = parse(o, format, text);
+        let doc = parse(o, format, text, true);
         s.editor.borrow_mut().set_rich(doc);
         crate::scene::set_hovers(o, true);
     }
@@ -114,22 +136,36 @@ fn give(o: &Obj, text: &str) -> bool {
 /// Reads the text again when `textFormat` is another.
 pub fn set_format(o: &Obj) {
     let my = my(o);
-    if o.num(e::FORMAT) == 3.0 && my.format.get() == Format::Html && o.is_complete() {
-        // The one conversion there is.
-        my.format.set(Format::Markdown);
-        my.told.take();
-    } else {
-        // Reading it can have a font come that sets the text.
-        let raw = my.raw.borrow().clone();
-        let text = raw.unwrap_or_else(|| o.string(f::TEXT));
-        give(o, &text);
+    let doc = read(o, |e| e.doc().filter(|_| o.is_complete()).cloned());
+    match (doc, my.format.get(), o.num(e::FORMAT) as i32) {
+        (Some(d), Format::Html, 3) => load(o, Format::Markdown, &rich::to_markdown(&d)),
+        (Some(d), Format::Markdown, 1) => {
+            my.format.set(Format::Html);
+            my.told.take();
+            state(o).editor.borrow_mut().set_rich((*d).clone());
+        }
+        // It stays Markdown until there is another text.
+        (Some(_), Format::Markdown, 2) => {}
+        _ => {
+            // Reading it can have a font come that sets the text.
+            let raw = my.raw.borrow().clone();
+            let text = raw.unwrap_or_else(|| o.string(f::TEXT));
+            give(o, &text);
+        }
     }
     publish(o, false);
 }
 
 /// `text` is as written from now on. Whoever listens hears of it once, from the field.
 pub fn complete(o: &Obj) {
-    my(o).raw.take();
+    let (my, raw) = (my(o), my(o).raw.take());
+    // The font can have come after the text.
+    if let Some(raw) = raw
+        && my.format.get() == Format::Markdown
+        && my.gap.get() != rich::paragraph_gap(points(o))
+    {
+        load(o, Format::Markdown, &raw)
+    }
     if !state(o).is_line() {
         written(o);
         // It is made when it is read.
@@ -175,10 +211,8 @@ pub fn text(o: &Obj) -> Value {
     if !is_rich(o) {
         return read(o, |e| e.text().into());
     }
-    let points = match o.get(f::FONT) {
-        Value::Font(f) => f.points,
-        _ => None,
-    };
+    // Reading the font can have handlers run.
+    let points = points(o);
     read(o, |e| match (e.doc(), my(o).format.get()) {
         (Some(d), Format::Html) => rich::to_html(d, points).into(),
         (Some(d), Format::Markdown) => rich::to_markdown(d).into(),
@@ -240,19 +274,20 @@ fn insert(o: &Obj, range: Range<usize>, new: Document, kind: How, aside: bool) {
 
 /// `insert()`, which reads its text in the format there is.
 pub fn insert_text(o: &Obj, at: usize, text: &str) {
-    let new = parse(o, my(o).format.get(), text);
+    let new = parse(o, my(o).format.get(), text, false);
     insert(o, at..at, new, How::Insert, true);
 }
 
 /// `append()`: a block like the last one.
 pub fn append(o: &Obj, text: &str) {
-    let new = parse(o, my(o).format.get(), text);
+    let new = parse(o, my(o).format.get(), text, false);
     let mut e = state(o).editor.borrow_mut();
     let Some(mut doc) = e.doc().map(|d| (**d).clone()) else { return };
     let len = e.text().len();
     let mut at = len;
     if len > 0 {
-        doc.write(len, "\n", &Look::plain(&new.base));
+        let look = doc.look_at(len);
+        doc.write(len, "\n", &look);
         at += 1;
     }
     doc.insert(at, new);
@@ -289,7 +324,7 @@ pub fn paste(o: &Obj, from: &dyn Clipboard) -> bool {
     let Some(html) = is_rich(o).then(|| from.data("text/html")).flatten().filter(|h| !h.is_empty()) else {
         return false;
     };
-    let new = parse(o, Format::Html, &String::from_utf8_lossy(&html));
+    let new = parse(o, Format::Html, &String::from_utf8_lossy(&html), false);
     insert(o, read(o, Editor::selection), new, How::Paste, false);
     true
 }

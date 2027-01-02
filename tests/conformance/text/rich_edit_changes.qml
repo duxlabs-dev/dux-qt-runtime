@@ -59,6 +59,12 @@ Item {
         ins(c,3," b");
         ins("", 0, "<p align=right>n</p>")
         ins("", 0, "n")
+        // A list and a rule start a block, but for a list at the start and in another.
+        for (const at of [0, 2, 4]) ins("abcd", at, "<ul><li>n<li>m</ul>")
+        ins("abcd", 4, "x<hr>")
+        ins("", 0, "<hr>x")
+        t.text = "ab"; t.append("<ul><li>n</ul>"); show("append li"); t.append("m"); show("and more")
+        t.text = "ab"; t.append("<h1>n</h1>"); t.append(""); show("append nothing after a heading")
         ins("<table><tr><td><td>b</table>",1,"new")
         ins("<table><tr><td align=right>a<td>b</table>",1,"new")
         ins("<table><tr><td align=right>a<td>b</table>",3,"new")

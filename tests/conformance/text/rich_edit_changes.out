@@ -219,6 +219,42 @@
 1 <p align="right" style=" margin-top:12px; margin-bottom:12px; ">n</p>
 --  @0 n "n" 1 true
 1 <p style="~">n</p>
+-- abcd @0 <ul><li>n<li>m</ul> "n mabcd" 7 true
+3 <ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">n</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">mabcd</li></ul>
+-- abcd @2 <ul><li>n<li>m</ul> "ab n mcd" 8 true
+0 <p style="~">ab</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">n</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">mcd</li></ul>
+-- abcd @4 <ul><li>n<li>m</ul> "abcd n m" 8 true
+0 <p style="~">abcd</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">n</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">m</li></ul>
+-- abcd @4 x<hr> "abcdx " 6 true
+0 <p style="~">abcdx</p>
+<hr />
+--  @0 <hr>x "  x" 3 true
+3 <p style="-qt-paragraph-type:empty;~"><br /></p>
+<hr />
+<p style="~">x</p>
+-- append li "ab  n" 5 true
+0 <p style="~">ab</p>
+<p style="-qt-paragraph-type:empty;~"><br /></p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">n</li></ul>
+-- and more "ab  n m" 7 true
+0 <p style="~">ab</p>
+<p style="-qt-paragraph-type:empty;~"><br /></p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">n</li>
+<li style=" margin-top:12px; margin-bottom:12px; ">m</li></ul>
+-- append nothing after a heading "ab n " 5 true
+0 <p style="~">ab</p>
+<p style="~"><span style=" font-size:xx-large; font-weight:700;">n</span></p>
+<p style="-qt-paragraph-type:empty;~ font-size:xx-large; font-weight:700;"><br /></p>
 -- <table><tr><td><td>b</table> @1 new "﷐new﷐b﷑" 7 true
 0 <table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
 <tr>

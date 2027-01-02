@@ -24,7 +24,7 @@ pub use blocks::Blocks;
 pub use difference::Difference;
 pub use edit::{AFTER_TABLE, CELL, is_break};
 pub use html::html;
-pub use markdown::markdown;
+pub use markdown::{markdown, paragraph_gap};
 pub use place::{Far, Page, Part, Setting, Shape, make_room, paint, place};
 pub use write_html::{fragment, html as to_html};
 pub use write_markdown::markdown as to_markdown;
@@ -258,7 +258,7 @@ pub enum Mark {
     Text(String),
 }
 
-/// The system's fixed font, for Markdown's code. HTML's always asks for Courier.
+/// The system's fixed font, for code.
 const FIXED: &str = if cfg!(target_os = "macos") { "Menlo" } else { "monospace" };
 
 /// Pixels a list is indented by.
@@ -553,8 +553,13 @@ fn is_code(families: &[Rc<str>]) -> bool {
     families == monospace() || families.first().is_some_and(|f| &**f == FIXED)
 }
 
-/// Stands for the system's font of one width.
+/// What HTML's code is given, which reads `monospace` when it is written.
 pub fn monospace() -> Vec<Rc<str>> {
+    if cfg!(target_os = "linux") { vec![FIXED.into()] } else { courier() }
+}
+
+/// What `<pre>` is given in styled text.
+pub fn courier() -> Vec<Rc<str>> {
     vec!["Courier New".into(), "courier".into()]
 }
 

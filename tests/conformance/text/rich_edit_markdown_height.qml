@@ -10,6 +10,8 @@ Item {
     E { text: "a\n\n---\n\nb\n\n> c\n>\n> d\n\n```\ne\n```" }
     E { text: "a\n\n|b|c|\n|-|-|\n|d|e|\n\nf" }
     E { text: "1. a\n\n   b\n2. c\n\nd"; font.pixelSize: 20 }
+    // Its font is there only after the text.
+    TextEdit { textFormat: TextEdit.MarkdownText; font.family: "Google Sans Flex"; font.pixelSize: 16; text: "abc\n\ndef" }
     Text { font: root.children[0].font; textFormat: Text.MarkdownText; text: "some *words*\n\nmore" }
 
     Component.onCompleted: {

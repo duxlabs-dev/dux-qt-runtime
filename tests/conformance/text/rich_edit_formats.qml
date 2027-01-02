@@ -18,6 +18,8 @@ Item {
     }
     TextEdit { id: late; property string source: "a <i>b</i>"; text: source; textFormat: TextEdit.AutoText; onTextChanged: console.log("late changed", length) }
 
+    Component { id: pt; TextEdit { textFormat: TextEdit.MarkdownText; font.pointSize: 20; text: "x" } }
+
     function j(x) { return JSON.stringify(x) }
 
     Component.onCompleted: {
@@ -38,6 +40,16 @@ Item {
         m.text = "<b>x</b> y"
         m.textFormat = TextEdit.AutoText; console.log(j(m.getText(0, 99)))
         m.textFormat = TextEdit.PlainText; console.log(j(Html.body(m.text)))
+
+        // The room around paragraphs, which goes by a size in points.
+        const p = pt.createObject(this), line = p.contentHeight
+        const room = (t, line) => console.log(j(t.getText(0, 99)), t.lineCount, t.contentHeight - t.lineCount * line)
+        p.text = "a\n\nb"; room(p, line); p.append("c\n\nd"); room(p, line); p.insert(1, "e\n\nf"); room(p, line)
+        m.textFormat = TextEdit.MarkdownText; m.text = "x"
+        const low = m.contentHeight
+        m.text = "---\n\na\n\n- b"; room(m, low); console.log(j(m.text))
+        m.textFormat = TextEdit.RichText; console.log(Html.body(m.text))
+        m.text = "<p>a</p><p>b</p>"; room(m, low); m.textFormat = TextEdit.MarkdownText; room(m, low)
         Qt.quit()
     }
 }
