@@ -105,13 +105,13 @@ impl Theirs {
 
     /// What is in the window at two places that are far apart.
     fn looks(&self, t: &Test) -> [[u8; 4]; 2] {
-        self.looks_in(t, self.list())
+        self.looks_in(t, self.list(), 1.0)
     }
 
-    fn looks_in(&self, t: &Test, list: Rc<DisplayList>) -> [[u8; 4]; 2] {
+    fn looks_in(&self, t: &Test, list: Rc<DisplayList>, scale: f64) -> [[u8; 4]; 2] {
         let size = Size::new(SIZE.0.into(), SIZE.1.into());
         let frame = Frame { list, size, clear: Color::from_u8(0, 0, 0, 0) };
-        let drawn = t.platform.render(&frame, 1.0).expect("a picture").rgba;
+        let drawn = t.platform.render(&frame, scale).expect("a picture").rgba;
         [0, drawn.len() - 4].map(|at| drawn[at..at + 4].try_into().unwrap())
     }
 
@@ -539,9 +539,9 @@ fn goes_on_in_a_layer_that_stays_the_same(name: &str) {
     let (a, v) = (Theirs::new(), Kept::default());
     let green = |a: &Theirs, n| a.pixels(n, DRM_FORMAT_ARGB8888, [0, n as u8, 0, 255], None);
     let drawn = |a: &Theirs, revision| vec![layer(a, revision), all_of_it(TextureSource::Texture(TextureId(7)))];
-    let looks = move |t: &Test, a: &Theirs, revision, n| {
+    let looks = move |t: &Test, a: &Theirs, revision, scale, n| {
         let list = Rc::new(DisplayList { cmds: drawn(a, revision) });
-        assert_eq!(a.looks_in(t, list), [[0, n, 0, 255]; 2]);
+        assert_eq!(a.looks_in(t, list, scale), [[0, n, 0, 255]; 2]);
     };
     run(
         name,
@@ -554,15 +554,21 @@ fn goes_on_in_a_layer_that_stays_the_same(name: &str) {
             a.tells("it was shown", &[1]),
             a.act("another", move |_, a| green(a, 2)),
             a.tells("it was shown", &[1, 2]),
-            a.act("it draws", move |t, a| looks(t, a, 1, 2)),
+            a.act("it draws", move |t, a| looks(t, a, 1, 1.0, 2)),
+            a.act("another that only a screen of another scale has", move |t, a| {
+                green(a, 3);
+                looks(t, a, 1, 2.0, 3);
+                looks(t, a, 1 | TextureDef::FROZEN, 1.0, 3);
+            }),
+            a.tells("it was shown", &[1, 2, 3]),
             has("the layer is to stay as it is", &v, &a, move |a| drawn(a, 1 | TextureDef::FROZEN)),
             wait(Duration::from_millis(100)),
-            a.act("one more", move |_, a| green(a, 3)),
+            a.act("one more", move |_, a| green(a, 4)),
             wait(Duration::from_millis(200)),
-            a.tells("nobody saw it", &[1, 2]),
-            a.act("it stays", move |t, a| looks(t, a, 1 | TextureDef::FROZEN, 2)),
+            a.tells("nobody saw it", &[1, 2, 3]),
+            a.act("it stays", move |t, a| looks(t, a, 1 | TextureDef::FROZEN, 1.0, 3)),
             has("it goes on", &v, &a, move |a| drawn(a, 1)),
-            a.tells("it was shown", &[1, 2, 3]),
+            a.tells("it was shown", &[1, 2, 3, 4]),
         ],
     );
 }

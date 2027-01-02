@@ -552,10 +552,9 @@ mod tests {
             // What is told meanwhile doesn't keep it awake.
             until("it sleeps", &|| {
                 send(Command::Volume(0.3));
-                !reads()
+                // An output may still want the last one.
+                !reads() && (pictures() > 0) != stops
             });
-            // An output may still want the last one.
-            assert_eq!(pictures() > 0, !stops);
             drop(output.waiting.lock().unwrap().next(true));
             send(Command::Volume(0.5));
             send(Command::Stop);

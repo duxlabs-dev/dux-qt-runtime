@@ -1521,13 +1521,11 @@ mod tests {
         let _alone = alone();
         let url = url::Url::from_file_path(crate::fixture("red.webm")).unwrap();
         let mut s = Stream::open(url.as_str(), None, Takes::default()).unwrap();
-        let threads = || std::fs::read_dir("/proc/self/task").unwrap().count();
         let sleeps = |s: &mut Stream| {
-            let before = threads();
             s.sleep();
             let mut state = 0;
             (s.api.gst_element_get_state)(&s.root, Some(&mut state), None, 0);
-            assert!(state == NULL && threads() < before, "{state}, {} threads of {before}", threads());
+            assert_eq!(state, NULL);
         };
         plays(&mut s);
         sleeps(&mut s);

@@ -795,14 +795,16 @@ impl Images {
     }
 
     /// Whether there is a texture that stays as it is, with what nothing could draw again. Windows of other scales have the
-    /// same.
+    /// same, which is the last that was drawn.
     pub fn stays(&mut self, def: &TextureDef) -> bool {
         let Some(list) = stays(def) else { return false };
         let has = |d: &Drawn| !d.expired && !d.within.asked.is_empty() && d.revision == contents(def);
         let key = (def.id, if def.size.is_some() { 0 } else { self.scale.to_bits() });
-        if !self.drawn.get(&key).is_some_and(has) {
-            let other = self.drawn.iter().find(|((id, _), d)| *id == def.id && has(d)).map(|(key, _)| *key);
-            let Some(d) = other.and_then(|other| self.drawn.remove(&other)) else { return false };
+        if !self.drawn.get(&key).is_some_and(|d| has(d) && d.within.frozen) {
+            let all = self.drawn.iter().filter(|((id, _), d)| *id == def.id && has(d));
+            let last = all.max_by_key(|(_, d)| (d.drawn, d.order)).map(|(key, _)| *key);
+            let Some(d) = last.and_then(|last| self.drawn.remove(&last)) else { return false };
+            self.drawn.retain(|(id, _), _| *id != def.id);
             self.drawn.insert(key, d);
         }
         let Some(d) = self.drawn.get_mut(&key) else { return false };
