@@ -343,6 +343,40 @@ fn files() {
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(v["nested"]["count"], 7);
     until(&o, || o.get_named("changes").unwrap().number() > 0.);
+
+    // What is written reaches the adapter too, in the order that Quickshell has on Qt 6.12. There `waiting` ends with 7.
+    let o = qml(&r#"import QtQuick
+import Quickshell.Io
+FileView {
+    path: "DIR/new"; blockWrites: true; printErrors: false
+    property string log
+    function say(what) { log += what + a.n + " " }
+    onDataChanged: say("data")
+    onTextChanged: say("text")
+    onSaved: say("saved")
+    onSaveFailed: code => say("failed" + code + ":")
+    onLoaded: say("loaded")
+    JsonAdapter { id: a; property int n: 1 }
+    function took() { const all = log; log = ""; return all }
+    function run() {
+        waitForJob()
+        const all = [(took(), setText('{"n": 5}'), took())]
+        a.n = 6; reload(); waitForJob(); all.push("again", took())
+        blockWrites = false
+        setText('{"n": 7}'); all.push("later", took()); waitForJob(); all.push(took())
+        writeAdapter(); a.n = 8; waitForJob(); all.push("waiting", took())
+        blockWrites = true
+        path = "DIR/settings.json/none"; waitForJob(); took()
+        setText('{"n": 9}'); all.push("failing", took())
+        return all.join(" ").replace(/ +/g, " ")
+    }
+}"#
+    .replace("DIR", &in_qml(dir.path())));
+    assert_eq!(
+        &*o.engine().invoke(&o, "run", &[]).unwrap().unwrap().text(),
+        "data1 text5 saved5 again loaded6 later data6 text7 saved7 waiting data8 text8 saved8 failing data8 text9 \
+         failed3:9 "
+    );
 }
 /// The counts are those of Quickshell on Qt 6.12.
 #[test]
@@ -524,7 +558,8 @@ FileView {
     // An update for each that ended, whose handler changed something and loaded the same again.
     let loaded = o.engine().invoke(&o, "load", &[]).unwrap().unwrap();
     assert_eq!(loaded.text().as_ref(), ",7,1,3,4,52,2");
-    // One that a script took out ends with the next load.
+    // One that a script took out ends with the next load, which is one of another file.
+    std::fs::write(&path, r#"{"l":[{"x":1}],"kept":43}"#).unwrap();
     o.engine().invoke(&o, "drop", &[]).unwrap().unwrap();
     let loaded = o.engine().invoke(&o, "load", &[]).unwrap().unwrap();
     assert_eq!(loaded.text().as_ref(), ",7,1,3,,524,1");
@@ -1044,7 +1079,7 @@ fn generations() {
  } }
  property int fixed: p.fixed
  PersistentProperties { id: p; property int count: 2; readonly property int fixed: 1; onLoaded: log += "l"; onReloaded: log += "r" }
- function change() { p.count = 17 }
+ function change() { p.count = 17; }
  }"#;
     let old = qml(doc);
     old.engine().invoke(&old, "change", &[]).unwrap().unwrap();
