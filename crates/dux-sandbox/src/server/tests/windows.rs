@@ -155,6 +155,21 @@ fn a_popup_is_shown_on_its_window_and_goes_when_it_is_dismissed() {
 }
 
 #[test]
+fn a_popup_goes_with_the_contents_of_its_window() {
+    let (mut peer, shell) = Peer::with_shell(settings());
+    let owner = peer.window(&shell, "owner");
+    peer.draw(&shell, owner.surface, 100, 100);
+    let positioner = peer.positioner(&shell, 60, 40);
+    let popup = peer.popup(&shell, owner.window, positioner);
+    peer.configured(popup);
+    peer.draw(&shell, popup.surface, 60, 40);
+    peer.attach(owner.surface, 0);
+    peer.commit(owner.surface);
+    peer.sync();
+    assert_eq!(peer.take(popup.role, xdg_popup::EVT_POPUP_DONE_OPCODE).len(), 1);
+}
+
+#[test]
 fn popups_that_have_no_place_are_dismissed() {
     let (mut peer, shell) = Peer::with_shell(settings());
     let owner = peer.window(&shell, "owner");

@@ -71,6 +71,8 @@ fn open(o: &Obj, s: &Rc<Session>, parent: &Window, w: &Rc<Window>) {
         if let (Some(s), Some(w)) = (session.upgrade(), weak.upgrade())
             && !window.flag(base::VISIBLE)
             && w.mapped.get()
+            // Otherwise the worker took it away itself, and can show it again.
+            && w.surface.shown.get().has_picture
             && w.host.borrow().is(window)
         {
             s.dismiss(&w);

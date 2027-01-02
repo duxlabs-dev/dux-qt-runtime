@@ -131,7 +131,9 @@ impl Server {
             }
             wl_data_source::REQ_DESTROY_OPCODE => {
                 self.sources.remove(&key);
-                self.clipboard.source.take_if(|(source, _)| *source == key);
+                if self.clipboard.source.take_if(|(source, _)| *source == key).is_some() {
+                    self.stop_reading();
+                }
             }
             _ => {}
         }
@@ -173,6 +175,8 @@ impl Server {
     }
 
     fn copied(&mut self, source: Option<Key>) {
+        // What was copied before is no longer wanted, also if only half of it has arrived.
+        self.stop_reading();
         if let Some((before, _)) = self.clipboard.source.take() {
             self.cancel(before);
         }

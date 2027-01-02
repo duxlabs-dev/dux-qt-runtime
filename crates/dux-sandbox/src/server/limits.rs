@@ -8,8 +8,9 @@ pub const FRAME_CALLBACKS: usize = 32;
 pub const BUFFER_AXIS: i32 = 8192;
 /// As many as an 8K screen has.
 pub const BUFFER_PIXELS: i64 = 32 << 20;
-/// Copies of surface contents the shell holds for one worker.
-pub const SESSION_BYTES: i64 = 256 << 20;
+/// Copies of surface contents the shell holds for one worker. Two of an 8K screen, as one is shown while the next is
+/// drawn, and as much again for its other windows.
+pub const SESSION_BYTES: i64 = 384 << 20;
 pub const TITLE: usize = 256;
 /// Popups open on one window at a time.
 pub const POPUPS: usize = 8;
@@ -38,6 +39,7 @@ pub const SHOWN: usize = 16;
 pub const COMMITS_PER_WINDOW: u32 = 25;
 /// What counts as one of those too, of contents the shell copies when it has shown nothing since the last it copied, or
 /// never copied any.
-pub const COPIED_BYTES_PER_COMMIT: i64 = 256 << 10;
+/// Two windows as large as an 8K screen can open at once.
+pub const COPIED_BYTES_PER_COMMIT: i64 = 512 << 10;
 /// The same for rows, as each can be a read of its own however short it is.
 pub const COPIED_ROWS_PER_COMMIT: i32 = 256;

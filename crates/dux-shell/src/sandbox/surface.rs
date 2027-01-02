@@ -135,12 +135,19 @@ pub(super) fn unbind(o: &Obj, w: &Window) {
     }
 }
 
+/// The popups of a window that open on this item.
+fn hosted_popups(o: &Obj, s: &Session, w: &Window) -> Vec<Rc<Window>> {
+    let is_here = |popup: &Rc<Window>| popup.host().is_some_and(|host| host.parent().as_ref() == Some(o));
+    s.popups(w.key).into_iter().filter(is_here).collect()
+}
+
 pub(super) fn bind(o: &Obj, to: Option<(Rc<Session>, Rc<Window>)>) {
     let Some(item) = state(o) else { return };
     let before = item.bound.borrow().clone();
     if before.as_ref().map(|b| b.window.key) == to.as_ref().map(|(_, w)| w.key) {
         return;
     }
+    let mut left = None;
     if let Some(Bound { session, window }) = before {
         window.surface.viewers.borrow_mut().retain(|v| !v.is(o));
         if let Some(s) = session.upgrade().filter(|s| !s.has_ended()) {
@@ -150,21 +157,26 @@ pub(super) fn bind(o: &Obj, to: Option<(Rc<Session>, Rc<Window>)>) {
             s.release_size(&window, o);
             // The popups that go with the window go with the item that shows it. Not at once: this can be the answer to a
             // click on something of the shell's in one of them.
-            for popup in s.popups(window.key) {
-                if let Some(host) = popup.host().filter(|h| h.parent().as_ref() == Some(o)) {
-                    popup.host.take();
-                    popup.surface.viewers().iter().for_each(|v| unbind(v, &popup));
+            let popups = hosted_popups(o, &s, &window);
+            for popup in &popups {
+                if let Some(host) = popup.host.take().upgrade() {
+                    popup.surface.viewers().iter().for_each(|v| unbind(v, popup));
                     host.destroy_later();
                 }
             }
+            left = Some((s, popups));
         }
         item.pressed.set(0);
         item.gave_pointer.set(false);
         item.gave_keyboard.set(false);
         scene::set_cursor(o, None);
     }
+    item.bound.take();
+    // Another item can show them.
+    if let Some((s, popups)) = left {
+        popups.iter().for_each(|popup| popups::added(&s, popup))
+    }
     let Some((s, w)) = to.filter(|_| !o.is_ending()) else {
-        item.bound.take();
         if let Some(scene) = scene::of(o) {
             scene.forget_frames(o)
         }
@@ -202,7 +214,18 @@ pub(super) fn content_changed(o: &Obj) {
     }
     if !o.is_ending() {
         // Who heard of the size may have stopped the worker.
-        o.set(own::MAPPED, picture(o).is_some())
+        let was_mapped = o.flag(own::MAPPED);
+        o.set(own::MAPPED, picture(o).is_some());
+        match o.flag(own::MAPPED) {
+            _ if o.is_ending() => {}
+            true if !was_mapped => focus_again(o),
+            // The item keeps its focus, and the mouse may still be over it.
+            false if was_mapped => {
+                take_pointer_back(o);
+                leave_keyboard(o)
+            }
+            _ => {}
+        }
     }
 }
 
@@ -213,17 +236,13 @@ pub(super) fn is_showing(o: &Obj) -> bool {
 /// The item shows now, or doesn't any more. The size and the popups of its window may have waited for that.
 pub(super) fn showing_changed(o: &Obj) {
     let Some((s, w)) = bound(o) else { return };
-    tell_scale(&s, &w);
+    tell_screen(&s, &w);
     if !is_showing(o) {
         // The scene of a window that goes keeps its focus and who has the mouse, and so the item isn't told.
         take_pointer_back(o);
         leave_keyboard(o);
         // The shell's window for one only goes with the window the item is in.
-        for popup in s.popups(w.key) {
-            if popup.host().is_some_and(|host| host.parent().as_ref() == Some(o)) {
-                s.dismiss(&popup)
-            }
-        }
+        hosted_popups(o, &s, &w).iter().for_each(|popup| s.dismiss(popup));
         return s.pass_size_on(&w, o);
     }
     focus_again(o);
@@ -272,6 +291,10 @@ fn scene_changed(o: &Obj) {
         && let Some(scene) = scene.upgrade()
     {
         scene.unwatch(id);
+        // The shell's window for a popup stays on the one it opened on.
+        if let Some((s, w)) = bound(o) {
+            hosted_popups(o, &s, &w).iter().for_each(|popup| s.dismiss(popup))
+        }
     }
     if let Some(scene) = scene::of(o) {
         let weak = o.downgrade();
@@ -294,22 +317,27 @@ fn scene_changed(o: &Obj) {
     showing_changed(o);
 }
 fn take_scale(o: &Obj) {
-    let Some((s, w)) = bound(o) else { return };
-    if let Some(scene) = scene::of(o) {
-        let screen = session::screen_name(o, scene.screen());
-        s.order_window(WindowOrder::Entered { surface: w.surface.key, screen });
+    if let Some((s, w)) = bound(o) {
+        tell_screen(&s, &w)
     }
-    tell_scale(&s, &w)
 }
-/// Sharp wherever it is shown, or will be if it is nowhere now.
-fn tell_scale(s: &Session, w: &Window) {
-    let of = |viewer: &Obj| Some((is_showing(viewer), scene::of(viewer)?.scale()));
-    let scales = w.surface.viewers().iter().filter_map(of).collect::<Vec<_>>();
-    let is_shown = scales.iter().any(|(shows, _)| *shows);
-    let scale = scales.into_iter().filter(|(shows, _)| *shows == is_shown).map(|(_, scale)| scale).reduce(f64::max);
-    if let Some(scale) = scale {
-        s.order_window(WindowOrder::Scale { surface: w.surface.key, scale });
+/// The worker hears of one screen: of those that show the window, or will if none does now, the one with the largest
+/// scale. So it is sharp on all.
+fn tell_screen(s: &Session, w: &Window) {
+    let of = |viewer: Obj| {
+        let scene = scene::of(&viewer)?;
+        Some((is_showing(&viewer), scene.scale(), session::screen_name(&viewer, scene.screen())))
+    };
+    let place = |a: &(bool, f64, _), b: &(bool, f64, _)| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1));
+    let Some((_, scale, screen)) = w.surface.viewers().into_iter().filter_map(of).max_by(place) else { return };
+    let told = Some((scale, screen));
+    if *w.surface.place.borrow() == told {
+        return;
     }
+    w.surface.place.replace(told.clone());
+    let Some((scale, screen)) = told else { return };
+    s.order_window(WindowOrder::Entered { surface: w.surface.key, screen });
+    s.order_window(WindowOrder::Scale { surface: w.surface.key, scale });
 }
 
 /// Nothing says when something around the item moved it, as scrolling does. A frame that drew it between two pixels is
@@ -380,7 +408,7 @@ pub(super) fn set_cursor(o: &Obj, shape: u32) {
 
 fn enter_pointer(o: &Obj, s: &Session, w: &Window, at: Point) {
     // Whoever heard of the mouse first may have hidden it.
-    if !is_showing(o) {
+    if !is_showing(o) || !o.flag(own::MAPPED) {
         return;
     }
     if let Some(item) = state(o) {
@@ -430,7 +458,7 @@ fn take_pointer_back(o: &Obj) {
 /// Gives the window the keyboard if the item has it.
 fn take_focus(o: &Obj) {
     let (Some(item), Some((s, w))) = (state(o), bound(o)) else { return };
-    if !o.flag(i::ACTIVE_FOCUS) || !is_showing(o) {
+    if !o.flag(i::ACTIVE_FOCUS) || !is_showing(o) || !o.flag(own::MAPPED) {
         return leave_keyboard(o);
     }
     item.gave_keyboard.set(true);
@@ -528,7 +556,8 @@ impl Input for Forward {
         true
     }
     fn key(&self, o: &Obj, e: &KeyEvent) -> bool {
-        let (Some((s, w)), Some(code)) = (bound(o), input::code(e)) else { return false };
+        let window = bound(o).filter(|_| o.flag(own::MAPPED));
+        let (Some((s, w)), Some(code)) = (window, input::code(e)) else { return false };
         // The worker repeats held keys itself.
         if !e.repeat {
             s.key(o, w.surface.key, code, e)

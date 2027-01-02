@@ -615,6 +615,10 @@ impl Server {
         if self.toplevels.get(&key).is_some_and(|toplevel| toplevel.floating) && has && changes {
             self.count(limits::COMMITS_PER_WINDOW)?;
         }
+        if !has {
+            // They have nothing to be on any more.
+            self.dismiss_popups(Some(key));
+        }
         self.tell_content(surface);
         if changes {
             self.mapped(key, surface, has);

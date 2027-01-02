@@ -155,6 +155,8 @@ struct Base {
     wanted: Cell<bool>,
     /// The compositor has its first frame. Popups can't open from it before that.
     mapped: Cell<bool>,
+    /// The platform had no window for it.
+    refused: Cell<bool>,
     /// Popups and child windows, which show and hide with it.
     followers: RefCell<Vec<WeakObj>>,
     /// Its content is as large as the window. Before that a side counts only once it changed.
@@ -170,6 +172,10 @@ pub(super) fn handle(o: &Obj) -> Option<Rc<dyn dux_scene::Window>> {
 }
 pub(super) fn is_mapped(o: &Obj) -> bool {
     base(o).mapped.get()
+}
+#[cfg(target_os = "linux")]
+pub(super) fn is_refused(o: &Obj) -> bool {
+    base(o).refused.get()
 }
 pub(super) fn has_keyboard(o: &Obj) -> bool {
     base(o).scene.has_keyboard()
@@ -838,6 +844,7 @@ impl Base {
             shown: Cell::default(),
             wanted: Cell::new(true),
             mapped: Cell::default(),
+            refused: Cell::default(),
             followers: RefCell::default(),
             sized: Cell::default(),
             screens: RefCell::default(),
@@ -1080,6 +1087,7 @@ pub(super) fn present(o: &Obj) {
         b.opening.set(true);
         let opened = platform.open(spec, Rc::new(Surface(o.downgrade())));
         b.opening.set(false);
+        b.refused.set(opened.is_err());
         let w = match opened {
             Ok(w) => w,
             Err(e) => {

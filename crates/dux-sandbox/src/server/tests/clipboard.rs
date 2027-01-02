@@ -150,6 +150,20 @@ fn what_the_worker_copied_is_not_pasted_once_the_user_copied_something_else() {
 }
 
 #[test]
+fn what_the_worker_no_longer_copies_is_not_read() {
+    let mut clicked = clicked();
+    let source = clicked.copy(clicked.serial);
+    let pipe = clicked.peer.files.pop().unwrap();
+    write(&pipe, b"half of ").unwrap();
+    clicked.peer.send(source, wl_data_source::REQ_DESTROY_OPCODE, &[]);
+    clicked.peer.sync();
+    assert!(hangs_up_within(&pipe, 1));
+    drop(pipe);
+    clicked.peer.sync();
+    assert!(!clicked.peer.events.iter().any(|event| matches!(event, ServerEvent::Copied(_))));
+}
+
+#[test]
 fn what_is_pasted_can_be_read_for_a_while_and_the_shell_waits_for_no_reader() {
     let mut clicked = clicked();
     let text = "x".repeat(500_000);

@@ -4,6 +4,7 @@
 //! What the user does here counts at once, and the host hears of it afterwards. What the host still tells of a window by
 //! then is checked against that.
 use super::*;
+use dux_quick::scene;
 use dux_sandbox::host::{Order, Start, Taken, Wake, Worker};
 use dux_sandbox::window::{
     self as wire, Area, Content, GpuBuffer, Key, Layer, Memory, Placement, WindowEvent, WindowOrder,
@@ -112,6 +113,8 @@ pub(super) struct Surface {
     waits: Cell<Option<(u64, u64)>>,
     /// The items that show it.
     pub viewers: RefCell<Vec<WeakObj>>,
+    /// The scale and the screen that the worker was told.
+    pub place: RefCell<Option<(f64, Option<String>)>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -379,6 +382,7 @@ impl Session {
                 input: RefCell::default(),
                 waits: Cell::default(),
                 viewers: RefCell::default(),
+                place: RefCell::default(),
             });
             self.surfaces.borrow_mut().push(new.clone());
             new
@@ -434,6 +438,8 @@ impl Session {
         let input = s.input.replace(content.input);
         if input != *s.input.borrow() {
             layers::take_region(self, s);
+            // The mouse may be over what takes input now, or no longer does.
+            s.viewers().iter().filter_map(scene::of).for_each(|scene| scene.look_again());
         }
         if before != s.shown.get() && !o.is_ending() {
             changed(s)

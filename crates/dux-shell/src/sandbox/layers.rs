@@ -292,6 +292,11 @@ fn made_for(s: &Session, o: &Obj, w: &Window, made: Result<Obj, String>) -> Opti
             window.destroy_later();
             None
         }
+        // As a panel where the compositor has no layer shell. Why was logged.
+        Ok(window) if host::is_refused(&window) => {
+            window.destroy_later();
+            None
+        }
         Ok(window) => {
             w.host.replace(window.downgrade());
             Some(window)
