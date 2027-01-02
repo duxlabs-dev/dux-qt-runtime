@@ -96,6 +96,11 @@ impl Native for Canvas {
         Some(v)
     }
     fn changed(&self, o: &Obj, s: Slot, _: &Value) {
+        if matches!(s, base::WIDTH | base::HEIGHT | canvas::SIZE)
+            && let Some(ctx) = o.obj(canvas::CONTEXT)
+        {
+            state(&ctx).area.take();
+        }
         if o.is_complete() && matches!(s, base::WIDTH | base::HEIGHT | canvas::WINDOW | canvas::SIZE | canvas::TYPE) {
             self.dimensions(o);
             request(o, window(o))
@@ -332,6 +337,8 @@ struct Context {
     look: Cell<Option<Look>>,
     /// The last names of colours that code gave.
     colors: RefCell<Vec<(Rc<str>, Color)>>,
+    /// The canvas's in this turn.
+    area: Cell<Option<Rect>>,
 }
 /// What the properties say of each shape, but its paint.
 #[derive(Clone, Copy)]
@@ -604,7 +611,8 @@ fn emit(o: &Obj, mut command: Cmd, transform: Affine, clear: bool) -> R {
         }
     }
     let (clips, turn) = (s.clips.borrow().clone(), s.turn.get());
-    let op = Op { command, transform, alpha, mode, clips, shadow, reach: Rect::default(), turn };
+    let op =
+        Op { command, transform, alpha, mode, clips, shadow, reach: Rect::default(), turn, blank: 0, near: Vec::new() };
     let Some(op) = op.measure() else { return ok(o) };
     if !s.cover(&op, &canvas) {
         s.ops.borrow_mut().push(op);
@@ -743,6 +751,15 @@ fn draw_rect(o: &Obj, a: &[Value], mode: u8) -> R {
         Some(Value::Object(p)) if p.is_class(&PATTERN) => return tile(o, &p, r),
         Some(v) => paint(&v)?,
     };
+    if let Paint::Solid(color) = fill
+        && let Some(canvas) = o.parent()
+        && s.draw_box(o, &canvas, r, color, mode == 2)
+    {
+        if !s.busy.get() {
+            item::update(&canvas);
+        }
+        return ok(o);
+    }
     emit(
         o,
         Cmd::from(RectCmd {
@@ -1117,25 +1134,44 @@ Canvas {
                     corners.iter().for_each(|(x, y)| drop(add(&ctx, Element::Line(Point::new(*x, *y)))));
                     clip(&ctx, &[]).unwrap();
                 }
-                let cmd = if clear || roll(2) == 0 {
-                    let fill = Paint::Solid(if clear { Color::WHITE } else { color });
-                    let border_color = Color::TRANSPARENT;
-                    Cmd::from(RectCmd { rect: r, fill, radii: [0.; 4], border: 0., border_color, antialias: true })
+                if clear || roll(2) == 0 {
+                    // Mostly some at once, a few paints after each other.
+                    let several = roll(9) as i32;
+                    s.matrix.set(place);
+                    ctx.set(ctx::FILL, Value::Color(color));
+                    for i in 0..=several {
+                        let r = r.translate(f64::from(i * 5), f64::from(i % 3 * 4));
+                        let size = if several > 4 { (4., 3.) } else { (r.w, r.h) };
+                        let r = Rect::new(r.x, r.y, size.0, size.1);
+                        let fill = Paint::Solid(color);
+                        let border_color = Color::TRANSPARENT;
+                        let radii = [0.; 4];
+                        let cmd =
+                            Cmd::from(RectCmd { rect: r, fill, radii, border: 0., border_color, antialias: true });
+                        all.draw(&ctx, &cmd, place, color, clear);
+                        let of = [r.x, r.y, r.w, r.h].map(Value::Number);
+                        draw_rect(&ctx, &of, if clear { 2 } else { 0 }).unwrap();
+                    }
+                    s.matrix.set(Affine::IDENTITY);
                 } else {
                     let mut b = Builder::default();
                     b.append(Element::Rectangle { rect: r, radii: [0.; 4], bevel: [false; 4] }, Default::default());
                     let stroke = (roll(2) == 0).then(|| (Paint::Solid(color), stroke(&ctx)));
                     let fill = stroke.is_none().then_some((Paint::Solid(color), FillRule::NonZero));
-                    Cmd::from(PathCmd { path: Rc::new(b.path), fill, stroke, antialias: true })
-                };
-                emit(&ctx, cmd.clone(), place, clear).unwrap();
-                all.draw(&ctx, &cmd, place, color, clear);
+                    let cmd = Cmd::from(PathCmd { path: Rc::new(b.path), fill, stroke, antialias: true });
+                    emit(&ctx, cmd.clone(), place, clear).unwrap();
+                    all.draw(&ctx, &cmd, place, color, clear);
+                }
+                if roll(9) == 0 {
+                    s.turn_over();
+                }
                 if roll(3) == 0 {
                     s.display(&o).unwrap();
                 }
                 if roll(20) == 0 {
                     let off = all.off(&s.pixels(&o).unwrap().rgba);
-                    assert!(off <= 4., "seed {seed}, operation {n}: {off}");
+                    // tiny-skia rounds up in each step: five translucent boxes through a clip come to 5.46, drawn one by one too.
+                    assert!(off <= 6., "seed {seed}, operation {n}: {off}");
                 }
             }
         }

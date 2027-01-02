@@ -17,6 +17,12 @@ const OLD_TIMES: f64 = 4.;
 const OLD_PIXELS: [f64; 2] = [1e6, 24e6];
 /// The same of all operations. A frame's masks have to fit in one texture of the GPU, with those of the other items.
 const OPS: usize = 1 << 16;
+/// Boxes that are looked at together, as the bits of a number.
+const NEAR: usize = 32;
+/// How many looks at boxes cost as much as drawing one does.
+const SAVED: usize = 256;
+/// Boxes in one operation that still are few.
+const FEW_BOXES: usize = 1 << 12;
 const PIXELS: f64 = 32e6;
 /// Device pixels of the textures that clips and blend modes may take together, and how many times the canvas that may be:
 /// there can be many small ones. Qt has one picture of the whole canvas.
@@ -53,6 +59,10 @@ pub(super) struct Op {
     pub reach: Rect,
     /// Of [`Context::turn`].
     pub turn: u32,
+    /// Of [`Cmd::Boxes`], which has those that something covers stay as empty ones for a while, how many are, and what
+    /// each [`NEAR`] of them reach.
+    pub blank: usize,
+    pub near: Vec<Rect>,
 }
 /// What is shown for some operations.
 enum Built {
@@ -119,8 +129,25 @@ fn density(o: &Obj, area: Rect) -> f64 {
     let s = image::scale(o).min(SIDE / area.w.max(area.h));
     if s.is_finite() && s > 0. { s } else { 1. }
 }
-fn within(a: Rect, b: Rect) -> bool {
-    a.x >= b.x && a.y >= b.y && a.right() <= b.right() && a.bottom() <= b.bottom()
+/// Where nothing shows of what an opaque box covers.
+struct Inner(Rect);
+impl Inner {
+    fn new(r: Rect, area: Rect) -> Self {
+        // Soft edges leave something of the pixels they are on. What is beside the canvas is lost, as Qt has no place for it
+        // either.
+        let start = |r: f64, area: f64| if r <= area { -1e9 } else { r.ceil() };
+        let end = |r: f64, area: f64| if r >= area { 1e9 } else { r.floor() };
+        let (x, y) = (start(r.x, area.x), start(r.y, area.y));
+        let (right, bottom) = (end(r.right(), area.right()), end(r.bottom(), area.bottom()));
+        Self(Rect::new(x, y, right - x, bottom - y))
+    }
+    fn hides(&self, r: &Rect) -> bool {
+        (r.x >= self.0.x) & (r.y >= self.0.y) & (r.right() <= self.0.right()) & (r.bottom() <= self.0.bottom())
+    }
+}
+fn meet(a: &Rect, b: &Rect) -> bool {
+    // All four at once, as it is asked for thousands.
+    (a.x < b.right()) & (b.x < a.right()) & (a.y < b.bottom()) & (b.y < a.bottom())
 }
 fn stroke_reach(s: &Stroke) -> f64 {
     s.width / 2. * s.miter_limit.max(std::f64::consts::SQRT_2)
@@ -178,11 +205,12 @@ impl Op {
     fn shape(&self) -> Rect {
         let (r, slack) = match &self.command {
             Cmd::Rect(r) => (r.rect, 0.),
+            Cmd::Boxes(all) => (all.iter().fold(Rect::default(), |r, b| r.union(b.0)), 0.),
             Cmd::Path(p) => (path_reach(p), slack(p)),
             Cmd::Image(i) => (i.dst, 0.),
             _ => Default::default(),
         };
-        if self.transform == Affine::IDENTITY { r } else { self.transform.map_rect(r) }.inflate(slack)
+        self.place(r).inflate(slack)
     }
     /// `None` for what is nowhere or without end, which Qt leaves out. A GPU may draw it over everything.
     pub fn measure(mut self) -> Option<Self> {
@@ -195,6 +223,86 @@ impl Op {
         }
         self.reach = self.clips.iter().fold(r, |r, c| r.intersect(path_reach(c).inflate(slack(c))));
         Some(self)
+    }
+    /// How many shapes it is.
+    fn count(&self) -> usize {
+        if let Cmd::Boxes(all) = &self.command { all.len() - self.blank } else { 1 }
+    }
+    /// Draws a box after what it draws, if it is a box as well, and like it in all but its colour.
+    fn add_box(&mut self, r: Rect, color: Color, reach: Rect) -> bool {
+        match &mut self.command {
+            Cmd::Boxes(all) => {
+                match self.near.last_mut().filter(|_| !all.len().is_multiple_of(NEAR)) {
+                    Some(near) => *near = near.union(reach),
+                    None => self.near.push(reach),
+                }
+                Rc::make_mut(all).push((r, color));
+            }
+            Cmd::Rect(first) if first.antialias && first.border == 0. && first.radii == [0.; 4] => {
+                let Paint::Solid(c) = first.fill else { return false };
+                self.near = vec![self.reach.union(reach)];
+                self.command = Cmd::Boxes(Rc::new(vec![(first.rect, c), (r, color)]));
+            }
+            _ => return false,
+        }
+        self.reach = self.reach.union(reach);
+        true
+    }
+    fn place(&self, r: Rect) -> Rect {
+        if self.transform == Affine::IDENTITY { r } else { self.transform.map_rect(r) }
+    }
+    /// The numbers of its boxes for which `is` holds, all of which reach into `r`. Adds how many it looked at to `looks`.
+    fn boxes_in(&self, r: Rect, looks: &mut usize, is: impl Fn(&Rect) -> bool) -> smallvec::SmallVec<[usize; 16]> {
+        let mut found = smallvec::SmallVec::new();
+        let Cmd::Boxes(all) = &self.command else { return found };
+        let plain = self.transform == Affine::IDENTITY;
+        *looks += self.near.len();
+        for (n, (near, boxes)) in self.near.iter().zip(all.chunks(NEAR)).enumerate() {
+            if meet(near, &r) {
+                *looks += NEAR;
+                // Without a branch for each, as they mostly aren't.
+                let mut hits = 0_u32;
+                for (i, (b, _)) in boxes.iter().enumerate() {
+                    hits |= u32::from(if plain { is(b) } else { is(&self.transform.map_rect(*b)) }) << i;
+                }
+                while hits != 0 {
+                    let i = hits.trailing_zeros() as usize;
+                    hits &= hits - 1;
+                    if !boxes[i].0.is_empty() {
+                        found.push(n * NEAR + i);
+                    }
+                }
+            }
+        }
+        found
+    }
+    /// Whether none of it is in `r`.
+    fn misses(&self, r: Rect, looks: &mut usize) -> bool {
+        match self.command {
+            Cmd::Boxes(_) => self.boxes_in(r, looks, |b| meet(b, &r)).is_empty(),
+            _ => !meet(&self.reach, &r),
+        }
+    }
+    /// Lets go of its boxes that nothing in `inner` shows of. How many there were.
+    fn drop_boxes(&mut self, inner: &Inner, looks: &mut usize) -> usize {
+        let gone = self.boxes_in(inner.0, looks, |b| inner.hides(b));
+        let (transform, blank) = (self.transform, self.blank + gone.len());
+        let Cmd::Boxes(all) = &mut self.command else { return 0 };
+        if gone.is_empty() {
+            return 0;
+        }
+        let boxes = Rc::make_mut(all);
+        gone.iter().for_each(|n| boxes[*n].0 = Rect::default());
+        self.blank = blank;
+        // Each of them costs something until then.
+        if blank * 2 > boxes.len() {
+            boxes.retain(|b| !b.0.is_empty());
+            let reach =
+                |all: &[(Rect, Color)]| all.iter().fold(Rect::default(), |r, b| r.union(transform.map_rect(b.0)));
+            (self.blank, self.reach) = (0, reach(boxes));
+            self.near = boxes.chunks(NEAR).map(reach).collect();
+        }
+        gone.len()
     }
     /// The box in which nothing shows of what was drawn before.
     pub fn covers(&self) -> Option<Rect> {
@@ -258,6 +366,75 @@ impl Op {
     }
 }
 impl Context {
+    /// The canvas's, which is asked for with every box.
+    fn area(&self, canvas: &Obj) -> Rect {
+        self.area.get().unwrap_or_else(|| {
+            let area = area(canvas);
+            self.area.set(Some(area));
+            area
+        })
+    }
+    /// Records a box in one colour, together with the one before if that is like it, as an operation of its own costs many
+    /// times as much. `false` for one that isn't drawn as it is.
+    pub(super) fn draw_box(&self, o: &Obj, canvas: &Obj, r: Rect, color: Color, clears: bool) -> bool {
+        let look = self.look(o);
+        let (mode, alpha) = if clears { (Clear, 1.) } else { (look.mode, look.alpha) };
+        if !clears && (mode != SourceOver || look.shadow.is_some()) || !self.clips.borrow().is_empty() {
+            return false;
+        }
+        let transform = self.matrix.get();
+        let reach = if transform == Affine::IDENTITY { r } else { transform.map_rect(r) };
+        if ![reach.x, reach.y, reach.w, reach.h].iter().all(|v| v.is_finite()) {
+            return false;
+        }
+        if !meet(&reach, &self.area(canvas)) {
+            return true;
+        }
+        let covers = alpha >= 1. && color.a >= 1. && transform.is_axis_aligned();
+        if covers && self.cover_box(reach, clears, canvas) {
+            return true;
+        }
+        let mut ops = self.ops.borrow_mut();
+        let n = ops.len();
+        let fits = |op: &&mut Op| {
+            op.turn == self.turn.get()
+                && op.mode == mode
+                && op.alpha == alpha
+                && op.transform == transform
+                && op.clips.is_empty()
+                && op.shadow.is_none()
+        };
+        // A picture that has the last operation in it wouldn't have the box.
+        let drawn = self.rasters.borrow().iter().any(|r| r.upto == n);
+        let last = ops.last_mut().filter(fits).filter(|_| !drawn);
+        let (count, few) = if let Some(op) = last
+            && op.add_box(r, color, reach)
+        {
+            (op.count(), FEW_BOXES)
+        } else {
+            let (radii, fill, border_color) = ([0.; 4], Paint::Solid(color), Color::TRANSPARENT);
+            let command = Cmd::from(RectCmd { rect: r, radii, fill, border: 0., border_color, antialias: true });
+            let (clips, turn) = (self.clips.borrow().clone(), self.turn.get());
+            ops.push(Op {
+                command,
+                transform,
+                alpha,
+                clips,
+                mode,
+                shadow: None,
+                reach,
+                turn,
+                blank: 0,
+                near: Vec::new(),
+            });
+            (n + 1, 16)
+        };
+        drop(ops);
+        if count >= few && count.is_power_of_two() {
+            self.painting(canvas);
+        }
+        true
+    }
     pub(super) fn clear(&self) {
         self.ops.borrow_mut().clear();
         self.rasters.take();
@@ -265,46 +442,49 @@ impl Context {
     }
     /// Lets go of what earlier paints drew under the opaque `op`. Whether it has nothing left to clear.
     pub(super) fn cover(&self, op: &Op, canvas: &Obj) -> bool {
-        let Some(r) = op.covers() else { return false };
-        let area = area(canvas);
-        let clears = op.mode == Clear;
+        op.covers().is_some_and(|r| self.cover_box(r, op.mode == Clear, canvas))
+    }
+    /// The same for an opaque box, or one that clears.
+    pub(super) fn cover_box(&self, r: Rect, clears: bool, canvas: &Obj) -> bool {
+        let (area, turn) = (self.area(canvas), self.turn.get());
         if r.intersect(area) == area {
             self.clear();
             return clears;
         }
         let mut ops = self.ops.borrow_mut();
-        if !clears && ops.first().is_none_or(|o| o.turn == op.turn) {
+        if !clears && ops.first().is_none_or(|o| o.turn == turn) {
             return false;
         }
-        let old = ops.partition_point(|o| o.turn != op.turn);
-        let looks = self.looks.get() + if clears { ops.len() } else { old };
+        // Once that is too many it isn't worth it for the rest of the paint.
+        let mut looks = self.looks.get();
         if looks > LOOKS {
             return false;
         }
-        self.looks.set(looks);
-        // Soft edges leave something of the pixels they are on.
-        let start = |r: f64, area: f64| if r <= area { area } else { r.ceil() };
-        let end = |r: f64, area: f64| if r >= area { area } else { r.floor() };
-        let (x, y) = (start(r.x, area.x), start(r.y, area.y));
-        let (right, bottom) = (end(r.right(), area.right()), end(r.bottom(), area.bottom()));
-        let inner = Rect::new(x, y, right - x, bottom - y);
-        // What is beside the canvas is lost, as Qt has no place for it either.
-        let hidden = |o: &Op| o.turn != op.turn && within(o.reach.intersect(area), inner);
-        let before = ops.len();
+        let old = ops.partition_point(|o| o.turn != turn);
+        looks += if clears { ops.len() } else { old };
+        let inner = Inner::new(r, area);
+        let gone: usize = ops[..old].iter_mut().map(|o| o.drop_boxes(&inner, &mut looks)).sum();
+        // Each that goes needn't be drawn.
+        looks = looks.saturating_sub(gone * SAVED);
+        let mut gone = gone > 0;
+        let hidden = |o: &Op| o.turn != turn && (o.count() == 0 || inner.hides(&o.reach));
         if ops[..old].iter().any(hidden) {
+            gone = true;
             for r in self.rasters.borrow_mut().iter_mut() {
                 r.upto -= ops[..r.upto].iter().filter(|o| hidden(o)).count();
             }
+            // All after it move.
+            looks += ops.len() * 4;
             ops.retain(|o| !hidden(o));
-            // All after it have moved.
-            self.looks.set(looks + before * 4);
         }
         if !clears || !self.base.borrow().is_empty() {
+            self.looks.set(looks);
             return false;
         }
         let around = r.inflate(1.);
-        let nothing = ops.iter().all(|o| o.reach.intersect(around).is_empty());
-        if nothing && ops.len() < before {
+        let nothing = ops.iter().all(|o| o.misses(around, &mut looks));
+        self.looks.set(if nothing { looks.saturating_sub(SAVED) } else { looks });
+        if nothing && gone {
             // What went is still in them.
             self.rasters.take();
         }
@@ -313,6 +493,7 @@ impl Context {
     /// A paint begins, or what was drawn is shown.
     pub(super) fn turn_over(&self) {
         self.turn.set(self.turn.get().wrapping_add(1));
+        self.area.take();
         self.looks.set(0);
     }
     /// After a paint, as a hidden canvas paints too and nothing asks for its display list.
@@ -334,7 +515,7 @@ impl Context {
         {
             // Most canvases clear themselves and draw a few shapes, which fit whatever they are.
             let ops = self.ops.borrow();
-            let small = |op: &Op| op.turn == now && !matches!(op.command, Cmd::Image(_));
+            let small = |op: &Op| op.turn == now && op.count() < FEW_BOXES && !matches!(op.command, Cmd::Image(_));
             if ops.len() as f64 * area.h * scale * SIDE <= PIXELS && ops.iter().all(small) {
                 return;
             }
@@ -342,16 +523,18 @@ impl Context {
         let [least, limit] = OLD_PIXELS;
         let most = (area.w * area.h * scale * scale * OLD_TIMES).clamp(least, limit);
         let (mut seen, mut all, mut before, mut count) = (HashSet::new(), 0., 0., 0);
+        let (mut shapes, mut old_shapes) = (0, 0);
         let ops = self.ops.borrow();
         for op in ops.iter() {
             all += op.load(area, scale, &mut seen);
+            shapes += op.count();
             if op.turn != now {
-                (before, count) = (all, count + 1);
+                (before, count, old_shapes) = (all, count + 1, shapes);
             }
         }
-        let n = if all > PIXELS || ops.len() > OPS {
+        let n = if all > PIXELS || shapes > OPS {
             ops.len()
-        } else if old && (before > most || count > OLD_OPS) {
+        } else if old && (before > most || old_shapes > OLD_OPS) {
             count
         } else {
             return;
@@ -781,6 +964,22 @@ pub(super) fn clearing(command: Cmd) -> Cmd {
         other => other,
     }
 }
+/// Draws an opaque box on whole pixels, or clears them, which is all that many boxes need. `false` for any other.
+fn fill_plainly(r: Rect, c: Color, alpha: f32, dst: &mut sk::PixmapMut, mode: BlendMode) -> bool {
+    let sides = [r.x, r.y, r.right(), r.bottom()];
+    if c.a * alpha < 1. || !matches!(mode, SourceOver | DestinationOut) || sides.iter().any(|v| v.fract() != 0.) {
+        return false;
+    }
+    let c = if mode == DestinationOut { Color::TRANSPARENT } else { c };
+    let (c, width) = (ink(c).premultiply().to_color_u8(), dst.width() as usize);
+    let (w, h) = (f64::from(dst.width()), f64::from(dst.height()));
+    let [x0, y0, x1, y1] = [sides[0].clamp(0., w), sides[1].clamp(0., h), sides[2].clamp(0., w), sides[3].clamp(0., h)];
+    let rows = dst.pixels_mut().chunks_exact_mut(width);
+    for row in rows.skip(y0 as usize).take((y1 - y0) as usize) {
+        row[x0 as usize..x1 as usize].fill(c);
+    }
+    true
+}
 fn draw(command: &Cmd, alpha: f32, dst: &mut sk::PixmapMut, place: Affine, mask: Option<&Mask>, mode: BlendMode) {
     let t = transform(place);
     // tiny-skia's own also clears beside a mask. So do its Source, SourceIn, SourceOut, DestinationIn and
@@ -791,6 +990,21 @@ fn draw(command: &Cmd, alpha: f32, dst: &mut sk::PixmapMut, place: Affine, mask:
         sk::Paint { shader, anti_alias: aa, blend_mode: mode, ..Default::default() }
     }
     match command {
+        Cmd::Boxes(all) => {
+            let (fill, border_color) = (Paint::Solid(Color::WHITE), Color::TRANSPARENT);
+            let rect = Rect::default();
+            let mut one = RectCmd { rect, radii: [0.; 4], fill, border: 0., border_color, antialias: true };
+            for (rect, color) in all.iter().filter(|b| !b.0.is_empty()) {
+                if place.is_axis_aligned()
+                    && mask.is_none()
+                    && fill_plainly(place.map_rect(*rect), *color, alpha, dst, mode)
+                {
+                    continue;
+                }
+                (one.rect, one.fill) = (*rect, Paint::Solid(*color));
+                draw(&Cmd::from(one.clone()), alpha, dst, place, mask, mode);
+            }
+        }
         Cmd::Rect(r) => {
             // tiny-skia has a much shorter way for upright rectangles, but not under a transform.
             if let Paint::Solid(c) = &r.fill
@@ -1014,13 +1228,17 @@ pub(super) mod tests {
             match command {
                 Cmd::Rect(r) => {
                     // Upright, and covers its exact share of each pixel.
-                    let r = place.map_rect(r.rect);
-                    let within = |from: f64, to: f64, at: u32| {
+                    let (r, height) = (place.map_rect(r.rect), all.height());
+                    let share = |from: f64, to: f64, at: u32| {
                         ((to.min(f64::from(at) + 1.) - from.max(at.into())) as f32).clamp(0., 1.)
                     };
-                    let rows = (0..all.height()).map(|y| within(r.y, r.bottom(), y));
-                    let row = |h: f32| (0..self.0).map(move |x| within(r.x, r.right(), x) * h);
-                    return rows.flat_map(row).collect();
+                    let mut part = vec![0.; self.1.len()];
+                    for y in r.y.max(0.) as u32..(r.bottom().ceil().max(0.) as u32).min(height) {
+                        for x in r.x.max(0.) as u32..(r.right().ceil().max(0.) as u32).min(self.0) {
+                            part[(y * self.0 + x) as usize] = share(r.y, r.bottom(), y) * share(r.x, r.right(), x);
+                        }
+                    }
+                    return part;
                 }
                 Cmd::Path(p) => {
                     let path = shape(&p.path).unwrap();
@@ -1042,7 +1260,8 @@ pub(super) mod tests {
             }
             let a = color.a * ctx.num(ctx::ALPHA) as f32;
             let s = [color.r * a, color.g * a, color.b * a, a];
-            for (d, part) in self.1.iter_mut().zip(part) {
+            // Nothing changes where none of it is.
+            for (d, part) in self.1.iter_mut().zip(part).filter(|(_, part)| *part > 0.) {
                 let (under, da) = (*d, d[3]);
                 for ((d, s), under) in d.iter_mut().zip(s).zip(under) {
                     if mode == Plus {

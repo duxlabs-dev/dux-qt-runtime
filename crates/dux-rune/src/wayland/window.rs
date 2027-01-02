@@ -201,6 +201,7 @@ fn invisible(list: &DisplayList) -> bool {
             Cmd::Rect(r)
                 if matches!(&r.fill, Paint::Solid(c) if c.a == 0.0) && (r.border == 0.0 || r.border_color.a == 0.0) => {
             }
+            Cmd::Boxes(all) if all.iter().all(|b| b.1.a == 0.0) => {}
             Cmd::Shadow(s) if s.color.a == 0.0 => {}
             _ => return false,
         }

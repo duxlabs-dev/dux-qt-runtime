@@ -43,6 +43,9 @@ pub enum Cmd {
         data: Rc<dyn std::any::Any>,
     },
     Rect(Box<RectCmd>),
+    /// Many boxes of one colour each, drawn one over the other as a [`RectCmd`] each with square corners, no border and
+    /// soft edges would be.
+    Boxes(Rc<Vec<(Rect, Color)>>),
     Shadow(Box<ShadowCmd>),
     Image(Box<ImageCmd>),
     Text(Box<TextCmd>),
