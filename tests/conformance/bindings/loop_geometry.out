@@ -43,3 +43,34 @@ W file:///conformance/bindings/loop_geometry.qml:25:37: QML Reader: Binding loop
 file:///conformance/bindings/loop_geometry.qml:8:9
 baselineOffset 20 21 2
 1 3 2 2
+W file:///conformance/bindings/loop_geometry.qml:37:35: QML Named: Binding loop detected for property "x"
+x [[9,9,3,1],[2,2,3,1],[11,11,3,1],[9,9,3,1]]
+W file:///conformance/bindings/loop_geometry.qml:37:46: QML Named: Binding loop detected for property "y"
+y [[9,9,3,1],[2,2,3,1],[11,11,3,1],[9,9,3,1]]
+W file:///conformance/bindings/loop_geometry.qml:37:68: QML Named: Binding loop detected for property "width"
+width [[9,9,3,1],[2,2,3,1],[11,11,3,1],[9,9,3,1]]
+W file:///conformance/bindings/loop_geometry.qml:37:83: QML Named: Binding loop detected for property "height"
+height [[9,9,3,1],[2,2,3,1],[11,11,3,1],[9,9,3,1]]
+W file:///conformance/bindings/loop_geometry.qml:37:204: QML Named: Binding loop detected for property "objectName"
+objectName [["9","9","3","1"],["2","2","3","1"],["11","11","3","1"],["9","9","3","1"]]
+place [[9,9,3,1],[2,2,3,1],[11,11,3,1]]
+size [[9,9,3,1],[2,2,3,1],[11,11,3,1]]
+W file:///conformance/bindings/loop_geometry.qml:37:27: QML Named: Binding loop detected for property "z":
+file:///conformance/bindings/loop_geometry.qml:37:57
+z [[9,9,9,9],[2,2,2,2],[11,11,11,11],[9,9,9,9]]
+W file:///conformance/bindings/loop_geometry.qml:37:27: QML Named: Binding loop detected for property "rotation":
+file:///conformance/bindings/loop_geometry.qml:37:99
+rotation [[9,9,9,9],[2,2,2,2],[11,11,11,11],[9,9,9,9]]
+W file:///conformance/bindings/loop_geometry.qml:37:27: QML Named: Binding loop detected for property "implicitWidth":
+file:///conformance/bindings/loop_geometry.qml:37:117
+implicitWidth [[9,9,9,9],[2,2,2,2],[11,11,11,11],[9,9,9,9]]
+W file:///conformance/bindings/loop_geometry.qml:37:27: QML Named: Binding loop detected for property "baselineOffset":
+file:///conformance/bindings/loop_geometry.qml:37:140
+baselineOffset [[9,9,9,9],[2,2,2,2],[11,11,11,11],[9,9,9,9]]
+W file:///conformance/bindings/loop_geometry.qml:37:27: QML Named: Binding loop detected for property "k":
+file:///conformance/bindings/loop_geometry.qml:37:164
+k [[9,9,9,9],[2,2,2,2],[11,11,11,11],[9,9,9,9]]
+[5,2,9,2,9,2,2]
+[5,3,3,3,9,3,3]
+[8,8,8,8,9,8,20]
+[5,4,4,4,9,9,20]

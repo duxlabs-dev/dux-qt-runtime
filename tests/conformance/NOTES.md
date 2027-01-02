@@ -49,6 +49,10 @@ even when the order is not specified by the public API.
   arrow function, and one that a property holds has the item of that property. As a value, for `map`, `call` or `bind`,
   it has none of its own ([binding_this](bindings/binding_this.qml)). Differs: in a method of a `class` a name that is
   called gives no `this` in Qt.
+- `x`, `y`, `width`, `height` and `objectName` keep their binding when they are written while being told of what it
+  gave: `onXChanged: if (x < 5) x = 5` goes on following. All others lose it, and these as well with any other write
+  ([loop_geometry](bindings/loop_geometry.qml)). Differs: with `x = Qt.binding(f)` there Qt keeps the old binding, here
+  the new one stays.
 - A write to a `list<var>` tells of a change whatever it holds, other lists only when they differ
   ([list_written_again](bindings/list_written_again.qml)).
 

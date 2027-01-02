@@ -131,6 +131,8 @@ struct Inner {
     settling: Cell<u32>,
     /// The bindable properties whose change is being told, by object and slot, and who hears it now.
     telling: RefCell<Vec<(u64, Slot, usize)>>,
+    /// The bindable property that the innermost binding of one gives its value to.
+    bound: Cell<(u64, Slot)>,
     /// Counts the changes told to more than one.
     clock: Cell<u64>,
     /// How many modules documents imported.
@@ -268,6 +270,7 @@ impl Engine {
             assembling: Cell::default(),
             settling: Cell::default(),
             telling: RefCell::default(),
+            bound: Cell::new((u64::MAX, 0)),
             clock: Cell::default(),
             imports: Cell::default(),
             holders: RefCell::default(),
@@ -369,6 +372,10 @@ impl Engine {
     pub(crate) fn tells_again(&self, o: &Obj, slot: Option<Slot>, b: &Handle) -> bool {
         let Some(slot) = slot else { return false };
         self.0.telling.borrow().iter().filter(|&&t| t == (o.id(), slot, b.address())).count() > 1
+    }
+
+    pub(crate) fn bound(&self) -> &Cell<(u64, Slot)> {
+        &self.0.bound
     }
 
     pub(crate) fn settling(&self) -> u32 {

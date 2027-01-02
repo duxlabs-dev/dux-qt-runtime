@@ -2420,7 +2420,16 @@ impl Obj {
                 None => target.assign(s, value),
             };
         }
-        self.unbind(slot, None);
+        // Qt keeps the binding of a bindable property that is written while it tells of what that binding gave.
+        let brief = self.0.ty.brief(slot);
+        if brief.has(flag::BINDABLE) && self.engine().bound().get() == (self.id(), slot) {
+            // A reset does nothing there.
+            if brief.has(flag::RESET) && matches!(value, Value::Undefined) {
+                return Ok(());
+            }
+        } else {
+            self.unbind(slot, None);
+        }
         self.write(slot, value)
     }
 
@@ -2436,7 +2445,12 @@ impl Obj {
         if self.is_destroyed() || !self.takes_as_is(brief) {
             return Err(value);
         }
-        self.put(slot, brief.takes(value)?);
+        let value = brief.takes(value)?;
+        if brief.has(flag::BINDABLE) {
+            self.while_bound(slot, || self.put(slot, value));
+        } else {
+            self.put(slot, value);
+        }
         Ok(())
     }
 
@@ -2478,7 +2492,20 @@ impl Obj {
 
     /// The same for the value of a binding, about which Qt's messages differ.
     pub(crate) fn write_bound(&self, slot: Slot, value: Value) -> Result<(), Error> {
-        self.write_as(slot, value, true)
+        if self.0.ty.brief(slot).has(flag::BINDABLE) {
+            self.while_bound(slot, || self.write_as(slot, value, true))
+        } else {
+            self.write_as(slot, value, true)
+        }
+    }
+
+    /// Stores what a binding gave, and notes that for as long as it is told of.
+    #[inline]
+    fn while_bound<R>(&self, slot: Slot, store: impl FnOnce() -> R) -> R {
+        let before = self.engine().bound().replace((self.id(), slot));
+        let r = store();
+        self.engine().bound().set(before);
+        r
     }
 
     pub(crate) fn write_as(&self, slot: Slot, value: Value, bound: bool) -> Result<(), Error> {

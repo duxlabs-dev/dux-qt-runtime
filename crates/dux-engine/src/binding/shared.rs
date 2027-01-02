@@ -172,7 +172,7 @@ impl Shared {
             }
         };
         self.readers.writing.borrow_mut().push(id);
-        if let Err(e) = target.write(self.slot, value) {
+        if let Err(e) = target.write_bound(self.slot, value) {
             target.engine().warn(&e.at(&self.location.0, self.location.1));
         }
         self.readers.writing.borrow_mut().pop();

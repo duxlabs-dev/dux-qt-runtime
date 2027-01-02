@@ -1214,14 +1214,18 @@ impl Record {
         };
         let (slot, field) = match self.body.code() {
             Some(code) => {
+                let brief = target.ty().brief(code.slot);
                 // A relative url is meant from where the binding is written.
-                if target.ty().brief(code.slot).kind == Kept::Url {
+                if brief.kind == Kept::Url {
                     let Some(scope) = self.body.scope() else { return Ok(()) };
                     return target
                         .engine()
                         .js()
                         .with_caller(&scope.ctx, || Self::assign(target, code.slot, code.field, v))
                         .map_err(|e| self.refused(target, e));
+                }
+                if code.field.is_none() && !brief.has(flag::BINDABLE) {
+                    return target.write_as(code.slot, v, true).map_err(|e| self.refused(target, e));
                 }
                 (code.slot, code.field)
             }

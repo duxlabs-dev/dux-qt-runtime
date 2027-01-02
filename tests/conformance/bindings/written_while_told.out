@@ -1,0 +1,16 @@
+9
+7
+6
+200 200 9
+200
+60 60 60
+60
+12 70
+W file:///conformance/bindings/written_while_told.qml:4:1: QML Item: Binding loop detected for property "counted":
+file:///conformance/bindings/written_while_told.qml:11:5
+W file:///conformance/bindings/written_while_told.qml:4:1: QML Item: Binding loop detected for property "twice":
+file:///conformance/bindings/written_while_told.qml:12:5
+2 2 3
+W file:///conformance/bindings/written_while_told.qml:4:1: QML Item: Binding loop detected for property "counted":
+file:///conformance/bindings/written_while_told.qml:11:5
+11 11
