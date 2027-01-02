@@ -77,6 +77,8 @@ public:
 	QVector<QString> extraWatchedFiles;
 	QsIncubationController incubationController;
 	bool reloadComplete = false;
+	// From when the generation before is gone, which is later than reloadComplete.
+	bool postReloadBegun = false;
 	QuickshellGlobal* qsgInstance = nullptr;
 
 	void destroy();

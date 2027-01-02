@@ -131,7 +131,7 @@ QObject* Reloadable::getChildByReloadId(QObject* parent, const QString& reloadId
 
 void PostReloadHook::componentComplete() {
 	auto* engineGeneration = EngineGeneration::findObjectGeneration(this);
-	if (!engineGeneration || engineGeneration->reloadComplete) this->postReload();
+	if (!engineGeneration || engineGeneration->postReloadBegun) this->postReload();
 	else {
 		// disconnected by EngineGeneration::postReload
 		QObject::connect(

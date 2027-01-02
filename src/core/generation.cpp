@@ -233,6 +233,7 @@ void EngineGeneration::postReload() {
 	// This can be called on a generation during its destruction.
 	if (this->engine == nullptr || this->root == nullptr) return;
 
+	this->postReloadBegun = true;
 	QsEnginePlugin::runOnReload();
 
 	emit this->firePostReload();
