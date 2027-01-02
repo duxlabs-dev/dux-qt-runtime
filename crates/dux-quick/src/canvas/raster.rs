@@ -168,7 +168,7 @@ fn opaque(p: &Paint) -> bool {
         Paint::Radial { .. } => false,
     }
 }
-fn rectangular(p: &Path) -> Option<Rect> {
+pub(super) fn rectangular(p: &Path) -> Option<Rect> {
     let [PathEl::Move(a), PathEl::Line(b), PathEl::Line(c), PathEl::Line(d), rest @ ..] = &p.0[..] else { return None };
     let closed = rest.iter().all(|e| matches!(e, PathEl::Close) || matches!(e, PathEl::Line(p) if p == a));
     let upright = (a.y == b.y && b.x == c.x && c.y == d.y && d.x == a.x)
@@ -344,16 +344,16 @@ impl Op {
             _ => 0.,
         }
     }
-    fn push(&self, to: &mut Vec<Cmd>) {
-        let save = self.transform != Affine::IDENTITY || self.alpha != 1.;
-        if save {
-            to.push(Cmd::Save { transform: self.transform, opacity: self.alpha });
     /// Whether the renderer needs no mask for it, wherever in the window the canvas is.
     fn is_plain_line(&self, p: &PathCmd, scale: f64) -> bool {
         let m = Affine::scale(scale, scale).then_inner(self.transform);
         let near = |r: Rect| r.x.min(r.y) > -SIDE && r.right().max(r.bottom()) < SIDE;
         p.line().is_some_and(|line| line.axes(m).is_some()) && near(m.map_rect(path_reach(p)))
     }
+    fn push(&self, to: &mut Vec<Cmd>) {
+        let save = self.transform != Affine::IDENTITY || self.alpha != 1.;
+        if save {
+            to.push(Cmd::Save { transform: self.transform, opacity: self.alpha });
         }
         to.push(self.command.clone());
         if save {
@@ -386,7 +386,8 @@ impl Context {
         })
     }
     /// Records a box in one colour, together with the one before if that is like it, as an operation of its own costs many
-    /// times as much. `false` for one that isn't drawn as it is.
+    /// times as much. `false` for one that isn't drawn as it is, or where the soft edges of a box would be wrong in its
+    /// corners.
     pub(super) fn draw_box(&self, o: &Obj, canvas: &Obj, r: Rect, color: Color, clears: bool) -> bool {
         let look = self.look(o);
         let (mode, alpha) = if clears { (Clear, 1.) } else { (look.mode, look.alpha) };
@@ -394,6 +395,9 @@ impl Context {
             return false;
         }
         let transform = self.matrix.get();
+        if transform.is_skewed() {
+            return false;
+        }
         let reach = if transform == Affine::IDENTITY { r } else { transform.map_rect(r) };
         if ![reach.x, reach.y, reach.w, reach.h].iter().all(|v| v.is_finite()) {
             return false;
@@ -560,13 +564,13 @@ impl Context {
         let fits = all <= PIXELS && shapes <= OPS;
         let n = ops.iter().position(|op| fits && is_smooth(op)).unwrap_or(ops.len());
         drop(ops);
+        if n == 0 {
+            return;
+        }
         // A canvas without a size stays as it is.
         _ = self.fold(o, n);
     }
     /// Has a picture take the place of the first `n` operations: one as it is seen, and one as scripts read it.
-        if n == 0 {
-            return;
-        }
     fn fold(&self, o: &Obj, n: usize) -> Result<(), Error> {
         let mut base = vec![self.render(o, n, 1.)?];
         let scale = density(o, area(o));

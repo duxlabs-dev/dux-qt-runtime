@@ -781,8 +781,19 @@ fn draw_path(o: &Obj, pen: bool) -> R {
         return result;
     }
     path::map(&mut p, inverse);
-    let p = Rc::new(p);
     let c = paint(&o.get(if pen { ctx::STROKE } else { ctx::FILL }))?;
+    if let Paint::Solid(color) = c
+        && !pen
+        && let Some(r) = raster::rectangular(&p)
+        && let Some(canvas) = o.parent()
+        && s.draw_box(o, &canvas, r, color, false)
+    {
+        if !s.busy.get() {
+            item::update(&canvas);
+        }
+        return ok(o);
+    }
+    let p = Rc::new(p);
     let (fill, stroke) = if pen { (None, Some((c, stroke(o)))) } else { (Some((c, rule(o))), None) };
     emit(o, Cmd::from(PathCmd { path: p, fill, stroke, antialias: true }), matrix, false)
 }
@@ -841,19 +852,21 @@ fn draw_rect(o: &Obj, a: &[Value], mode: u8) -> R {
         }
         return ok(o);
     }
-    emit(
-        o,
-        Cmd::from(RectCmd {
-            rect: r,
-            fill,
-            radii: [0.; 4],
-            border: 0.,
-            border_color: Color::TRANSPARENT,
+    let command = if s.matrix.get().is_skewed() {
+        // The soft edges of a box would be wrong in its corners.
+        let mut b = Builder::default();
+        b.append(Element::Rectangle { rect: r, radii: [0.; 4], bevel: [false; 4] }, Default::default());
+        Cmd::from(PathCmd {
+            path: Rc::new(b.path),
+            fill: Some((fill, FillRule::NonZero)),
+            stroke: None,
             antialias: true,
-        }),
-        s.matrix.get(),
-        mode == 2,
-    )
+        })
+    } else {
+        let (radii, border_color) = ([0.; 4], Color::TRANSPARENT);
+        Cmd::from(RectCmd { rect: r, fill, radii, border: 0., border_color, antialias: true })
+    };
+    emit(o, command, s.matrix.get(), mode == 2)
 }
 class! {GRADIENT "CanvasGradient",mod grad{
     state: |_|Rc::new(Gradient::default());
@@ -1170,8 +1183,6 @@ Canvas {{
         }
     }
     /// What a script knows of its names and of the context while it draws, as Qt 6.12.1 has it.
-    #[test]
-    fn a_script_reads_what_it_changes_while_it_draws() {
     /// Round ends thinner than two pixels need masks, and a frame has room for so many.
     #[test]
     fn many_thin_lines_become_a_picture() {
@@ -1183,6 +1194,8 @@ Canvas {{
             paints(&o, 1, |s| assert_eq!(s.display(&o).unwrap().len() == 1, one, "{width}"));
         }
     }
+    #[test]
+    fn a_script_reads_what_it_changes_while_it_draws() {
         let o = create(
             r#"import QtQuick
 Canvas {
