@@ -436,6 +436,29 @@ fn kept_of(scope: &Scope, v: Value, o: &Obj, name: Atom, next: impl FnOnce() -> 
     hold(scope, v, from.map(|s| (o, s)), next())
 }
 
+/// `item.count++` or `item.count += 2` where nobody hears of it: what it is then and what comes next, if that could be
+/// done at once. Not in a binding, which reads it first and then hears of it.
+fn count_up(scope: &Scope, doc: &Doc, ops: Ops, mut at: usize, item: &Value) -> Option<(f64, usize)> {
+    let (Value::Object(o), Some(Op::Get(name))) = (item, ops.get(at)) else { return None };
+    if o.engine().capturing() {
+        return None;
+    }
+    at += if let Some(Op::Plus) = ops.get(at + 1) { 2 } else { 1 };
+    let (Some(Op::Number(by)), Some(op)) = (ops.get(at), ops.get(at + 1)) else { return None };
+    let by = match op {
+        Op::Add => by,
+        Op::Sub => -by,
+        _ => return None,
+    };
+    if !matches!(ops.get(at + 2), Some(Op::Set(to)) if to == name) {
+        return None;
+    }
+    let Member::Prop(slot) = o.member_in(Some(&scope.ctx), doc.string(name))? else { return None };
+    let n = o.untracked_number(slot)? + by;
+    o.assign_unheard(slot, Value::Number(n)).ok()?;
+    Some((n, at + 3))
+}
+
 #[inline(always)]
 fn goes_on_as_it_is(v: &Value) -> bool {
     matches!(
@@ -1109,7 +1132,15 @@ fn execute(
                     *stack.get_mut(i as usize)? = stack.last()?.clone();
                 }
             }
-            Op::Dup => stack.push(stack.last()?.clone()),
+            Op::Dup => {
+                if let Some((n, next)) = count_up(scope, doc, ops, at, stack.last()?) {
+                    run.begun = true;
+                    at = next;
+                    *stack.last_mut()? = Value::Number(n);
+                } else {
+                    stack.push(stack.last()?.clone());
+                }
+            }
             Op::TypeOf => {
                 let name = type_of(stack.last()?)?;
                 *stack.last_mut()? = type_name(doc, ops, &mut at, name);
