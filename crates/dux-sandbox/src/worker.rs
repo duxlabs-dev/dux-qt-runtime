@@ -6,8 +6,9 @@ mod near;
 mod prepare;
 
 use std::collections::BTreeMap;
+use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{OnceLock, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Map, Value};
@@ -132,6 +133,7 @@ pub struct Config {
 pub struct Connection {
     config: Config,
     far: near::Far,
+    watcher: Mutex<Option<OwnedFd>>,
 }
 
 static CONNECTION: OnceLock<Connection> = OnceLock::new();
@@ -147,6 +149,11 @@ const LAST_WORDS: Duration = Duration::from_secs(1);
 impl Connection {
     pub fn config(&self) -> &Config {
         &self.config
+    }
+
+    /// The system's watcher of files, if it can't ask for one itself. Once.
+    pub fn take_watcher(&self) -> Option<OwnedFd> {
+        self.watcher.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 
     /// The latest the shell set, also if a [`Notice::Context`] of it is still to be taken or was taken by another engine.

@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use rustix::fs::{Mode, OFlags};
 use rustix::io::{Errno, FdFlags, fcntl_setfd};
 use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+use rustix::thread::{CapabilitySet, CapabilitySets, capabilities, set_capabilities};
 
 /// Whether the syscall filter exists for this architecture.
 pub const SUPPORTED: bool = cfg!(any(
@@ -42,6 +43,8 @@ pub struct Confinement {
     pub memory_limit: u32,
     /// Processes and threads together, 0 for no limit of the worker's own.
     pub task_limit: u32,
+    /// Whether it may ask the kernel for a watcher of files, which it has [limits](limit_watchers) for then.
+    pub may_watch: bool,
 }
 
 /// The file a process was started with under this number. Each can be taken once.
@@ -116,13 +119,34 @@ fn kernel_at_least(wanted: (u32, u32)) -> bool {
     next().zip(next()).is_some_and(|version: (u32, u32)| version >= wanted)
 }
 
-/// The first half of confining the calling process, for good: no new privileges, limits, and Landlock, which only binds
+/// Limits how many watchers of files the worker has and how much they watch. The kernel counts both for all of the user's
+/// programs together, and they could watch nothing any more once it had taken all. Only the worker's own user namespace is
+/// limited, which takes a capability in it that bubblewrap starts the worker with. `false` if it isn't there, as where
+/// AppArmor takes it away.
+pub fn limit_watchers() -> bool {
+    let limits = [("instances", 8), ("watches", 2048)];
+    limits.iter().all(|(of, most)| std::fs::write(format!("/proc/sys/user/max_inotify_{of}"), most.to_string()).is_ok())
+}
+
+fn drop_capabilities() -> rustix::io::Result<()> {
+    let none = CapabilitySet::empty();
+    let none = CapabilitySets { effective: none, permitted: none, inheritable: none };
+    // Some containers refuse to set them, even to what they are.
+    if capabilities(None)? == none { Ok(()) } else { set_capabilities(None, none) }
+}
+
+/// The first half of confining the calling process, for good: no capabilities, no new privileges, limits, and Landlock, which only binds
 /// the calling thread and what it starts afterwards. Returns Landlock's version, 0 when the kernel has none. After an
 /// error nothing may be loaded.
 pub fn confine_files(confinement: &Confinement) -> Result<u32, String> {
     rustix::thread::set_no_new_privs(true).map_err(|error| format!("no_new_privs: {error}"))?;
+    drop_capabilities().map_err(|error| format!("capabilities: {error}"))?;
     let limit = |resource, most: u64| setrlimit(resource, Rlimit { current: Some(most), maximum: Some(most) });
     let _ = limit(Resource::Core, 0);
+    // Of these too there are only so many for all of the user's programs: signals that wait, and with them timers, and
+    // messages in queues.
+    let _ = limit(Resource::Sigpending, 1024);
+    let _ = limit(Resource::Msgqueue, 0);
     // The kernel counts the files that are on their way through sockets for all of the user's programs together, and lets
     // none of them send more once there are as many as its own limit, which is 1024 for most.
     let now = getrlimit(Resource::Nofile);
@@ -331,7 +355,7 @@ mod filter {
 
     use libc::{
         AF_INET, AF_INET6, AF_NETLINK, AF_UNIX, BPF_ABS, BPF_ALU, BPF_AND, BPF_JEQ, BPF_JMP, BPF_JSET, BPF_K, BPF_LD,
-        BPF_RET, BPF_W, EAFNOSUPPORT, ENOSYS, EPERM, SOCK_SEQPACKET, SOCK_STREAM, seccomp_data, sock_filter,
+        BPF_RET, BPF_W, EAFNOSUPPORT, EMFILE, ENOSYS, EPERM, SOCK_SEQPACKET, SOCK_STREAM, seccomp_data, sock_filter,
     };
 
     use super::*;
@@ -361,7 +385,7 @@ mod filter {
 
     /// Other processes, the kernel's wider interfaces and anything that changes namespaces. Most need privileges the
     /// worker does not have, and the filter does not rely on that.
-    const DENIED: [libc::c_long; 46] = [
+    const DENIED: [libc::c_long; 47] = [
         libc::SYS_ptrace,
         libc::SYS_process_vm_readv,
         libc::SYS_process_vm_writev,
@@ -378,6 +402,8 @@ mod filter {
         libc::SYS_bpf,
         libc::SYS_perf_event_open,
         libc::SYS_userfaultfd,
+        // Counted for all of the user's programs together.
+        libc::SYS_fanotify_init,
         libc::SYS_kexec_load,
         libc::SYS_init_module,
         libc::SYS_finit_module,
@@ -471,6 +497,12 @@ mod filter {
         }
         for number in DENIED {
             all.rule(number, |rule| rule.deny(EPERM));
+        }
+        if !confinement.may_watch {
+            // As if there were none left, which whoever asks is ready for.
+            all.rule(libc::SYS_inotify_init1, |rule| rule.deny(EMFILE));
+            #[cfg(any(target_arch = "x86_64", target_arch = "powerpc64"))]
+            all.rule(libc::SYS_inotify_init, |rule| rule.deny(EMFILE));
         }
         // All calls for sockets in one, with what they are about behind a pointer. libc has the others.
         #[cfg(target_arch = "powerpc64")]

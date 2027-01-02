@@ -13,6 +13,8 @@ pub fn probe() -> i32 {
         ("namespace", libc::SYS_unshare, [users, 0, 0, 0]),
         ("clone3", libc::SYS_clone3, [0; 4]),
         ("io_uring", libc::SYS_io_uring_setup, [1, 0, 0, 0]),
+        // For files by their number, which needs no privileges.
+        ("fanotify", libc::SYS_fanotify_init, [0x200, 0, 0, 0]),
         ("ptrace", libc::SYS_ptrace, [libc::PTRACE_TRACEME as usize, 0, 0, 0]),
         ("typing into the terminal", libc::SYS_ioctl, [0, libc::TIOCSTI as usize, c"x".as_ptr().addr(), 0]),
         ("socket with a path", libc::SYS_socket, [unix, stream, 0, 0]),
@@ -27,6 +29,10 @@ pub fn probe() -> i32 {
         if unsafe { libc::syscall(number, a, b, c, d, 0) } != -1 {
             println!("{name}");
         }
+    }
+    // SAFETY: each only opens a file, which stays open until the end.
+    if (0..9).all(|_| unsafe { libc::inotify_init1(0) } != -1) {
+        println!("any number of watchers");
     }
     0
 }

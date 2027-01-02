@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::Io;
+#[cfg(target_os = "linux")]
+pub use backend::use_watcher;
 use backend::{Backend, Key};
 
 type Changed = Arc<dyn Fn() + Send + Sync>;
@@ -263,7 +265,7 @@ mod backend {
     use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
-    use std::sync::{Arc, OnceLock};
+    use std::sync::{Arc, Mutex, OnceLock, PoisonError};
     use std::time::Instant;
 
     use rustix::fs::inotify::{CreateFlags, ReadFlags, Reader, WatchFlags, add_watch, init, remove_watch};
@@ -285,7 +287,19 @@ mod backend {
     pub struct Key(pub i32);
 
     pub fn start(io: &Io, make: impl FnOnce(Backend) -> Watches) -> io::Result<Arc<Watches>> {
-        start_with(io, || Ok(init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?), make)
+        start_with(io, ask, make)
+    }
+
+    static GIVEN: Mutex<Option<OwnedFd>> = Mutex::new(None);
+
+    /// Gives this process the system's watcher where it may not ask for one itself. For the first that watches something.
+    pub fn use_watcher(watcher: OwnedFd) {
+        GIVEN.lock().unwrap_or_else(PoisonError::into_inner).replace(watcher);
+    }
+
+    pub fn ask() -> io::Result<OwnedFd> {
+        let given = GIVEN.lock().unwrap_or_else(PoisonError::into_inner).take();
+        given.map_or_else(|| Ok(init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?), Ok)
     }
 
     pub fn start_with(

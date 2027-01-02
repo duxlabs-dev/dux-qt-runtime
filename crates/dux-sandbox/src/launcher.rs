@@ -155,11 +155,16 @@ pub(super) fn limiter() -> Option<&'static Limiter> {
     LIMITER.as_ref()
 }
 
+/// A capability in the sandbox's own user namespace, which the worker [limits](crate::confine::limit_watchers) itself with
+/// and then drops.
+const FOR_LIMITS: [&str; 2] = ["--cap-add", "CAP_SYS_RESOURCE"];
+
 /// Starts an empty sandbox once, which finds a kernel or policy that denies unprivileged user namespaces before a plugin
 /// is blamed for it. With every kind of option the real one uses, so a bubblewrap too old for any of them is found.
 fn probe(bubblewrap: &Path) -> Result<(), String> {
     let mut command = Command::new(bubblewrap);
     command.args(["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-net", "--ro-bind", "/", "/"]);
+    command.args(FOR_LIMITS);
     command.args(["--proc", "/proc", "--dev", "/dev", "--size", "65536", "--tmpfs", "/tmp", "--remount-ro", "/tmp"]);
     match run(command.args(["--", "/proc/self/exe", "--version"])) {
         Ok(Some((status, _))) if status.success() => Ok(()),
@@ -636,7 +641,10 @@ fn plan_on(
         all.add([&"--unshare-net"]);
     }
     if rustix::process::geteuid().is_root() {
+        // One that runs as root would have any other again with the next program it starts.
         all.add([&"--cap-drop", &"ALL"]);
+    } else {
+        all.add([&FOR_LIMITS[0], &FOR_LIMITS[1]]);
     }
 
     // Files in a tmpfs are memory, so each has a size.

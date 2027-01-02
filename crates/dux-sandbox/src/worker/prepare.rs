@@ -5,11 +5,14 @@ use std::io::{Error, ErrorKind};
 use std::net::{Ipv4Addr, TcpListener};
 use std::os::fd::{IntoRawFd, OwnedFd, RawFd};
 
+use rustix::fs::inotify::{CreateFlags, init};
 use serde_json::{Map, Value, json};
 
 use super::{CONNECTION, Config, Connection, near};
 use crate::channel::{Message, read_blocking, write_blocking};
-use crate::confine::{Confinement, close_others, confine_files, confine_syscalls, inherited, set_variable, threads};
+use crate::confine::{
+    Confinement, close_others, confine_files, confine_syscalls, inherited, limit_watchers, set_variable, threads,
+};
 use crate::spawn::PROXY;
 
 const USAGE: i32 = 64;
@@ -89,6 +92,9 @@ fn confine(
     kept.sort_unstable();
     close_others(&kept).map_err(|error| could_not(&format!("its other files stay open: {error}")))?;
 
+    let may_watch = limit_watchers();
+    // Without limits it has one and no other.
+    let watcher = if may_watch { None } else { init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).ok() };
     let confinement = Confinement {
         read_paths: paths("readPaths"),
         write_paths: paths("writePaths"),
@@ -98,6 +104,7 @@ fn confine(
         proxy_port: port,
         memory_limit: count("memoryLimit"),
         task_limit: count("taskLimit"),
+        may_watch,
     };
     let landlock = confine_files(&confinement).map_err(|error| could_not(&error))?;
     confine_syscalls(&confinement).map_err(|error| could_not(&error))?;
@@ -125,5 +132,5 @@ fn confine(
     let proxy = proxy.map(|(_, listener, requests)| (listener, requests));
     let far = near::start(control, context, scripts, proxy)
         .map_err(|error| format!("could not connect the worker to the shell: {error}"))?;
-    Ok(CONNECTION.get_or_init(|| Connection { config, far }))
+    Ok(CONNECTION.get_or_init(|| Connection { config, far, watcher: watcher.into() }))
 }

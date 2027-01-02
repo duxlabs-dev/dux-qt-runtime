@@ -35,6 +35,9 @@ pub fn run(app: crate::App, arguments: &[String]) -> i32 {
         Ok(worker) => worker,
         Err(code) => return code,
     };
+    if let Some(watcher) = worker.take_watcher() {
+        dux_services::io::use_watcher(watcher)
+    }
     // The one GPU the shell has mounted for it, if any.
     dux_rune::stay_small(worker.config().gpu);
     let env = Env::current();

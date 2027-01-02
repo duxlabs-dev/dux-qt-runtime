@@ -15,6 +15,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use watch::Watches;
+#[cfg(target_os = "linux")]
+pub use watch::use_watcher;
 pub use watch::{Interest, Watch};
 
 /// Ends the thread once all clones and everything that waits are gone.
@@ -178,8 +180,16 @@ impl Io {
         let watches = match self.0.watches.get() {
             Some(watches) => watches,
             None => {
-                let new = Watches::start(self)?;
-                self.0.watches.get_or_init(|| new)
+                // One at a time: there may be only one watcher to have.
+                static ONE: Mutex<()> = Mutex::new(());
+                let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+                match self.0.watches.get() {
+                    Some(watches) => watches,
+                    None => {
+                        let new = Watches::start(self)?;
+                        self.0.watches.get_or_init(|| new)
+                    }
+                }
             }
         };
         watches.add(self, path, interest, Arc::new(changed))

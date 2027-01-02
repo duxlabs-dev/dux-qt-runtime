@@ -34,11 +34,12 @@ pub fn main() -> i32 {
     if arguments.get(1).is_some_and(|argument| argument == library::ARGUMENT) {
         return library::run(&arguments[2..]);
     }
-    let tests: [(&str, fn()); 14] = [
+    let tests: [(&str, fn()); 15] = [
         ("a_worker_and_the_shell_exchange_messages_and_calls", exchange),
         ("a_plugin_reaches_only_what_it_was_given", confined),
         ("a_plugin_behind_links_writes_only_where_it_may", linked),
         ("a_plugin_on_the_network_asks_the_name_servers_of_the_host", network),
+        ("a_plugin_hears_of_changed_files_and_leaves_watchers_for_others", watches),
         ("a_plugin_runs_programs_of_the_shell_only_through_it", programs),
         ("a_window_of_a_plugin_is_shown_by_the_shell", window),
         ("a_plugin_has_its_windows_programs_and_calls_in_a_shell", qml::plugin),
@@ -262,6 +263,8 @@ ls /home /root "$HOME" 2>/dev/null | grep -v '^$' | grep -v :
 ls /proc | grep -c '^[0-9]' | { read count; test "$count" -lt 12 || echo "sees $count processes"; }
 echo > /dev/tcp/127.0.0.1/22 2>/dev/null && echo network
 unshare -U true 2>/dev/null && echo namespaces
+awk '/pending signals/ && $5 > 1024' /proc/self/limits
+grep -h '^Cap[IPEA]' /proc/self/status /proc/$PPID/status | grep -v '\s0*$'
 env | grep -i 'secret\|dbus\|session'
 echo done
 "#;
@@ -316,6 +319,32 @@ echo done
         assert_eq!(plugin.printed(), [expected, "done"], "with {read:?} and {write}");
         assert_eq!(plugin.at("state/new").exists(), write.ends_with("away"));
     }
+}
+
+fn watches() {
+    let qml = r#"
+import Quickshell
+import Quickshell.Io
+Scope {
+    FileView {
+        path: Quickshell.shellPath("run.sh")
+        watchChanges: true
+        onLoaded: { console.warn(text()); how.running = true }
+        onFileChanged: reload()
+    }
+    Process {
+        id: how
+        command: ["sh", "-c", "grep -hm1 -o '^inotify' /proc/$PPID/fdinfo/*"]
+        stdout: SplitParser { onRead: line => console.warn(line) }
+    }
+}"#;
+    let mut plugin = Plugin::start(qml, "one", |_, _| {});
+    // It would look again and again without.
+    assert_eq!(plugin.lines(2), ["one", "inotify"]);
+    let file = plugin.at("plugin/run.sh");
+    fs::write(file.with_extension("new"), "two").unwrap();
+    fs::rename(file.with_extension("new"), &file).unwrap();
+    assert_eq!(plugin.lines(1), ["two"]);
 }
 
 /// Its files are replaced when the network or the time zone changes, so the worker has copies that follow them.
