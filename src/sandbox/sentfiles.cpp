@@ -3,8 +3,8 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstring>
+#include <system_error>
 #include <thread>
-#include <utility>
 #include <vector>
 
 #include <sys/socket.h>
@@ -18,10 +18,17 @@ namespace {
 // The most that Linux takes with one message. What there is no room for it would close at once.
 constexpr size_t MAX_FILES = 253;
 
-void closeElsewhere(std::vector<int> fds) {
-	std::thread([fds = std::move(fds)] {
+void closeElsewhere(const std::vector<int>& fds) {
+	const auto closeAll = [fds] {
 		for (const auto fd: fds) close(fd);
-	}).detach();
+	};
+
+	try {
+		std::thread(closeAll).detach();
+	} catch (const std::system_error&) {
+		// There are too many threads already.
+		closeAll();
+	}
 }
 } // namespace
 
@@ -52,7 +59,7 @@ ssize_t receive(int fd, char* data, size_t size, bool& files) {
 	// NOLINTEND
 
 	files = !fds.empty() || (message.msg_flags & MSG_CTRUNC) != 0;
-	if (!fds.empty()) closeElsewhere(std::move(fds));
+	if (!fds.empty()) closeElsewhere(fds);
 	errno = error;
 	return count;
 }

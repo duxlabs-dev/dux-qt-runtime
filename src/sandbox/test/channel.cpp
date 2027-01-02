@@ -11,11 +11,13 @@
 #include <qjsonobject.h>
 #include <qlogging.h>
 #include <qnamespace.h>
+#include <qscopeguard.h>
 #include <qsignalspy.h>
 #include <qstring.h>
 #include <qtest.h>
 #include <qtestcase.h>
 #include <qtypes.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -185,8 +187,16 @@ void TestChannel::manyValues() {
 	QCOMPARE(received.count(), 1);
 }
 
+void TestChannel::sentFiles_data() {
+	QTest::addColumn<bool>("threads");
+	QTest::newRow("on a thread") << true;
+	QTest::newRow("no thread to be had") << false;
+}
+
 // Nobody sends files here, and closing one can take as long as its sender likes.
 void TestChannel::sentFiles() {
+	QFETCH(const bool, threads);
+	if (!threads && geteuid() == 0) QSKIP("root has no limit on threads");
 	auto fds = socketPair();
 	const auto channel = Channel(fds.at(0));
 	auto closed = QSignalSpy(&channel, &Channel::closed);
@@ -207,6 +217,12 @@ void TestChannel::sentFiles() {
 	memcpy(CMSG_DATA(header), &pipe.at(1), sizeof(int)); // NOLINT
 	QCOMPARE(sendmsg(fds.at(1), &message, 0), 1);
 	close(pipe.at(1));
+
+	rlimit before {};
+	QCOMPARE(getrlimit(RLIMIT_NPROC, &before), 0);
+	const auto restore = qScopeGuard([&] { setrlimit(RLIMIT_NPROC, &before); });
+	const rlimit none = {.rlim_cur = 0, .rlim_max = before.rlim_max};
+	if (!threads) QCOMPARE(setrlimit(RLIMIT_NPROC, &none), 0);
 
 	QTRY_COMPARE(closed.count(), 1);
 	// The copy that was sent is closed as well.

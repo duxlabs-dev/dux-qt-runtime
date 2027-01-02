@@ -15,6 +15,7 @@ private slots:
 	static void receiveLimit_data(); // NOLINT(readability-identifier-naming)
 	static void receiveLimit();
 	static void manyValues();
+	static void sentFiles_data(); // NOLINT(readability-identifier-naming)
 	static void sentFiles();
 	static void tooLarge();
 	static void flushes();
