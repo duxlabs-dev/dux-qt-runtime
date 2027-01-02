@@ -115,6 +115,8 @@ fn writes_keep_the_rhs_and_notify_once() {
             function member(n) { return root.current = n }
             function replace(n) { mirror = n }
             function guarded(n) { return (current = n) + mirror }
+            function up(n) { return root.current++ }
+            function down(n) { const m = n; root.current--; return m }
         }"#,
     )
     .unwrap();
@@ -129,7 +131,7 @@ fn writes_keep_the_rhs_and_notify_once() {
         for i in 0..if cfg!(miri) { 2 } else { 500 } {
             step(&mut seed);
             let n = Value::Number(f64::from(seed as i32) / 128.);
-            let name = ["local", "member", "guarded", "replace"][i % 4];
+            let name = ["local", "up", "member", "down", "guarded", "replace"][i % 6];
             out.push(e.invoke(&o, name, &[n]).unwrap().unwrap().text());
             for p in ["count", "current", "mirror"] {
                 out.push(o.get_named(p).unwrap().text());
