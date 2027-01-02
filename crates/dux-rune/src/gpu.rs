@@ -59,7 +59,13 @@ impl Gpu {
     fn on(instance: gpu::Instance, adapter: gpu::Adapter) -> Result<Self, String> {
         // Of what this GPU has, only frames of other processes have to be asked for.
         let required_features = adapter.features() & gpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF;
-        let wanted = gpu::DeviceDescriptor { required_features, ..Default::default() };
+        #[cfg_attr(not(target_os = "linux"), expect(unused_mut))]
+        let mut wanted = gpu::DeviceDescriptor { required_features, ..Default::default() };
+        // What little a plugin draws leaves most of a block of the usual size empty, and there are four of them.
+        #[cfg(target_os = "linux")]
+        if crate::small::is_small() {
+            wanted.memory_hints = gpu::MemoryHints::MemoryUsage;
+        }
         let (device, queue) = block_on(adapter.request_device(&wanted)).map_err(|e| format!("no GPU device: {e}"))?;
         let lost = Arc::new(OnceLock::new());
         let why = lost.clone();
