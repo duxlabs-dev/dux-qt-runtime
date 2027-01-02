@@ -122,6 +122,9 @@ mod tests {
             assert_eq!(off.render(&frame, 1.0).unwrap().rgba[..4], [r, g, b, a]);
             before = Some(held);
         }
+        for _ in 0..100 {
+            off.render(&frame, 1.0).unwrap();
+        }
         off.set_external(1, None).unwrap();
         surface.clear();
         assert!(off.render(&frame, 1.0).is_err());

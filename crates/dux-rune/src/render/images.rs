@@ -538,10 +538,13 @@ impl Images {
     /// Submits a paint, between what hands the buffers it draws from over to our GPU and back.
     pub fn submit(&mut self, g: &Gpu, encoder: gpu::CommandEncoder) {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        if let Some(importer) = self.importer.as_ref().filter(|i| i.has_pending_submit()) {
-            importer.submit(&g.queue, encoder);
+        {
+            // Also without anything to hand over, as for the videos of macOS.
             self.carried = 0;
-            return;
+            if let Some(importer) = self.importer.as_ref().filter(|i| i.has_pending_submit()) {
+                importer.submit(&g.queue, encoder);
+                return;
+            }
         }
         g.queue.submit([encoder.finish()]);
         // One whose first frame was refused.
