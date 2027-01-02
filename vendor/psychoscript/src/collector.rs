@@ -1996,6 +1996,11 @@ impl Strings {
         Some(id)
     }
 
+    /// Whether the last string has a slot made since the last cycle began, which no cycle counts on.
+    pub(crate) fn last_is_new(&self) -> bool {
+        self.gc.color.get(self.bufs.len() - 1).is_none()
+    }
+
     /// Frees string `i`, or keeps it for the next cycle, copying it out of a retired buffer. Returns the work done.
     fn sweep_str(&mut self, i: usize) -> usize {
         let d = i - self.base_bufs as usize;
@@ -7147,6 +7152,29 @@ mod tests {
             assert!(vm.atoms.gc.aux_trim.is_none());
             assert!(vm.atoms.bufs.capacity() <= ARENA_SHRINK_FLOOR);
         }
+    }
+
+    /// A text that ends in half a character grows while the collector frees strings. The joined text is made in the
+    /// last slot, a freed one, which the cycle still gets to.
+    #[test]
+    fn half_a_character_is_appended_while_strings_are_swept() {
+        let mut vm = test_vm();
+        let b = vm.atoms.alloc_units(&[0xD83D]);
+        vm.atoms.set_builder(b);
+        vm.push(Value::Str(b));
+        let half = vm.atoms.alloc_units(&[0xD83D]);
+        vm.push(Value::Str(half));
+        vm.atoms.alloc_units(&[0xD83D, 0x0041]);
+        for phase in [Phase::Sweep, Phase::Idle, Phase::Sweep] {
+            while vm.gc.phase != phase {
+                step(&mut vm, 1);
+            }
+        }
+        vm.atoms.push_in_place(b, half);
+        while vm.gc.phase != Phase::Idle {
+            step(&mut vm, 1);
+        }
+        assert_eq!(vm.atoms.sref(b).utf16(), [0xD83D, 0xD83D]);
     }
 
     #[test]

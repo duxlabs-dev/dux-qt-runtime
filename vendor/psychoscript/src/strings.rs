@@ -1396,8 +1396,8 @@ impl Strings {
         let made = self.alloc(joined);
         let made_i = (made - self.base_bufs) as usize;
         let keep_flags = self.bufs[ai].flags() & (FLAG_BUILDER | FLAG_BUILTIN);
-        // A collector may have made it in a freed slot rather than at the end.
-        let mut entry = if made_i + 1 == self.bufs.len() {
+        // A collector may have made it in a freed slot, which it still looks at, rather than at the end.
+        let mut entry = if made_i + 1 == self.bufs.len() && self.last_is_new() {
             self.bufs.pop().unwrap_or_else(StrBuf::empty)
         } else {
             std::mem::replace(&mut self.bufs[made_i], StrBuf::empty())

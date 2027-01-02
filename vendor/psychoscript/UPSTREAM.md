@@ -20,6 +20,8 @@ Changes in this copy are listed here.
 - The collector counts the bytes of the texts longer than 16 MiB that these make (`Vm::gc_long_text`), not only their
   slots. A cycle starts after 64 MiB of them in a call that may collect, and after 4 MiB between two entries, or more
   if the last cycle left many.
+- Joining a text that ends in half a character takes the joined text's slot out of the table only if no collection counts on
+  it (`Strings::last_is_new`). Upstream, one that is under way then looks past the end ("Internal interpreter error").
 
 ## Local dates
 
