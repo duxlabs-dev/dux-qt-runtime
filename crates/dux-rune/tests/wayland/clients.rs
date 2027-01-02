@@ -814,7 +814,6 @@ fn a_layer_that_stays_the_same_keeps_the_gpu(name: &str) {
             super::input::open(&v, "one"),
             shown(&v),
             act(&v, "it is to stay small", stays_small),
-            until(&v, "the GPU goes", |t, _| t.platform.let_gpu_go()),
             act(&v, "a layer that stays the same", move |t, v| {
                 let video = t.platform.video_surface().unwrap();
                 assert!(video.show(grey(&*video.memory().unwrap(), 235)));
@@ -824,7 +823,8 @@ fn a_layer_that_stays_the_same_keeps_the_gpu(name: &str) {
             }),
             wait(Duration::from_millis(200)),
             act(&v, "the video stops", move |_, _| goes.take().unwrap().clear()),
-            wait(Duration::from_millis(200)),
+            // A window that is still does without the GPU after a second.
+            wait(Duration::from_millis(1500)),
             act(&v, "its picture is kept", |t, v| {
                 assert!(!t.platform.let_gpu_go());
                 // As another window that goes on has it do.

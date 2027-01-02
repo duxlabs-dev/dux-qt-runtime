@@ -668,6 +668,34 @@ fn two_windows_of_a_turn_keep_their_pictures() {
     assert_eq!(shown, [[0, 0, 200, 255], [200, 0, 0, 255]]);
 }
 
+/// Another program gives the next picture for the same texture before the first is submitted.
+#[test]
+#[cfg(target_os = "linux")]
+fn two_windows_of_a_turn_keep_what_another_program_drew() {
+    use super::images::{ClientPicture, ClientPixels, Like};
+    let _turn = crate::gpu::turn();
+    let mut p = Painter::new(Warm::new(false).unwrap(), Rc::new(RuneText::default()));
+    let all = Rect::new(0.0, 0.0, 8.0, 8.0);
+    let mut number = 0;
+    let targets = [[200, 0, 0, 255], [0, 0, 200, 255]].map(|color: [u8; 4]| {
+        number += 1;
+        let like = Like { size: (8, 8), format: rune_gpu::TextureFormat::Rgba8Unorm, opaque: true };
+        let pixels = ClientPixels { bytes: std::sync::Arc::new(color.repeat(64)), like, damage: None };
+        p.set_client(3, Some((number, ClientPicture::Pixels(pixels)))).unwrap();
+        let (sampling, tint) = (Sampling::default(), Color::WHITE);
+        let image =
+            ImageCmd { source: TextureSource::External(3), src: all, dst: all, radii: [0.0; 4], sampling, tint };
+        let list = Rc::new(DisplayList { cmds: vec![Cmd::from(image)] });
+        let target = Offscreen::with_format(&p.gpu.device, 8, 8, FORMAT);
+        p.prepare(&Frame { list, size: Size::new(8.0, 8.0), clear: Color::TRANSPARENT }, 1.0, (8, 8));
+        p.draw_held(Some((&target.view, &Region::whole((8, 8)))), |e| target.copy(e));
+        target
+    });
+    p.send();
+    let shown = targets.map(|t| read(&p, &t).rgba[..4].to_vec());
+    assert_eq!(shown, [[0, 0, 200, 255], [200, 0, 0, 255]]);
+}
+
 #[test]
 fn a_mask_retry_reuses_targets_and_redraws_their_pixels() {
     let _turn = crate::gpu::turn();
