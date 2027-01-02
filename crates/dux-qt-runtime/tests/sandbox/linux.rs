@@ -59,9 +59,10 @@ pub fn main() -> i32 {
         println!("Skipped, as no worker can be confined here: {reason}");
         return 0;
     }
-    let wanted = arguments.get(1).filter(|argument| !argument.starts_with('-'));
+    let wanted = arguments[1..].iter().find(|argument| !argument.starts_with('-'));
+    let is_exact = arguments.iter().any(|argument| argument == "--exact");
     for (name, test) in tests {
-        if wanted.is_none_or(|wanted| name.contains(wanted.as_str())) {
+        if wanted.is_none_or(|wanted| if is_exact { name == wanted } else { name.contains(wanted.as_str()) }) {
             println!("{name}");
             test();
         }

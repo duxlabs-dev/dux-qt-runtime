@@ -50,9 +50,10 @@ Scope {
         onClipboardCopied: text => root.copied = text
         onExited: code => root.said += `exited ${code} ${error}\n`
     }
+    property SandboxSurface pill: item
     FloatingWindow {
         implicitWidth: 200; implicitHeight: 100
-        SandboxSurface { x: 20; y: 10; width: 120; height: 40; sandbox: root.sandbox; name: "pill"; fill: true }
+        SandboxSurface { id: item; x: 20; y: 10; width: 120; height: 40; sandbox: root.sandbox; name: "pill"; fill: true }
     }
 }"##;
 
@@ -246,6 +247,9 @@ pub fn plugin() {
     shell.said(r#"read "a secret""#);
     shell.said("refused true");
 
+    // Its picture comes just before it takes clicks.
+    let pill = shell.root.get_named("pill").unwrap().as_object().unwrap();
+    shell.until("the window", |_| pill.get_named("mapped").unwrap().truthy().then_some(()));
     let window = shell.platform.open_windows()[0].clone();
     click(&window, 50., 30.);
     shell.said("clicked [30,20,120,40]");
