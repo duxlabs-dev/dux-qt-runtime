@@ -524,6 +524,8 @@ fn draws_what_changed(seeds: std::ops::Range<u32>, has_pieces: bool) {
                 b.painter.paint(&fb, 1.0, &whole.view, size, |e| whole.copy(e));
             }
             let truth = read(&b.painter, &whole);
+            // A software renderer rounds differently with another one, and only what is drawn again counts here.
+            a.painter.viewport = b.painter.viewport;
             // Which image comes next, and whether it holds something, is up to the window system.
             let i = turns.below(3) as usize;
             let mut region = Region::default();
