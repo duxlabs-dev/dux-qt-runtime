@@ -18,6 +18,7 @@ use rune_wayland::protocol::{
 use rune_wayland::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 
 use super::link::State;
+use super::seat::By;
 use super::window::Of;
 use super::{RunePlatform, keys};
 
@@ -477,7 +478,7 @@ impl Dispatch<WlKeyboard, ()> for State {
             E::Key { serial, time, key, state: WEnum::Value(now) } => {
                 seat.note_input(serial, k.entering.get().or(k.focus.get()));
                 match now {
-                    KeyState::Pressed => seat.note_press(platform, serial, Some(key)),
+                    KeyState::Pressed => seat.note_press(platform, serial, By::Key(key)),
                     KeyState::Released => seat.note_key_release(serial, key),
                     _ => {}
                 }

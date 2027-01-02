@@ -227,12 +227,12 @@ fn a_popup_takes_the_keyboard_only_for_a_press_just_now() {
     let (_, surface) = keys(&peer.windows());
     let positioner = peer.positioner(&shell, 60, 40);
     peer.order(WindowOrder::Input { surface, input: Input::KeyboardEnter });
-    for (pressed, press) in [(true, 76), (false, 0)] {
-        peer.order(WindowOrder::Input { surface, input: Input::Key { key: 57, pressed, press, pastes: None } });
+    for (key, pressed, press) in [(42, true, 75), (57, true, 76), (42, false, 0), (57, false, 0)] {
+        peer.order(WindowOrder::Input { surface, input: Input::Key { key, pressed, press, pastes: None } });
     }
     peer.sync();
     let typed = peer.take(keyboard, wl_keyboard::EVT_KEY_OPCODE);
-    let (down, up) = (typed[0].word(0), typed[1].word(0));
+    let [shift, down, shift_up, up] = [0, 1, 2, 3].map(|at| typed[at].word(0));
     peer.order(WindowOrder::Input { surface, input: Input::PointerEnter(1.0, 1.0) });
     let press = |peer: &mut Peer, pressed| {
         peer.order(WindowOrder::Input { surface, input: Input::Button { button: 0x110, pressed, press: 77 } });
@@ -242,8 +242,10 @@ fn a_popup_takes_the_keyboard_only_for_a_press_just_now() {
     let (pressed, released) = (press(&mut peer, true), press(&mut peer, false));
     let serials = [
         (pressed, Some(77)),
+        (shift, Some(75)),
         (down, Some(76)),
-        // As of a menu that opens when the key is let go.
+        // As of a menu that opens when the key is let go, or Shift before it.
+        (shift_up, Some(76)),
         (up, Some(76)),
         (released, None),
         (pressed + 1000, None),

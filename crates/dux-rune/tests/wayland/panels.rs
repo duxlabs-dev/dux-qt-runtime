@@ -615,6 +615,8 @@ fn a_menu_grabs_with_the_press_it_was_asked_for_with(name: &str) {
     let (first, second, again) = (noted.clone(), noted.clone(), noted.clone());
     let typed: Rc<Cell<u32>> = Rc::default();
     let release = typed.clone();
+    let held: Rc<Cell<u32>> = Rc::default();
+    let down = held.clone();
     let keys = |v: &View| v.inputs.borrow().iter().filter(|e| matches!(e, InputEvent::Key(..))).count();
     run(
         name,
@@ -646,11 +648,11 @@ fn a_menu_grabs_with_the_press_it_was_asked_for_with(name: &str) {
             act(&p, "close both", |_, p| p.window().hide()),
             act(&q, "close both", |_, q| q.window().hide()),
             closed("popup0"),
-            act(&v, "press a key", move |t, v| {
+            act(&v, "press a key with Shift", move |t, v| {
                 v.inputs.take();
-                typed.set(p_key(t));
+                typed.set(type_keys(t, &[(SHIFT, true), (P, true), (P, false), (SHIFT, false)]));
             }),
-            until(&v, "it arrives", move |_, v| keys(v) == 2),
+            until(&v, "it arrives", move |_, v| keys(v) == 4),
             popup_for(&r, &v, &noted),
             is("popup0", "one for the click before shows, without a grab", |s| {
                 assert!(s.grabs.is_empty());
@@ -666,7 +668,7 @@ fn a_menu_grabs_with_the_press_it_was_asked_for_with(name: &str) {
                 r.window().set_popup_grab(true, noted.get());
                 r.window().show()
             }),
-            is("popup0", "it grabs, as the key is up again with that", move |s| {
+            is("popup0", "it grabs with the last release, as the key is up again", move |s| {
                 s.frames > 0 && s.grabs == [("popup", release.get(), 0)]
             }),
             act(&r, "close it", |_, r| r.window().hide()),
@@ -679,6 +681,20 @@ fn a_menu_grabs_with_the_press_it_was_asked_for_with(name: &str) {
                 assert!(s.grabs.is_empty());
                 s.frames > 0
             }),
+            act(&r, "close it", |_, r| r.window().hide()),
+            closed("popup0"),
+            act(&v, "hold the key, without Shift by now", move |t, v| {
+                v.inputs.take();
+                type_keys(t, &[(SHIFT, true)]);
+                held.set(type_keys(t, &[(P, true)]));
+                type_keys(t, &[(SHIFT, false)]);
+            }),
+            until(&v, "it arrives", move |_, v| keys(v) == 3),
+            act(&r, "show it for that", |t, r| {
+                r.window().set_popup_grab(true, t.platform.last_press());
+                r.window().show()
+            }),
+            is("popup0", "it grabs with the press", move |s| s.frames > 0 && s.grabs == [("popup", down.get(), 0)]),
         ],
     );
 }
@@ -872,12 +888,19 @@ fn the_mouse_is_over_what_a_popup_uncovers(name: &str) {
     );
 }
 
+const SHIFT: u32 = 42;
+const P: u32 = 30;
+
+/// Returns the last serial.
+fn type_keys(t: &Test, keys: &[(u32, bool)]) -> u32 {
+    let mut s = t.server.get();
+    keys.iter().for_each(|(key, down)| s.key(10, *key, *down));
+    s.serial
+}
+
 /// Returns the serial of its release.
 fn p_key(t: &Test) -> u32 {
-    let mut s = t.server.get();
-    s.key(10, 30, true);
-    s.key(11, 30, false);
-    s.serial
+    type_keys(t, &[(P, true), (P, false)])
 }
 
 fn popups_go_with_their_parent(name: &str) {

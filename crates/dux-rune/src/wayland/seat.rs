@@ -42,9 +42,17 @@ const RIGHT: u32 = 0x111;
 pub struct Press {
     /// In this process.
     pub number: u64,
-    /// Of a key that is up again it is the release's. GNOME takes no other by then.
+    /// Of a key that is up again it is that of the last release. GNOME takes no other by then.
     pub serial: u32,
-    key: Option<u32>,
+    by: By,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum By {
+    Pointer,
+    Key(u32),
+    /// It is up again.
+    Typed,
 }
 
 pub(crate) struct Seat {
@@ -149,15 +157,15 @@ impl Seat {
         self.activation_serial.set(Some(serial));
     }
 
-    pub fn note_press(&self, platform: &RunePlatform, serial: u32, key: Option<u32>) {
+    pub fn note_press(&self, platform: &RunePlatform, serial: u32, by: By) {
         let number = platform.presses.get() + 1;
         platform.presses.set(number);
-        self.last_press.set(Some(Press { number, serial, key }));
+        self.last_press.set(Some(Press { number, serial, by }));
     }
 
     pub fn note_key_release(&self, serial: u32, key: u32) {
-        if let Some(press) = self.last_press.get().filter(|press| press.key == Some(key)) {
-            self.last_press.set(Some(Press { serial, ..press }));
+        if let Some(press) = self.last_press.get().filter(|press| [By::Key(key), By::Typed].contains(&press.by)) {
+            self.last_press.set(Some(Press { serial, by: By::Typed, ..press }));
         }
     }
 
@@ -504,7 +512,7 @@ impl Dispatch<WlPointer, ()> for State {
             return;
         }
         if let E::Button { serial, state: WEnum::Value(ButtonState::Pressed), .. } = &event {
-            seat.note_press(platform, *serial, None);
+            seat.note_press(platform, *serial, By::Pointer);
         }
         let over = || p.over.get().and_then(|of| platform.alive(&of));
         // The compositor knows the menu by the next move, and says when the mouse is on it.
@@ -636,7 +644,7 @@ impl Dispatch<WlTouch, ()> for State {
         match event {
             E::Down { serial, time, surface, id, x, y } => {
                 seat.note_input(serial, Of::surface(&surface));
-                seat.note_press(platform, serial, None);
+                seat.note_press(platform, serial, By::Pointer);
                 seat.press.set(Some(serial));
                 let Some(of) = Of::surface(&surface) else { return };
                 let Some(w) = platform.alive(&of) else { return };

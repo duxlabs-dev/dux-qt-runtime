@@ -99,8 +99,8 @@ impl Socket {
 
 impl Drop for Socket {
     fn drop(&mut self) {
-        // Nothing more arrives after this.
-        let _ = shutdown(&*self, Shutdown::Both);
+        // Nothing more arrives after this. Who has a copy of it can still send.
+        let _ = shutdown(&*self, Shutdown::Read);
         // SAFETY: this is the only place that takes it, and nothing uses it after that.
         #[allow(unsafe_code)]
         let file = unsafe { ManuallyDrop::take(&mut self.0) };
@@ -175,6 +175,16 @@ pub mod tests {
         send_with(&theirs, b"x", file);
         at_once(|| drop(ours));
         assert_eq!(rustix::io::write(&theirs, b"x"), Err(Errno::PIPE));
+    }
+
+    /// As a worker does that says why it can't go on.
+    #[test]
+    fn a_copy_can_still_send() {
+        let (ours, theirs) = pair();
+        let copy = ours.as_fd().try_clone_to_owned().unwrap();
+        drop(ours);
+        assert_eq!(rustix::io::write(&copy, b"why"), Ok(3));
+        assert_eq!(rustix::io::read(&theirs, &mut [0; 8]), Ok(3));
     }
 
     #[test]

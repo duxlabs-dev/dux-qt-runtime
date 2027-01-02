@@ -33,7 +33,7 @@ const HORIZONTAL: u32 = 1;
 /// A press or release the worker was told of.
 struct Given {
     serial: u32,
-    /// The user interface's number of it, or of the press that a release of a key ends. `None` for a release of a button.
+    /// The user interface's number of it, for a release of a key that of the last key. `None` for a release of a button.
     press: Option<u64>,
     at: Instant,
 }
@@ -49,8 +49,10 @@ pub struct Seat {
     shape: u32,
     /// The surface that has the keyboard.
     pub focus: Option<Key>,
-    /// Those that are held, with the user interface's numbers of their presses.
-    keys: Vec<(u32, u64)>,
+    /// Those that are held.
+    keys: Vec<u32>,
+    /// The user interface's number of the last press of a key.
+    typed: u64,
     given: VecDeque<Given>,
     keyboard: Option<Keyboard>,
     keymap: Option<Rc<Keymap>>,
@@ -231,21 +233,21 @@ impl Server {
             Input::Key { key, pressed, press, pastes } if on_keyboard => {
                 // The press of a release that comes alone went somewhere else: it would confuse the worker.
                 let keys = &mut self.seat.keys;
-                let press = match keys.iter().position(|(held, _)| *held == key) {
+                match keys.iter().position(|held| *held == key) {
                     None if pressed => {
-                        keys.push((key, press));
-                        press
+                        keys.push(key);
+                        self.seat.typed = press;
                     }
-                    Some(at) if !pressed => keys.remove(at).1,
+                    Some(at) if !pressed => _ = keys.remove(at),
                     _ => return Ok(()),
-                };
+                }
                 if let Some(text) = pastes.filter(|_| pressed) {
                     self.paste(text)?;
                 }
                 let serial = self.next_serial();
                 // Compositors take the serial of a key's release for a popup too, GNOME's only that once the key is up. So
-                // programs send the last one they have.
-                self.seat.give(serial, Some(press));
+                // programs send the last one they have, which after Shift+F10 can be that of Shift.
+                self.seat.give(serial, Some(self.seat.typed));
                 for (id, _) in self.objects.all(Object::Keyboard) {
                     let event = self.out.event(id, wl_keyboard::EVT_KEY_OPCODE);
                     event.uint(serial).uint(time()).uint(key).uint(pressed.into()).done();
