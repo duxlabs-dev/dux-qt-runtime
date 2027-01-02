@@ -263,6 +263,36 @@ fn paths_fill_and_stroke() {
     }
 }
 
+/// Lines have a shader of their own. With a point in the middle they go through the rasterizer, as any other path.
+#[test]
+fn lines_are_what_the_rasterizer_draws() {
+    let _one = lock();
+    // The rasterizer's half circles are a little too large.
+    for (cap, most) in [(Cap::Flat, 16), (Cap::Square, 16), (Cap::Round, 32)] {
+        let shot = |halves: &[f64], transform| {
+            let mut cmds = vec![save(transform, 1.0)];
+            for n in 0..80_u32 {
+                let (col, row) = (f64::from(n % 10), f64::from(n / 10));
+                let (x, y, angle) = (30.0 + col * 50.13, 30.0 + row * 50.29, f64::from(n) * 0.37);
+                let to = |by: &f64| PathEl::Line(Point::new(x + angle.cos() * 9.0 * by, y + angle.sin() * 9.0 * by));
+                let path = [PathEl::Move(Point::new(x, y))].into_iter().chain(halves.iter().map(to)).collect();
+                let width = [0.4, 1.0, 2.0, 5.5][n as usize % 4];
+                let stroke =
+                    Stroke { width, cap, join: Join::Miter, miter_limit: 10.0, dash: Vec::new(), dash_offset: 0.0 };
+                let stroke = Some((Paint::Solid(hex(0xc0ffffff)), stroke));
+                cmds.push(Cmd::from(PathCmd { path: Rc::new(Path(path)), fill: None, stroke, antialias: true }));
+            }
+            cmds.push(Cmd::Restore);
+            shoot((560.0, 560.0), 1.0, cmds).0.rgba
+        };
+        for transform in [Affine::IDENTITY, Affine([1.1, 0.2, -0.3, 0.8, 9.0, 0.0])] {
+            let (line, path) = (shot(&[2.0], transform), shot(&[1.0, 2.0], transform));
+            let worst = line.iter().zip(&path[..]).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(worst <= Some(most), "{cap:?}: {worst:?}");
+        }
+    }
+}
+
 /// Half of it lies on either pixel, and one of them has it. Which one is Qt's choice, by its graphics API.
 #[test]
 fn thin_lines_on_whole_coordinates() {

@@ -1138,6 +1138,17 @@ Canvas {{
     /// What a script knows of its names and of the context while it draws, as Qt 6.12.1 has it.
     #[test]
     fn a_script_reads_what_it_changes_while_it_draws() {
+    /// Round ends thinner than two pixels need masks, and a frame has room for so many.
+    #[test]
+    fn many_thin_lines_become_a_picture() {
+        for (width, one) in [(1, true), (3, false)] {
+            let o = canvas(&format!(
+                "c.lineWidth = {width}; c.lineCap = 'round'
+                for (let i = 0; i < 12000; i++) {{ c.beginPath(); c.moveTo(0, i % 9); c.lineTo(64, 48 - i % 7); c.stroke() }}"
+            ));
+            paints(&o, 1, |s| assert_eq!(s.display(&o).unwrap().len() == 1, one, "{width}"));
+        }
+    }
         let o = create(
             r#"import QtQuick
 Canvas {

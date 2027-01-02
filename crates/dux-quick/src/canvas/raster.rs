@@ -326,6 +326,7 @@ impl Op {
     /// Device pixels of its mask or its picture. Those of an Image are shared and don't count.
     fn load(&self, area: Rect, scale: f64, seen: &mut HashSet<*const Pixels>) -> f64 {
         match &self.command {
+            Cmd::Path(p) if self.is_plain_line(p, scale) => 0.,
             Cmd::Path(_) => {
                 let r = self.reach.intersect(area);
                 let w = (r.w * scale).max(1.);
@@ -343,6 +344,12 @@ impl Op {
         let save = self.transform != Affine::IDENTITY || self.alpha != 1.;
         if save {
             to.push(Cmd::Save { transform: self.transform, opacity: self.alpha });
+    /// Whether the renderer needs no mask for it, wherever in the window the canvas is.
+    fn is_plain_line(&self, p: &PathCmd, scale: f64) -> bool {
+        let m = Affine::scale(scale, scale).then_inner(self.transform);
+        let near = |r: Rect| r.x.min(r.y) > -SIDE && r.right().max(r.bottom()) < SIDE;
+        p.line().is_some_and(|line| line.axes(m).is_some()) && near(m.map_rect(path_reach(p)))
+    }
         }
         to.push(self.command.clone());
         if save {

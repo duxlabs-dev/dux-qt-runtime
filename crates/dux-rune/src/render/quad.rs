@@ -41,6 +41,8 @@ pub(crate) const HDR: u32 = 5;
 const KIND: u32 = 15;
 /// As [`VIDEO`], with ten bits to a channel.
 pub(crate) const VIDEO_TEN: u32 = 6;
+/// A straight line, along x.
+pub(crate) const LINE: u32 = 7;
 
 /// Which fragment shader draws a quad.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

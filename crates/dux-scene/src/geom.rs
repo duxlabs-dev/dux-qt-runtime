@@ -224,6 +224,12 @@ impl Affine {
     pub fn is_axis_aligned(self) -> bool {
         self.0[1] == 0.0 && self.0[2] == 0.0
     }
+
+    /// Makes right angles less than 60 or more than 120 degrees.
+    pub fn is_skewed(self) -> bool {
+        let [a, b, c, d, ..] = self.0;
+        (a * c + b * d).abs() > a.hypot(b) * c.hypot(d) * 0.5
+    }
 }
 
 #[cfg(test)]

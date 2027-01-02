@@ -7,7 +7,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::{Affine, Buffer, Color, FillRule, Paint, Path, Point, Rect, Size, Stroke, TextLayout};
+use crate::{Affine, Buffer, Cap, Color, FillRule, Paint, Path, PathEl, Point, Rect, Size, Stroke, TextLayout};
 
 #[derive(Clone, Debug, Default)]
 pub struct DisplayList {
@@ -285,6 +285,44 @@ pub struct PathCmd {
     pub fill: Option<(Paint, FillRule)>,
     pub stroke: Option<(Paint, Stroke)>,
     pub antialias: bool,
+}
+
+/// A straight line in one colour.
+pub struct Line<'a> {
+    pub from: Point,
+    pub to: Point,
+    pub color: Color,
+    pub stroke: &'a Stroke,
+}
+
+impl Line<'_> {
+    pub fn length(&self) -> f64 {
+        (self.to.x - self.from.x).hypot(self.to.y - self.from.y)
+    }
+
+    /// From where it starts, with x along it, to where `m` has that. `None` where it has to be drawn as an outline:
+    /// with round ends that don't stay circles or are too small to have an edge to speak of, or with corners that are
+    /// far from square.
+    pub fn axes(&self, m: Affine) -> Option<Affine> {
+        let [a, b, c, d, ..] = m.0;
+        let radius = if self.stroke.cap == Cap::Round { self.stroke.width / 2.0 } else { 0.0 };
+        if radius > 0.0 && ((a, b) != (d, -c) && (a, b) != (-d, c) || radius * a.hypot(b) < 1.0) {
+            return None;
+        }
+        let length = self.length();
+        let (x, y) = ((self.to.x - self.from.x) / length, (self.to.y - self.from.y) / length);
+        let m = m.then_inner(Affine([x, y, -y, x, self.from.x, self.from.y]));
+        (m.inverse().is_some() && !m.is_skewed()).then_some(m)
+    }
+}
+
+impl PathCmd {
+    /// What its stroke comes to if that is a single line with soft edges, which can be drawn without a mask.
+    pub fn line(&self) -> Option<Line<'_>> {
+        let [PathEl::Move(from), PathEl::Line(to)] = self.path.0[..] else { return None };
+        let Some((Paint::Solid(color), stroke)) = &self.stroke else { return None };
+        (self.antialias && from != to && stroke.dash.is_empty()).then_some(Line { from, to, color: *color, stroke })
+    }
 }
 
 /// A `ShaderEffect`: a fragment (and optionally vertex) shader over a rectangle.
