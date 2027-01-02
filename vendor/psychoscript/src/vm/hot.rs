@@ -543,6 +543,34 @@ impl Vm {
         self.write_data(&AtomicU32::new(0), id, key, v)
     }
 
+    /// Writes a number, a text or the like into a property of a record that is where the last one written here was.
+    #[inline(always)]
+    fn write_known(&mut self, ic: &AtomicU32, id: Id, key: Atom, v: Slot) -> bool {
+        let o = &self.heap[id as usize];
+        let at = ic.load(Relaxed) as usize;
+        if v.obj().is_some()
+            || v.is_lbl()
+            || v.is_uninit()
+            || !matches!(o.kind, Kind::Ordinary)
+            || o.flags & (FROZEN | SPARSE) != 0
+            || !o.props.shaped_parts().is_some_and(|(shape, _)| {
+                !shape.is_empty()
+                    && matches!(self.shapes.get(shape).slot_at(at), Some((k, flags)) if k == key && flags & WRITABLE != 0)
+            })
+        {
+            return false;
+        }
+        self.guard(id, key);
+        let Some((_, values)) = self.heap[id as usize].props.shaped_parts_mut() else {
+            return false;
+        };
+        let Some(known) = values.get_mut(at) else {
+            return false;
+        };
+        *known = v;
+        true
+    }
+
     /// Writes a property of a record: one it has, or a new one that no prototype has a say in.
     #[inline(never)]
     fn write_data(&mut self, ic: &AtomicU32, id: Id, key: Atom, v: Slot) -> bool {
@@ -1091,6 +1119,17 @@ impl Vm {
                     // What is read to be written again.
                     Op::GetPropW(a) => {
                         let o = st[sp - 1];
+                        // `o.x++` and `o.x += 1` write it at once: where that was last, this reads.
+                        if let Some(id) = o.obj()
+                            && let Some(&Op::SetProp(b, slot)) = ahead.as_slice().get(1)
+                            && a == b
+                            && let ic = &func.ic_slots()[slot as usize]
+                            && let global = self.realm.global_this
+                            && let Some(v) = own_at(&self.heap, &self.shapes, global, id, a, ic)
+                        {
+                            st[sp - 1] = v;
+                            continue;
+                        }
                         let known = if is_host(&self.heap, o) {
                             host!(self.read_host(o, a))
                         } else if let Some(id) = o.obj() {
@@ -1116,6 +1155,18 @@ impl Vm {
                     }
                     Op::SetProp(a, slot) => {
                         let (o, v) = two!();
+                        if let Some(id) = o.obj()
+                            && near!(self.write_known(&func.ic_slots()[slot as usize], id, a, v))
+                        {
+                            // Mostly a statement.
+                            plain = false;
+                            if matches!(ahead.as_slice().first(), Some(Op::Pop)) {
+                                ahead.next();
+                                sp -= 2;
+                                continue;
+                            }
+                            put2!(v);
+                        }
                         if is_host(&self.heap, o) {
                             if host!(self.write_host(o, a, v, func.meta.sloppy)).is_some() {
                                 put2!(v);

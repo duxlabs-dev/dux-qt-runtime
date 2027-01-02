@@ -125,6 +125,14 @@ fn list_methods() {
 }
 
 #[test]
+fn property_writes() {
+    check(
+        "const r=[],o={x:1,y:'a'},fr=Object.freeze({x:1}),ro=Object.defineProperty({},'x',{value:5,enumerable:true}),g={get x(){r.push('g');return 7},set x(v){r.push('s'+v)}},kid=Object.create(o),arr=[1,2,3];arr.x=1;const inc=q=>{q.x++;return q.x},add=(q,v)=>{q.x+=v;return q.x},put=(q,v)=>(q.x=v);for(const q of [o,fr,ro,g,kid,arr,{},{y:1,x:'2'},{x:null},{x:{valueOf(){return 4}}},o,function(){}])for(const f of [inc,q=>add(q,2),q=>add(q,'b'),q=>put(q,9),q=>put(q,o)])try{const v=f(q);r.push(v===o?'o':String(v))}catch(e){r.push(e.name)}const b=[1,2,3];b[1]=5;b[5]=1;b['2']=7;const last=(b[0]=4);for(let i=0;i<8;i++)b[i]=i;r.push(b,last,Object.keys(kid),o.y);return JSON.stringify(r)",
+        r#"["2","4","4b","9","o","1","1","1","9","o","5","5","5","9","o","g","s8","g","7","g","s9","g","7","g","s7b","g","7","s9","9","s[object Object]","o","NaN","NaN","NaNb","9","o","2","4","4b","9","o","NaN","NaN","NaNb","9","o","3","5","5b","9","o","1","3","3b","9","o","5","7","7b","9","o","NaN","NaN","NaNb","9","o","NaN","NaN","NaNb","9","o",[0,1,2,3,4,5,6,7],4,["x"],"a"]"#,
+    );
+}
+
+#[test]
 fn bound_callbacks() {
     check(
         "const r=[],l=[4,3,2,1,7,6],f=function(tag,v){r.push(tag+v+this.q);return v>2},b=f.bind({q:'q'},'t');l.forEach(b);l.map(b);l.filter(b);l.some(b);l.reduce(b);const s=l.slice().sort(function(tag,a,b){if(tag!==9||this.q!==1)r.push('lost');return a-b}.bind({q:1},9));return JSON.stringify([r.join(),s])",

@@ -318,6 +318,8 @@ Changes in this copy are listed here.
   `run_frames`. The step budget and the fuel count the same in both. A new instruction needs nothing there.
 - The short loop calls plain closures and returns from them itself (`call_plain`, `return_plain`). The stack may then be
   longer than the operands; what lies beyond them is readable and means nothing.
+- `write_known` writes a property of a record where the last one was, and `GetPropW` reads there what `o.x++` is about to
+  write. `a[i] = v` whose value nobody uses compiles to `SetElemDrop`.
 - A callback of `map`, `filter`, `sort`, `reduce` and their like that returns is called again in the same frame, Qt's
   order of `sort` included (`qml_sort::next_within`).
 - `for (...; i < 10; i++)` keeps its constant limit in a local, so that it ends in `ForLoopLt` as one with a variable does.

@@ -1741,6 +1741,7 @@ impl<'a, 's> Compiler<'a, 's> {
                     }
                 }),
                 (Op::GetLocal(a), Op::GetLocal(b)) => Some(Op::GetLocal2(a, b)),
+                (Op::SetElem, Op::Pop) => Some(Op::SetElemDrop),
                 // The member read raises any error, so the fused instruction is at the member expression.
                 (Op::GetLocal(i), Op::GetProp(a, _)) if i <= u16::MAX as u32 => {
                     if let Some(p) = f.pos.last_mut() {
