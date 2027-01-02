@@ -378,10 +378,13 @@ or 16 megapixels, holds over 256 MiB of surface content, 64 surfaces or 4096
 protocol objects, commits more than 1000 frames a second, or sends more than
 16 MiB or 4000 messages a second on the message channel. The first frame of a
 surface, and one that replaces a frame never shown, count once more for every
-256 KiB or 256 rows copied. Calls are refused while 256 of them, or 8 MiB,
-wait for an answer. A worker has 192 open buffer files, 64 processes and 24
-connections through the shell at most, and gets no more of any while the shell
-has three quarters of the files open that it may.
+256 KiB or 256 rows copied. It also disconnects one that sends files or too many
+values (128 Ki in a message, 256 Ki a second) on the message channel. Calls are
+refused while 256 of them, or 8 MiB, wait for an answer. A worker has 192 open
+buffer files, 64 processes and 32 connections through the shell at most, and
+gets no more of any while the shell has three quarters of the files open that it
+may. It gets 600 new connections a minute. What it prints is no longer logged
+after the first MiB, of which it gets back 512 bytes a second.
 
 A worker draws frames only while its `SandboxSurface` is visible in a shown
 window. An idle one uses no CPU. Measured on machines without a GPU, where a
