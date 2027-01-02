@@ -409,7 +409,7 @@ record! {
     Binding<N> { name, pos, value }
     Translation<N> { context, text, comment, plural, id }
     Outline<N> {
-        name, kind, params, returns, component, object, pos, #[cfg(feature = "profile-qml")] rejection, is_generator, uses_arguments, gives_function,
+        name, kind, params, returns, component, object, pos, #[cfg(feature = "profile-qml")] rejection, is_generator, uses_arguments, gives_function, gives_nothing,
     }
     Param<N> { name, ty }
     Native<N> { ops, names, strings }

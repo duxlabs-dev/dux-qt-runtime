@@ -83,13 +83,16 @@ impl Body {
         let Some(o) = unit.outline(func) else { return Self::default() };
         // Qt drops the types of a function that leaves one of its parameters without.
         let is_typed = o.params.iter().all(|p| p.ty.is_some());
+        let is_void = o.returns.as_ref().is_some_and(|t| t.qualifier.is_none() && t.name == "void");
+        // Nothing to convert or to remark on.
+        let as_untyped = is_void && o.gives_nothing && o.params.is_empty() && !o.uses_arguments;
         Self {
             kind: o.kind,
             component: o.component,
             // JavaScript has no function of more than 65535 parameters either.
             params: o.params.len().try_into().unwrap_or(u16::MAX),
             typed_params: is_typed && !o.params.is_empty(),
-            typed_result: is_typed && (o.returns.is_some() || !o.params.is_empty()),
+            typed_result: is_typed && !as_untyped && (o.returns.is_some() || !o.params.is_empty()),
             first: unit.free_of(func).start,
             // It addresses free names by position, so that functions that compute the same share one.
             native: unit.span(func),

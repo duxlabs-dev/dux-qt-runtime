@@ -261,6 +261,8 @@ pub struct Function {
     pub uses_arguments: bool,
     /// A binding whose value is a function written there.
     pub gives_function: bool,
+    /// A function without a `return` that has a value.
+    pub gives_nothing: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -302,6 +304,7 @@ pub struct Outline<N = Name> {
     pub is_generator: bool,
     pub uses_arguments: bool,
     pub gives_function: bool,
+    pub gives_nothing: bool,
 }
 
 /// Every name not declared in the function, globals such as `Math` included. `a as T` is a call of the free name

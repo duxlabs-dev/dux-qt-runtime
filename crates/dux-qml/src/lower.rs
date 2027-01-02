@@ -776,6 +776,7 @@ impl<'s> Lowering<'s> {
             is_generator: analysis.is_generator,
             uses_arguments: analysis.uses_arguments,
             gives_function: analysis.gives_function,
+            gives_nothing: analysis.gives_nothing,
         };
         if role == Role::File {
             let members = analysis.members.iter().map(|m| self.name(m)).collect();
@@ -811,6 +812,7 @@ impl<'s> Lowering<'s> {
             is_generator: false,
             uses_arguments: false,
             gives_function: false,
+            gives_nothing: false,
         };
         self.unit.functions.push(function);
     }
@@ -960,6 +962,7 @@ impl<'s> Lowering<'s> {
             is_generator: true,
             uses_arguments: false,
             gives_function: false,
+            gives_nothing: false,
         });
         let whole = ast::Script { kind: ScriptKind::Statement, start: 0, end: self.source.len() as u32 };
         self.code.push(Code { name, script: whole, edits: module.edits });
