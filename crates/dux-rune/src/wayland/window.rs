@@ -146,7 +146,7 @@ pub(crate) struct Ask {
 /// A frame the GPU works on, that no commit has carried yet.
 struct Drawn {
     /// `None` reuses the shown picture or delivers a pending transparent pixel.
-    target: Option<gpu::SurfaceTexture>,
+    target: Option<crate::gpu::Drawn>,
     size: Size,
     scale: f64,
 }
@@ -394,7 +394,7 @@ impl Drop for Live {
             self.surface.commit();
             return;
         }
-        let image = self.drawn.take().and_then(|d| d.target);
+        let image = self.drawn.take().and_then(|d| d.target?.take());
         leaving::let_go(image, std::mem::take(&mut self.canvas), self.surface.clone());
     }
 }
@@ -1540,16 +1540,27 @@ impl WlWindow {
             self.external.borrow_mut().clone_from(painter.external_used());
             if live.kept.is_shown() {
                 self.unchanged(live, logical, scale);
-                return Ok(Painted::Done(painter.draw(None, |_| {})));
+                return Ok(Painted::Done(painter.draw_held(None, |_| {})));
             }
             live.still.spoil();
             let Some(ready) = live.canvas.fit(lost, size) else {
-                painter.draw(None, |_| {});
+                painter.draw_held(None, |_| {});
                 live.canvas.begin(self.kit(&platform, &link, &painter.gpu, &live.surface), Some(size));
                 return Ok(Painted::Waits);
             };
             use gpu::CurrentSurfaceTexture as T;
-            let (target, worn) = match ready.image(self.refresh()) {
+            let mut image = T::Timeout;
+            if !painter.gpu.held.borrow().is_empty() {
+                image = ready.image(Duration::ZERO);
+                if matches!(image, T::Timeout) {
+                    // The GPU draws the other windows while this one waits.
+                    painter.send();
+                }
+            }
+            if matches!(image, T::Timeout) {
+                image = ready.image(self.refresh());
+            }
+            let (target, worn) = match image {
                 T::Success(t) => (Some(t), false),
                 T::Suboptimal(t) => (Some(t), true),
                 // The compositor has all of them still.
@@ -1564,13 +1575,13 @@ impl WlWindow {
                 live.canvas.wear();
             }
             let Some(target) = target else {
-                painter.draw(None, |_| {});
+                painter.draw_held(None, |_| {});
                 return Ok(Painted::Missed);
             };
             let view = crate::gpu::view_of(&target);
             let image = crate::gpu::image_of(&target);
             let region = live.kept.draw(image);
-            let problems = painter.draw(Some((&view, &region)), |e| crate::gpu::hand_over(e, &target));
+            let problems = painter.draw_held(Some((&view, &region)), |e| crate::gpu::hand_over(e, &target));
             let changed = live.kept.show();
             if !changed.covers(size) {
                 let rects: Vec<_> = changed.boxes().iter().map(|b| b.map(|v| v as i32)).collect();
@@ -1578,7 +1589,8 @@ impl WlWindow {
                     r.target.set_present_rects(&rects);
                 }
             }
-            live.drawn = Some(Drawn { target: Some(target), size: logical, scale });
+            let target = Some(crate::gpu::Drawn::new(target, painter.gpu.clone()));
+            live.drawn = Some(Drawn { target, size: logical, scale });
             self.changed.set(Some(Instant::now()));
             if painter.restless() {
                 self.repaint.set(true);

@@ -332,6 +332,8 @@ struct Shared {
     clips: Steady,
     paints: Steady,
     group: Option<gpu::BindGroup>,
+    /// A frame that draws with it is held.
+    held: bool,
 }
 
 impl Shared {
@@ -341,6 +343,7 @@ impl Shared {
             clips: Steady::new(g, gpu::BufferUsages::STORAGE, 4096),
             paints: Steady::new(g, gpu::BufferUsages::STORAGE, 4096),
             group: None,
+            held: false,
         }
     }
 }
@@ -502,14 +505,20 @@ impl QuadPipeline {
         }
         let (clips, paints) = (bytemuck::cast_slice(&scene.clips), bytemuck::cast_slice(&scene.paints));
         let has = |s: &Shared| s.globals.last == self.slots && s.clips.last == clips && s.paints.last == paints;
+        if g.held.borrow().is_empty() {
+            self.shared.iter_mut().for_each(|s| s.held = false);
+        }
         let old = self.shared.iter().position(has).unwrap_or_else(|| {
             if self.shared.len() < SHARED {
                 self.shared.push(Shared::new(g));
+            } else if self.shared[SHARED - 1].held {
+                g.send();
             }
             self.shared.len() - 1
         });
         self.shared[..=old].rotate_right(1);
         let shared = &mut self.shared[0];
+        shared.held = true;
         let mut stale = shared.globals.write(g, &self.slots);
         stale |= shared.clips.write(g, clips);
         stale |= shared.paints.write(g, paints);

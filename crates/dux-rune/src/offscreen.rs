@@ -161,6 +161,14 @@ impl Offscreen {
         self.lost.get()
     }
 
+    /// Submits the windows drawn since, without waiting for a GPU that none of them needed.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn send(&self) {
+        if let Some(p) = self.painter.borrow_mut().as_mut() {
+            p.send()
+        }
+    }
+
     /// Starts over if the GPU turns out to be lost, and says so.
     #[cfg_attr(not(any(target_os = "linux", windows)), expect(dead_code))]
     pub(crate) fn notice_loss(&self) -> bool {

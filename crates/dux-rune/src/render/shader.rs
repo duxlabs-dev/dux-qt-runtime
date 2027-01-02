@@ -129,13 +129,15 @@ impl Shaders {
     }
 
     pub fn upload(&mut self, g: &Gpu) {
+        if self.vertices.is_empty() {
+            return;
+        }
+        g.send();
         for p in self.pages.iter().filter(|p| !p.data.is_empty()) {
             g.queue.write_buffer(&p.buffer, 0, &p.data);
         }
-        if !self.vertices.is_empty() {
-            let b = self.vertex_buffer.get_or_insert_with(|| quad::Grow::new(g, gpu::BufferUsages::VERTEX, 4096));
-            b.write(g, bytemuck::cast_slice(&self.vertices));
-        }
+        let b = self.vertex_buffer.get_or_insert_with(|| quad::Grow::new(g, gpu::BufferUsages::VERTEX, 4096));
+        b.write(g, bytemuck::cast_slice(&self.vertices));
     }
 
     /// Room for a uniform block: its page and offset.

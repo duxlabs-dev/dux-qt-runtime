@@ -153,7 +153,11 @@ impl Video {
     }
 
     fn put(&self, p: &RunePlatform, picture: Box<dyn Any>) -> Result<(), String> {
-        let (device, queue) = p.draw.with(|painter| (painter.gpu.device.clone(), painter.gpu.queue.clone()))?;
+        let (device, queue) = p.draw.with(|painter| {
+            // The next picture goes into the textures that a held frame draws.
+            painter.send();
+            (painter.gpu.device.clone(), painter.gpu.queue.clone())
+        })?;
         let (mut pictures, on) = (self.pictures(p), (&device, &queue));
         let (textures, colours) = match picture.downcast::<Dmabuf>() {
             Ok(picture) => {

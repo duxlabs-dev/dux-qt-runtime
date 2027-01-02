@@ -47,6 +47,8 @@ impl Sheet {
     }
 
     pub fn write(&self, g: &Gpu, at: (u32, u32), size: (u32, u32), data: &[u8]) {
+        // The place may have been another's that a held frame draws.
+        g.send();
         let texel = self.format.block_copy_size(None).expect("a colour format");
         write_region(g, &self.texture, 0, at, size, texel, data);
     }

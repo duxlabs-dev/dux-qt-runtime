@@ -450,15 +450,17 @@ impl Images {
         Ok(())
     }
 
-    /// Submits a paint, between what hands the buffers it draws from over to our GPU and back.
+    /// Holds a paint to be submitted. One that draws from buffers of others is submitted right away, between what hands
+    /// them over to our GPU and back.
     pub fn submit(&self, g: &Gpu, encoder: gpu::CommandEncoder) {
         g.wrote.set(false);
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(importer) = self.importer.as_ref().filter(|i| i.has_pending_submit()) {
+            g.send();
             importer.submit(&g.queue, encoder);
             return;
         }
-        g.queue.submit([encoder.finish()]);
+        g.held.borrow_mut().push(encoder.finish());
     }
 
     /// Whether something has to be submitted even if nothing is drawn.
@@ -472,6 +474,7 @@ impl Images {
 
     /// Sets or removes what [`TextureSource::External`] draws.
     pub fn set_external(&mut self, g: &Gpu, id: u64, frame: Option<ExternalFrame>) -> Result<(), String> {
+        g.send();
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if self.shared.remove(&id).is_some() {
             self.external.remove(&id);
