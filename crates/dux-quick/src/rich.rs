@@ -118,7 +118,7 @@ impl Look {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Span {
     pub range: Range<usize>,
-    pub look: Look,
+    pub look: Rc<Look>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -156,7 +156,7 @@ pub struct Block {
     /// In order, without overlaps.
     pub spans: Vec<Span>,
     /// How it looks while it is empty, unless plain.
-    pub blank: Option<Look>,
+    pub blank: Option<Rc<Look>>,
     pub top: f64,
     pub bottom: f64,
     pub left: f64,
@@ -413,7 +413,7 @@ impl Builder {
                 heading: self.style.heading,
                 quote: self.style.quote,
                 code: self.style.code.clone(),
-                blank: (!plain).then(|| look.clone()),
+                blank: (!plain).then(|| Rc::new(look.clone())),
                 ..Block::default()
             });
             (self.open, self.due) = (true, false);
@@ -433,7 +433,8 @@ impl Builder {
         b.names.extend(names.into_iter().map(|n| (start, n)));
         b.text.push_str(text);
         if !plain {
-            b.push_span(Span { range: start..b.text.len(), look });
+            let range = start..b.text.len();
+            b.push_span(Span { range, look: Rc::new(look) });
         }
     }
 

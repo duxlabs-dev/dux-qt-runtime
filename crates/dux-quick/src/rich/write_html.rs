@@ -209,7 +209,7 @@ impl<'a> Writer<'a> {
         let mut names = b.names.iter().peekable();
         let mut at = 0;
         let end = (b.text.len()..b.text.len(), None);
-        for (range, look) in b.spans.iter().map(|s| (s.range.clone(), Some(&s.look))).chain([end]) {
+        for (range, look) in b.spans.iter().map(|s| (s.range.clone(), Some(&*s.look))).chain([end]) {
             // What is between spans, and then the span. A name goes ahead of what it is for.
             for (end, look) in [(range.start, None), (range.end, look)] {
                 while let Some((to, name)) = names.next_if(|n| n.0 < end) {

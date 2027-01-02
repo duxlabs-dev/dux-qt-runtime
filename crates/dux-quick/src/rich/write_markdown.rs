@@ -152,7 +152,7 @@ impl Writer<'_> {
         let ticks = longest_ticks(&code) + 1;
         let mut at = 0;
         let end = (b.text.len()..b.text.len(), None);
-        for (range, look) in b.spans.iter().map(|s| (s.range.clone(), Some(&s.look))).chain([end]) {
+        for (range, look) in b.spans.iter().map(|s| (s.range.clone(), Some(&*s.look))).chain([end]) {
             for (range, look) in [(at..range.start, None), (range.clone(), look)] {
                 if range.is_empty() && range.end < b.text.len() {
                     continue;
