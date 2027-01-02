@@ -66,6 +66,10 @@ Window {
             }
             for (const v of [-0.1, 1, NaN])
                 try { c.createLinearGradient(0, 0, 9, v).addColorStop(v, "red"); console.log("fine") } catch (e) { console.log(String(e)) }
+            // `transform` comes after the others, `shear` before them.
+            for (const f of [() => c.transform(1, 0.5, 0, 1, 3, 0), () => c.transform(0, 1, -1, 0, 18, 0), () => c.shear(1, 0), () => c.shear(0, 0.5), () => c.shear(1), () => c.transform(1, 0, 0, NaN, 1, 1)])
+                console.log(drawn(() => { c.translate(2, 1); c.scale(1, 2); f(); c.fillRect(1, 1, 4, 2) }),
+                            drawn(() => { c.translate(2, 1); f(); c.translate(1, 2); c.fillRect(1, 1, 4, 2) }))
             Qt.callLater(Qt.quit)
         }
     }

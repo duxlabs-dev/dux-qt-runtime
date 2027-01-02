@@ -304,7 +304,13 @@ class! {
             "translate"=>|o,a|finite(o,a,2,0,|a|transform(o,Affine::translate(num(a,0),num(a,1))));
             "scale"=>|o,a|finite(o,a,2,0,|a|transform(o,Affine::scale(num(a,0),num(a,1))));
             "rotate"=>|o,a|finite(o,a,1,0,|a|transform(o,Affine::rotate(num(a,0).to_degrees())));
-            "transform"=>|o,a|finite(o,a,6,0,|a|transform(o,matrix(a)));
+            "shear"=>|o,a|finite(o,a,2,0,|a|transform(o,Affine([1.,num(a,1),num(a,0),1.,0.,0.])));
+            // Qt has this one come after all before it, unlike the others.
+            "transform"=>|o,a|finite(o,a,6,0,|a|{
+                let all=&state(o).matrix;
+                all.set(matrix(a).then_inner(all.get()));
+                ok(o)
+            });
             "setTransform"=>|o,a|finite(o,a,6,0,|a|{state(o).matrix.set(matrix(a));ok(o)});
             "resetTransform"=>|o,_|{state(o).matrix.set(Affine::IDENTITY);ok(o)};
             "createLinearGradient"=>|o,a|gradient(o,a,0);
