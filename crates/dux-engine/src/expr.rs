@@ -1051,8 +1051,14 @@ fn execute(
                         (o, o.member_in(Some(&scope.ctx), doc.string(i))?)
                     }
                     Op::SetFree(i) => {
-                        let Place::Member(o, member) = scope.callee(base + i)? else { return None };
-                        free = o;
+                        let member;
+                        (free, member) = match scope.own_property(base + i) {
+                            Some((o, slot)) => (o, Member::Prop(slot)),
+                            None => match scope.callee(base + i)? {
+                                Place::Member(o, member) => (o, member),
+                                _ => return None,
+                            },
+                        };
                         (&free, member)
                     }
                     _ => unreachable!(),

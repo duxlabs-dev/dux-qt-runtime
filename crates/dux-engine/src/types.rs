@@ -654,6 +654,8 @@ impl MethodInfo {
 // In this order: what every read, write and lookup touches comes first, and what only linking asks for last.
 #[repr(C)]
 pub struct Type {
+    /// No other type has it. Never zero.
+    pub(crate) number: u32,
     members: Names,
     /// One bit per name modulo 64, to skip small tables on inherited reads.
     local: u64,
@@ -850,7 +852,10 @@ impl Type {
                 (line.into(), factories, filters)
             }
         };
+        thread_local!(static COUNT: Cell<u32> = const { Cell::new(0) });
+        COUNT.set(COUNT.get() + 1);
         let mut t = Self {
+            number: COUNT.get(),
             name,
             class,
             line,
@@ -1116,7 +1121,7 @@ impl Type {
 
     pub fn accepts(want: ObjTy, given: &Self) -> bool {
         match want {
-            ObjTy::Class(c) => given.class.is(c),
+            ObjTy::Class(c) => given.is_class(c),
             ObjTy::Qml(o) => std::iter::successors(Some(given), |t| t.base.as_deref()).any(|t| t.origin == Some(o)),
         }
     }

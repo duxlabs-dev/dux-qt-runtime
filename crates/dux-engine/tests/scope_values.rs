@@ -84,3 +84,30 @@ fn members_are_read_again_after_a_change() {
     let calls: Vec<_> = names.into_iter().zip(expected).collect();
     check(include_str!("data/Members.qml"), &calls);
 }
+
+/// The handler is given its parameters, and so has a scope of its own.
+#[test]
+fn a_closure_of_a_handler_outlives_its_object() {
+    let qml = "import QtQml
+        QtObject {
+            id: root
+            property var f
+            property QtObject other: QtObject { id: other; objectName: 'other' }
+            property QtObject child: QtObject {
+                signal go(int x)
+                onGo: { root.f = () => [other.objectName, x, typeof root.f].join() }
+            }
+            function leave() { child.go(5); child.destroy(); return f() }
+            function ask() { return f() + f() }
+        }";
+    let unit: Tree = dux_qml::compile(URL, qml).map(|u| u.tree().expect("a unit can be read")).unwrap();
+    let e = Engine::new(Input(Arc::new(Unit::from(&unit))));
+    e.on_warning(|_| ());
+    let o = e.create(URL).unwrap();
+    for (name, expected) in [("leave", "other,5,function"), ("ask", "other,5,functionother,5,function")] {
+        assert_eq!(&*e.invoke(&o, name, &[]).unwrap().unwrap().text(), expected);
+        e.poll();
+    }
+    o.destroy();
+    e.shut_down();
+}
