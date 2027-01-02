@@ -1450,7 +1450,7 @@ fn scene_window() {
     let scene = dux_quick::scene::of(&content).unwrap();
     assert_eq!(scene.owner().unwrap().id(), o.id());
     assert_eq!(scene.size(), Size::new(350., 240.));
-    let surface = window::Surface(o.downgrade());
+    let surface = window::Surface::of(&o);
     surface.event(WindowEvent::Resized(Size::new(550., 300.)));
     assert_eq!(scene.size(), Size::new(550., 300.));
     assert!(surface.frame(std::time::Instant::now()).is_some());
@@ -1474,7 +1474,7 @@ PanelWindow {
         function onFrameSwapped() { layer.watching = false }
     }
 }"#);
-    let surface = window::Surface(o.downgrade());
+    let surface = window::Surface::of(&o);
     assert!(surface.can_prepare_frame());
     let watching = o.ty().slot(dux_engine::Atom::new("watching")).unwrap();
     o.set(watching, true);
@@ -1518,7 +1518,7 @@ FloatingWindow {
 }"#);
     let call = |name: &str| o.engine().invoke(&o, name, &[]).unwrap().unwrap().text().to_string();
     let log = || call("takeLog");
-    let surface = window::Surface(o.downgrade());
+    let surface = window::Surface::of(&o);
     surface.event(WindowEvent::Shown);
     dux_quick::scene::of(&o.obj(window::window::CONTENT).unwrap()).unwrap().set_visibility(2);
     surface.event(WindowEvent::ActiveChanged(true));
@@ -1566,7 +1566,7 @@ fn calendar_focus_and_close() {
          }
      }
  }"#);
-    let surface = window::Surface(o.downgrade());
+    let surface = window::Surface::of(&o);
     surface.event(WindowEvent::ActiveChanged(true));
     assert!(o.get_named("focused").unwrap().truthy());
     o.set(window::floating::MINIMIZED, true);

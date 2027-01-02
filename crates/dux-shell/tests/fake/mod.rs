@@ -144,7 +144,8 @@ impl Window for Glass {
         self.later(WindowEvent::Hidden)
     }
     fn close(&self) {
-        self.closed.set(true)
+        self.closed.set(true);
+        self.later(WindowEvent::Closed)
     }
     fn request_frame(&self) {}
     fn scale(&self) -> f64 {

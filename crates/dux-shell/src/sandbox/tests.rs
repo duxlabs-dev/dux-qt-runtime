@@ -1296,6 +1296,9 @@ fn a_popup_takes_the_keyboard_only_for_the_last_press_there_was() {
         ]);
         let opened = stage.glass().last().unwrap().spec.role.clone();
         assert!(matches!(opened, WindowRole::Popup { grab: false, press: None, .. }), "{opened:?}");
+        // It can still be taken off again.
+        stage.windows(taken_off(2));
+        assert_eq!(stage.glass().last().unwrap().asked.borrow().last().unwrap(), "hide");
     }
 }
 
