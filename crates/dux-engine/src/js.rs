@@ -1960,6 +1960,16 @@ impl Js {
         })
     }
 
+    /// The same with what the conversion throws, as an object's can run code.
+    pub fn converted_number(&self, v: &Value) -> Result<f64, Error> {
+        match v {
+            Value::Js(_) | Value::Object(_) | Value::Array(_) | Value::Live(_) => {
+                self.on_module(|h| &h.number, from_ref(v)).map(|n| n.number())
+            }
+            _ => Ok(v.number()),
+        }
+    }
+
     pub(crate) fn elements(&self, r: &JsRef) -> Rc<Vec<Value>> {
         if let Some(Value::Array(a)) = self.unpack(r, Ty::Array) { a } else { Rc::default() }
     }

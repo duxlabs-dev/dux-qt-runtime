@@ -31,6 +31,41 @@ Window {
             c.shadowOffsetX = 25
             c.fillRect(-15,12,4,4)
             console.log(pixel(11,13), pixel(5,13))
+            // Numbers are converted in turn, as code may do it. Of what is none, a call does nothing.
+            let log = ""
+            function num(name, n) { return { valueOf() { log += name; return n } } }
+            function drawn(f) {
+                c.reset()
+                let end = ""
+                try { f() } catch (e) { end = " " + e }
+                let d = c.getImageData(0, 0, 20, 20).data, box = [20, 20, 0, 0]
+                for (let i = 3; i < d.length; i += 4) {
+                    let x = (i >> 2) % 20, y = (i >> 2) / 20 | 0
+                    if (d[i] > 30)
+                        box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x + 1), Math.max(box[3], y + 1)]
+                }
+                return box.join() + end
+            }
+            function path(f) { c.beginPath(); c.moveTo(1, 1); f(); c.lineTo(9, 9); c.lineTo(1, 9); c.fill() }
+            const [x, y, w, h] = [num("x", 2), num("y", 3), num("w", 4), num("h", 5)]
+            console.log(drawn(() => c.fillRect(x, y, w, h)), drawn(() => { c.translate(x, y); c.fillRect(0, 0, w, h) }), log)
+            log = ""
+            console.log(drawn(() => path(() => c.arc(x, y, w, num("s", 0), num("e", 1)))), drawn(() => c.fillRect(x)), log)
+            for (const v of [null, undefined, "3", " ", "three", true, {}, [3], [3, 4], { toString: () => "3" }, NaN, Infinity])
+                console.log(drawn(() => c.fillRect(v, 1, 2, 2)), drawn(() => c.fillRect(1, 1, v, 2)),
+                            drawn(() => { c.translate(v, 0); c.fillRect(0, 1, 2, 2) }), drawn(() => path(() => c.lineTo(v, 4))),
+                            drawn(() => path(() => c.arc(5, 5, v, 0, 3))))
+            console.log(drawn(() => c.rect(1, { valueOf() { throw new Error("no") } }, 2, 2)), drawn(() => c.arc(5, 5, -1, 0, 3)))
+            for (const v of [0, -1, NaN, undefined, "2"]) {
+                c.reset()
+                console.log(["lineWidth", "miterLimit", "shadowBlur", "shadowOffsetX", "lineDashOffset", "globalAlpha"].map(p => {
+                    c[p] = 0.5
+                    c[p] = v
+                    return c[p]
+                }).join())
+            }
+            for (const v of [-0.1, 1, NaN])
+                try { c.createLinearGradient(0, 0, 9, v).addColorStop(v, "red"); console.log("fine") } catch (e) { console.log(String(e)) }
             Qt.callLater(Qt.quit)
         }
     }

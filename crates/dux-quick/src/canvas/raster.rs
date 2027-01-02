@@ -1117,9 +1117,9 @@ fn extract(p: &Pixels, r: Rect) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 pub(super) fn get(o: &Obj, a: &[Value]) -> R {
-    let Some(canvas) = o.parent() else { return Ok(Value::Null) };
-    let r = rect(a);
-    if r.is_empty() {
+    let Some(canvas) = o.parent().filter(|_| a.len() >= 4) else { return Ok(Value::Null) };
+    let r = rect(&numbers(o, a, 0, 4, 0)?);
+    if r.is_empty() || ![r.x, r.y, r.w, r.h].iter().all(|v| v.is_finite()) {
         return Err(Error::new("getImageData(): Invalid arguments"));
     }
     let p = state(o).pixels(&canvas)?;
@@ -1137,8 +1137,15 @@ pub(super) fn create(o: &Obj, a: &[Value]) -> R {
         } else {
             return Ok(Value::Null);
         }
+    } else if a.len() < 2 {
+        return Ok(Value::Undefined);
     } else {
-        (num(a, 0) as u32, num(a, 1) as u32)
+        let a = numbers(o, a, 0, 2, 0)?;
+        let (w, h) = (num(&a, 0) as u32, num(&a, 1) as u32);
+        if w == 0 || h == 0 {
+            return Err(Error::new("createImageData(): invalid arguments"));
+        }
+        (w, h)
     };
     size(w, h)?;
     Ok(data(o, w, h, &vec![0; w as usize * h as usize * 4]))
@@ -1148,6 +1155,10 @@ pub(super) fn put(o: &Obj, a: &[Value]) -> R {
         return Ok(Value::Undefined);
     }
     let Some(p) = a.first().and_then(|v| image_data(o, v)) else { return Err(Error::new("expected ImageData")) };
+    let a = &numbers(o, a, 1, 6, 1)?;
+    if a[1..7].iter().any(|v| !v.number().is_finite()) {
+        return Err(Error::new("putImageData() : Invalid arguments"));
+    }
     let dirty = rect(&a[3..]);
     let normalized = Rect::new(dirty.x.min(dirty.right()), dirty.y.min(dirty.bottom()), dirty.w.abs(), dirty.h.abs());
     let crop = normalized.intersect(Rect::new(0., 0., p.width.into(), p.height.into()));

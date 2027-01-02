@@ -246,6 +246,7 @@ pub struct Class {
     pub tells: bool,
     /// Only code has to do with such an object: no document names its properties, and neither a write to one that nobody
     /// listens to nor a method of it runs other code or changes what else code can read.
+    /// Code that the conversion of an argument runs may do both, as it ends what the VM keeps.
     pub alone: bool,
     /// Handler-only attachments have no work at completion or destruction.
     /// Their event source looks them up with attached_if before dispatch.
