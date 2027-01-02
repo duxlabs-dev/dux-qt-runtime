@@ -698,6 +698,11 @@ fn h_align(o: &Obj) -> HAlign {
     text::h_align_of(o.num(field::EFFECTIVE_H_ALIGN))
 }
 
+/// The page there is, for the next one to go on from.
+pub fn take_page(o: &Obj) -> Option<Page> {
+    state(o).page.take().map(Rc::unwrap_or_clone)
+}
+
 fn lay_out(o: &Obj, view: &View) -> Option<Rc<Page>> {
     if !o.is_complete() {
         return None;
@@ -732,7 +737,7 @@ fn lay_out(o: &Obj, view: &View) -> Option<Rc<Page>> {
     let editor = s.editor.borrow();
     let composed = view.caret(editor.text()) - view.caret;
     let composed = composed..composed + view.preedit.len();
-    let before = s.page.take().map(|p| Rc::try_unwrap(p).unwrap_or_else(|p| p.for_next()));
+    let before = take_page(o);
     let text = view.laid_out(editor.text());
     let plain = view.echo == Echo::Plain;
     let kept = editor.take_kept();

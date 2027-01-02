@@ -336,9 +336,7 @@ impl Editor {
     /// Another version of the formatted text, which differs from this one in a range only. The caret goes to `cursor`, or
     /// stays at its letter.
     pub fn rewrite(&mut self, doc: Document, range: Range<usize>, cursor: Option<usize>, kind: How) {
-        let text = doc.flat();
-        let end = text.len() - (self.text.len() - range.end);
-        let with = &text[range.start..end];
+        let with = &*doc.part(range.start..doc.len() - (self.text.len() - range.end));
         let ends = cursor.map_or_else(|| self.after(&range, with.len()), |c| (c, c));
         self.change(range, with, kind, Some(Rc::new(doc)));
         (self.cursor, self.anchor) = ends;

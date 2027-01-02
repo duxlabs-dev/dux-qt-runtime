@@ -6,12 +6,12 @@ use std::path::Path;
 use std::rc::Rc;
 
 use dux_engine::{Font, Obj, Value, link::resolve_url, valuetype::pixels_per_point};
-use dux_scene::{Clipboard, Color, HAlign, LineHeight, Point, TextEngine, TextRequest};
+use dux_scene::{Clipboard, Color, HAlign, Point, TextEngine, TextRequest};
 
 use crate::edit::{self, Editor, How};
 use crate::field::{self, field as f, publish, read, state};
 use crate::field_view::{Page, View};
-use crate::pictures::{self, Pictures};
+use crate::pictures::{Pictures, Roomy};
 use crate::rich::{self, AFTER_TABLE, Block, CELL, Document, Look, SizeBy};
 use crate::text_edit::{TEXT_EDIT, text_edit as e};
 use crate::{fonts, image, styled};
@@ -37,6 +37,8 @@ pub struct State {
     /// The one `text` was last written from.
     told: RefCell<Option<Rc<Document>>>,
     pictures: Pictures,
+    /// The document with room for its pictures, what their addresses were resolved against and the engine's epoch.
+    roomy: RefCell<Option<(Roomy, String, u64)>>,
     hovered: RefCell<Rc<str>>,
     /// The link the mouse button went down on.
     pressed: RefCell<Option<Rc<str>>>,
@@ -64,6 +66,7 @@ fn load(o: &Obj, format: Format, text: &str) {
     let my = my(o);
     my.format.set(format);
     my.pictures.renew();
+    my.roomy.take();
     let s = state(o);
     if format == Format::Plain {
         s.editor.borrow_mut().set_text(edit::unix(text).into_owned());
@@ -229,9 +232,9 @@ fn insert(o: &Obj, range: Range<usize>, new: Document, kind: How, aside: bool) {
     let mut e = state(o).editor.borrow_mut();
     let mut doc = e.doc().map_or_else(|| Document::plain(e.text(), &new.base), |d| (**d).clone());
     let gone = doc.remove(range);
-    let before = doc.flat().len();
+    let before = doc.len();
     doc.insert(gone.start, new);
-    let caret = (!aside).then(|| gone.start + doc.flat().len() - before);
+    let caret = (!aside).then(|| gone.start + doc.len() - before);
     e.rewrite(doc, gone, caret, kind);
 }
 
@@ -303,30 +306,22 @@ pub fn page(o: &Obj, t: &dyn TextEngine, view: &View, base: &TextRequest, room: 
         composed.write(view.cursor, &view.preedit, &look);
         doc = Rc::new(composed);
     }
-    let mut pixels = Vec::new();
-    if doc.blocks.iter().any(|b| !b.images.is_empty()) {
-        let mut roomy = (*doc).clone();
-        let from = image::resolve(o, &o.string(e::BASE_URL));
-        let arrived = |o: &Obj| publish(o, false);
-        pixels = pictures::place(&mut roomy, t, |n, source, size| {
-            my(o).pictures.get(o, n, &resolve_url(&from, source), size, arrived)
-        });
-        doc = Rc::new(roomy);
+    let before = field::take_page(o);
+    if !doc.blocks.has_images() {
+        return Some(Page::of_document(&doc, t, base, room, before, &[]));
     }
-    let page = rich::place(
-        &doc,
-        t,
-        &rich::Setting {
-            line_height: LineHeight::Proportional(1.0),
-            font: &base.font,
-            width: Some(room).filter(|r| r.is_finite()),
-            wrap: base.wrap,
-            align: base.align,
-            tab_stop: base.tab_stop,
-        },
-    );
-    let pictures = pictures::placed(&page.pictures, &pixels);
-    Some(Page::of_blocks(page, &doc, pictures))
+    let my = my(o);
+    let (from, epoch) = (image::resolve(o, &o.string(e::BASE_URL)), t.epoch());
+    let arrived = |o: &Obj| {
+        self::my(o).roomy.take();
+        publish(o, false);
+    };
+    let last = my.roomy.take().filter(|r| r.1 == from && r.2 == epoch).map(|r| r.0);
+    let roomy =
+        Roomy::new(doc, t, last, |n, source, size| my.pictures.get(o, n, &resolve_url(&from, source), size, arrived));
+    let page = Page::of_document(&roomy.doc, t, base, room, before, &roomy.ink);
+    my.roomy.replace(Some((roomy, from, epoch)));
+    Some(page)
 }
 
 pub fn link_at(o: &Obj, p: Point) -> Option<Rc<str>> {

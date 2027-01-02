@@ -568,7 +568,8 @@ fn read(o: &Obj, t: &dyn TextEngine, key: (FontSpec, Color)) -> Read {
     } else {
         rich::markdown(&given, &key.0, key.1, marked(o).gap.get().unwrap_or_default())
     };
-    let pictures = pictures::place(&mut doc, t, |n, source, size| picture(o, n, source, size));
+    let all = 0..doc.blocks.len();
+    let pictures = pictures::place(&mut doc, t, all, |n, source, size| picture(o, n, source, size));
     Read { key, doc: Rc::new(doc), pictures }
 }
 

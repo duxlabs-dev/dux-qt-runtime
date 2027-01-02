@@ -84,53 +84,88 @@ impl Block {
 
 impl Document {
     pub fn plain(text: &str, base: &FontSpec) -> Self {
-        let blocks = text.split('\n').map(|l| Rc::new(Block { text: l.into(), ..Block::default() })).collect();
+        let blocks = text.split('\n').map(|l| Block { text: l.into(), ..Block::default() }).collect();
         Self { blocks, base: base.clone(), ..Self::default() }
     }
 
-    /// What is before each block, but for the first.
-    fn breaks(&self) -> Vec<char> {
+    /// What is before each block, but for the first. `None` if those are all line feeds.
+    pub fn breaks(&self) -> Option<Vec<char>> {
+        if self.tables.is_empty() {
+            return None;
+        }
         let mut all = vec!['\n'; self.blocks.len() + 1];
         for t in &self.tables {
             all[t.blocks.end] = AFTER_TABLE;
             t.cells.iter().for_each(|c| all[c.blocks.start] = CELL);
         }
-        all
+        Some(all)
     }
 
     /// The text of all blocks.
     pub fn flat(&self) -> String {
-        let mut out = String::with_capacity(self.blocks.iter().map(|b| b.text.len() + 1).sum());
-        for (i, (b, c)) in self.blocks.iter().zip(self.breaks()).enumerate() {
+        let mut out = String::with_capacity(self.blocks.bytes() + self.blocks.len());
+        let breaks = self.breaks();
+        for (i, b) in self.blocks.iter().enumerate() {
             if i > 0 {
-                out.push(c);
+                out.push(breaks.as_ref().map_or('\n', |b| b[i]));
             }
             out += &b.text;
         }
         out
     }
 
+    /// How long it is.
+    pub(crate) fn len(&self) -> usize {
+        let n = self.blocks.len();
+        let breaks = self.breaks().map(|b| b[1..n].iter().map(|c| c.len_utf8()).sum());
+        self.blocks.bytes() + breaks.unwrap_or(n - 1)
+    }
+
+    /// A part of it.
+    pub fn part(&self, r: Range<usize>) -> String {
+        if !self.tables.is_empty() {
+            return self.flat()[r].into();
+        }
+        let (first, start) = self.blocks.at_byte(r.start);
+        let mut out = String::new();
+        for (i, b) in self.blocks.range(first..self.blocks.len()).enumerate() {
+            if i > 0 {
+                out.push('\n');
+            }
+            out += &b.text;
+            if start + out.len() >= r.end {
+                break;
+            }
+        }
+        out[r.start - start..r.end - start].into()
+    }
+
     /// Where each block starts.
-    pub fn starts(&self) -> Vec<usize> {
-        let mut at = 0;
-        let mut next = |(i, (b, c)): (usize, (&Rc<Block>, char))| {
-            let start = at + if i > 0 { c.len_utf8() } else { 0 };
-            at = start + b.text.len();
-            start
+    fn starts(&self) -> Vec<usize> {
+        let (breaks, mut at) = (self.breaks(), 0);
+        let next = |(i, b): (usize, &Rc<Block>)| {
+            let gap = if i > 0 { breaks.as_ref().map_or(1, |b| b[i].len_utf8()) } else { 0 };
+            at += gap + b.text.len();
+            at - b.text.len()
         };
-        self.blocks.iter().zip(self.breaks()).enumerate().map(&mut next).collect()
+        self.blocks.iter().enumerate().map(next).collect()
     }
 
     pub fn locate(&self, at: usize) -> Place {
-        let starts = self.starts();
-        let b = starts.partition_point(|s| *s <= at).max(1) - 1;
-        (b, (at - starts[b]).min(self.blocks[b].text.len()))
+        let (b, start) = if self.tables.is_empty() {
+            self.blocks.at_byte(at)
+        } else {
+            let starts = self.starts();
+            let b = starts.partition_point(|s| *s <= at).max(1) - 1;
+            (b, starts[b])
+        };
+        (b, (at - start).min(self.blocks[b].text.len()))
     }
 
     /// The cells a block is in, from the outside in, each with its table.
     fn cells_around(&self, block: usize) -> Vec<(usize, usize)> {
         let within =
-            |(t, table): (usize, &Table)| Some((t, table.cells.iter().position(|c| c.blocks.contains(&block))?));
+            |(t, table): (usize, &Rc<Table>)| Some((t, table.cells.iter().position(|c| c.blocks.contains(&block))?));
         self.tables.iter().enumerate().filter_map(within).collect()
     }
 
@@ -208,12 +243,12 @@ impl Document {
         // The first block of a table's only cell is no reason to drop the table: one that goes has a block before it.
         self.tables.retain(|t| t.blocks.start <= r.start || t.blocks.end > r.end);
         let shifted = |at: usize| if at > r.start { at - r.len() + n } else { at };
-        for t in &mut self.tables {
-            t.shift(shifted);
+        for t in self.tables.iter_mut().filter(|t| n != r.len() && t.blocks.end > r.start) {
+            Rc::make_mut(t).shift(shifted);
         }
         self.tables.extend(tables.into_iter().map(|mut t| {
             t.shift(|at| at + r.start);
-            t
+            Rc::new(t)
         }));
         self.tables.sort_by_key(|t| (t.blocks.start, Reverse(t.blocks.end)));
     }
@@ -223,18 +258,24 @@ impl Document {
         if r.is_empty() {
             return r;
         }
-        let starts = self.starts();
         match self.reach(&r) {
             Reach::Flow(from, to) => {
+                let gone = if self.tables.is_empty() {
+                    r
+                } else {
+                    let starts = self.starts();
+                    starts[from.0] + from.1..starts[to.0] + to.1
+                };
                 let (first, last) = (&self.blocks[from.0], &self.blocks[to.0]);
                 let format = if from.1 == 0 { last } else { first };
                 let mut b = first.cut(0..from.1);
                 b.join(last.cut(to.1..last.text.len()));
                 let b = b.dressed(format);
                 self.put(from.0..to.0 + 1, vec![b], Vec::new());
-                starts[from.0] + from.1..starts[to.0] + to.1
+                gone
             }
             Reach::Cells(t, cells) => {
+                let starts = self.starts();
                 let mut gone = r;
                 for c in cells.into_iter().rev() {
                     let blocks = self.tables[t].cells[c].blocks.clone();
@@ -297,17 +338,16 @@ impl Document {
     pub fn insert(&mut self, at: usize, mut new: Self) {
         let (index, offset) = self.locate(at);
         let old = self.blocks[index].clone();
-        for b in &mut new.blocks {
-            if let Some(i) = &mut Rc::make_mut(b).item {
-                i.list += self.lists.len();
-            }
+        let mut blocks: Vec<Block> = new.blocks.into_blocks();
+        for i in blocks.iter_mut().filter_map(|b| b.item.as_mut()) {
+            i.list += self.lists.len();
         }
         self.lists.append(&mut new.lists);
-        let mut blocks: Vec<Block> = new.blocks.into_iter().map(Rc::unwrap_or_clone).collect();
+        let mut tables: Vec<Table> = new.tables.into_iter().map(Rc::unwrap_or_clone).collect();
         let before = old.cut(0..offset);
         if blocks[0].rule && offset > 0 {
             blocks.insert(0, Block::default());
-            new.tables.iter_mut().for_each(|t| t.shift(|at| at + 1));
+            tables.iter_mut().for_each(|t| t.shift(|at| at + 1));
         }
         if blocks.last().is_some_and(|b| b.rule) {
             blocks.push(old.empty());
@@ -319,12 +359,12 @@ impl Document {
         joined.join(first);
         blocks[0] = joined;
         let rest = old.cut(offset..old.text.len());
-        if last > 0 && new.tables.iter().any(|t| t.blocks.end == last) && blocks[last].text.is_empty() {
+        if last > 0 && tables.iter().any(|t| t.blocks.end == last) && blocks[last].text.is_empty() {
             blocks[last] = rest.dressed(&old);
         } else if !rest.text.is_empty() {
             blocks[last].join(rest);
         }
-        self.put(index..index + 1, blocks, new.tables);
+        self.put(index..index + 1, blocks, tables);
     }
 
     /// Changes how the text of a range looks.
@@ -369,12 +409,11 @@ impl Document {
 
     fn each_in(&mut self, r: Range<usize>, change: impl Fn(&mut Block, Range<usize>)) {
         let (from, to) = (self.locate(r.start), self.locate(r.end));
-        for (i, b) in self.blocks.iter_mut().enumerate().take(to.0 + 1).skip(from.0) {
-            let b = Rc::make_mut(b);
+        self.blocks.change(from.0..to.0 + 1, |i, b| {
             let start = if i == from.0 { from.1 } else { 0 };
             let end = if i == to.0 { to.1 } else { b.text.len() };
             change(b, start..end);
-        }
+        });
     }
 
     /// Takes a list's item out of the list, or a block back by a level: whether there was one.
@@ -383,10 +422,11 @@ impl Document {
         if at > 0 || self.blocks[index].item.is_none() && self.blocks[index].depth == 0 {
             return false;
         }
-        let b = Rc::make_mut(&mut self.blocks[index]);
-        if b.item.take().is_none() {
-            b.depth -= 1;
-        }
+        self.blocks.change(index..index + 1, |_, b| {
+            if b.item.take().is_none() {
+                b.depth -= 1;
+            }
+        });
         true
     }
 
@@ -394,8 +434,8 @@ impl Document {
     pub fn text_of_cells(&self, r: &Range<usize>) -> Option<String> {
         let Reach::Cells(t, cells) = self.reach(r) else { return None };
         let text = |c: usize| {
-            let blocks = &self.blocks[self.tables[t].cells[c].blocks.clone()];
-            blocks.iter().map(|b| &*b.text).collect::<Vec<_>>().join("\n")
+            let blocks = self.blocks.range(self.tables[t].cells[c].blocks.clone());
+            blocks.map(|b| &*b.text).collect::<Vec<_>>().join("\n")
         };
         Some(cells.into_iter().map(text).collect())
     }
@@ -424,7 +464,7 @@ impl Document {
                 }
                 let more = out.len() - blocks.len();
                 let inside = |t: &&Table| t.blocks.start >= blocks.start && t.blocks.end <= blocks.end;
-                let tables = self.tables.iter().filter(inside).cloned();
+                let tables = self.tables.iter().map(|t| &**t).filter(inside).cloned();
                 let moved = tables.map(|mut t| {
                     t.shift(|at| at - blocks.start + more);
                     t
@@ -433,8 +473,8 @@ impl Document {
             }
             Reach::Cells(index, cells) => self.cut_table(index, &cells),
         };
-        let blocks = blocks.into_iter().map(Rc::new).collect();
-        Self { blocks, tables, lists: self.lists.clone(), base: self.base.clone() }
+        let tables = tables.into_iter().map(Rc::new).collect();
+        Self { blocks: blocks.into_iter().collect(), tables, lists: self.lists.clone(), base: self.base.clone() }
     }
 
     /// Some cells as a table of their own.
@@ -443,7 +483,7 @@ impl Document {
         let chosen = || cells.iter().map(|i| &old.cells[*i]);
         let row = chosen().map(|c| c.row).min().unwrap_or(0);
         let column = chosen().map(|c| c.column).min().unwrap_or(0);
-        let mut table = Table { cells: Vec::new(), ..old.clone() };
+        let mut table = Table { cells: Vec::new(), ..(**old).clone() };
         table.rows = chosen().map(|c| c.row + c.rows).max().unwrap_or(row) - row;
         let end = chosen().map(|c| c.column + c.columns).max().unwrap_or(column);
         table.columns = old.columns[column..end].to_vec();
@@ -451,10 +491,10 @@ impl Document {
         let mut inner = Vec::new();
         for c in chosen() {
             let start = blocks.len();
-            blocks.extend(self.blocks[c.blocks.clone()].iter().map(|b| (**b).clone()));
+            blocks.extend(self.blocks.range(c.blocks.clone()).map(|b| (**b).clone()));
             for t in &self.tables[index + 1..] {
                 if t.blocks.start >= c.blocks.start && t.blocks.end <= c.blocks.end {
-                    let mut t = t.clone();
+                    let mut t = (**t).clone();
                     t.shift(|at| at - c.blocks.start + start);
                     inner.push(t);
                 }
@@ -475,15 +515,12 @@ impl Document {
     /// Gives all text without a font of its own another one.
     pub fn rebase(&mut self, base: &FontSpec) {
         let old = std::mem::replace(&mut self.base, base.clone());
-        for b in &mut self.blocks {
-            if b.blank.is_none() && b.spans.is_empty() {
-                continue;
-            }
-            let b = Rc::make_mut(b);
+        let has_looks = |b: &Block| b.blank.is_some() || !b.spans.is_empty();
+        self.blocks.change_some(0..self.blocks.len(), has_looks, |_, b| {
             for look in b.spans.iter_mut().map(|s| &mut s.look).chain(&mut b.blank) {
                 look.rebase(&old, base);
             }
-        }
+        });
     }
 }
 
@@ -523,7 +560,7 @@ impl Look {
 }
 
 impl Table {
-    fn shift(&mut self, to: impl Fn(usize) -> usize) {
+    pub(super) fn shift(&mut self, to: impl Fn(usize) -> usize) {
         self.blocks = to(self.blocks.start)..to(self.blocks.end);
         for c in &mut self.cells {
             c.blocks = to(c.blocks.start)..to(c.blocks.end);

@@ -2,6 +2,8 @@
 //!
 //! Style sheets are passed over; the `style` of an element is not.
 
+mod again;
+mod blocks;
 mod edit;
 mod grid;
 mod html;
@@ -16,6 +18,8 @@ use std::rc::Rc;
 
 use dux_scene::{Color, FontSpec, HAlign, LineHeight, Size};
 
+pub use again::{Done, place_again};
+pub use blocks::Blocks;
 pub use edit::{AFTER_TABLE, CELL, is_break};
 pub use html::html;
 pub use markdown::markdown;
@@ -29,9 +33,9 @@ use crate::styled::{SIZES, number, unescaped};
 pub struct Document {
     /// Those in tables too, cell by cell. An empty one is before a table that starts the text or a cell, and after
     /// each table.
-    pub blocks: Vec<Rc<Block>>,
+    pub blocks: Blocks,
     /// Outer ones before those in them.
-    pub tables: Vec<Table>,
+    pub tables: Vec<Rc<Table>>,
     pub lists: Vec<List>,
     /// The font of what has none of its own.
     pub base: FontSpec,
@@ -506,8 +510,8 @@ impl Builder {
             self.blocks.push(Block::default());
         }
         self.tables.retain(|t| !t.cells.is_empty());
-        let blocks = self.blocks.into_iter().map(Rc::new).collect();
-        Document { blocks, tables: self.tables, lists: self.all_lists, base: self.base }
+        let tables = self.tables.into_iter().map(Rc::new).collect();
+        Document { blocks: self.blocks.into_iter().collect(), tables, lists: self.all_lists, base: self.base }
     }
 
     fn depth(&self) -> usize {
@@ -552,18 +556,20 @@ impl Document {
     /// What stands before each block that starts an item.
     pub fn marks(&self) -> Vec<Option<Mark>> {
         let mut counts = vec![0; self.lists.len()];
-        let one = |b: &Rc<Block>| {
-            let item = b.item?;
-            let list = self.lists.get(item.list)?;
-            counts[item.list] += 1;
-            let n = list.start + counts[item.list] - 1;
-            Some(match (item.task, &list.style) {
-                (Some(done), _) => Mark::Text(if done { "☒" } else { "☐" }.into()),
-                (None, ListStyle::Mark(m)) => m.clone(),
-                (None, ListStyle::Numbers(style, end)) => Mark::Text(format!("{}{end}", number(n, *style))),
-            })
-        };
-        self.blocks.iter().map(one).collect()
+        self.blocks.iter().map(|b| self.mark(b, &mut counts)).collect()
+    }
+
+    /// The same of one, after so many items of each list.
+    fn mark(&self, b: &Block, counts: &mut [usize]) -> Option<Mark> {
+        let item = b.item?;
+        let list = self.lists.get(item.list)?;
+        counts[item.list] += 1;
+        let n = list.start + counts[item.list] - 1;
+        Some(match (item.task, &list.style) {
+            (Some(done), _) => Mark::Text(if done { "☒" } else { "☐" }.into()),
+            (None, ListStyle::Mark(m)) => m.clone(),
+            (None, ListStyle::Numbers(style, end)) => Mark::Text(format!("{}{end}", number(n, *style))),
+        })
     }
 }
 
