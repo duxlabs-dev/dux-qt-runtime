@@ -316,6 +316,8 @@ Changes in this copy are listed here.
 - `src/vm/hot.rs` is a short loop in front of `run_frames` that keeps the frame's part of the stack as a slice. It
   takes the instructions whose operands are what they mostly are and leaves everything else, unchanged, to
   `run_frames`. The step budget and the fuel count the same in both. A new instruction needs nothing there.
+- The short loop calls plain closures and returns from them itself (`call_plain`, `return_plain`). The stack may then be
+  longer than the operands; what lies beyond them is readable and means nothing.
 - A callback of `map`, `filter`, `sort`, `reduce` and their like that returns is called again in the same frame.
 - `Vm::fast_native` answers `Math`, string searches, `Date.prototype.getTime` and a few more without a native call. The
   functions are tagged (`FastMath`), so a program that replaces one gets its own.

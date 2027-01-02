@@ -5,10 +5,14 @@
 //! is small enough. It has no semantics of its own: an instruction or an operand it doesn't know, a limit about to be
 //! reached and anything that may throw or stop the run it leaves, untouched, to `run_frames`.
 
+use std::hint::cold_path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-use super::{FrameKind, Handler, Heap, NATIVE_FUEL, Vm, arith_num, compare, fast_index, to_i32};
+use super::{
+    FrameKind, Handler, Heap, MAX_DEPTH, NATIVE_FUEL, NO_YIELD, Vm, arith_num, compare, fast_index,
+    spare_frame, to_i32,
+};
 use crate::builtins::array::{call_arguments, next_call};
 use crate::bytecode::{self as bc, Arith, FuncProto, Op};
 use crate::native::NativeOp;
@@ -35,7 +39,12 @@ pub(super) enum Stop {
 
 /// The functions that ran lately in a run, and which goes next to make room.
 #[derive(Default)]
-pub(super) struct Protos([Option<Arc<FuncProto>>; 8], usize);
+pub(super) struct Protos {
+    kept: [Option<Arc<FuncProto>>; 8],
+    next: usize,
+    /// Where the last one was: a caller is where the function it called came from.
+    last: usize,
+}
 
 impl Protos {
     /// Makes `func` the function of the frame that goes on.
@@ -45,12 +54,17 @@ impl Protos {
         if is(func) {
             return;
         }
-        if let Some(known) = self.0.iter_mut().find(|f| is(f)) {
-            std::mem::swap(func, known);
-            return;
+        if !is(&self.kept[self.last]) {
+            let Some(at) = self.kept.iter().position(is) else {
+                let old = func.replace(to.clone());
+                self.kept[self.next] = old;
+                self.last = self.next;
+                self.next = (self.next + 1) % self.kept.len();
+                return;
+            };
+            self.last = at;
         }
-        self.0[self.1] = func.replace(to.clone());
-        self.1 = (self.1 + 1) % self.0.len();
+        std::mem::swap(func, &mut self.kept[self.last]);
     }
 }
 
@@ -182,6 +196,7 @@ impl Vm {
                 {
                     return Some(Slot::index(items.len()));
                 }
+                cold_path();
                 self.read_other(ic, id, key)
             }
             None if o.is_str() && key == self.names.length => {
@@ -237,6 +252,7 @@ impl Vm {
         {
             return Some(p.slot());
         }
+        cold_path();
         self.method_other(ic, o, key)
     }
 
@@ -569,6 +585,110 @@ impl Vm {
         true
     }
 
+    /// The place of the innermost frame, and how many locals and operands it has on a stack that ends with them; `None`
+    /// if it runs no bytecode. Makes room on the stack.
+    #[inline(always)]
+    fn innermost(&mut self) -> Option<(usize, usize)> {
+        let fi = self.frames.len() - 1;
+        let f = &self.frames[fi];
+        if matches!(f.kind, FrameKind::Native(..)) {
+            return None;
+        }
+        let sp = self.stack.len() - f.base;
+        make_room(&mut self.stack);
+        Some((fi, sp))
+    }
+
+    /// Calls the closure `id`, which is at `fpos` with its receiver and `argc` arguments above it, if it runs as it is
+    /// called: pushes its frame as `push_closure_frame` does, on a stack that may be longer than the operands. Gives
+    /// how many locals it has. The calling frame `fi` is to go on at `pc`.
+    #[inline(never)]
+    fn call_plain(
+        &mut self,
+        id: Id,
+        fi: usize,
+        pc: usize,
+        fpos: usize,
+        argc: usize,
+    ) -> Option<usize> {
+        // What is refused is marked as rare: the compiler takes the rest for rare otherwise, after so many questions.
+        let Kind::Closure(c) = &self.heap[id as usize].kind else {
+            cold_path();
+            return None;
+        };
+        let (proto, params) = (&*c.proto, c.proto.nparams as usize);
+        if proto.class != 0
+            || proto.is_async
+            || proto.needs_extra && argc > params
+            || self.budget.get() <= 1
+            || self.frames.len() >= MAX_DEPTH
+        {
+            cold_path();
+            return None;
+        }
+        let mut frame = match self.spare_frames.pop_if(|f| Arc::ptr_eq(&f.func, &c.proto)) {
+            Some(frame) => frame,
+            None => {
+                cold_path();
+                let mut frame = spare_frame(&mut self.spare_frames, &c.proto)?;
+                if !Arc::ptr_eq(&frame.func, &c.proto) {
+                    frame.func = c.proto.clone();
+                }
+                frame
+            }
+        };
+        self.frames[fi].pc = pc;
+        *self.budget.get_mut() -= 1;
+        let (base, locals) = (fpos + 2, proto.nlocals as usize);
+        if self.stack.len() < base + locals + ROOM {
+            cold_path();
+            self.stack.resize(base + locals + ROOM, Slot::UNDEF);
+        }
+        if proto.is_arrow {
+            self.stack[fpos + 1] = c.this;
+        }
+        // Few, mostly: no call for them.
+        for local in &mut self.stack[base + argc.min(params)..base + locals] {
+            *local = Slot::UNDEF;
+        }
+        if !Arc::ptr_eq(&frame.upvals, &c.upvals)
+            && !(frame.upvals.is_empty() && c.upvals.is_empty())
+        {
+            frame.upvals = c.upvals.clone();
+        }
+        frame.pc = 0;
+        frame.base = base;
+        frame.hbase = self.handlers.len() as u32;
+        frame.argc = argc as u32;
+        frame.kind = FrameKind::Normal;
+        frame.is_base = false;
+        frame.yield_pc = NO_YIELD;
+        self.frames.push(frame);
+        Some(locals)
+    }
+
+    /// Returns `v` from the frame `fi`, which bytecode called, to the one below. Gives how many locals and operands
+    /// that has then.
+    #[inline(never)]
+    fn return_plain(&mut self, fi: usize, v: Slot) -> usize {
+        let (caller, f) = (&self.frames[fi - 1], &self.frames[fi]);
+        let (at, handlers) = (f.base - 2, f.hbase as usize);
+        let sp = at + 1 - caller.base;
+        self.stack[at] = v;
+        if self.stack.len() <= at + ROOM {
+            cold_path();
+            self.stack.resize(at + 1 + ROOM, Slot::UNDEF);
+        }
+        if self.handlers.len() > handlers {
+            cold_path();
+            self.handlers.truncate(handlers);
+        }
+        if let Some(f) = self.frames.pop() {
+            self.retire_frame(f);
+        }
+        sp
+    }
+
     /// Runs the innermost frame, and those it calls, as far as this loop goes. An error is one the instruction before
     /// the frame's `pc` threw.
     #[inline(never)]
@@ -577,12 +697,12 @@ impl Vm {
         func: &mut Option<Arc<FuncProto>>,
         others: &mut Protos,
     ) -> Result<Stop, Value> {
+        // The innermost frame, and where its operands end.
+        let Some((mut fi, mut sp)) = self.innermost() else {
+            return Ok(Stop::Other);
+        };
         'frame: loop {
-            let fi = self.frames.len() - 1;
             let f = &self.frames[fi];
-            if matches!(f.kind, FrameKind::Native(..)) {
-                return Ok(Stop::Other);
-            }
             others.switch(func, &f.func);
             let Some(func) = func.as_deref() else {
                 return Ok(Stop::Other);
@@ -594,9 +714,8 @@ impl Vm {
                 return Ok(Stop::Other);
             };
             let mut ahead = ahead.iter();
-            // The frame's locals and operands and some room, all of it readable: `sp` says where the operands end.
-            let mut sp = self.stack.len() - base;
-            make_room(&mut self.stack);
+            // The frame's locals and operands and some room, all of it readable. There is more after a call or a return
+            // here, with what is left of other frames.
             let mut st = &mut self.stack[base..];
             // Whether dates still convert as they came; looked up again after anything that could change it.
             let mut plain = false;
@@ -613,17 +732,42 @@ impl Vm {
                     ahead = code[$t as usize..].iter()
                 };
             }
+            // Whether that is further on. A look at where the two are needs no count of instructions.
+            macro_rules! is_ahead {
+                ($t:expr) => {
+                    code[$t as usize..].as_ptr() >= ahead.as_slice().as_ptr()
+                };
+            }
+            // Goes on with the frame that something else left innermost, and the stack as long as its operands are.
+            macro_rules! next_frame {
+                () => {{
+                    let Some(next) = self.innermost() else {
+                        return Ok(Stop::Other);
+                    };
+                    (fi, sp) = next;
+                    continue 'frame;
+                }};
+            }
             // Runs what needs the VM whole, and takes the frame's part of the stack up again.
-            macro_rules! vm {
+            macro_rules! near {
                 ($e:expr) => {{
                     let r = $e;
                     st = &mut self.stack[base..];
                     r
                 }};
             }
+            // The same for what calls something. The compiler is told that it is rare, so that it keeps the place in
+            // the code and in the stack in registers and saves them here, not around every instruction.
+            macro_rules! vm {
+                ($e:expr) => {{
+                    cold_path();
+                    near!($e)
+                }};
+            }
             // The same for what looks at how long the stack is.
             macro_rules! synced {
                 ($e:expr) => {{
+                    cold_path();
                     self.stack.truncate(base + sp);
                     let r = $e;
                     sp = self.stack.len() - base;
@@ -764,7 +908,7 @@ impl Vm {
                     if let Some(&Op::GetMethod(a, slot)) = ahead.as_slice().first()
                         && sp + 1 < st.len()
                         && let Some(f) =
-                            vm!(self.method_known(&func.ic_slots()[slot as usize], $v, a))
+                            near!(self.method_known(&func.ic_slots()[slot as usize], $v, a))
                     {
                         (st[sp], st[sp + 1]) = (f, $v);
                         sp += 2;
@@ -799,11 +943,12 @@ impl Vm {
             }
 
             loop {
-                let Some(&op) = ahead.next() else {
+                // Not copied out: each arm loads what it needs.
+                let Some(op) = ahead.next() else {
                     return Ok(Stop::Other);
                 };
                 // An arm that is done goes on with the next instruction. One that isn't has changed nothing.
-                match op {
+                match *op {
                     // With it every instruction has its place in the table, and none is checked against its end.
                     Op::Nop => continue,
                     Op::Pop => {
@@ -932,7 +1077,7 @@ impl Vm {
 
                     Op::GetProp(a, slot) => {
                         let o = st[sp - 1];
-                        if let Some(v) = vm!(self.read_known(func, slot as usize, o, a)) {
+                        if let Some(v) = near!(self.read_known(func, slot as usize, o, a)) {
                             st[sp - 1] = v;
                             continue;
                         }
@@ -960,7 +1105,7 @@ impl Vm {
                     }
                     Op::GetPropLocal(packed, a) => {
                         let o = local!(packed & 0xffff);
-                        if let Some(v) = vm!(self.read_known(func, (packed >> 16) as usize, o, a)) {
+                        if let Some(v) = near!(self.read_known(func, (packed >> 16) as usize, o, a)) {
                             put!(v);
                         }
                         if is_host(&self.heap, o)
@@ -1082,7 +1227,7 @@ impl Vm {
                         let o = st[sp - 1];
                         if sp < st.len()
                             && let Some(f) =
-                                vm!(self.method_known(&func.ic_slots()[slot as usize], o, a))
+                                near!(self.method_known(&func.ic_slots()[slot as usize], o, a))
                         {
                             st[sp - 1] = f;
                             st[sp] = o;
@@ -1429,7 +1574,7 @@ impl Vm {
                     }
 
                     Op::Jump(t) => {
-                        if t as usize >= pc!() || back!() {
+                        if is_ahead!(t) || back!() {
                             jump!(t);
                             continue;
                         }
@@ -1444,7 +1589,7 @@ impl Vm {
                     Op::JumpIfTrue(t) => {
                         let v = st[sp - 1];
                         if let Some(r) = text_truth(&self.atoms, v)
-                            && (!r || t as usize >= pc!() || back!())
+                            && (!r || is_ahead!(t) || back!())
                         {
                             sp -= 1;
                             branch!(!r, t);
@@ -1579,9 +1724,17 @@ impl Vm {
                         }
                     }
                     Op::Call(argc) => {
+                        cold_path();
                         let argc = argc as usize;
                         let at = sp - argc - 2;
-                        if self.budget.get() > NATIVE_FUEL
+                        if let Some(id) = st[at].obj()
+                            && let Kind::Closure(_) = self.heap[id as usize].kind
+                        {
+                            if let Some(locals) = self.call_plain(id, fi, pc!(), base + at, argc) {
+                                (fi, sp) = (fi + 1, locals);
+                                continue 'frame;
+                            }
+                        } else if self.budget.get() > NATIVE_FUEL
                             && let Some(id) = st[at].obj()
                             && let Kind::Native { fast, .. } = self.heap[id as usize].kind
                             && fast != FastMath::None
@@ -1616,6 +1769,7 @@ impl Vm {
                             sp = at + 1;
                             continue;
                         }
+                        cold_path();
                         self.frames[fi].pc = pc!();
                         plain = false;
                         self.stack.truncate(base + sp);
@@ -1623,7 +1777,7 @@ impl Vm {
                             if self.park {
                                 return Ok(Stop::Parked);
                             }
-                            continue 'frame;
+                            next_frame!();
                         }
                         sp = self.stack.len() - base;
                         make_room(&mut self.stack);
@@ -1631,11 +1785,12 @@ impl Vm {
                         continue;
                     }
                     Op::New(argc) => {
+                        cold_path();
                         self.frames[fi].pc = pc!();
                         plain = false;
                         self.stack.truncate(base + sp);
                         if self.construct_op(argc as usize)? {
-                            continue 'frame;
+                            next_frame!();
                         }
                         sp = self.stack.len() - base;
                         make_room(&mut self.stack);
@@ -1643,37 +1798,40 @@ impl Vm {
                         continue;
                     }
                     Op::Return => {
-                        let v = st[sp - 1];
-                        let f = &self.frames[fi];
-                        if matches!(f.kind, FrameKind::Normal)
-                            && !f.is_base
-                            && vm!(self.called_again(func, v))
-                        {
-                            jump!(0);
-                            sp = func.nlocals as usize;
-                            plain = false;
-                            continue;
-                        }
-                        let f = &self.frames[fi];
-                        if matches!(f.kind, FrameKind::Normal) && !f.is_base {
-                            let (v, handlers) = (st[sp - 1], f.hbase as usize);
+                        cold_path();
+                        let (v, f) = (st[sp - 1], &self.frames[fi]);
+                        if matches!(f.kind, FrameKind::Normal) && !f.is_base && fi > 0 {
+                            if !matches!(self.frames[fi - 1].kind, FrameKind::Native(..)) {
+                                sp = self.return_plain(fi, v);
+                                fi -= 1;
+                                continue 'frame;
+                            }
+                            cold_path();
+                            if vm!(self.called_again(func, v)) {
+                                jump!(0);
+                                sp = func.nlocals as usize;
+                                plain = false;
+                                continue;
+                            }
+                            let handlers = self.frames[fi].hbase as usize;
                             self.stack.truncate(base - 2);
                             self.stack.push(v);
                             self.handlers.truncate(handlers);
                             if let Some(f) = self.frames.pop() {
                                 self.retire_frame(f);
                             }
-                            continue 'frame;
+                            next_frame!();
                         }
                         if matches!(f.kind, FrameKind::Typed(..)) {
-                            let v = st[sp - 1];
+                            self.stack.truncate(base + sp - 1);
                             let v = self.end_typed(v)?;
                             self.stack.push(v);
-                            continue 'frame;
+                            next_frame!();
                         }
                     }
                     _ => {}
                 }
+                cold_path();
                 self.stack.truncate(base + sp);
                 self.frames[fi].pc = pc!() - 1;
                 return Ok(Stop::Other);
