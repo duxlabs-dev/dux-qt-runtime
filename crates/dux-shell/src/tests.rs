@@ -373,6 +373,10 @@ FileView {
         blockWrites = true
         path = "DIR/settings.json/none"; waitForJob(); took()
         setText('{"n": 9}'); all.push("failing", took())
+        blockWrites = false
+        path = "DIR/first"; setText('{"n": 1}')
+        all.push("same", setText('{"n": 1}')); waitForJob(); all.push(took())
+        blockWrites = true
         return all.join(" ").replace(/ +/g, " ")
     }
 }"#
@@ -380,7 +384,7 @@ FileView {
     assert_eq!(
         &*o.engine().invoke(&o, "run", &[]).unwrap().unwrap().text(),
         "data1 text5 saved5 again loaded6 later data6 text7 saved7 waiting data8 text8 saved8 failing data8 text9 \
-         failed3:9 "
+         failed3:9 same false data9 text1 saved1 "
     );
     o.set(o.ty().slot(dux_engine::Atom::new("path")).unwrap(), Value::str(in_qml(&dir.path().join("shapes"))));
     assert_eq!(

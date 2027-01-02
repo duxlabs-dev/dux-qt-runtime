@@ -920,7 +920,7 @@ impl Engine {
 
     /// Runs `f`, which gets a property for the running binding. The value may be made on the way, which is no news to
     /// the one who asked for it.
-    pub(crate) fn reading<T>(&self, obj: &Obj, slot: Slot, f: impl FnOnce() -> T) -> T {
+    pub fn reading<T>(&self, obj: &Obj, slot: Slot, f: impl FnOnce() -> T) -> T {
         let Some(b) = self.0.running.borrow().clone() else { return f() };
         self.0.reads.borrow_mut().push((b, obj.id(), slot));
         let r = f();

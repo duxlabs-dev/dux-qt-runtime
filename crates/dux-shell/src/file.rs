@@ -105,7 +105,10 @@ class! {
                 Ok(state(o).write(o, bytes, false).into())
             };
             "writeAdapter" => |o, _| {
-                let Some(a) = o.obj(file::ADAPTER) else { return Ok(false.into()) };
+                let Some(a) = o.obj(file::ADAPTER) else {
+                    o.warn("Cannot call writeAdapter without an adapter.");
+                    return Ok(false.into());
+                };
                 let bytes = json::to_text(&json::encode(o, a.into(), 0)).into_bytes();
                 Ok(state(o).write(o, bytes, true).into())
             };
@@ -116,9 +119,9 @@ use self::file::*;
 static SAVING: Mutex<usize> = Mutex::new(0);
 static SAVED: Condvar = Condvar::new();
 /// What is to be written. The program doesn't end before it is gone.
-struct Save(Vec<u8>);
+struct Save(Arc<Vec<u8>>);
 impl Save {
-    fn new(bytes: Vec<u8>) -> Self {
+    fn new(bytes: Arc<Vec<u8>>) -> Self {
         *lock(&SAVING) += 1;
         Self(bytes)
     }
@@ -160,9 +163,9 @@ fn run(job: &Job, replaced: &mut Replaced) -> Data {
     *replaced = save(path, bytes, job.atomic).map_err(|error| Failure {
         error,
         not_a_file: false,
-        attempted: Some((bytes.clone(), existed)),
+        attempted: Some((bytes.to_vec(), existed)),
     })?;
-    Ok(bytes.clone())
+    Ok(bytes.to_vec())
 }
 fn load(path: &Path) -> Data {
     let (mut file, _) = dux_quick::open_regular(path).map_err(|e| {
@@ -240,7 +243,8 @@ fn a_reader_does_not_stop_an_atomic_write() {
     assert_eq!(dir.path().read_dir().unwrap().count(), 1);
 }
 struct Pending {
-    saving: bool,
+    /// Nothing for a read.
+    written: Option<Arc<Vec<u8>>>,
     /// What is written is what the adapter has.
     of_adapter: bool,
     result: Receiver<Data>,
@@ -250,6 +254,8 @@ struct File {
     revision: Cell<u64>,
     /// How often there was something new to show.
     turn: Cell<u64>,
+    /// The path as it was last taken over from the program.
+    target: RefCell<Rc<str>>,
     /// Something of this path was shown.
     is_known: Cell<bool>,
     prepared: Cell<bool>,
@@ -272,18 +278,16 @@ impl Native for File {
 
     fn complete(&self, o: &Obj) {
         self.connect(o);
-        if self.revision.get() != 0 {
-            self.watch(o);
-            return;
+        if !self.path(o, true) {
+            self.watch(o)
         }
-        self.path(o)
     }
     fn changed(&self, o: &Obj, s: Slot, _: &Value) {
         if !o.is_complete() {
             return;
         }
         match s {
-            PATH => self.path(o),
+            PATH => _ = self.path(o, true),
             WATCH => self.watch(o),
             ADAPTER => {
                 self.connect(o);
@@ -316,7 +320,14 @@ impl File {
             self.adapter.replace(Some((a.downgrade(), id)));
         }
     }
-    fn path(&self, o: &Obj) {
+    /// Goes over to the path that the program gave, if it is another. `starts`: whether to read it now if it is to be
+    /// preloaded.
+    fn path(&self, o: &Obj, starts: bool) -> bool {
+        let target = o.string(PATH);
+        if *self.target.borrow() == target {
+            return false;
+        }
+        self.target.replace(target);
         self.pending.take();
         self.prepared.set(false);
         self.turn.set(self.turn.get() + 1);
@@ -325,9 +336,11 @@ impl File {
         self.bytes.take();
         o.set_together(&[(LOADED, false.into()), (TEXT, "".into())]);
         o.announce(DATA);
-        if o.flag(PRELOAD) {
+        // Who was told can have had it read.
+        if starts && o.flag(PRELOAD) && !self.prepared.get() && self.pending.borrow().is_none() {
             self.start(o)
         }
+        true
     }
     fn watch(&self, o: &Obj) {
         self.watch.take();
@@ -370,23 +383,34 @@ impl File {
     }
     fn read(&self, o: &Obj, s: Slot) -> Value {
         o.read(PATH);
+        // A binding can run before the change of its path arrives here. What it has read is no news to it.
+        o.engine().reading(o, s, || self.path(o, false));
         let waits = || o.flag(ALL) || (o.flag(BLOCK) && !o.flag(LOADED));
         if !self.prepared.get() && self.pending.borrow().is_none() {
             self.request(o, None, false, waits())
         }
         if waits() {
-            self.wait(o);
+            o.engine().reading(o, s, || self.wait(o));
         }
         o.read(s)
     }
     fn write(&self, o: &Obj, bytes: Vec<u8>, of_adapter: bool) -> bool {
-        if o.string(PATH).is_empty()
-            || self.prepared.get()
-                && !self.failed.get()
-                && o.flag(LOADED)
-                && self.pending.borrow().is_none()
-                && &**self.bytes.borrow() == bytes.as_slice()
-        {
+        if o.string(PATH).is_empty() {
+            if !bytes.is_empty() {
+                o.warn("Cannot write file, as no path has been specified.")
+            }
+            return false;
+        }
+        let is_same = match self.pending.borrow().as_ref() {
+            Some(last) => last.written.as_deref() == Some(&bytes),
+            None => {
+                self.prepared.get()
+                    && !self.failed.get()
+                    && o.flag(LOADED)
+                    && &**self.bytes.borrow() == bytes.as_slice()
+            }
+        };
+        if is_same {
             return false;
         }
         self.request(o, Some(bytes), of_adapter, false);
@@ -402,10 +426,11 @@ impl File {
         }
         let id = self.revision.get() + 1;
         self.revision.set(id);
-        let saving = write.is_some();
         let (tx, result) = mpsc::channel();
-        self.pending.replace(Some(Pending { saving, of_adapter, result }));
-        let job = Job { path: path(o), write: write.map(Save::new), atomic: o.flag(ATOMIC), id, done: tx };
+        let written = write.map(Arc::new);
+        let saving = written.is_some();
+        self.pending.replace(Some(Pending { written: written.clone(), of_adapter, result }));
+        let job = Job { path: path(o), write: written.map(Save::new), atomic: o.flag(ATOMIC), id, done: tx };
         let block = saving && o.flag(BLOCK_WRITES);
         self.enqueue(o, job, waits || block);
         if block {
@@ -479,7 +504,8 @@ impl File {
     }
 
     fn wait(&self, o: &Obj) -> bool {
-        let Some(Pending { saving, of_adapter, result }) = self.pending.take() else { return false };
+        let Some(Pending { written, of_adapter, result }) = self.pending.take() else { return false };
+        let saving = written.is_some();
         let Some(data) = dux_quick::worker::wait_for(o.engine(), &result) else { return false };
         self.prepared.set(true);
         self.failed.set(data.is_err());
@@ -488,9 +514,9 @@ impl File {
             Err(Failure { error: e, not_a_file, attempted }) => {
                 let code = match e.kind() {
                     _ if not_a_file => 4,
-                    io::ErrorKind::NotFound => 2,
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => 2,
                     io::ErrorKind::PermissionDenied => 3,
-                    io::ErrorKind::IsADirectory | io::ErrorKind::NotADirectory => 4,
+                    io::ErrorKind::IsADirectory => 4,
                     _ => 1,
                 };
                 if o.flag(PRINT) {
@@ -530,18 +556,23 @@ impl File {
         self.turn.set(turn);
         let is_latest = || self.turn.get() == turn;
         let differs = !self.is_known.replace(true) || **self.bytes.borrow() != *bytes;
+        let mut news = vec![];
+        if o.flag(LOADED) != exists {
+            news.push((LOADED, exists.into()))
+        }
         if differs {
+            news.push((TEXT, String::from_utf8_lossy(&bytes).into_owned().into()));
             self.bytes.replace(bytes.into());
         }
-        if o.flag(LOADED) != exists {
-            o.set(LOADED, exists);
-            o.emit(READY, &[]);
+        // Who hears that it is loaded finds the text.
+        o.set_together(&news);
+        if news.iter().any(|(slot, _)| *slot == LOADED) {
+            o.emit(READY, &[])
         }
         if !differs || !is_latest() {
             return is_latest();
         }
         let bytes = self.bytes.borrow().clone();
-        o.set(TEXT, String::from_utf8_lossy(&bytes).into_owned());
         o.announce(DATA);
         if is_latest() {
             o.emit(DATA_CHANGED, &[])
@@ -582,7 +613,7 @@ FileView { printErrors: false; property int failure: 0; onLoadFailed: code => fa
     );
     let view = state(&o);
     let (done, result) = mpsc::channel();
-    view.pending.replace(Some(Pending { saving: false, of_adapter: false, result }));
+    view.pending.replace(Some(Pending { written: None, of_adapter: false, result }));
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
     drop(view.dispatch(&o, Job { path: path.clone(), write: None, atomic: false, id: 0, done }, false, |_| {
         Err(io::Error::other("no thread"))
@@ -609,7 +640,7 @@ fn a_save_that_is_waited_for_leaves_the_old_file_open() {
     fs::write(&path, "old").unwrap();
     std::os::unix::fs::symlink("saved", &link).unwrap();
     let (done, saved) = mpsc::channel();
-    let job = Job { path: link, write: Some(Save::new(b"new".into())), atomic: true, id: 0, done };
+    let job = Job { path: link, write: Some(Save::new(Arc::new(b"new".into()))), atomic: true, id: 0, done };
     let replaced = state(&o).dispatch(&o, job, true, |_| unreachable!());
     assert!(saved.recv().unwrap().is_ok_and(|text| text == b"new"));
     assert_eq!((fs::read(&path).unwrap(), held()), (b"new".to_vec(), 1));
