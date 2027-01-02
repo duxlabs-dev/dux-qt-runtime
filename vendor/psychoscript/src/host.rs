@@ -213,6 +213,8 @@ pub enum Callee {
         live_id: u64,
         slot: u32,
         generation: u32,
+        /// For a method of a host class: the class, and its name.
+        method: Option<(usize, crate::PropKey)>,
     },
     /// A reclaimed `FnEntry` slot awaiting reuse via `LiveRoots::fn_free`.
     Reclaimed,
@@ -3015,6 +3017,7 @@ pub(crate) fn host_native(vm: &mut Vm, this: Value, args: &[Value], callee: Id) 
             live_id,
             slot,
             generation,
+            ..
         } => {
             let (live_id, slot, generation) = (*live_id, *slot, *generation);
             let label = vm.host.shared.watched().then(|| entry.label.clone());

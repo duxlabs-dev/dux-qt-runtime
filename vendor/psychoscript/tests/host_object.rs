@@ -542,11 +542,19 @@ fn a_host_is_asked_again_only_where_its_answer_can_have_changed() {
         }
 
         fn methods(&self) -> &'static [&'static str] {
-            &["twice"]
+            &["twice", "sum"]
         }
 
-        fn call_method<'a>(&self, _: &mut HostCtx<'a>, _: u64, _: PropKey, _: Args<'a>) -> Result<Val<'a>, Val<'a>> {
-            Ok(Val::num(2. * self.n.get()))
+        /// The sum is of what the arguments give, which are functions.
+        fn call_method<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, key: PropKey, a: Args<'a>) -> Result<Val<'a>, Val<'a>> {
+            if ctx.prop_name(key).unwrap() == "twice" {
+                return Ok(Val::num(2. * self.n.get()));
+            }
+            let mut sum = 0.;
+            for i in 0..a.len() {
+                sum += ctx.call(a.get(i), a.this(), &[])?.as_f64().unwrap();
+            }
+            Ok(Val::num(sum))
         }
 
         fn get<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, key: PropKey) -> Result<Option<Val<'a>>, Val<'a>> {
@@ -601,6 +609,20 @@ fn a_host_is_asked_again_only_where_its_answer_can_have_changed() {
                 "length 0 1 ",
             );
             check("o.twice = 1; r.push(o.n)", "1", "n ");
+            check(
+                "const sum = (...all) => o.sum(...all.map(n => () => n)), f = n => () => n;
+                r.push(o.sum(), o.sum(f(1)), o.sum(f(1), f(2)), o.sum(f(1), f(2), f(3)), o.sum(f(1), f(2), f(3), f(4)), sum(5, 6));
+                r.push(o.sum(() => o.sum(f(1), () => o.sum(f(2), f(3)))), o.sum(f(7), () => o.twice()));
+                try { o.sum(f(1), () => { throw 8 }) } catch (e) { r.push(e, o.sum(f(9))) }
+                const deep = () => o.sum(deep);
+                try { deep() } catch (e) { r.push(e.name, o.sum(f(10))) }
+                try { o.sum.call({}) } catch (e) { r.push(e.name) }
+                let left = 900;
+                const down = () => left-- ? o.sum(down) : 1;
+                r.push(down());",
+                "0,1,3,6,10,11,6,9,8,9,RangeError,10,TypeError,1",
+                "sum ",
+            );
             // What the prototype has is the program's to change.
             check(
                 "const p = Object.getPrototypeOf(o), { twice } = p;

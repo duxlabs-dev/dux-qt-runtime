@@ -1921,7 +1921,7 @@ impl Vm {
                         } else if self.budget.get() > NATIVE_FUEL
                             && let Some(id) = st[at].obj()
                             && let Kind::Native { fast, .. } = self.heap[id as usize].kind
-                            && fast != FastMath::None
+                            && fast as u8 > FastMath::ClassMethod as u8
                             && let Some(v) = match (argc, two!()) {
                                 (1, (_, x)) if x.is_num() && of_number(fast, 0.0).is_some() => {
                                     of_number(fast, x.f())

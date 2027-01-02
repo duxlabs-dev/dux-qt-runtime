@@ -4681,6 +4681,7 @@ impl Vm {
                                     live_id,
                                     slot,
                                     generation,
+                                    ..
                                 } = old
                                 {
                                     if let Some(live) = self.live.as_deref_mut() {

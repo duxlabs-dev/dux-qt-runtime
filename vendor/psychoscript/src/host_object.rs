@@ -1,7 +1,7 @@
 //! Single-threaded Rust objects in a live session.
 use crate::{
     Args, HostCtx, Val,
-    object::{ENUMERABLE, Kind, Obj, SYM_LAST},
+    object::{ENUMERABLE, FastMath, Kind, Obj, SYM_LAST},
     strings::Atom,
     value::{Id, Slot, Value},
     vm::{FrameKind, Res, Vm},
@@ -378,6 +378,7 @@ impl<'a> HostCtx<'a> {
                 }
                 method.call_method(ctx, handle, key, args)
             })?;
+            self.vm_mut().mark_class_method(f.v(), id.index, key);
             self.vm_mut().define_hidden(pid, key.0, f.v());
         }
         crate::live_session::install_host_class(id.live, class);
@@ -514,6 +515,54 @@ impl Vm {
         vm.end_host_span(span);
         vm.op_access = outer;
         vm.native_depth -= 1;
+        r
+    }
+
+    fn mark_class_method(&mut self, f: Value, class: usize, key: PropKey) {
+        if let Value::Obj(id) = f
+            && let Kind::Native { data, fast, .. } = &mut self.heap[id as usize].kind
+            && *fast == FastMath::None
+            && let Some(entry) = self.host.functions.get_mut(data.f() as usize)
+            && let crate::host::Callee::Local { method, .. } = &mut entry.f
+        {
+            (*method, *fast) = (Some((class, key)), FastMath::ClassMethod);
+        }
+    }
+
+    /// Calls a method of a host class whose receiver and few arguments are on the stack from `fpos + 1`. `None` for
+    /// what goes the long way.
+    #[inline(never)]
+    pub(crate) fn call_class_method(&mut self, id: Id, fpos: usize, argc: usize) -> Result<Option<Slot>, Value> {
+        let Kind::Native { data, .. } = self.heap[id as usize].kind else { return Ok(None) };
+        let Some(crate::host::Callee::Local { live_id, method: Some((class, key)), .. }) =
+            self.host.functions.get(data.f() as usize).map(|e| &e.f)
+        else {
+            return Ok(None);
+        };
+        let (class, key) = (*class, *key);
+        let this = self.stack[fpos + 1];
+        let Some(&Kind::HostObject(obj)) = this.obj().map(|id| &self.heap[id as usize].kind) else { return Ok(None) };
+        let mut args = [Value::Undef; 3];
+        if obj.class != class
+            || argc > args.len()
+            || self.live.as_deref().is_none_or(|l| l.live_id != *live_id)
+            || self.host.shared.watched()
+        {
+            return Ok(None);
+        }
+        for (arg, v) in args.iter_mut().zip(&self.stack[fpos + 2..fpos + 2 + argc]) {
+            *arg = v.get();
+        }
+        self.long_step();
+        let class = self.class(class);
+        let outer = std::mem::take(&mut self.op_access);
+        let span = self.host_span();
+        let mut ctx = HostCtx::new(self, span);
+        let r = class.call_method(&mut ctx, obj.handle, key, Args::new(this.get(), &args[..argc]));
+        let r = r.map(|v| Some(v.slot())).map_err(|e| e.v());
+        let (vm, span) = ctx.into_parts();
+        vm.end_host_span(span);
+        vm.op_access = outer;
         r
     }
 

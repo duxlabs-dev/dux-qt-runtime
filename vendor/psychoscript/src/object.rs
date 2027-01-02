@@ -2279,6 +2279,9 @@ pub struct AsyncRequest {
 pub enum FastMath {
     #[default]
     None = 0,
+    /// A method of a host class (`Vm::call_class_method`).
+    ClassMethod,
+    // What follows can be done in the short loop.
     GeneratorNext,
     StrCharCodeAt,
     Floor,

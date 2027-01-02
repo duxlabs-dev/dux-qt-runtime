@@ -1930,6 +1930,7 @@ impl<'a> HostCtx<'a> {
                 live_id,
                 slot,
                 generation,
+                method: None,
             },
             label: name.to_owned(),
             path: None,

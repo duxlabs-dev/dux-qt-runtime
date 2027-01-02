@@ -3686,7 +3686,11 @@ impl Vm {
                 }
                 return Ok(true);
             }
-        } else if let Some(v) = self.fast_native(fast, fpos, argc) {
+        } else if let Some(v) = if fast == FastMath::ClassMethod {
+            self.call_class_method(id, fpos, argc)?
+        } else {
+            self.fast_native(fast, fpos, argc)
+        } {
             self.stack[fpos] = v;
             self.stack.truncate(fpos + 1);
             self.spend(NATIVE_FUEL);
