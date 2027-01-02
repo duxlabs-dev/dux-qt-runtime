@@ -152,6 +152,7 @@ void ClientSession::startWindow() {
 	this->commitWindow = now;
 	this->commits = 0;
 	this->costs = 0;
+	this->mostWindows = this->windowsWithContent();
 }
 
 int ClientSession::windowsWithContent() const {
@@ -171,7 +172,8 @@ bool ClientSession::countCommit() {
 	this->startWindow();
 	if (++this->commits <= limits::MAX_COMMITS_PER_SECOND) return true;
 
-	const auto windows = std::min(this->windowsWithContent(), limits::MAX_BUSY_WINDOWS);
+	this->mostWindows = std::max(this->mostWindows, this->windowsWithContent());
+	const auto windows = std::min(this->mostWindows, limits::MAX_BUSY_WINDOWS);
 	if (this->commits <= windows * limits::MAX_COMMITS_PER_WINDOW) return true;
 	this->kick("committing faster than frames can be shown");
 	return false;
@@ -369,7 +371,11 @@ void Compositor::offerScreens() {
 	};
 
 	for (auto* screen: QGuiApplication::screens()) add(screen);
-	QObject::connect(qGuiApp, &QGuiApplication::screenAdded, this, add);
+
+	QObject::connect(qGuiApp, &QGuiApplication::screenAdded, this, [this, add](QScreen* screen) {
+		add(screen);
+		this->scheduleFlush();
+	});
 
 	QObject::connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this](QScreen* screen) {
 		for (auto* output: std::as_const(this->screenOutputs)) {

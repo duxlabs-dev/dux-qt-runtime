@@ -27,6 +27,7 @@
 #include <qcontainerfwd.h>
 #include <qcoreapplication.h>
 #include <qdir.h>
+#include <qevent.h>
 #include <qfile.h>
 #include <qguiapplication.h>
 #include <qimage.h>
@@ -247,11 +248,13 @@ void TestSandbox::pressTakenAway() {
 	const auto press = [&, this] {
 		QTest::mousePress(this->window, Qt::LeftButton, {}, at);
 		QTRY_VERIFY(this->recorder.last("pressed").value("pressed").toBool());
+		this->recorder.clear();
 	};
 
 	// Each time another click still is one.
 	const auto isNoClick = [&, this] {
-		QTRY_VERIFY(!this->recorder.last("hover").value("inside").toBool());
+		// It leaves. If it is still above the item, it can be there again at once.
+		QTRY_VERIFY(this->recorder.count("hover") > 0);
 		QTest::mouseRelease(this->window, Qt::LeftButton, {}, at);
 		item->setVisible(true);
 		QCOMPARE(this->probe("echo here"), "here\n");
@@ -313,6 +316,11 @@ void TestSandbox::hiddenSurface() {
 	item->forceActiveFocus();
 	QTest::keyClick(this->window, Qt::Key_A);
 
+	// The shell's, as the press was.
+	QKeyEvent release(QEvent::KeyRelease, Qt::Key_A, Qt::NoModifier, "a");
+	QCoreApplication::sendEvent(item, &release);
+	QVERIFY(!release.isAccepted());
+
 	item->setVisible(true);
 	QTRY_VERIFY(isActive());
 	QCOMPARE(this->recorder.count("focus"), 3);
@@ -353,9 +361,17 @@ void TestSandbox::hiddenSurface() {
 	item->setVisible(true);
 	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(220, 90));
 
+	// Nor when the other takes the size as it is.
 	second->setProperty("fill", false);
 	second->setProperty("width", QVariant());
 	second->setProperty("height", QVariant());
+	item->setVisible(false);
+	QTRY_COMPARE(second->property("surfaceSize").toSize().height(), 80);
+	item->setSize(QSizeF(230, 90));
+	QCOMPARE(this->probe("echo here"), "here\n");
+	QCOMPARE(second->property("surfaceSize").toSize().height(), 80);
+	item->setVisible(true);
+	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(230, 90));
 	second->setProperty("name", "second");
 	item->setProperty("fill", false);
 	item->resetWidth();
@@ -425,10 +441,9 @@ void TestSandbox::copyAndPaste() {
 	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 130 + 50));
 	QTRY_COMPARE(copied(), QStringList({"first field", "from a button"}));
 
-	// Later on, what the user copied elsewhere since comes before the worker's own copy.
+	// What the user copied elsewhere since comes before the worker's own copy.
 	QGuiApplication::clipboard()->setText("copied elsewhere");
 	const auto clear = qScopeGuard([] { QGuiApplication::clipboard()->clear(); });
-	QTest::qWait(2100);
 	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 130 + 30));
 	QTest::keyClick(this->window, Qt::Key_A, Qt::ControlModifier);
 	QTest::keyClick(this->window, Qt::Key_V, Qt::ControlModifier);
@@ -484,7 +499,6 @@ void TestSandbox::pasteAfterImage() {
 	auto image = QImage(4, 4, QImage::Format_RGB32);
 	image.fill(Qt::red);
 	clipboard->setImage(image);
-	QTest::qWait(2100);
 	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 130 + 30));
 	QTest::keyClick(this->window, Qt::Key_V, Qt::ControlModifier);
 	QTest::keyClick(this->window, Qt::Key_X);
@@ -992,6 +1006,23 @@ void TestSandbox::writtenByWorker() {
 	    has("--setenv LD_LIBRARY_PATH /usr/lib:/usr/share:/usr/lib "),
 	    qPrintable(plan.arguments.join(' '))
 	);
+
+	// One that is shown by a link, in place of what is there.
+	QVERIFY(QDir().mkpath(QDir::homePath() + "/versions/1"));
+	const auto current = QDir::homePath() + "/current";
+	QVERIFY(QFile::link("versions/1", current));
+	qputenv("LD_LIBRARY_PATH", current.toUtf8());
+	request.readPaths = {current};
+	QVERIFY2(makePlan(), qPrintable(error));
+	QVERIFY(has("--setenv LD_LIBRARY_PATH " + current + ' '));
+
+	// What was asked for at that place stays there.
+	const auto project = QDir::homePath() + "/project";
+	QVERIFY(QDir().mkpath(project + "/settings") && QDir().mkpath(kept + "/project/settings"));
+	request.readPaths = {project, kept + "/project/settings"};
+	QVERIFY2(makePlan(), qPrintable(error));
+	QVERIFY(!has(QString("--ro-bind %1/project/settings %2/settings").arg(kept, project)));
+	request.readPaths.clear();
 
 	// The worker's own would be loaded if it put a link where the shell's is shown.
 	const auto library = plan.arguments.at(plan.arguments.lastIndexOf("--") + 2);

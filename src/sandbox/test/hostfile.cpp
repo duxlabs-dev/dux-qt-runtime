@@ -9,6 +9,7 @@
 #include <qtest.h>
 #include <qtestcase.h>
 #include <qtestdata.h>
+#include <qtestsupport_core.h>
 
 #include "../hostfile.hpp"
 

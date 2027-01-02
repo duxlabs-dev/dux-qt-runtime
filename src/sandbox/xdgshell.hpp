@@ -187,6 +187,8 @@ public:
 	// If the worker asked for the keyboard to go to the popup while it is open.
 	// Comes after the shell was told of the popup, and before it is mapped.
 	[[nodiscard]] bool wantsGrab() const { return this->mGrab; }
+	// If the press it took the grab for is still the last thing the user did.
+	[[nodiscard]] bool answersPress();
 
 	void setMapped(bool mapped);
 	void sendInitialConfigure();

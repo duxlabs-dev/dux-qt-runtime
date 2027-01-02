@@ -155,6 +155,7 @@ protected:
 	void data_device_release(Resource* resource) override;
 
 private slots:
+	void onHostChanged();
 	void readSource();
 	void onRead(const QByteArray& data);
 
@@ -166,6 +167,8 @@ private:
 	// What the worker copied last, while it still has it.
 	DataSource* source = nullptr;
 	QElapsedTimer sourceAge;
+	// What the shell was last given of it, which it may put on the user's clipboard.
+	QString lastCopied;
 	QPointer<PipeReader> reader;
 	QElapsedTimer sinceRead;
 	bool readQueued = false;

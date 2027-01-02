@@ -213,7 +213,18 @@ void PipeWriter::writeRest() {
 	QTimer::singleShot(PIPE_TIMEOUT, this, &PipeWriter::finished);
 }
 
-Clipboard::Clipboard(ClientSession* session): QObject(session), session(session) {}
+Clipboard::Clipboard(ClientSession* session): QObject(session), session(session) {
+	const auto* host = QGuiApplication::clipboard();
+	QObject::connect(host, &QClipboard::dataChanged, this, &Clipboard::onHostChanged);
+}
+
+// Something was copied after the worker's copy, unless that is what it was.
+void Clipboard::onHostChanged() {
+	if (!this->source) return;
+	const auto* host = QGuiApplication::clipboard();
+	if (host->ownsClipboard() && host->text() == this->lastCopied) return;
+	this->sourceAge.invalidate();
+}
 
 void Clipboard::data_device_release(Resource* resource) { wl_resource_destroy(resource->handle); }
 
@@ -295,13 +306,20 @@ void Clipboard::readSource() {
 }
 
 void Clipboard::onRead(const QByteArray& data) {
-	if (!data.isEmpty()) emit this->session->textCopied(QString::fromUtf8(data));
+	if (data.isEmpty()) return;
+	this->lastCopied = QString::fromUtf8(data);
+	emit this->session->textCopied(this->lastCopied);
 }
 
 void Clipboard::offerUserText() {
 	if (this->resourceMap().isEmpty()) return;
 
-	if (this->source && this->sourceAge.elapsed() < OWN_COPY_LIFETIME.count()) return;
+	// The shell may not have put it on the user's clipboard yet.
+	if (this->source && this->sourceAge.isValid()
+	    && this->sourceAge.elapsed() < OWN_COPY_LIFETIME.count())
+	{
+		return;
+	}
 
 	const auto* copied = QGuiApplication::clipboard()->mimeData();
 	// With nothing there the worker's own copy is still the last.

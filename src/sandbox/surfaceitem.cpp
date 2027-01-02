@@ -347,7 +347,6 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 	// The popups that go with the window go with the item that shows it.
 	if (auto* popups = this->popupSet()) {
 		QObject::connect(popups, &PopupSet::added, this, &SandboxSurface::onPopupAdded);
-		for (auto* open: popups->list()) this->onPopupAdded(open);
 	}
 
 	if (auto* surface = this->boundSurface.data()) {
@@ -465,6 +464,12 @@ void SandboxSurface::onPopupAdded(Popup* popup) {
 	}
 
 	if (!this->hostsPopup(popup)) return;
+
+	// Nobody could see it until now, and the press it answers was long ago.
+	if (popup->wantsGrab() && !popup->answersPress()) {
+		popup->dismiss();
+		return;
+	}
 
 	// Compiled once for an engine, and kept with its root context for the next popup.
 	static const auto name = QStringLiteral("quickshell.sandbox.HostPopup");
@@ -604,7 +609,16 @@ void SandboxSurface::updateRequestedSize() {
 
 	if (this->mFill) {
 		// Out of sight it has no say over one that is seen.
-		if (!this->showing() && this->toplevel->isSizedByOther(this)) return;
+		if (!this->showing()) {
+			if (this->toplevel->isSizedByOther(this)) return;
+			const auto* surface = this->surface();
+
+			if (surface && surface->isSeenBesides(&this->viewer)) {
+				this->toplevel->releaseRequestedSize(this);
+				return;
+			}
+		}
+
 		const auto size = QSize(qRound(this->width()), qRound(this->height()));
 		this->toplevel->setRequestedSize(this, size);
 	} else {
@@ -696,8 +710,8 @@ void SandboxSurface::onShowingChanged() {
 	this->updateScale();
 
 	if (this->toplevel && this->mFill) {
-		if (this->showing()) this->updateRequestedSize();
-		else this->toplevel->offerRequestedSize(this);
+		if (!this->showing()) this->toplevel->offerRequestedSize(this);
+		this->updateRequestedSize();
 	}
 
 	this->updateShown();
@@ -1024,7 +1038,7 @@ void SandboxSurface::keyPressEvent(QKeyEvent* event) {
 
 void SandboxSurface::keyReleaseEvent(QKeyEvent* event) {
 	auto* surface = this->surface();
-	const auto code = surface ? keyCode(event) : 0;
+	const auto code = surface && this->takesInput() ? keyCode(event) : 0;
 
 	if (code == 0) {
 		event->ignore();

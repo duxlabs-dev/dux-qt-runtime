@@ -558,17 +558,17 @@ void Popup::setMapped(bool mapped) {
 	this->shownBefore = this->shownBefore || mapped;
 
 	// Held back until long after the press, or shown a second time, it does not answer one.
-	const auto answers = [this] {
-		return Compositor::instance()->seat()->tookInput(this->resource()->client(), this->grabSerial);
-	};
-
-	if (this->mGrab && (!mapped || !answers())) {
+	if (this->mGrab && (!mapped || !this->answersPress())) {
 		this->mGrab = false;
 		emit this->grabChanged();
 	}
 
 	this->mMapped = mapped;
 	emit this->mappedChanged();
+}
+
+bool Popup::answersPress() {
+	return Compositor::instance()->seat()->tookInput(this->resource()->client(), this->grabSerial);
 }
 
 void Popup::sendInitialConfigure() {

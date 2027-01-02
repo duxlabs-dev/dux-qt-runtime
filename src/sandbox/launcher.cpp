@@ -146,7 +146,7 @@ struct Mount {
 	QString path;
 	bool writable = false;
 	// Where it is on the host, if that is somewhere else.
-	QString source;
+	QString source = {}; // NOLINT(readability-redundant-member-init)
 };
 
 class Mounts {
@@ -373,9 +373,26 @@ safeLibraryPath(const QString& value, const QList<Mount>& mounts, const QList<QS
 		return false;
 	};
 
+	// What a link that is shown leads to can be in a folder that the worker's own is in the place of.
+	const auto isInMount = [&](const QString& path, const QString& real) {
+		for (const auto& mount: mounts | std::views::reverse) {
+			if (!isBeneath(path, mount.path)) continue;
+			const auto& source = mount.source.isEmpty() ? mount.path : mount.source;
+			return !mount.writable && isBeneath(real, QFileInfo(source).canonicalFilePath());
+		}
+
+		return false;
+	};
+
 	for (const auto& dir: value.split(separator, Qt::SkipEmptyParts)) {
 		const auto real = QFileInfo(dir).canonicalFilePath();
 		if (!dir.startsWith('/') || real.isEmpty()) continue;
+		const auto clean = QDir::cleanPath(dir);
+
+		if (isInMount(clean, real)) {
+			safe.append(clean);
+			continue;
+		}
 
 		const auto isWritable = [&](const QString& path) {
 			return !isShown(path) && std::ranges::any_of(writable, [&](const QString& other) {
@@ -384,7 +401,6 @@ safeLibraryPath(const QString& value, const QList<Mount>& mounts, const QList<QS
 		};
 
 		if (isWritable(real)) continue;
-		const auto clean = QDir::cleanPath(dir);
 		// By way of a link that the worker can change, it is named by where that leads now.
 		safe.append(isWritable(clean) || leadsThroughLinkIn(writable, clean) ? real : clean);
 	}
@@ -880,8 +896,12 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 			if (real == folder.real || !isBeneath(real, folder.real)) continue;
 			const auto path = folder.path + real.sliced(folder.real.size());
 
-			const auto known =
-			    std::ranges::any_of(granted, [&](const Mount& other) { return other.path == path; });
+			// One of these has something else in its place.
+			const auto known = std::ranges::any_of(granted, [&](const Mount& other) {
+				return other.path == path
+				    || (other.source.isEmpty() && other.path != folder.path
+				        && isBeneath(other.path, folder.path) && isBeneath(path, other.path));
+			});
 
 			if (!known) granted.append({.path = path, .writable = false, .source = mount.path});
 		}

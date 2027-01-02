@@ -207,6 +207,8 @@ public:
 	// viewer has to last until it is removed.
 	void addViewer(const SurfaceViewer* viewer) { this->viewers.append(viewer); }
 	void removeViewer(const SurfaceViewer* viewer);
+	// If another than `viewer` shows it on a screen.
+	[[nodiscard]] bool isSeenBesides(const SurfaceViewer* viewer) const;
 	// One of them is shown on another screen or at another scale, or no longer.
 	void viewersChanged();
 	void releaseRetired();

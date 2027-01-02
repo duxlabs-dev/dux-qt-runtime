@@ -560,8 +560,14 @@ void Surface::releaseRetired() {
 	}
 }
 
+bool Surface::isSeenBesides(const SurfaceViewer* viewer) const {
+	return std::ranges::any_of(this->viewers, [&](const SurfaceViewer* other) {
+		return other != viewer && other->showing;
+	});
+}
+
 void Surface::removeViewer(const SurfaceViewer* viewer) {
-	this->viewers.removeOne(viewer);
+	this->viewers.removeAll(viewer);
 	this->releaseRetired();
 	this->viewersChanged();
 }
@@ -751,6 +757,7 @@ void Surface::enterOutput(QScreen* screen) {
 
 	this->enteredOutput = output->number();
 	for (auto* resource: output->resourceMap().values(client)) this->send_enter(resource->handle);
+	Compositor::instance()->scheduleFlush();
 }
 
 } // namespace qs::sandbox

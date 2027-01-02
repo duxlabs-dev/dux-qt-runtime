@@ -176,6 +176,8 @@ private:
 	// and after the worker is gone.
 	std::shared_ptr<std::atomic<int>> mBufferFds = std::make_shared<std::atomic<int>>(0);
 	[[nodiscard]] int windowsWithContent() const;
+	// The most there were in this second, as far as is known. One that was closed has drawn too.
+	int mostWindows = 0;
 	void startWindow();
 
 	int commits = 0;
