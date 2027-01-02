@@ -231,10 +231,10 @@ void SandboxRequest::passInput(HostProcess* process, qint64 room) {
 void SandboxRequest::finish(bool ok, const QJsonValue& result, const QString& error) {
 	if (!this->mPending) return;
 	this->mPending = false;
-	emit this->pendingChanged();
-
 	if (this->sandbox) this->sandbox->finishRequest(this->id, ok, result, error);
 	this->deleteLater();
+	// Last, as who hears of it can have another worker started.
+	emit this->pendingChanged();
 }
 
 Sandbox::Sandbox(QObject* parent): PostReloadHook(parent) {
@@ -419,7 +419,8 @@ QList<QString> Sandbox::writtenPaths() const {
 
 QList<QString> Sandbox::givenPaths() const {
 	auto paths = this->writtenPaths();
-	auto read = this->mReadPaths + QList({this->mEntry});
+	// The folder of the entry is the worker's to read as well.
+	auto read = this->mReadPaths + QList({this->mEntry, QFileInfo(this->mEntry).absolutePath()});
 	for (const auto& mount: this->mMounts) read.append(mount.toMap().value("source").toString());
 
 	for (const auto& path: read) {
@@ -457,7 +458,7 @@ void Sandbox::start() {
 		return;
 	}
 
-	this->waiting = false;
+	const auto wasWaiting = std::exchange(this->waiting, false);
 
 	QList<LaunchMount> mounts;
 
@@ -577,11 +578,6 @@ void Sandbox::start() {
 	session->setWindowsHidden(this->mWindowsHidden);
 	if (layerSurfaces) new LayerHost(session, this, this->mLayerMark);
 
-	if (this->mGpuActive != !renderNode.isEmpty()) {
-		this->mGpuActive = !renderNode.isEmpty();
-		emit this->gpuActiveChanged();
-	}
-
 	auto* process = new QProcess(this);
 	process->setProgram(plan.program);
 	process->setArguments(plan.arguments);
@@ -627,7 +623,6 @@ void Sandbox::start() {
 	this->startedHostProcesses = this->mHostProcesses;
 	this->startedHostPrograms = this->mHostPrograms;
 	this->startedWrites = this->writtenPaths();
-	this->setError(QString());
 
 	QObject::connect(this->channel, &Channel::message, this, &Sandbox::onMessage);
 	QObject::connect(this->channel, &Channel::closed, this, &Sandbox::onChannelClosed);
@@ -687,8 +682,16 @@ void Sandbox::start() {
 
 	for (const auto& message: std::exchange(this->early, {})) this->channel->send(message);
 
-	emit this->sessionChanged();
-	emit this->runningChanged();
+	this->mGpuActive = !renderNode.isEmpty();
+	this->setError(QString());
+
+	// Only now that all of it is there, as who hears of one can stop this worker, which tells of the
+	// rest, and start another.
+	const auto stillRuns = [this, process] { return this->process == process; };
+	if (stillRuns()) emit this->sessionChanged();
+	if (stillRuns() && this->mGpuActive) emit this->gpuActiveChanged();
+	if (stillRuns()) emit this->processIdChanged();
+	if (stillRuns() && !wasWaiting) emit this->runningChanged();
 }
 
 void Sandbox::stop(const QString& error, std::optional<int> exitCode) {
@@ -767,6 +770,7 @@ void Sandbox::stop(const QString& error, std::optional<int> exitCode) {
 	if (hadTracked) emit this->trackedProgramsChanged();
 	if (wasReady) emit this->readyChanged();
 	if (wasGpuActive) emit this->gpuActiveChanged();
+	emit this->processIdChanged();
 	emit this->runningChanged();
 	if (exitCode) emit this->exited(*exitCode);
 	this->stopping = false;
@@ -803,8 +807,9 @@ void Sandbox::onProcessError(QProcess::ProcessError error) {
 void Sandbox::stopSoon(const QString& error) {
 	if (!this->process) return;
 
-	QTimer::singleShot(500, this, [this, error, process = this->process] {
-		if (this->process == process) this->stop(error, -1);
+	// Not compared by address alone, which the process of the next worker can have.
+	QTimer::singleShot(500, this, [this, error, process = QPointer(this->process)] {
+		if (process && this->process == process) this->stop(error, -1);
 	});
 }
 

@@ -253,6 +253,11 @@ void HostProcess::onInputTaken() {
 	this->channel->send({{"t", "proc.input"}, {"id", this->id}, {"wanted", true}});
 }
 
+// Unlike a pause, this is for good, and the worker keeps nothing more for it.
+void HostProcess::sendInputOver() {
+	if (this->channel) this->channel->send({{"t", "proc.input"}, {"id", this->id}, {"over", true}});
+}
+
 void HostProcess::closeInput() {
 	if (this->process) this->process->closeWriteChannel();
 }
@@ -279,9 +284,7 @@ void HostProcess::onStarted() {
 	if (!this->channel) return;
 
 	// First, so that a script's input is not read for a program that gets none.
-	if (!this->stdinWanted) {
-		this->channel->send({{"t", "proc.input"}, {"id", this->id}, {"wanted", false}});
-	}
+	if (!this->stdinWanted) this->sendInputOver();
 
 	this->channel->send({
 	    {"t", "proc.started"},
@@ -391,8 +394,7 @@ void HostProcess::onErrorOccurred(QProcess::ProcessError error) {
 	// It closed its input and runs on.
 	if (error == QProcess::WriteError && this->stdinWanted) {
 		this->stdinWanted = false;
-		if (this->inputHeld || !this->channel) return;
-		this->channel->send({{"t", "proc.input"}, {"id", this->id}, {"wanted", false}});
+		this->sendInputOver();
 		return;
 	}
 

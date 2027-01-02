@@ -33,6 +33,7 @@ private slots:
 	void pendingRequestSize();
 	void largeMessages();
 	void restartInHandler();
+	void stopWhileStarting();
 	void endBeforeStart();
 	void failedFork();
 	void fillResize();
@@ -48,10 +49,12 @@ private slots:
 	static void fifoPaths();
 	void persistentHome();
 	void sharedHome();
+	void folderOfEntry();
 	void linkedWritePath();
 	void memoryLimit();
 	void hostProcesses();
 	void largeInput();
+	void inputIsOver();
 	void slowWorker();
 	void heldProcesses();
 	void workerOutput();

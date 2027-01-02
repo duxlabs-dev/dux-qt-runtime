@@ -391,7 +391,7 @@ class Sandbox: public PostReloadHook {
 	Q_PROPERTY(bool running READ isRunning WRITE setRunning NOTIFY runningChanged);
 	/// The process id of the worker's bubblewrap, which everything in the sandbox runs under.
 	/// 0 if the worker is not running.
-	Q_PROPERTY(qint64 processId READ processId NOTIFY runningChanged);
+	Q_PROPERTY(qint64 processId READ processId NOTIFY processIdChanged);
 	/// If the worker has confined itself and loaded its entry.
 	Q_PROPERTY(bool ready READ isReady NOTIFY readyChanged);
 	/// Why the worker last failed to start or stopped unexpectedly. Empty if it did not.
@@ -535,6 +535,7 @@ signals:
 	void memoryLimitChanged();
 	void contextChanged();
 	void runningChanged();
+	void processIdChanged();
 	void readyChanged();
 	void errorChanged();
 	void sessionChanged();

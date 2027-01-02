@@ -76,6 +76,7 @@ private slots:
 	void onInputTaken();
 
 private:
+	void sendInputOver();
 	// A pipe the process writes its output to. QProcess would read all there is into the
 	// shell's memory, however little of it the worker takes.
 	struct Output {

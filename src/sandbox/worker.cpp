@@ -548,6 +548,10 @@ void WorkerConnection::onMessage(const QJsonObject& message) {
 			if (auto* input = this->inputOf(handle)) input->started = true;
 			this->sendInputs();
 			listener->relayStarted(message.value("pid").toInteger());
+		} else if (type == "proc.input" && message.value("over").toBool()) {
+			// The program takes no more, so what is still written is dropped. A script keeps its own.
+			this->removeInput(handle);
+			listener->relayInputWanted(false);
 		} else if (type == "proc.input") {
 			if (auto* input = this->inputOf(handle)) input->wanted = message.value("wanted").toBool();
 			this->sendInputs();

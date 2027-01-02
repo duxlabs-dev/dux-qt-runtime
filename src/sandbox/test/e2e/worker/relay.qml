@@ -10,7 +10,18 @@ ShellRoot {
 		SandboxHost.send(name, data);
 	}
 
-	Component.onCompleted: report("loaded", null)
+	Component.onCompleted: {
+		report("loaded", null);
+		if (SandboxHost.context.asks)
+			ask("first", null);
+	}
+
+	function ask(name, args) {
+		SandboxHost.call(name, args, (result, error) => report("called", {
+			result: result ?? null,
+			error: error ?? null
+		}));
+	}
 
 	Component {
 		id: runner
@@ -22,6 +33,7 @@ ShellRoot {
 			property string input: ""
 			property bool early: false
 			property int pieces: 1
+			property bool keepOpen: false
 
 			stdinEnabled: input !== ""
 			stdout: StdioCollector {
@@ -40,7 +52,7 @@ ShellRoot {
 				if (input !== "" && !early) {
 					for (let i = 0; i < pieces; i++)
 						write(input);
-					stdinEnabled = false;
+					stdinEnabled = keepOpen;
 				}
 			}
 
@@ -97,6 +109,7 @@ ShellRoot {
 					environment: data.environment ?? ({}),
 					early: data.early ?? false,
 					pieces: data.pieces ?? 1,
+					keepOpen: data.keepOpen ?? false,
 					running: true
 				});
 
@@ -107,6 +120,11 @@ ShellRoot {
 			} else if (name === "stall") {
 				const end = Date.now() + data.ms;
 				while (Date.now() < end) {}
+			} else if (name === "feed") {
+				const text = "x".repeat(1000000);
+				for (let i = 0; i < data.megabytes; i++)
+					root.live[data.tag].write(text);
+				root.report("fed", null);
 			} else if (name === "print") {
 				for (let i = 0; i < data.times; i++)
 					console.info(data.text);
@@ -122,9 +140,7 @@ ShellRoot {
 			} else if (name === "drop") {
 				root.live[data.tag].destroy();
 			} else if (name === "call") {
-				SandboxHost.call(data.name, data.args, (result, error) => root.report("called", {
-					error: error ?? null
-				}));
+				root.ask(data.name, data.args);
 			} else if (name === "detach") {
 				Quickshell.execDetached(data.command);
 			}
