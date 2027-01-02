@@ -616,15 +616,14 @@ impl Server {
         }
         self.tell_content(surface);
         if changes {
-            self.mapped(key, surface, has)?;
+            self.mapped(key, surface, has);
         }
         Ok(())
     }
 
-    pub(super) fn mapped(&mut self, window: Key, surface: Key, mapped: bool) -> Done {
+    pub(super) fn mapped(&mut self, window: Key, surface: Key, mapped: bool) {
         self.say(WindowEvent::Mapped { window, mapped });
-        let nowhere = self.surfaces.get(&surface).is_some_and(|surface| surface.output.is_none());
-        if mapped && nowhere { self.enter(surface, None) } else { Ok(()) }
+        if mapped { self.come_out(surface) } else { self.leave(surface) }
     }
 
     fn show_popup(&mut self, key: Key, surface: Key, has: bool) -> Done {
@@ -654,7 +653,7 @@ impl Server {
             if std::mem::replace(&mut popup.grabs, press.is_some()) || press.is_some() {
                 self.say(WindowEvent::PopupGrab { window: key, press });
             }
-            self.mapped(key, surface, has)?;
+            self.mapped(key, surface, has);
         }
         Ok(())
     }

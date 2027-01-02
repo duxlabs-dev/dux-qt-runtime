@@ -2,8 +2,9 @@
 
 use rune_wayland::__bindings::all::{wl_output, wl_registry, wl_surface};
 
+use super::Server;
 use super::objects::{OUTPUT_VERSION, Object};
-use super::{Done, Server};
+use super::surface::Surface;
 use crate::window::{Key, Screen};
 
 pub struct Output {
@@ -47,6 +48,9 @@ impl Server {
                 }
             }
         }
+        for output in &before {
+            self.each_surface(|surface| surface.output == Some(output.name), |server, key| server.move_to(key, None));
+        }
         for (registry, _) in self.objects.all(Object::Registry) {
             for output in &before {
                 self.out.event(registry, wl_registry::EVT_GLOBAL_REMOVE_OPCODE).uint(output.name).done();
@@ -56,6 +60,14 @@ impl Server {
             }
         }
         self.close_lost_layers();
+        self.each_surface(|surface| surface.is_out, Self::find_output);
+    }
+
+    fn each_surface(&mut self, which: impl Fn(&Surface) -> bool, act: impl Fn(&mut Self, Key)) {
+        let found = self.surfaces.iter().filter(|(_, surface)| which(surface));
+        for key in found.map(|(key, _)| *key).collect::<Vec<_>>() {
+            act(self, key);
+        }
     }
 
     pub(super) fn output_bound(&mut self, id: u32, version: u32, name: u32) {
@@ -65,6 +77,9 @@ impl Server {
         self.outputs.push(output);
         let last = self.outputs.len() - 1;
         self.outputs.swap(at, last);
+        for surface in self.surfaces.values().filter(|surface| surface.output == Some(name)) {
+            self.out.event(surface.id, wl_surface::EVT_ENTER_OPCODE).uint(id).done();
+        }
     }
 
     fn describe(&mut self, id: u32, version: u32, output: &Output, new: bool) {
@@ -91,20 +106,45 @@ impl Server {
     }
 
     /// The surface is on the screen with this name, or on any.
-    pub(super) fn enter(&mut self, key: Key, screen: Option<&str>) -> Done {
-        let named = self.outputs.iter().find(|output| Some(output.screen.name.as_str()) == screen);
-        let Some(name) = named.or(self.outputs.first()).map(|output| output.name) else { return Ok(()) };
-        let known = |name| self.outputs.iter().any(|output| output.name == name);
-        let Some(surface) = self.surfaces.get_mut(&key).filter(|surface| surface.output != Some(name)) else {
-            return Ok(());
-        };
-        let before = surface.output.replace(name).filter(|name| known(*name));
-        for (name, opcode) in [(before, wl_surface::EVT_LEAVE_OPCODE), (Some(name), wl_surface::EVT_ENTER_OPCODE)] {
+    pub(super) fn enter(&mut self, key: Key, screen: Option<&str>) {
+        let Some(surface) = self.surfaces.get_mut(&key) else { return };
+        surface.screen = screen.map(str::to_owned);
+        // The shell may not have heard yet that it was hidden.
+        if surface.is_out {
+            self.find_output(key);
+        }
+    }
+
+    pub(super) fn come_out(&mut self, key: Key) {
+        let Some(surface) = self.surfaces.get_mut(&key) else { return };
+        surface.is_out = true;
+        self.find_output(key);
+    }
+
+    pub(super) fn leave(&mut self, key: Key) {
+        let Some(surface) = self.surfaces.get_mut(&key) else { return };
+        surface.is_out = false;
+        self.move_to(key, None);
+    }
+
+    fn find_output(&mut self, key: Key) {
+        let Some(surface) = self.surfaces.get(&key) else { return };
+        let named = |name: &String| self.outputs.iter().find(|output| output.screen.name == *name);
+        let named = surface.screen.as_ref().and_then(named).map(|output| output.name);
+        // On any, it stays where it is.
+        let now = surface.output.filter(|_| surface.screen.is_none());
+        let first = self.outputs.first().map(|output| output.name);
+        self.move_to(key, named.or(now).or(first));
+    }
+
+    fn move_to(&mut self, key: Key, output: Option<u32>) {
+        let Some(surface) = self.surfaces.get_mut(&key).filter(|surface| surface.output != output) else { return };
+        let before = std::mem::replace(&mut surface.output, output);
+        for (name, opcode) in [(before, wl_surface::EVT_LEAVE_OPCODE), (output, wl_surface::EVT_ENTER_OPCODE)] {
             let Some(name) = name else { continue };
             for (output, _) in self.objects.all(Object::Output(name)) {
                 self.out.event(surface.id, opcode).uint(output).done();
             }
         }
-        Ok(())
     }
 }

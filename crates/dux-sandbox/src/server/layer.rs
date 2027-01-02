@@ -254,8 +254,8 @@ impl Server {
         let screen = layer.current.screen.clone();
         self.tell_content(surface);
         if changes {
-            self.enter(surface, screen.as_deref())?;
-            self.mapped(window, surface, has)?;
+            self.enter(surface, screen.as_deref());
+            self.mapped(window, surface, has);
         }
         Ok(())
     }

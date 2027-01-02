@@ -148,7 +148,11 @@ impl Peer {
     }
 
     pub fn bind(&mut self, interface: &str, version: u32) -> u32 {
-        let global = self.heard.iter().find(|heard| heard.object == self.registry && heard.text(1) == interface);
+        let is_global = |heard: &&Heard| {
+            (heard.object, heard.opcode) == (self.registry, wl_registry::EVT_GLOBAL_OPCODE)
+                && heard.text(1) == interface
+        };
+        let global = self.heard.iter().find(is_global);
         let name = global.unwrap_or_else(|| panic!("no {interface}")).word(0);
         let id = self.next;
         self.next += 1;

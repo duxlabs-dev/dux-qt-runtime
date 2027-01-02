@@ -291,7 +291,7 @@ fn a_layer_is_shown_with_the_size_the_shell_gives_it() {
     assert_eq!(short(&peer.windows()), ["content 0x0", "gone", "content 0x0", "gone"]);
     peer.commit(surface);
     peer.sync();
-    let (again, _) = keys(&peer.windows());
+    let (again, key) = keys(&peer.windows());
     assert_ne!(again, window);
     configured(&mut peer, again);
 
@@ -307,9 +307,17 @@ fn a_layer_is_shown_with_the_size_the_shell_gives_it() {
     peer.sync();
     assert_eq!(peer.take(layer, zwlr_layer_surface_v1::EVT_CLOSED_OPCODE).len(), 1);
     assert_eq!(short(&peer.windows()), ["gone"]);
-    assert_eq!(peer.take(peer.registry, wl_registry::EVT_GLOBAL_REMOVE_OPCODE).len(), 1);
+    let removed = peer.take(peer.registry, wl_registry::EVT_GLOBAL_REMOVE_OPCODE);
+    assert_eq!(removed.len(), 1);
+    peer.heard.retain(|heard| heard.object != peer.registry || heard.word(0) != removed[0].word(0));
     peer.draw(&shell, surface, 2560, 30);
     assert_eq!(short(&peer.windows()), [""; 0], "drawn after it was closed");
+    peer.take(surface, wl_surface::EVT_ENTER_OPCODE);
+    let other = peer.bind("wl_output", 4);
+    peer.order(WindowOrder::Entered { surface: key, screen: Some("DP-2".into()) });
+    peer.sync();
+    assert_eq!(peer.take(other, wl_output::EVT_NAME_OPCODE)[0].text(0), "DP-2");
+    assert!(peer.take(surface, wl_surface::EVT_ENTER_OPCODE).is_empty(), "it is on no screen");
 
     for count in 0..=limits::LAYER_SURFACES {
         let surface = peer.surface(&shell);
@@ -468,6 +476,60 @@ fn a_worker_has_a_keyboard_before_the_users_is_known() {
     peer.server.as_mut().unwrap().set_keyboard(Some(users)).unwrap();
     peer.sync();
     assert_eq!(told(&mut peer), ("the user's".into(), [30, 200]));
+}
+
+#[test]
+fn a_window_is_on_the_screen_that_was_just_plugged_in() {
+    let Settings { screens: all, .. } = screens();
+    for told_first in [false, true] {
+        let (mut peer, shell) = Peer::with_shell(Settings { screens: vec![all[0].clone()], ..screens() });
+        let old = peer.bind("wl_output", 4);
+        let window = peer.window(&shell, "one");
+        peer.draw(&shell, window.surface, 8, 8);
+        let (_, surface) = keys(&peer.windows());
+        assert_eq!(peer.take(window.surface, wl_surface::EVT_ENTER_OPCODE)[0].word(0), old);
+        peer.take(peer.registry, wl_registry::EVT_GLOBAL_OPCODE);
+
+        let entered = || WindowOrder::Entered { surface, screen: Some("DP-2".into()) };
+        if told_first {
+            peer.order(entered());
+        }
+        peer.server.as_mut().unwrap().set_screens(all.clone()).unwrap();
+        if !told_first {
+            peer.order(entered());
+        }
+        peer.sync();
+        assert_eq!(peer.take(window.surface, wl_surface::EVT_LEAVE_OPCODE)[0].word(0), old);
+        let new = peer.bind("wl_output", 4);
+        peer.sync();
+        let entered = peer.take(window.surface, wl_surface::EVT_ENTER_OPCODE);
+        assert_eq!(entered.iter().map(|heard| heard.word(0)).collect::<Vec<_>>(), [new], "{told_first}");
+
+        // Without any it waits for the next.
+        peer.server.as_mut().unwrap().set_screens(Vec::new()).unwrap();
+        peer.sync();
+        assert_eq!(peer.take(window.surface, wl_surface::EVT_LEAVE_OPCODE)[0].word(0), new);
+        peer.take(peer.registry, wl_registry::EVT_GLOBAL_OPCODE);
+        peer.server.as_mut().unwrap().set_screens(vec![all[0].clone()]).unwrap();
+        peer.sync();
+        let next = peer.bind("wl_output", 4);
+        peer.sync();
+        assert_eq!(peer.take(window.surface, wl_surface::EVT_ENTER_OPCODE)[0].word(0), next);
+
+        // Hidden it is on none.
+        peer.attach(window.surface, 0);
+        peer.commit(window.surface);
+        peer.sync();
+        assert_eq!(peer.take(window.surface, wl_surface::EVT_LEAVE_OPCODE)[0].word(0), next);
+        peer.take(peer.registry, wl_registry::EVT_GLOBAL_OPCODE);
+        peer.order(WindowOrder::Entered { surface, screen: Some("DP-2".into()) });
+        peer.server.as_mut().unwrap().set_screens(all.clone()).unwrap();
+        peer.sync();
+        let other = peer.bind("wl_output", 4);
+        peer.sync();
+        assert_eq!(peer.take(other, wl_output::EVT_NAME_OPCODE)[0].text(0), "DP-2");
+        assert!(peer.take(window.surface, wl_surface::EVT_ENTER_OPCODE).is_empty());
+    }
 }
 
 #[test]

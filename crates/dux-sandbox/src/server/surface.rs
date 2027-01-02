@@ -30,6 +30,10 @@ pub struct Surface {
     pub role: Option<Role>,
     /// The output it is on.
     pub output: Option<u32>,
+    /// Its window is mapped, so it is on an output if there is one.
+    pub is_out: bool,
+    /// The screen the shell has it on, which the worker can hear of later.
+    pub screen: Option<String>,
     viewport: bool,
     fractional: Option<u32>,
     /// In 120ths, as it is sent.
@@ -150,6 +154,8 @@ impl Server {
                     shows: false,
                     role: None,
                     output: None,
+                    is_out: false,
+                    screen: None,
                     viewport: false,
                     fractional: None,
                     preferred: self.scale,
@@ -369,6 +375,7 @@ impl Server {
             surface.state.size = (0, 0);
             self.tell_content(key);
         }
+        self.leave(key);
     }
 
     fn picture_changed(&mut self, key: Key, change: Change) {

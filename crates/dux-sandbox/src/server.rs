@@ -331,7 +331,7 @@ impl Server {
             WindowOrder::LayerSize { window, size } => self.resize_layer(window, size),
             WindowOrder::Close { window } => self.close(window),
             WindowOrder::Scale { surface, scale } => self.set_scale(surface, scale),
-            WindowOrder::Entered { surface, screen } => done = self.enter(surface, screen.as_deref()),
+            WindowOrder::Entered { surface, screen } => self.enter(surface, screen.as_deref()),
             WindowOrder::Input { surface, input } => done = self.input(surface, input),
         }
         // Sent in a turn of its own, together with what else is ordered before that.
