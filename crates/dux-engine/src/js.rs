@@ -1889,6 +1889,10 @@ impl Js {
     }
 
     pub(crate) fn shape_of<'a>(&self, ctx: &mut HostCtx<'a>, v: Val<'a>) -> Shape {
+        // All but a proxy of one.
+        if ctx.is_array(v) {
+            return Shape::Array;
+        }
         match self.help(ctx, |h| &h.shape, &[v]).as_f64().unwrap_or(0.0) as u8 {
             1 => Shape::Array,
             2 => Shape::Date,
@@ -2469,7 +2473,9 @@ impl Js {
 
     /// Assigns what code gave: a value, or a binding.
     pub fn assign(&self, o: &Obj, slot: Slot, v: Value) -> Result<(), Error> {
-        if let Value::Js(r) = &v {
+        if let Value::Js(r) = &v
+            && r.pin.is_host_object()
+        {
             let binding = self.with(|ctx| {
                 let (class, h) = r.get(ctx).and_then(|v| ctx.as_host_object(v))?;
                 if class == self.classes().binding { self.0.bindings.get(h) } else { None }
@@ -2496,6 +2502,8 @@ impl Js {
                 b.run_first();
                 return Ok(());
             }
+        }
+        if matches!(v, Value::Js(_)) {
             let info = &o.ty().props[slot];
             if (!matches!(info.ty, PropTy::Native(Ty::Var)) || info.is_model()) && self.is_function(&v) {
                 return Err(Error::new(format!(

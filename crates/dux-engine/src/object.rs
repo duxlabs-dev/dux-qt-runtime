@@ -2401,7 +2401,14 @@ impl Obj {
                 }
                 fits
             });
-            if matches!(info.ty, PropTy::ListOf(_)) && list.edit(|v| v[..] == items[..]) {
+            // No class has a say in the list of a document.
+            if matches!(info.ty, PropTy::ListOf(_)) {
+                if list.edit(|v| v[..] != items[..]) {
+                    self.hold_listed(slot, &items, || {
+                        list.edit(|v| std::mem::replace(v, items.iter().cloned().collect()))
+                    });
+                    self.list_changed(slot)
+                }
                 return Ok(());
             }
             let before = self.hold_listed(slot, &items, || list.edit(std::mem::take));
@@ -2759,13 +2766,13 @@ impl Obj {
         // Most changes are at the end.
         let same = old.iter().zip(&**all).take_while(|(a, b)| a.same(b)).count();
         // Those that ended were counted too.
-        let object = |v: &Value| if let Value::Object(o) = v { Some(o.clone()) } else { None };
-        let objects = |all: &[Value]| all[same..].iter().filter_map(object).collect::<Items>();
-        let mut replaced = None;
-        self.hold_listed(slot, &objects(all), || {
-            replaced = self.replace_known(slot, new.clone(), always, false);
-            objects(old)
-        });
+        fn objects(all: &[Value]) -> impl Iterator<Item = &Obj> + Clone {
+            all.iter().filter_map(|v| if let Value::Object(o) = v { Some(o) } else { None })
+        }
+        let came = objects(&all[same..]);
+        let (loose, _whole) = self.before_listed(slot, came.clone());
+        let replaced = self.replace_known(slot, new.clone(), always, false);
+        self.after_listed(slot, loose, came, objects(&old[same..]));
         replaced
     }
 
@@ -3718,15 +3725,35 @@ impl Obj {
     /// what comes, and `edit` makes it and gives what left, so that none has to look through the list. An object is loose
     /// from when it is made, or never, so that it is counted each time it comes.
     pub(crate) fn hold_listed(&self, slot: Slot, came: &[Self], edit: impl FnOnce() -> Items) -> Items {
-        let this = |e: &Extra| matches!(e, Extra::Listed(s, _) if *s as Slot == slot);
-        let loose = came.iter().any(Self::is_loose)
+        let (loose, _whole) = self.before_listed(slot, came.iter());
+        let gone = edit();
+        self.after_listed(slot, loose, came.iter(), gone.iter());
+        gone
+    }
+
+    fn before_listed<'a>(
+        &self,
+        slot: Slot,
+        mut came: impl Iterator<Item = &'a Self>,
+    ) -> (bool, Option<crate::js::JsRef>) {
+        let loose = came.any(Self::is_loose)
             && matches!(self.ty().props[slot].ty, PropTy::ListOf(_) | PropTy::Native(Ty::Seq(Ty::Var)));
         // A new wrapper of the whole renews the pins in it, which takes the list and its pins as they were. So it is made
         // before the change, if it must be, and kept until the new pins are there.
-        let _whole = if loose { self.whole().and_then(|w| self.engine().js().pin_object(None, &w)) } else { None };
-        let gone = edit();
+        let whole = if loose { self.whole().and_then(|w| self.engine().js().pin_object(None, &w)) } else { None };
+        (loose, whole)
+    }
+
+    fn after_listed<'a>(
+        &self,
+        slot: Slot,
+        loose: bool,
+        came: impl Iterator<Item = &'a Self>,
+        gone: impl Iterator<Item = &'a Self>,
+    ) {
+        let this = |e: &Extra| matches!(e, Extra::Listed(s, _) if *s as Slot == slot);
         if !loose && !self.extras(|e| e.iter().any(this)) {
-            return gone;
+            return;
         }
         let mut held = match self.take_extras(this).pop() {
             Some(Extra::Listed(_, held)) => held,
@@ -3739,7 +3766,7 @@ impl Obj {
                 held.insert(o.id(), (1, self.pin(o)));
             }
         }
-        for o in &gone {
+        for o in gone {
             if let Some((times, _)) = held.get_mut(&o.id()) {
                 *times -= 1;
                 if *times == 0 {
@@ -3750,7 +3777,6 @@ impl Obj {
         if !held.is_empty() {
             self.add_extra(Extra::Listed(slot as u32, held));
         }
-        gone
     }
 
     /// Who keeps what depends on what a script owns, and on its wrapper.
