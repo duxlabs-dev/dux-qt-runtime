@@ -116,6 +116,20 @@ pub trait Snapshot: std::any::Any + Send + Sync {
     fn size(&self) -> (u32, u32);
     fn bytes(&self) -> usize;
     fn pixels(self: Arc<Self>) -> Option<Arc<Pixels>>;
+    /// Has `read` look at the pixels where they are, for which a large one needs no copy. False where they can't be.
+    fn look(&self, _read: &mut dyn FnMut(Lines<'_>)) -> bool {
+        false
+    }
+}
+
+/// Pixels as a GPU may leave them.
+#[derive(Clone, Copy)]
+pub struct Lines<'a> {
+    pub bytes: &'a [u8],
+    /// From one line to the next.
+    pub stride: usize,
+    /// Blue comes first instead of red.
+    pub is_bgra: bool,
 }
 
 impl Snapshot for Pixels {

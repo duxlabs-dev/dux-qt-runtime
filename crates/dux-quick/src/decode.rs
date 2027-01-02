@@ -1,6 +1,6 @@
 //! Decoders and the process cache. No engine objects cross the worker boundary.
 use crate::svg_text;
-use dux_scene::{Buffer, Pixels, Size, Snapshot};
+use dux_scene::{Buffer, Lines, Pixels, Size, Snapshot};
 use image::{
     AnimationDecoder, ColorType, DynamicImage, ImageBuffer, ImageDecoder, ImageFormat, ImageReader, Rgba,
     codecs::{gif, png, webp},
@@ -106,6 +106,19 @@ impl Decoded {
             *held = decode(r, bytes, *scale).ok()?.frames.pop()?.pixels.into_inner().ok()?;
         }
         held.clone()
+    }
+    /// The first frame, in the format its name ends with.
+    pub(crate) fn save(&self, path: &std::path::Path) -> Result<(), String> {
+        if let Some(snapshot) = self.frames.first().and_then(|f| f.snapshot.as_ref())
+            && let Some(bare) = Bare::of(path)
+        {
+            let mut saved = Err("no pixels".into());
+            if snapshot.look(&mut |lines| saved = bare.save(lines, snapshot.size(), path)) {
+                return saved;
+            }
+        }
+        let pixels = self.pixels(0).ok_or("no pixels")?;
+        save(&pixels, path)
     }
     pub(crate) fn snapshot(snapshot: Arc<dyn Snapshot>) -> Result<Self, String> {
         let (width, height) = snapshot.size();
@@ -353,15 +366,15 @@ fn urls_become_paths() {
 }
 /// In the format its name ends with.
 pub fn save(p: &Pixels, path: &std::path::Path) -> Result<(), String> {
-    let format = ImageFormat::from_path(path).map_err(|e| e.to_string())?;
     let len = p.width as usize * p.height as usize * 4;
     if len == 0 || p.rgba.len() < len {
         return Err("invalid image buffer".into());
     }
-    let is_ppm = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("ppm"));
-    if is_ppm || format == ImageFormat::Bmp {
-        return save_bare(p, path, is_ppm).map_err(|e| e.to_string());
+    if let Some(bare) = Bare::of(path) {
+        let lines = Lines { bytes: &p.rgba, stride: p.width as usize * 4, is_bgra: false };
+        return bare.save(lines, (p.width, p.height), path);
     }
+    let format = ImageFormat::from_path(path).map_err(|e| e.to_string())?;
     let own = image::RgbaImage::from_raw(p.width, p.height, p.rgba.to_vec()).ok_or("invalid image buffer")?;
     let picture = if format == ImageFormat::Jpeg {
         // What shows through is black, as Qt saves it.
@@ -371,35 +384,71 @@ pub fn save(p: &Pixels, path: &std::path::Path) -> Result<(), String> {
     };
     picture.save_with_format(path, format).map_err(|e| e.to_string())
 }
-// Programs save whole screens as BMP or PPM while something moves, so these go out as they are read. What shows through
-// is black in them too.
-fn save_bare(p: &Pixels, path: &std::path::Path, is_ppm: bool) -> std::io::Result<()> {
-    use std::io::Write;
-    let (width, height) = (p.width as usize, p.height as usize);
-    let row = if is_ppm { width * 3 } else { (width * 3).next_multiple_of(4) };
-    let mut file = std::fs::File::create(path)?;
-    if is_ppm {
-        write!(file, "P6\n{width} {height}\n255\n")?;
-    } else {
-        let size = (row * height) as u32;
-        // 3,780 dots a metre: 96 an inch.
-        let fields = [54 + size, 0, 54, 40, p.width, p.height, 1 | 24 << 16, 0, size, 3780, 3780, 0, 0];
-        file.write_all(&[&b"BM"[..], fields.map(u32::to_le_bytes).as_flattened()].concat())?;
+/// Formats without compression. Programs save whole screens in them while something moves, so these go out as they are
+/// read. What shows through is black in them too.
+#[derive(Clone, Copy, PartialEq)]
+enum Bare {
+    Bmp,
+    Ppm,
+}
+impl Bare {
+    fn of(path: &std::path::Path) -> Option<Self> {
+        let ext = path.extension()?;
+        let is = |name: &str| ext.eq_ignore_ascii_case(name);
+        if is("ppm") { Some(Self::Ppm) } else { is("bmp").then_some(Self::Bmp) }
     }
-    let mut block = vec![0; row * height.min(64)];
-    for first in (0..height).step_by(64) {
-        let count = (height - first).min(64);
-        for (y, to) in (first..first + count).zip(block.chunks_exact_mut(row)) {
-            // The last row of a BMP comes first.
-            let y = if is_ppm { y } else { height - 1 - y };
-            let from = p.rgba[y * width * 4..][..width * 4].as_chunks().0;
-            for ([r, g, b, _], to) in from.iter().zip(to.as_chunks_mut().0) {
-                *to = if is_ppm { [*r, *g, *b] } else { [*b, *g, *r] };
-            }
+    fn save(self, lines: Lines<'_>, size: (u32, u32), path: &std::path::Path) -> Result<(), String> {
+        self.write(lines, size, path).map_err(|e| e.to_string())
+    }
+    fn write(self, lines: Lines<'_>, size: (u32, u32), path: &std::path::Path) -> std::io::Result<()> {
+        use std::io::Write;
+        let is_ppm = self == Self::Ppm;
+        let (width, height) = (size.0 as usize, size.1 as usize);
+        let row = if is_ppm { width * 3 } else { (width * 3).next_multiple_of(4) };
+        let mut file = std::fs::File::create(path)?;
+        if is_ppm {
+            write!(file, "P6\n{width} {height}\n255\n")?;
+        } else {
+            let bytes = (row * height) as u32;
+            // 3,780 dots a metre: 96 an inch.
+            let fields = [54 + bytes, 0, 54, 40, size.0, size.1, 1 | 24 << 16, 0, bytes, 3780, 3780, 0, 0];
+            file.write_all(&[&b"BM"[..], fields.map(u32::to_le_bytes).as_flattened()].concat())?;
         }
-        file.write_all(&block[..count * row])?;
+        let mut block = vec![0; row * height.min(64)];
+        for first in (0..height).step_by(64) {
+            let count = (height - first).min(64);
+            for (y, to) in (first..first + count).zip(block.chunks_exact_mut(row)) {
+                // The last row of a BMP comes first.
+                let y = if is_ppm { y } else { height - 1 - y };
+                let from = &lines.bytes[y * lines.stride..][..width * 4];
+                if is_ppm == lines.is_bgra {
+                    pack::<true>(from, to);
+                } else {
+                    pack::<false>(from, to);
+                }
+            }
+            file.write_all(&block[..count * row])?;
+        }
+        Ok(())
     }
-    Ok(())
+}
+/// Leaves out the fourth byte of each pixel, and with `TURN` exchanges the first with the third. Four at a time, as that
+/// makes three whole words.
+fn pack<const TURN: bool>(from: &[u8], to: &mut [u8]) {
+    let word = |p: [u8; 4]| {
+        let v = u32::from_le_bytes(p);
+        if TURN { v >> 16 & 0xff | v & 0xff00 | (v & 0xff) << 16 } else { v & 0xff_ffff }
+    };
+    let (fours, rest) = from.as_chunks::<4>().0.as_chunks::<4>();
+    let (wide, narrow) = to.split_at_mut(fours.len() * 12);
+    for (from, to) in fours.iter().zip(wide.as_chunks_mut::<12>().0) {
+        let [a, b, c, d] = from.map(word);
+        let words = [a | b << 24, b >> 8 | c << 16, c >> 16 | d << 8];
+        to.copy_from_slice(words.map(u32::to_le_bytes).as_flattened());
+    }
+    for (from, to) in rest.iter().zip(narrow.as_chunks_mut::<3>().0) {
+        to.copy_from_slice(&word(*from).to_le_bytes()[..3]);
+    }
 }
 fn straight(mut img: image::RgbaImage) -> image::RgbaImage {
     for p in img.pixels_mut().filter(|p| !matches!(p[3], 0 | 255)) {
