@@ -96,6 +96,13 @@ impl Stage {
     }
     /// The first worker doesn't start, for this reason.
     fn refusing(body: &str, why: Option<&'static str>) -> Self {
+        let stage = Self::loaded(body, why);
+        reload(&stage.root, None);
+        stage.turn();
+        stage
+    }
+    /// The config before it may still be there.
+    fn loaded(body: &str, why: Option<&'static str>) -> Self {
         let why = Cell::new(why);
         let platform = Fake::new(None, None);
         let pictures = Rc::new(Pictures::default());
@@ -116,11 +123,8 @@ impl Stage {
                 Ok(played)
             }))));
         });
-        reload(&root, None);
         let sandbox = root.get_named("sandbox").and_then(|s| s.as_object()).unwrap();
-        let stage = Self { root, sandbox, platform, started, warnings, pictures };
-        stage.turn();
-        stage
+        Self { root, sandbox, platform, started, warnings, pictures }
     }
     fn turn(&self) {
         for _ in 0..6 {
@@ -347,6 +351,23 @@ fn nothing_of_a_worker_that_was_stopped_reaches_the_next_one() {
     stage.does([Event::Ended { code: 3, error: "it crashed".into() }, message(4)]);
     assert_eq!(["running", "error"].map(|n| stage.is(n)), ["false", "it crashed"]);
     assert_eq!(stage.text("heard"), "m1 m3 exited 3");
+}
+
+/// Both could write the same folders.
+#[test]
+fn a_worker_starts_once_the_config_before_is_gone() {
+    let body = r#"Scope { property Sandbox sandbox: Sandbox { entry: "/app/shell.qml"; running: true } }"#;
+    let stage = Stage::loaded(body, None);
+    stage.turn();
+    assert!(stage.started.borrow().is_empty());
+    crate::post_reload(stage.root.engine());
+    assert_eq!((stage.started.borrow().len(), stage.is("running")), (1, "true".into()));
+
+    // It was told not to in the meantime.
+    let stage = Stage::loaded(body, None);
+    stage.set("running", false);
+    crate::post_reload(stage.root.engine());
+    assert!(stage.started.borrow().is_empty());
 }
 
 #[test]
@@ -636,6 +657,15 @@ fn a_surface_shows_the_window_with_its_name_and_gives_it_the_input_it_gets() {
     assert!(given.contains(&Input::KeyboardEnter));
     let keys = |pressed| given.iter().any(|i| matches!(i, Input::Key { key: 30, pressed: p, .. } if *p == pressed));
     assert!(keys(true) && keys(false), "{given:?}");
+
+    // A mask is for whole pixels, and the pointer can be anywhere in one.
+    let WindowEvent::Content { surface: of, mut content } = committed(101, (40, 30), 2) else { unreachable!() };
+    content.input = Some(vec![Area { x: 0, y: 0, width: 40, height: 30 }].into());
+    stage.windows([WindowEvent::Content { surface: of, content }]);
+    press(&glass, 200., 150.);
+    stage.told();
+    press(&glass, 49.75, 49.75);
+    assert_eq!(stage.given()[0], Input::PointerEnter(39.75, 29.75));
 
     // With the name of another window it shows that one, and this one hears that it has neither any more.
     stage.windows(named(2, "elsewhere"));

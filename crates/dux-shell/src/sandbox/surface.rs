@@ -353,7 +353,7 @@ impl Visual for Picture {
             return false;
         }
         let Some((_, w)) = bound(o) else { return true };
-        let (x, y) = (at.x.round() as i64, at.y.round() as i64);
+        let (x, y) = (at.x.floor() as i64, at.y.floor() as i64);
         let within =
             |start: i32, length: i32, n: i64| (i64::from(start)..i64::from(start) + i64::from(length)).contains(&n);
         let input = w.surface.input.borrow();
