@@ -812,6 +812,25 @@ impl SessionHandle {
         })
     }
 
+    /// The scope given with the innermost function that runs above the first `depth` frames and has one: 0 stands for
+    /// none. Nothing outside a hook for this session.
+    pub fn running_scope(&self, depth: usize) -> Option<u64> {
+        self.find_running_scope(depth, |scope| scope != 0)
+    }
+
+    /// The same of the innermost function whose scope `is` the one looked for.
+    pub fn find_running_scope(&self, depth: usize, is: impl Fn(u64) -> bool) -> Option<u64> {
+        if !BORROWED_VM.is_set() {
+            return None;
+        }
+        BORROWED_VM.with(|vm| {
+            vm.live.as_ref().filter(|live| live.live_id == self.id)?;
+            let frames = vm.frames.get(depth..)?.iter().rev();
+            let mut bytecode = frames.filter(|f| !matches!(f.kind, crate::vm::FrameKind::Native(..)));
+            bytecode.find_map(|f| Some(vm.closure_scope(f.base)).filter(|scope| is(*scope)))
+        })
+    }
+
     /// Enters an idle session or reborrows the context lent by a host hook.
     pub fn with<R>(&self, f: impl FnOnce(&mut HostCtx<'_>) -> R) -> Result<R, Diagnostic> {
         // The usual case first: a hook of this session lent its VM, so the session is in use and not to be entered.

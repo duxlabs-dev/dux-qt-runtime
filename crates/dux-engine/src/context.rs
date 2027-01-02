@@ -90,7 +90,7 @@ impl Ctx {
     }
 
     /// The documents whose imports a script sees: its own, or without any, its importer's.
-    fn type_scopes(&self) -> impl Iterator<Item = &Doc> {
+    pub(crate) fn type_scopes(&self) -> impl Iterator<Item = &Doc> {
         std::iter::successors(Some(self), |c| c.parent().filter(|_| c.doc().inherits_imports())).map(Self::doc)
     }
 
@@ -404,6 +404,7 @@ impl Scope {
         if self.handle.get() < NO_HANDLE
             && let Ok(e) = self.engine()
         {
+            e.js().scope_ends(self.handle.get(), &self.ctx);
             e.remove_scope(self.handle.get());
         }
         self.handle.set(ENDED);

@@ -967,6 +967,10 @@ impl Engine {
             all.all[i as u32 as usize] = Some(s.weak());
             return i;
         }
+        // The VM has 0 for functions without one.
+        if all.all.is_empty() {
+            all.all.push(None);
+        }
         all.all.push(Some(s.weak()));
         all.all.len() as u64 - 1
     }
@@ -2106,7 +2110,8 @@ pub(crate) mod tests {
             previous = Some(scope.handle());
             o.destroy();
         }
-        assert_eq!(e.0.scopes.borrow().all.len(), 1);
+        // The first place is never used.
+        assert_eq!(e.0.scopes.borrow().all.len(), 2);
         e.shut_down();
     }
 }

@@ -155,6 +155,8 @@ struct Inner {
     owned: RefCell<Vec<Obj>>,
     /// The documents of the calls in progress.
     callers: RefCell<Vec<Caller>>,
+    /// The component instances of scopes that ended while a function of theirs was running, until all code ended.
+    ended: RefCell<Vec<(u64, Ctx)>>,
     texts: Texts,
     /// The compiled code that the method just called has wait, and all that waits.
     parked: RefCell<Option<Rc<Parked>>>,
@@ -166,6 +168,8 @@ struct Inner {
 /// Code in progress. That in the VM has frames of its own there.
 struct Caller {
     ctx: Ctx,
+    /// How many frames of the VM were there. Above these it says itself whose code runs.
+    depth: usize,
     compiled: Option<Compiled>,
 }
 
@@ -174,8 +178,6 @@ struct Caller {
 struct Compiled {
     func: u32,
     op: u32,
-    /// How many frames of the VM were there when it did.
-    depth: usize,
     /// Whether what it called may have it wait.
     waits: bool,
     /// Whether an error now is one of what it calls something on.
@@ -640,6 +642,7 @@ impl Js {
             given: RefCell::default(),
             owned: RefCell::default(),
             callers: RefCell::default(),
+            ended: RefCell::default(),
             texts: Texts::default(),
             parked: RefCell::default(),
             waiting: RefCell::default(),
@@ -779,13 +782,32 @@ impl Js {
         self.caller().map(|c| c.doc().url().clone())
     }
 
-    /// The component instance whose code runs now.
+    /// The component instance whose code runs now. Hooks of the VM need [`HostCtx::with_reentry`] around it.
     pub fn caller(&self) -> Option<Ctx> {
-        self.0.callers.borrow().last().map(|c| c.ctx.clone())
+        let callers = self.0.callers.borrow();
+        let last = callers.last();
+        let running = self.0.session.get().and_then(|(_, h)| h.running_scope(last.map_or(0, |c| c.depth)));
+        let ctx = running.and_then(|handle| {
+            let known =
+                self.0.engine.get().and_then(WeakEngine::upgrade).and_then(|e| e.scope(handle)).map(|s| s.ctx.clone());
+            known.or_else(|| self.0.ended.borrow().iter().find(|s| s.0 == handle).map(|s| s.1.clone()))
+        });
+        ctx.or_else(|| last.map(|c| c.ctx.clone()))
     }
 
-    fn member(&self, o: &Obj, name: Atom) -> Option<Member> {
-        if o.ty().shadowed.is_empty() { o.member(name) } else { o.member_in(self.caller().as_ref(), name) }
+    /// The scope is about to end.
+    pub(crate) fn scope_ends(&self, handle: u64, ctx: &Ctx) {
+        if self.0.session.get().is_some_and(|(_, h)| h.find_running_scope(0, |s| s == handle).is_some()) {
+            self.0.ended.borrow_mut().push((handle, ctx.clone()));
+        }
+    }
+
+    fn member(&self, ctx: &mut HostCtx<'_>, o: &Obj, name: Atom) -> Option<Member> {
+        if o.ty().shadowed.contains(&name) {
+            ctx.with_reentry(|| o.member_in(self.caller().as_ref(), name))
+        } else {
+            o.member(name)
+        }
     }
 
     /// A method all objects have, for code that names it without an object.
@@ -2342,7 +2364,7 @@ impl Js {
         };
         // Nothing of ours uses `this` or the arguments again.
         ctx.collect_in_next_call();
-        self.with_caller(&scope.ctx, || {
+        self.called_from(&scope.ctx, ctx.depth(), || {
             match scope.function(func).kind {
                 // Only handlers can have a temporary scope of injected signal parameters. Nobody needs their result.
                 FunctionKind::Handler | FunctionKind::HandlerFunction => {
@@ -2355,7 +2377,11 @@ impl Js {
 
     /// Calls in native bindings need the same document as bytecode, e.g. for Qt.resolvedUrl.
     pub(crate) fn with_caller<T>(&self, ctx: &Ctx, f: impl FnOnce() -> T) -> T {
-        self.0.callers.borrow_mut().push(Caller { ctx: ctx.clone(), compiled: None });
+        self.called_from(ctx, self.depth(), f)
+    }
+
+    fn called_from<T>(&self, ctx: &Ctx, depth: usize, f: impl FnOnce() -> T) -> T {
+        self.0.callers.borrow_mut().push(Caller { ctx: ctx.clone(), depth, compiled: None });
         let result = f();
         self.leave();
         result
@@ -2378,8 +2404,8 @@ impl Js {
 
     /// A compiled function calls something at `op`. Stacks show it until [`Self::leave`].
     pub(crate) fn enter(&self, ctx: &Ctx, func: u32, op: usize, waits: bool) {
-        let compiled = Some(Compiled { func, op: op as u32, depth: self.depth(), waits, object: false });
-        self.0.callers.borrow_mut().push(Caller { ctx: ctx.clone(), compiled });
+        let compiled = Some(Compiled { func, op: op as u32, waits, object: false });
+        self.0.callers.borrow_mut().push(Caller { ctx: ctx.clone(), depth: self.depth(), compiled });
     }
 
     /// An error now is one of what the compiled function calls something on, or no longer.
@@ -2390,8 +2416,14 @@ impl Js {
     }
 
     pub(crate) fn leave(&self) {
-        let last = self.0.callers.borrow_mut().pop();
+        let mut callers = self.0.callers.borrow_mut();
+        let last = callers.pop();
+        let is_over = callers.is_empty();
+        drop(callers);
         drop(last);
+        if is_over && !self.0.ended.borrow().is_empty() {
+            drop(self.0.ended.take());
+        }
     }
 
     fn depth(&self) -> usize {
@@ -2401,7 +2433,7 @@ impl Js {
     /// Whether the compiled code can wait that called what runs now. `None` when it wasn't compiled code.
     pub(crate) fn compiled_waits(&self) -> Option<bool> {
         let callers = self.0.callers.borrow();
-        let c = callers.last()?.compiled.filter(|c| c.depth == self.depth())?;
+        let c = callers.last().filter(|c| c.depth == self.depth())?.compiled?;
         Some(c.waits && self.0.parked.borrow().is_none())
     }
 
@@ -2429,7 +2461,7 @@ impl Js {
             let doc = c.ctx.doc();
             let (name, pos) = doc.place(at.func, at.op, at.object);
             Some(HostFrame {
-                depth: at.depth,
+                depth: c.depth,
                 name: Some(name),
                 file: doc.url().to_string(),
                 line: pos.line,
@@ -2814,9 +2846,9 @@ fn extra_name(o: &Obj, name: Atom) -> Option<Result<Value, Error>> {
         // `item.Layout.fillWidth`, `item.Text.AlignRight`: a name the code that asks has imported.
         let e = o.engine();
         if let Some(ctx) = e.js().caller()
-            && let Some(t) = ctx.doc().type_ref(text)
+            && let Some((doc, t)) = ctx.type_scopes().find_map(|doc| Some((doc, doc.type_ref(text)?)))
         {
-            return Some(e.type_value_on(ctx.doc(), o.downgrade(), &t));
+            return Some(e.type_value_on(doc, o.downgrade(), &t));
         }
         let class = o.engine().class_named(text)?;
         class.attached?;
@@ -2926,22 +2958,26 @@ impl HostClass for Bridge {
         match self.kind {
             Kind::Object => {
                 let Some(o) = Self::object(&js, handle) else { return Ok(None) };
-                match js.member(&o, name) {
+                match js.member(ctx, &o, name) {
                     Some(Member::Prop(slot)) => {
-                        let v = js.ready(ctx, &o, slot).unwrap_or_else(|| {
+                        let Some(v) = js.ready(ctx, &o, slot) else {
                             let value = ctx.with_reentry(|| o.read(slot));
-                            js.to_js_from(ctx, &value, Some((&o, slot)))
-                        });
+                            return Ok(Some(js.to_js_from(ctx, &value, Some((&o, slot)))));
+                        };
+                        // Which property a name means can depend on who asks.
+                        if o.ty().shadowed.contains(&name) {
+                            ctx.keep_scope_values(false);
+                        }
                         return Ok(Some(v));
                     }
                     // The caller is already in JS. Returning the cached callable directly
                     // avoids re-entering the VM to root it as a Value and immediately unroot it.
                     Some(m) => {
-                        // Which a name means can depend on who asks.
+                        // The same goes for a method.
                         if o.ty().shadowed.is_empty() {
                             ctx.keep_always()
                         } else {
-                            ctx.keep_scope_values(true)
+                            ctx.keep_scope_values(!o.ty().shadowed.contains(&name))
                         }
                         return Ok(Some(js.function_object(ctx, &o, m, false)));
                     }
@@ -3010,7 +3046,7 @@ impl HostClass for Bridge {
         match self.kind {
             Kind::Object => {
                 let Some(o) = Self::object(&js, handle) else { return Ok(true) };
-                let member = js.member(&o, name);
+                let member = js.member(ctx, &o, name);
                 let mut v = js.from_js(ctx, value);
                 if let Some(Member::Prop(slot)) = member {
                     v = match o.assign_unheard(slot, v) {
@@ -3415,14 +3451,10 @@ impl HostClass for Bridge {
         }
         let doc = &o.ty().docs[doc as usize];
         let f = doc.function(func);
-        // The current Rust entry already supplies this document's caller context.
-        // Crossing contexts needs the full bridge, as does a typed function until its first call looked up the types.
+        // The first call of a typed function looks the types up.
         let types = if f.typed() { doc.known_signature(func).and_then(|s| s.fits) } else { Some(Types::default()) };
         let Some(types) = types else { return Ok(None) };
         let Some(scope) = o.scope_in(doc, f.component) else { return Ok(None) };
-        if js.0.callers.borrow().last().map(|c| &c.ctx) != Some(&scope.ctx) {
-            return Ok(None);
-        }
         let Some(code) = doc.inner_code().get() else { return Ok(None) };
         // Profiling needs one visit here for every method invocation.
         #[cfg(feature = "profile-qml")]

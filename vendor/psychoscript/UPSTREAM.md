@@ -307,6 +307,8 @@ Changes in this copy are listed here.
 
 ## Call sites
 
+- `SessionHandle::running_scope` and `find_running_scope` give the scope of the functions in progress, so that a host needs
+  no list of its own of whose code runs.
 - `HostCtx::site(skip)` gives the source and offset of a program frame, for hosts that compare call sites.
 
 ## Speed
