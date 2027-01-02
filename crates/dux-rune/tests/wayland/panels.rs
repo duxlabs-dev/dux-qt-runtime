@@ -559,11 +559,13 @@ fn popups_grab_and_are_dismissed(name: &str) {
         vec![
             open(&v, "one"),
             shown(&v),
-            act(&v, "press for a menu", |t, _| {
+            act(&v, "press for a menu, with Shift", |t, _| {
                 let mut s = t.server.get();
                 s.focus("one");
                 s.point("one", 5.0, 5.0);
+                s.key(1, SHIFT, true);
                 s.button(1, LEFT, true);
+                s.key(1, SHIFT, false);
             }),
             until(&v, "the press arrives", |_, v| v.pressed()),
             popup(&p, &v, true),

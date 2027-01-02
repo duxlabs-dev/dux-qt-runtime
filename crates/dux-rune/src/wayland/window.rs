@@ -823,7 +823,7 @@ impl WlWindow {
                 self.offset.set(place.corner());
                 let seat = platform.seat();
                 let serial = |s: &Seat| match grab.get().1 {
-                    None => s.serial.get(),
+                    None => s.last_press.get().map(|last| last.serial).or(s.serial.get()),
                     Some(_) if self.disturbs_a_grab(platform) => None,
                     Some(press) => s.last_press.get().filter(|last| last.number == press).map(|last| last.serial),
                 };
