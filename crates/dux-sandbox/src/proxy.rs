@@ -35,7 +35,9 @@ const MAX_CONNECTIONS: usize = 32;
 /// Of these the worker's end opens, and lets others wait. Fewer, as the shell can hear of the end of one only after it was
 /// asked for the next.
 const AT_ONCE: usize = 24;
-const MAX_CONNECTIONS_PER_MINUTE: u32 = 240;
+/// The next ones wait until the minute is over.
+const MAX_CONNECTIONS_PER_MINUTE: u32 = 600;
+const MINUTE: Duration = Duration::from_secs(60);
 const MAX_REQUEST: usize = 4096;
 /// Read at once, and no more before the other side has taken it.
 const CHUNK: usize = 64 << 10;
@@ -394,6 +396,8 @@ pub struct Proxy {
     looked_up: Listener,
     last: u64,
     minute: Option<Instant>,
+    /// Until the worker is listened to again.
+    pause: Timer,
     /// In this minute.
     opened: u32,
     messages: u32,
@@ -437,6 +441,7 @@ impl Proxy {
     pub fn new(scope: Scope, requests: OwnedFd, hosts: Vec<String>) -> io::Result<Self> {
         rustix::io::ioctl_fionbio(&requests, true)?;
         let (requests, looked_up) = (Some(scope.watch(requests, Interest::READ)?), scope.listen());
+        let pause = scope.timer();
         let hosts = hosts.iter().map(|host| host.to_ascii_lowercase()).collect();
         Ok(Self {
             scope,
@@ -447,6 +452,7 @@ impl Proxy {
             looked_up,
             last: 0,
             minute: None,
+            pause,
             opened: 0,
             messages: 0,
         })
@@ -455,6 +461,9 @@ impl Proxy {
     pub fn happened(&mut self, key: Key, what: What) {
         if self.requests.as_ref().is_some_and(|requests| requests.key() == key) {
             return self.read_request();
+        }
+        if self.pause.key() == key {
+            return self.listen(Interest::READ);
         }
         if self.looked_up.key() == key {
             self.looked_up.heard();
@@ -491,6 +500,14 @@ impl Proxy {
         }
     }
 
+    fn listen(&mut self, interest: Interest) {
+        if let Some(requests) = &mut self.requests
+            && requests.wait_for(interest).is_err()
+        {
+            self.requests = None;
+        }
+    }
+
     fn read_request(&mut self) {
         let Some(requests) = &self.requests else { return };
         // Files that come with the byte are not asked for, and the kernel closes them.
@@ -500,7 +517,7 @@ impl Proxy {
             _ => return self.requests = None,
         }
         let now = Instant::now();
-        if self.minute.is_none_or(|start| now - start > Duration::from_secs(60)) {
+        if self.minute.is_none_or(|start| now - start >= MINUTE) {
             (self.minute, self.opened, self.messages) = (Some(now), 0, 0);
         }
         // Each byte is one wakeup of the shell. A worker that sends far more of them than it may open connections is not
@@ -510,8 +527,7 @@ impl Proxy {
             return self.hang_up();
         }
         // No more connections than a plugin has use for. One over that is answered with no socket.
-        let allowed =
-            self.connections.len() < MAX_CONNECTIONS && self.opened < MAX_CONNECTIONS_PER_MINUTE && files_left();
+        let allowed = self.connections.len() < MAX_CONNECTIONS && files_left();
         let made = if allowed { self.connection() } else { Err(io::ErrorKind::QuotaExceeded.into()) };
         let (connection, theirs) = made.map_or((None, None), |(connection, theirs)| (Some(connection), Some(theirs)));
         if !answer(&**requests, theirs.as_ref()) {
@@ -521,6 +537,10 @@ impl Proxy {
             self.last = connection.number;
             self.opened += 1;
             self.connections.push(connection);
+            if self.opened == MAX_CONNECTIONS_PER_MINUTE {
+                self.listen(Interest::NONE);
+                self.pause.set(self.minute.map(|start| start + MINUTE));
+            }
         }
     }
 
@@ -1087,10 +1107,26 @@ mod tests {
         // So is one that reads them and asks far more often than it gets any.
         let mut setting = self::setting(&["example.com"]);
         let asked = MAX_CONNECTIONS_PER_MINUTE * 4;
-        assert!((0..asked).filter(|_| setting.ask().is_some()).count() <= MAX_CONNECTIONS_PER_MINUTE as usize);
+        let open: Vec<_> = (0..asked).filter_map(|_| setting.ask()).collect();
+        assert_eq!(open.len(), MAX_CONNECTIONS);
         send(&setting.requests, &[0], SendFlags::empty()).unwrap();
         let requests = setting.requests.try_clone().unwrap();
         assert_eq!(setting.during(move || recv(&requests, &mut [0; 1][..], RecvFlags::empty()).unwrap().0), 0);
+    }
+
+    #[test]
+    fn a_busy_worker_waits_for_the_next_minute() {
+        let mut setting = setting(&["example.com"]);
+        while setting.proxy.opened < MAX_CONNECTIONS_PER_MINUTE {
+            setting.ask();
+        }
+        let requests = setting.requests.try_clone().unwrap();
+        send(&requests, &[0], SendFlags::empty()).unwrap();
+        setting.during(|| thread::sleep(Duration::from_millis(100)));
+        assert_eq!(recv(&requests, &mut [0; 1][..], RecvFlags::DONTWAIT), Err(Errno::AGAIN));
+        setting.proxy.minute = Some(Instant::now() - MINUTE);
+        setting.proxy.pause.set(Some(Instant::now()));
+        assert!(setting.during(move || answer_of(&requests)).is_some());
     }
 
     #[test]
