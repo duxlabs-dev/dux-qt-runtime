@@ -430,6 +430,11 @@ pub trait Native: Any {
     fn filter(&self, obj: &Obj, slot: Slot, value: Value) -> Option<Value> {
         Some(value)
     }
+    /// Code gives a property of an object that is [`Class::alone`] a text. `true` if this stored what it means, which
+    /// has to come to the same as the filter and [`Native::changed`].
+    fn take_text(&self, obj: &Obj, slot: Slot, text: &str) -> bool {
+        false
+    }
     /// Keep a plain field write until something asks for the group object.
     /// On promotion the group's adopted hook copies any values across.
     fn init_field(&self, obj: &Obj, slot: Slot, field: Atom, value: &Value) -> bool {

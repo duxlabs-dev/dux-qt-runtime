@@ -3047,6 +3047,13 @@ impl HostClass for Bridge {
             Kind::Object => {
                 let Some(o) = Self::object(&js, handle) else { return Ok(true) };
                 let member = js.member(ctx, &o, name);
+                if o.is_alone()
+                    && let Some(Member::Prop(slot)) = member
+                    && ctx.with_str(value, |text| o.take_text(slot, text)) == Some(true)
+                {
+                    ctx.keep_names();
+                    return Ok(true);
+                }
                 let mut v = js.from_js(ctx, value);
                 if let Some(Member::Prop(slot)) = member {
                     v = match o.assign_unheard(slot, v) {

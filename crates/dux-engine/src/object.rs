@@ -2573,6 +2573,13 @@ impl Obj {
         self.0.ty.alone && self.0.members.get().is_none_or(unheard) && self.extras(<[_]>::is_empty)
     }
 
+    /// Lets the native class of a lone object store a text: see [`Native::take_text`](crate::types::Native::take_text).
+    pub(crate) fn take_text(&self, slot: Slot, text: &str) -> bool {
+        !self.is_destroyed()
+            && self.0.deferred.get() == 0
+            && self.0.natives.get().is_some_and(|all| all.iter().any(|n| n.take_text(self, slot, text)))
+    }
+
     /// A numeric loop can preflight an assignment without performing even a same-value write.
     pub(crate) fn silent_number(&self, slot: Slot) -> bool {
         self.is_unheard(slot) && self.coerce_number(slot, 0.).is_some() && self.untracked_number(slot).is_some()

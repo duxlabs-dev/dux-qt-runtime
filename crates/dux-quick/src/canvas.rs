@@ -344,6 +344,8 @@ struct Context {
     busy: Cell<bool>,
     /// Until one of its properties changes, as thousands of shapes can be drawn with the same.
     look: Cell<Option<Look>>,
+    /// The same for `fillStyle`, if that is a colour.
+    fill: Cell<Option<Color>>,
     /// The last names of colours that code gave.
     colors: RefCell<Vec<(Rc<str>, Color)>>,
     /// The canvas's in this turn.
@@ -383,6 +385,21 @@ impl Native for Context {
         }
     }
 
+    fn take_text(&self, o: &Obj, s: Slot, text: &str) -> bool {
+        if !matches!(s, ctx::FILL | ctx::STROKE) {
+            return false;
+        }
+        let known = self.colors.borrow().iter().find(|(name, _)| **name == *text).map(|(_, c)| *c);
+        // Anything else than a colour may have to be let go of.
+        let (Some(new), old @ Value::Color(_)) = (known, o.get(s)) else { return false };
+        let new = Value::Color(new);
+        if !old.same(&new) {
+            o.set_quiet(s, new);
+            self.changed(o, s, &old);
+        }
+        true
+    }
+
     fn reset(&self, _: &Obj, _: Slot) -> bool {
         // `undefined` is no number, and leaves them as they are.
         true
@@ -397,9 +414,7 @@ impl Native for Context {
         {
             saved.style.push((s, old.clone()));
         }
-        if matches!(s, ctx::ALPHA | ctx::MODE | ctx::SHADOW | ctx::BLUR | ctx::DX | ctx::DY) {
-            self.look.take();
-        }
+        self.forget(s);
         if s == ctx::PATH {
             match crate::svgpath::parse(&o.string(s)) {
                 Ok(mut p) => {
@@ -412,6 +427,14 @@ impl Native for Context {
     }
 }
 impl Context {
+    /// Lets go of what was worked out from a property that has changed.
+    fn forget(&self, s: Slot) {
+        match s {
+            ctx::ALPHA | ctx::MODE | ctx::SHADOW | ctx::BLUR | ctx::DX | ctx::DY => _ = self.look.take(),
+            ctx::FILL => _ = self.fill.take(),
+            _ => {}
+        }
+    }
     fn color(&self, v: &Value) -> Option<Color> {
         let Value::String(name) = v else { return color(v) };
         let mut known = self.colors.borrow_mut();
@@ -493,6 +516,7 @@ fn reset(o: &Obj, _: &[Value]) -> R {
     s.path.take();
     s.clips.take();
     s.look.take();
+    s.fill.take();
     for i in 0..ctx::PATH {
         o.set_quiet(i, dux_engine::types::initial_for(o, i, &o.ty().props[i]))
     }
@@ -510,7 +534,7 @@ fn restore(o: &Obj, _: &[Value]) -> R {
     if let Some(v) = saved {
         for (i, p) in v.style {
             o.set_quiet(i, p);
-            s.look.take();
+            s.forget(i);
         }
         s.matrix.set(v.matrix);
         *s.clips.borrow_mut() = v.clips;
@@ -795,10 +819,18 @@ fn draw_rect(o: &Obj, a: &[Value], mode: u8) -> R {
         *s.path.borrow_mut() = saved;
         return result;
     }
-    let fill = match (mode == 0).then(|| o.get(ctx::FILL)) {
-        None => Paint::Solid(Color::WHITE),
-        Some(Value::Object(p)) if p.is_class(&PATTERN) => return tile(o, &p, r),
-        Some(v) => paint(&v)?,
+    let fill = if mode == 2 {
+        Paint::Solid(Color::WHITE)
+    } else if let Some(c) = s.fill.get() {
+        Paint::Solid(c)
+    } else {
+        match o.get(ctx::FILL) {
+            Value::Object(p) if p.is_class(&PATTERN) => return tile(o, &p, r),
+            v => {
+                s.fill.set(v.as_color());
+                paint(&v)?
+            }
+        }
     };
     if let Paint::Solid(color) = fill
         && let Some(canvas) = o.parent()
