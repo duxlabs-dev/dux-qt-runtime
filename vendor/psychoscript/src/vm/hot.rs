@@ -431,6 +431,13 @@ impl Vm {
             return false;
         }
         let (base, handlers) = (f.base, f.hbase as usize);
+        // One made by `bind` has arguments and a receiver of its own, and runs the same function.
+        const CALLBACK: usize = 0;
+        let callback = self.stack[caller.base + CALLBACK].obj();
+        let is_plain = |id: Id| matches!(&self.heap[id as usize].kind, Kind::Closure(c) if Arc::ptr_eq(&c.proto, &f.func));
+        if !callback.is_some_and(is_plain) {
+            return false;
+        }
         let Some((this, args)) = next_call(self, op, caller.base, r) else {
             return false;
         };

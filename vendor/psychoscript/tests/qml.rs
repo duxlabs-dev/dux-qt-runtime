@@ -120,6 +120,14 @@ fn list_methods() {
 }
 
 #[test]
+fn bound_callbacks() {
+    check(
+        "const r=[],l=[4,3,2,1,7,6],f=function(tag,v){r.push(tag+v+this.q);return v>2},b=f.bind({q:'q'},'t');l.forEach(b);l.map(b);l.filter(b);l.some(b);l.reduce(b);const s=l.slice().sort(function(tag,a,b){if(tag!==9||this.q!==1)r.push('lost');return a-b}.bind({q:1},9));return JSON.stringify([r.join(),s])",
+        r#"["t4q,t3q,t2q,t1q,t7q,t6q,t4q,t3q,t2q,t1q,t7q,t6q,t4q,t3q,t2q,t1q,t7q,t6q,t4q,t4q,ttrueq,tfalseq,tfalseq,tfalseq",[1,2,3,4,6,7]]"#,
+    );
+}
+
+#[test]
 fn error_prototype_locations() {
     check(
         "\nfunction fail(){throw new TypeError('oops')}\ntry{fail()}catch(e){let d=Object.getOwnPropertyDescriptor(Error.prototype,'lineNumber');return [e.fileName,e.lineNumber,e.columnNumber>0,typeof d.get,d.enumerable,Object.hasOwn(e,'lineNumber')].join()}",
