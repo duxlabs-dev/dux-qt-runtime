@@ -9,14 +9,14 @@ use std::fs::{self, File};
 use std::hash::{DefaultHasher, Hasher};
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::fs::{Access, StatVfsMountFlags, access, major, minor, statvfs};
+use rustix::fs::{Access, OFlags, StatVfsMountFlags, access, major, minor, statvfs};
 use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
 use super::{LaunchRequest, MAX_TASKS, Mount, SYSTEM_DIRS, WORKER_ARGUMENT};
@@ -444,9 +444,14 @@ fn software_driver(dirs: &[PathBuf]) -> Option<PathBuf> {
 
 /// Whether rune would take a driver from this description. It passes over all others.
 fn names_a_driver(path: &Path) -> bool {
-    let text = File::open(path).and_then(|file| {
+    // A worker can have put something there that never ends, or for which opening it waits.
+    let flags = (OFlags::NONBLOCK | OFlags::NOCTTY).bits() as i32;
+    let text = File::options().read(true).custom_flags(flags).open(path).and_then(|file| {
         let mut text = Vec::new();
-        file.take(64 << 10).read_to_end(&mut text).map(|_| text)
+        if file.metadata()?.is_file() {
+            file.take(64 << 10).read_to_end(&mut text)?;
+        }
+        Ok(text)
     });
     let json = text.ok().and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok());
     let Some(json) = json else { return false };
@@ -812,7 +817,8 @@ fn plan_on(
             plan.data_paths.push(path.clone());
         }
     }
-    let data = granted.iter().filter(|mount| !mount.writable && holds(&mount.from));
+    // The worker may have made what is in such a folder, and the folders on the way there, the last time.
+    let data = granted.iter().filter(|mount| !mount.writable && (holds(&mount.from) || is_in(&mount.from)));
     plan.data_paths.extend(data.map(|mount| mount.path.clone()));
     // Where a link of the user's leads to can be in a folder that the worker writes.
     if let Some(reason) = granted.iter().find_map(|mount| writable_now.refusal(&mount.from, &mount.path)) {
@@ -1325,6 +1331,12 @@ mod tests {
             request.write_paths = vec![shell.join("worker/data")];
         });
         assert!(plan.unwrap().data_paths.contains(&real));
+        // Nor what it can have put in the place of something that it only reads.
+        let plan = setting.plan(|request| {
+            request.read_paths = vec![real.join("worker")];
+            request.write_paths = vec![real.clone()];
+        });
+        assert!(plan.unwrap().data_paths.contains(&real.join("worker")));
         let inside = shell.join("worker/data");
         let expected = [paths(&["config/shell", "config/shell/worker"]), paths(&["config/shell/worker/data"])];
         assert_eq!(places(&[&shell], &[&inside]), expected);
@@ -1386,6 +1398,9 @@ mod tests {
         let text = format!(r#"{{ "ICD": {{ "library_path": "libvulkan_lvp.so", "library_arch": "{width}" }} }}"#);
         fs::write(&foreign, text).unwrap();
         fs::write(&system, r#"{ "ICD": { "library_path": "libvulkan_lvp.so" } }"#).unwrap();
+        // Opening it would wait for ever.
+        fs::remove_file(&broken).unwrap();
+        rustix::fs::mknodat(rustix::fs::CWD, &broken, rustix::fs::FileType::Fifo, rustix::fs::Mode::RWXU, 0).unwrap();
         assert_eq!(software_driver(&dirs), Some(system));
     }
 }
