@@ -203,7 +203,6 @@ pub(crate) enum Shape {
 
 struct Helpers {
     operations: Vec<Pinned>,
-    edge: Pinned,
     /// The owners of dates.
     dates: Pinned,
     tag_object: Pinned,
@@ -575,12 +574,6 @@ const PRELUDE: &str = "({
         a => typeof a, (f, ...a) => new f(...a), e => { throw e; }, (a, k, v) => a.find(x => x[k] === v),
         (k, ...a) => Math[k](...a),
     ])((text => v => { try { return text(v) } catch (e) { try { return text(e) } catch { return '' } } })(String)),
-    // Keep the target only as long as its script-owned source is reachable.
-    edge: (() => {
-        const Table = WeakMap;
-        const set = Function.prototype.call.bind(Table.prototype.set);
-        return (owner, value) => set(new Table(), owner, value);
-    })(),
     dates: (() => {
         const old = {
             getYear() { return this.getFullYear() - 1900; },
@@ -709,7 +702,6 @@ impl Js {
             };
             let helpers = Helpers {
                 operations,
-                edge: helper("edge"),
                 dates: helper("dates"),
                 tag_object: helper("tags"),
                 as_text: helper("asText"),
@@ -932,7 +924,8 @@ impl Js {
             let mut v = self.wrap_object(ctx, o);
             if let Some(source) = source {
                 let source = self.wrap_object(ctx, source);
-                v = self.help(ctx, |h| &h.edge, &[source, v]);
+                // The target stays only as long as its script-owned source is reachable.
+                v = ctx.weak_pair(source, v)?;
             }
             self.keep(ctx, v)
         })

@@ -896,6 +896,12 @@ impl<'a> HostCtx<'a> {
         obj
     }
 
+    /// What keeps `value` while it is pinned itself and `key` is reachable. `None` without an object as the key.
+    pub fn weak_pair(&mut self, key: Val<'a>, value: Val<'a>) -> Option<Val<'a>> {
+        let Value::Obj(key) = key.v else { return None };
+        Some(Val::of(crate::builtins::sets::weak_pair(self.vm, key, value.v)))
+    }
+
     /// Prepare the own fields of a closed literal without retaining any of
     /// its evaluated values. Repeated names and dictionary shapes use the
     /// regular definition path.

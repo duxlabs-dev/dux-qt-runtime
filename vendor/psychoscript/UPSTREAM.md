@@ -347,6 +347,8 @@ Changes in this copy are listed here.
 - In a `LiveSession` a program reads an error's `stack` as Qt writes it: `name@file:line`, without a header.
 - An array method asks a list of the host (`HostClass::edit`) before its first write, so one that only changes at its
   end refuses `splice` and its like with nothing done, and one that takes only some values leaves the others out.
+- `HostCtx::weak_pair` gives a `WeakMap` of one entry without running `new WeakMap().set(key, value)`: the host pins one
+  for each object that it keeps only as long as another is reachable.
 - `HostClass::tag` names a host object for `Object.prototype.toString`, and `HostClass::spreads` has `[].concat` take the
   items of one.
 - In a live session a sort without a comparator orders everything by its string, numbers and objects too, and
