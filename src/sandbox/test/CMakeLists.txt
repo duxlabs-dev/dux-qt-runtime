@@ -5,6 +5,7 @@ function (qs_test name)
 endfunction()
 
 qs_test(sandbox-channel channel.cpp ../channel.cpp ../sentfiles.cpp)
+qs_test(sandbox-hostfile hostfile.cpp ../hostfile.cpp ../hostfile.hpp)
 qs_test(sandbox-playbackposition playbackposition.cpp ../playbackposition.cpp ../playbackposition.hpp)
 target_link_libraries(sandbox-playbackposition PRIVATE Qt::Qml)
 

@@ -34,6 +34,7 @@
 #include "../core/common.hpp"
 #include "../core/logcat.hpp"
 #include "confine.hpp"
+#include "hostfile.hpp"
 #include "program.hpp"
 
 // The executable that src/sandbox/program.cpp makes.
@@ -723,10 +724,30 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		}
 	}
 
+	// What the worker sees as links to copies that are kept as the files are.
+	QList<QString> followed;
+
+	const auto follow = [&](const HostFile* file) {
+		if (!file) return false;
+		const auto& source = file->directory();
+
+		const auto isIn = [&](const QString& path) { return isBeneath(source, path); };
+		if (!validPath(source) || !refusal(source, source).isEmpty()) return false;
+		if (std::ranges::any_of(hostWritable + writePaths, isIn)) return false;
+
+		const auto shownAt = '/' + QFileInfo(source).fileName();
+		args.append({"--ro-bind", source, shownAt});
+		args.append({"--symlink", shownAt + '/' + file->copyName(), file->path()});
+		plan.readPaths.append(shownAt);
+		followed.append(file->path());
+		return true;
+	};
+
 	if (request.network) {
+		if (!follow(HostFile::nameServers())) mounts.read("/etc/resolv.conf");
+
 		for (const auto* path:
 		     {
-		         "/etc/resolv.conf",
 		         "/etc/hosts",
 		         "/etc/nsswitch.conf",
 		         "/etc/host.conf",
@@ -740,10 +761,12 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	}
 
 	// Qt reads the zone's name from where the link points.
-	const auto localtime = QFileInfo("/etc/localtime");
-	if (localtime.isSymLink())
-		args.append({"--symlink", localtime.symLinkTarget(), "/etc/localtime"});
-	else mounts.read("/etc/localtime");
+	if (!follow(HostFile::timeZone())) {
+		const auto localtime = QFileInfo("/etc/localtime");
+		if (localtime.isSymLink())
+			args.append({"--symlink", localtime.symLinkTarget(), "/etc/localtime"});
+		else mounts.read("/etc/localtime");
+	}
 
 	QList<QString> writable = {"/tmp", "/dev/shm", RUNTIME_DIR, home};
 	if (request.home.isEmpty()) args.append({"--size", HOME_SIZE, "--tmpfs", home});
@@ -826,7 +849,10 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		granted.append({.path = entryDir, .writable = false});
 	}
 
-	for (const auto& path: readPaths) granted.append({.path = path, .writable = false});
+	for (const auto& path: readPaths) {
+		if (!followed.contains(path)) granted.append({.path = path, .writable = false});
+	}
+
 	for (const auto& path: writePaths) granted.append({.path = path, .writable = true});
 
 	// What is read only and in a folder that the worker writes is that there too, also if the folder

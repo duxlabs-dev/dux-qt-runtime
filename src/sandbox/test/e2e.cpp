@@ -748,6 +748,10 @@ void TestSandbox::confinement() {
 
 	QCOMPARE(this->probe("ulimit -Hn"), "512\n");
 
+	// The copy that follows the host's.
+	const auto zone = QFileInfo("/etc/localtime").canonicalFilePath();
+	QCOMPARE(this->probe("readlink -f /etc/localtime"), zone + '\n');
+
 	// Mounted at /app, and not at their own path.
 	QCOMPARE(this->probe("ls /app"), "fields.qml\nnet.qml\nrelay.qml\nshell.qml\n");
 	QVERIFY(this->probe("ls " SANDBOX_TEST_DATA " 2>&1").contains("No such file"));

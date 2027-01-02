@@ -78,6 +78,7 @@ qt_add_library(quickshell-sandbox STATIC
 	seat.cpp
 	hostkeyboard.cpp
 	launcher.cpp
+	hostfile.cpp
 	hostprocess.cpp
 	programrelay.cpp
 	workerfiles.cpp
