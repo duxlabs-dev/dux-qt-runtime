@@ -15,7 +15,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use crate::atom::Atom;
-use crate::binding::{Handle, WeakHandle};
+use crate::binding::{Handle, Known, WeakHandle};
 use crate::builtin;
 use crate::context::{Ctx, Scope, TypeRef};
 use crate::create::{Making, Recipe};
@@ -92,6 +92,8 @@ struct Inner {
     sound: RefCell<FxHashSet<Atom>>,
     /// The binding being evaluated, which depends on what is read.
     running: RefCell<Option<Handle>>,
+    /// What the running binding read, if it takes long to go through.
+    known: Cell<Option<Box<Known>>>,
     /// Only the active reads need a guard against a notification while they settle.
     reads: RefCell<Vec<(Handle, u64, Slot)>>,
     scopes: RefCell<Scopes>,
@@ -227,6 +229,7 @@ impl Engine {
             mistakes: RefCell::default(),
             sound: RefCell::default(),
             running: RefCell::default(),
+            known: Cell::default(),
             reads: RefCell::default(),
             scopes: RefCell::default(),
             libraries: RefCell::default(),
@@ -925,7 +928,7 @@ impl Engine {
 
     /// Runs `f`, which gets a property for the running binding. The value may be made on the way, which is no news to
     /// the one who asked for it.
-    pub(crate) fn reading<T>(&self, obj: &Obj, slot: Slot, f: impl FnOnce() -> T) -> T {
+    pub fn reading<T>(&self, obj: &Obj, slot: Slot, f: impl FnOnce() -> T) -> T {
         let Some(b) = self.0.running.borrow().clone() else { return f() };
         self.0.reads.borrow_mut().push((b, obj.id(), slot));
         let r = f();
@@ -945,9 +948,15 @@ impl Engine {
 
     pub(crate) fn capture<T>(&self, b: &Handle, f: impl FnOnce() -> T) -> T {
         let before = self.0.running.replace(Some(b.clone()));
+        let known = self.0.known.take();
         let r = f();
         *self.0.running.borrow_mut() = before;
+        self.0.known.set(known);
         r
+    }
+
+    pub(crate) fn known_inputs(&self) -> &Cell<Option<Box<Known>>> {
+        &self.0.known
     }
 
     /// Runs `f` without its reads counting for the binding that runs now.
@@ -965,6 +974,10 @@ impl Engine {
         if let Some(i) = all.free.pop() {
             all.all[i as u32 as usize] = Some(s.weak());
             return i;
+        }
+        // The VM has 0 for functions without one.
+        if all.all.is_empty() {
+            all.all.push(None);
         }
         all.all.push(Some(s.weak()));
         all.all.len() as u64 - 1
@@ -2106,7 +2119,8 @@ pub(crate) mod tests {
             previous = Some(scope.handle());
             o.destroy();
         }
-        assert_eq!(e.0.scopes.borrow().all.len(), 1);
+        // The first place is never used.
+        assert_eq!(e.0.scopes.borrow().all.len(), 2);
         e.shut_down();
     }
 }

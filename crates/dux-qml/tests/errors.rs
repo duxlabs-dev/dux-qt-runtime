@@ -55,6 +55,8 @@ fn bindings() {
         ("Item { id: a; id: b }", &["1:15 Property value set multiple times"]),
         ("Item { a b }", &["1:10 Expected token `:'"]),
         ("Item { a: 1 b: 2 }", &["1:13 Expected token `;'"]),
+        ("Item { a: [B { }] c: 2 }", &[]),
+        ("Item { property list<B> a: [B { }] c: 2 }", &["1:36 Expected token `;'"]),
         ("Item { a: }", &["1:11 Unexpected token `}'"]),
         ("Item { a: (1 }", &["1:14 Expected token `)'"]),
         ("Item { a: { b; ] } }", &["1:16 Expected token `}'"]),

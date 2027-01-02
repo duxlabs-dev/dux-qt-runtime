@@ -1264,6 +1264,21 @@ impl<'a> HostCtx<'a> {
         crate::builtins::regexp::replace_text(self.vm, text, pattern, flags, template)
     }
 
+    /// The length after `array.push(value)`. `None` if more than that could happen, and then nothing did.
+    pub fn push_data(&mut self, array: Val<'a>, value: Val<'a>) -> Option<usize> {
+        let Value::Obj(id) = array.v else { return None };
+        let len = self.array_len(array)?;
+        let obj = &self.vm.heap[id as usize];
+        if obj.flags != 0
+            || obj.proto() != Some(self.vm.realm.array_proto)
+            || !obj.props.is_empty()
+            || !crate::builtins::array::has_original_push(self.vm)
+        {
+            return None;
+        }
+        self.array_push(array, value).ok()?.then_some(len + 1)
+    }
+
     /// `array.find(item => item[field] === key)` on dense records only.
     /// No getters, prototype hooks or calls may run before a refusal.
     pub fn find_data(

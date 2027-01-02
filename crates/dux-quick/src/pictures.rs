@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -127,14 +128,16 @@ fn found(result: Result<Arc<Decoded>, String>, url: &str) -> Found {
     }
 }
 
-/// Makes room for a document's pictures. `get` finds one by its place, source and the size it is to have.
+/// Makes room for the pictures of some of a document's blocks. `get` finds one by its place among them, source and the
+/// size it is to have.
 pub fn place(
     doc: &mut Document,
     t: &dyn TextEngine,
+    blocks: Range<usize>,
     mut get: impl FnMut(usize, &str, Size) -> Found,
 ) -> Vec<Option<Ink>> {
     let mut all = Vec::new();
-    rich::make_room(doc, t, |n, image| {
+    rich::make_room(doc, t, blocks, |n, image| {
         let wanted = Size::new(image.width.unwrap_or(0.0), image.height.unwrap_or(0.0));
         let found = Some(&image.source).filter(|s| !s.is_empty()).map(|s| get(n, s, wanted));
         // One from the network has room for the sign, but doesn't get it, as Qt has it.
@@ -155,6 +158,36 @@ pub fn place(
         }
     });
     all
+}
+
+/// A document with room for its pictures.
+pub struct Roomy {
+    from: Rc<Document>,
+    pub doc: Rc<Document>,
+    pub ink: Vec<Option<Ink>>,
+}
+
+impl Roomy {
+    /// Only asks for the pictures of blocks that the document before didn't have.
+    pub fn new(
+        from: Rc<Document>,
+        t: &dyn TextEngine,
+        before: Option<Self>,
+        mut get: impl FnMut(usize, &str, Size) -> Found,
+    ) -> Self {
+        let ([head, tail], mut blocks, mut ink) = match before.filter(|b| b.from.base == from.base) {
+            Some(before) if Rc::ptr_eq(&before.from, &from) => return before,
+            Some(before) => (before.from.blocks.common(&from.blocks), before.doc.blocks.clone(), before.ink),
+            None => Default::default(),
+        };
+        let (old, new) = (head..blocks.len() - tail, head..from.blocks.len() - tail);
+        let gone = blocks.images_before(old.start)..blocks.images_before(old.end);
+        blocks.splice(old, from.blocks.range(new.clone()).cloned());
+        let mut doc = Document { blocks, ..(*from).clone() };
+        let others = ink.len() - gone.len();
+        ink.splice(gone, place(&mut doc, t, new, |n, source, size| get(others + n, source, size)));
+        Self { from, doc: Rc::new(doc), ink }
+    }
 }
 
 /// Those that are there, at the places a page gives them.

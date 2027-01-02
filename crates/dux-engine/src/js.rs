@@ -9,9 +9,9 @@ use std::slice::from_ref;
 use dux_qml::unit::{FunctionKind, Pos};
 
 use psychoscript::{
-    Args, CompiledFunctions, Detached, FunctionSpec, HostClass, HostClassId, HostCtx, HostFrame, LiteralField,
-    LiveSession, LoadedSet, Parent, Pinned, PrimitiveHint, ProgramOptions, PropKey, Resolution, Runtime, ScopeHost,
-    Seen, SessionHandle, SharedSession, Val, Waiting, compile_functions,
+    Args, CallTarget, CompiledFunctions, Detached, FunctionSpec, Hold, HostClass, HostClassId, HostCtx, HostFrame,
+    Lasting, LiteralField, LiveSession, LoadedSet, Parent, Pinned, PrimitiveHint, ProgramOptions, PropKey, Resolution,
+    Runtime, ScopeHost, Seen, SessionHandle, SharedSession, Types, Val, Waiting, compile_functions,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -25,7 +25,7 @@ use crate::link::{Doc, WeakDoc};
 use crate::object::{Handler, Obj, WeakObj};
 use crate::suspend::Ran;
 use crate::texts::{self, Texts};
-use crate::types::{Ends, Member, MethodInfo, PropTy, SigId, Slot, Ty, Type, flag};
+use crate::types::{Ends, Member, MethodInfo, ObjTy, PropTy, SigId, Slot, Ty, Type, flag};
 use crate::value::{Items, ObjList, TypeValue, Value};
 use crate::valuetype;
 
@@ -128,6 +128,7 @@ struct Inner {
     engine: OnceCell<WeakEngine>,
     session: OnceCell<(SharedSession, SessionHandle)>,
     classes: OnceCell<Classes>,
+    lasting: OnceCell<Lasting>,
     helpers: OnceCell<Helpers>,
     /// `None` for one that ended: its wrapper stays until the collector comes by, and must not keep all that was made
     /// together with the object until then.
@@ -145,6 +146,8 @@ struct Inner {
     bindings: Table<(Value, Value)>,
     /// Engine names by the session's name numbers.
     keys: RefCell<Vec<Option<Atom>>>,
+    /// What `for (let k in object)` gives of each type it was asked of, without what was added to the object.
+    listed: RefCell<FxHashMap<*const Type, (Weak<Type>, Rc<[PropKey]>)>>,
     globals: RefCell<FxHashMap<Rc<str>, Option<Value>>>,
     /// The names of the global functions Rust added.
     given: RefCell<FxHashSet<Rc<str>>>,
@@ -152,6 +155,8 @@ struct Inner {
     owned: RefCell<Vec<Obj>>,
     /// The documents of the calls in progress.
     callers: RefCell<Vec<Caller>>,
+    /// The component instances of scopes that ended while a function of theirs was running, until all code ended.
+    ended: RefCell<Vec<(u64, Ctx)>>,
     texts: Texts,
     /// The compiled code that the method just called has wait, and all that waits.
     parked: RefCell<Option<Rc<Parked>>>,
@@ -163,6 +168,8 @@ struct Inner {
 /// Code in progress. That in the VM has frames of its own there.
 struct Caller {
     ctx: Ctx,
+    /// How many frames of the VM were there. Above these it says itself whose code runs.
+    depth: usize,
     compiled: Option<Compiled>,
 }
 
@@ -171,8 +178,6 @@ struct Caller {
 struct Compiled {
     func: u32,
     op: u32,
-    /// How many frames of the VM were there when it did.
-    depth: usize,
     /// Whether what it called may have it wait.
     waits: bool,
     /// Whether an error now is one of what it calls something on.
@@ -203,7 +208,6 @@ pub(crate) enum Shape {
 
 struct Helpers {
     operations: Vec<Pinned>,
-    edge: Pinned,
     /// The owners of dates.
     dates: Pinned,
     tag_object: Pinned,
@@ -351,54 +355,117 @@ impl Seq {
         }
     }
 
-    fn edit(&self, engine: &Engine, f: impl FnOnce(&mut Vec<Value>, &dyn Fn(Value) -> Value)) -> Result<(), Error> {
-        let change = || {
-            let mut items = (*self.now()).clone();
-            f(&mut items, &|v| crate::coerce::pushed(engine, self.of, v));
-            Value::from(items)
-        };
+    /// `f` tells whether it changed anything.
+    fn edit(&self, f: impl FnOnce(&mut Vec<Value>) -> bool) -> Result<(), Error> {
         let (o, slot) = match &self.from {
             Owner::Property(o, slot) => match o.upgrade() {
                 Some(o) => (o, *slot),
                 None => return Ok(()),
             },
             Owner::Own(b) => {
-                let items = change();
-                b.value.replace(items);
+                if let Value::Array(all) = &mut *b.value.borrow_mut() {
+                    f(Rc::make_mut(all));
+                }
                 return Ok(());
             }
         };
-        let items = change();
         if o.ty().brief(slot).has(flag::READONLY) {
             return Err(Error::new("TypeError: Cannot insert into a readonly container"));
         }
         // Not an assignment: a binding stays.
-        o.write(slot, items)
+        let Err(f) = o.edit_values(slot, f) else { return Ok(()) };
+        let mut all = (*self.now()).clone();
+        f(&mut all);
+        o.write(slot, all.into())
+    }
+
+    fn fit(&self, engine: &Engine, v: Value) -> Value {
+        crate::coerce::pushed(engine, self.of, v)
+    }
+
+    /// Converting an object runs its `valueOf`, which may change the list. As in Qt that change is lost: what comes
+    /// back with the values is the list from before it, if there was one.
+    fn fit_all(&self, engine: &Engine, all: Vec<Value>) -> (Vec<Value>, Option<Vec<Value>>) {
+        let before = all.iter().any(|v| matches!(v, Value::Js(_))).then(|| self.now());
+        let new = all.into_iter().map(|v| self.fit(engine, v)).collect();
+        (new, before.filter(|b| !Rc::ptr_eq(b, &self.now())).map(|b| (*b).clone()))
+    }
+
+    fn put(&self, engine: &Engine, i: usize, v: Value) -> Result<(), Error> {
+        let (mut new, before) = self.fit_all(engine, vec![v]);
+        let (Some(v), blank) = (new.pop(), self.blank()) else { return Ok(()) };
+        self.edit(|all| {
+            let is_back = before.is_some();
+            if let Some(before) = before {
+                *all = before
+            }
+            let more = all.len() <= i;
+            if more {
+                all.resize(i + 1, blank);
+            }
+            let same = all[i].same(&v);
+            // A zero keeps its sign, as nobody hears of another one.
+            if !same {
+                all[i] = v
+            }
+            is_back || more || !same
+        })
+    }
+
+    fn resize(&self, len: usize) -> Result<(), Error> {
+        let blank = self.blank();
+        self.edit(|all| {
+            let before = all.len();
+            all.resize(len, blank);
+            before != len
+        })
     }
 
     /// `delete list[i]`
-    fn clear(&self, engine: &Engine, i: usize) -> Result<(), Error> {
+    fn clear(&self, i: usize) -> Result<(), Error> {
         let blank = self.blank();
-        if i < self.now().len() { self.edit(engine, |all, _| all[i] = blank) } else { Ok(()) }
+        if i >= self.now().len() {
+            return Ok(());
+        }
+        self.edit(|all| {
+            let same = all[i].same(&blank);
+            if !same {
+                all[i] = blank
+            }
+            !same
+        })
     }
 
     /// The methods that aren't an array's. All but `splice` change the property once.
     fn call(&self, engine: &Engine, name: &str, mut a: Vec<Value>) -> Result<Value, Error> {
-        let len = self.now().len();
+        let old = self.now();
+        let len = old.len();
+        // Held, it would be copied for the change.
+        let old = (name == "splice").then_some(old);
         match name {
             // Its text, where an array gives itself.
             "valueOf" => Ok(Value::from(Value::Array(self.now()).text())),
             "push" | "unshift" => {
                 let (at, more) = (if name == "push" { len } else { 0 }, a.len());
                 if more > 0 {
-                    self.edit(engine, |all, fit| drop(all.splice(at..at, a.into_iter().map(fit))))?
+                    let (new, before) = self.fit_all(engine, a);
+                    self.edit(|all| {
+                        if let Some(before) = before {
+                            *all = before
+                        }
+                        drop(all.splice(at..at, new));
+                        true
+                    })?
                 }
                 Ok(Value::from((len + more) as f64))
             }
             "pop" | "shift" if len == 0 => Ok(Value::Undefined),
             "pop" | "shift" => {
                 let mut gone = Value::Undefined;
-                self.edit(engine, |all, _| gone = all.remove(if name == "pop" { len - 1 } else { 0 }))?;
+                self.edit(|all| {
+                    gone = all.remove(if name == "pop" { len - 1 } else { 0 });
+                    true
+                })?;
                 Ok(gone)
             }
             _ => {
@@ -414,36 +481,26 @@ impl Seq {
                     _ => whole(a.get(1)).clamp(0., (len - start) as f64) as usize,
                 };
                 let items = a.split_off(a.len().min(2));
-                let old = self.now();
+                let old = old.unwrap_or_default();
                 let gone = old[start..start + count].to_vec();
-                let put = |at: usize, v: Value| {
-                    let blank = self.blank();
-                    self.edit(engine, |all, fit| {
-                        if all.len() <= at {
-                            all.resize(at + 1, blank)
-                        }
-                        all[at] = fit(v)
-                    })
-                };
                 // One element after the other, as an array's own does it.
                 let more = items.len();
                 if more < count {
                     for i in start + count..len {
-                        put(i + more - count, old[i].clone())?
+                        self.put(engine, i + more - count, old[i].clone())?
                     }
                     for i in (len - count + more..len).rev() {
-                        self.clear(engine, i)?
+                        self.clear(i)?
                     }
                 } else if more > count {
                     for i in (start + count..len).rev() {
-                        put(i + more - count, old[i].clone())?
+                        self.put(engine, i + more - count, old[i].clone())?
                     }
                 }
                 for (i, v) in items.into_iter().enumerate() {
-                    put(start + i, v)?
+                    self.put(engine, start + i, v)?
                 }
-                let blank = self.blank();
-                self.edit(engine, |all, _| all.resize(len - count + more, blank))?;
+                self.resize(len - count + more)?;
                 Ok(Value::from(gone))
             }
         }
@@ -522,12 +579,6 @@ const PRELUDE: &str = "({
         a => typeof a, (f, ...a) => new f(...a), e => { throw e; }, (a, k, v) => a.find(x => x[k] === v),
         (k, ...a) => Math[k](...a),
     ])((text => v => { try { return text(v) } catch (e) { try { return text(e) } catch { return '' } } })(String)),
-    // Keep the target only as long as its script-owned source is reachable.
-    edge: (() => {
-        const Table = WeakMap;
-        const set = Function.prototype.call.bind(Table.prototype.set);
-        return (owner, value) => set(new Table(), owner, value);
-    })(),
     dates: (() => {
         const old = {
             getYear() { return this.getFullYear() - 1900; },
@@ -573,6 +624,7 @@ impl Js {
             engine: OnceCell::new(),
             session: OnceCell::new(),
             classes: OnceCell::new(),
+            lasting: OnceCell::new(),
             helpers: OnceCell::new(),
             objects: Table::default(),
             rewrapped: RefCell::default(),
@@ -585,10 +637,12 @@ impl Js {
             functions_of: RefCell::default(),
             bindings: Table::default(),
             keys: RefCell::default(),
+            listed: RefCell::default(),
             globals: RefCell::default(),
             given: RefCell::default(),
             owned: RefCell::default(),
             callers: RefCell::default(),
+            ended: RefCell::default(),
             texts: Texts::default(),
             parked: RefCell::default(),
             waiting: RefCell::default(),
@@ -636,6 +690,7 @@ impl Js {
                 binding: class(Kind::Binding),
             };
             let _ = self.0.classes.set(classes);
+            let _ = self.0.lasting.set(ctx.lasting());
             let _ = ctx.set_scope_host(Names(engine.downgrade()));
             let spec = FunctionSpec::expression("", 0..PRELUDE.len());
             let code = compile_functions("engine.js", PRELUDE, &[spec], |_, _| Resolution::Global)
@@ -656,7 +711,6 @@ impl Js {
             };
             let helpers = Helpers {
                 operations,
-                edge: helper("edge"),
                 dates: helper("dates"),
                 tag_object: helper("tags"),
                 as_text: helper("asText"),
@@ -728,13 +782,32 @@ impl Js {
         self.caller().map(|c| c.doc().url().clone())
     }
 
-    /// The component instance whose code runs now.
+    /// The component instance whose code runs now. Hooks of the VM need [`HostCtx::with_reentry`] around it.
     pub fn caller(&self) -> Option<Ctx> {
-        self.0.callers.borrow().last().map(|c| c.ctx.clone())
+        let callers = self.0.callers.borrow();
+        let last = callers.last();
+        let running = self.0.session.get().and_then(|(_, h)| h.running_scope(last.map_or(0, |c| c.depth)));
+        let ctx = running.and_then(|handle| {
+            let known =
+                self.0.engine.get().and_then(WeakEngine::upgrade).and_then(|e| e.scope(handle)).map(|s| s.ctx.clone());
+            known.or_else(|| self.0.ended.borrow().iter().find(|s| s.0 == handle).map(|s| s.1.clone()))
+        });
+        ctx.or_else(|| last.map(|c| c.ctx.clone()))
     }
 
-    fn member(&self, o: &Obj, name: Atom) -> Option<Member> {
-        if o.ty().shadowed.is_empty() { o.member(name) } else { o.member_in(self.caller().as_ref(), name) }
+    /// The scope is about to end.
+    pub(crate) fn scope_ends(&self, handle: u64, ctx: &Ctx) {
+        if self.0.session.get().is_some_and(|(_, h)| h.find_running_scope(0, |s| s == handle).is_some()) {
+            self.0.ended.borrow_mut().push((handle, ctx.clone()));
+        }
+    }
+
+    fn member(&self, ctx: &mut HostCtx<'_>, o: &Obj, name: Atom) -> Option<Member> {
+        if o.ty().shadowed.contains(&name) {
+            ctx.with_reentry(|| o.member_in(self.caller().as_ref(), name))
+        } else {
+            o.member(name)
+        }
     }
 
     /// A method all objects have, for code that names it without an object.
@@ -874,14 +947,11 @@ impl Js {
     }
 
     /// For good, or only as long as scripts have the source.
-    pub(crate) fn pin_object(&self, source: Option<&Obj>, o: &Obj) -> Option<JsRef> {
+    pub(crate) fn pin_object(&self, source: Option<&Obj>, o: &Obj) -> Option<Hold> {
         self.with(|ctx| {
-            let mut v = self.wrap_object(ctx, o);
-            if let Some(source) = source {
-                let source = self.wrap_object(ctx, source);
-                v = self.help(ctx, |h| &h.edge, &[source, v]);
-            }
-            self.keep(ctx, v)
+            let v = self.wrap_object(ctx, o);
+            let source = source.map(|source| self.wrap_object(ctx, source));
+            ctx.keep_while(source, v)
         })
     }
 
@@ -895,6 +965,10 @@ impl Js {
         if o.has_functions().replace(false)
             && let Some(list) = self.0.functions_of.borrow().get(&o.id())
         {
+            // The VM knows some of them as members of the object.
+            if let Some(lasting) = self.0.lasting.get() {
+                lasting.end();
+            }
             let mut all = self.0.functions.all.borrow_mut();
             for h in list {
                 if let Some(Some(f)) = all.get_mut(*h as usize) {
@@ -946,12 +1020,16 @@ impl Js {
     fn ready<'a>(&self, ctx: &mut HostCtx<'a>, o: &Obj, slot: Slot) -> Option<Val<'a>> {
         let x = {
             use Value::{Bool, Js, Null, Number, Object, String};
-            let v = o.stored_ref(slot)?;
-            if !matches!(&*v, Number(_) | Bool(_) | Null | Js(_) | String(_) | Object(_)) {
+            let held = o.stored_ref(slot);
+            let v = match held.as_deref() {
+                Some(v) => v,
+                None => o.untouched(slot)?,
+            };
+            if !matches!(v, Number(_) | Bool(_) | Null | Js(_) | String(_) | Object(_)) {
                 return None;
             }
             ctx.keep_scope_values(true);
-            match &*v {
+            match v {
                 Value::Number(n) => Val::num(*n),
                 Value::Bool(b) => Val::bool(*b),
                 Value::Null => Val::null(),
@@ -959,18 +1037,20 @@ impl Js {
                 // Both make something, and a collection that this starts may end an object of the same row.
                 Value::String(s) => {
                     let s = s.clone();
-                    drop(v);
+                    drop(held);
                     self.string(ctx, &s)
                 }
                 Value::Object(x) => {
                     let x = x.clone();
-                    drop(v);
+                    drop(held);
                     self.wrap_object(ctx, &x)
                 }
                 _ => return None,
             }
         };
-        o.engine().track(o, slot);
+        if !o.is_constant(slot) {
+            o.engine().track(o, slot);
+        }
         Some(x)
     }
 
@@ -1133,6 +1213,28 @@ impl Js {
         self.passed_from_js(ctx, v)
     }
 
+    /// Whether [`Self::passed_from_js`], the conversion to the type and [`Self::to_js`] would give `v` itself.
+    fn fits_as_is<'a>(&self, ctx: &HostCtx<'a>, v: Val<'a>, ty: Option<&PropTy>) -> bool {
+        let is = |want: Option<ObjTy>| {
+            let Some((class, h)) = ctx.as_host_object(v) else { return want.is_none() };
+            let c = self.classes();
+            if class == c.object {
+                let o = self.0.objects.get(h).flatten().filter(|o| !o.is_destroyed());
+                return o.is_some_and(|o| want.is_none_or(|want| Type::accepts(want, o.ty())));
+            }
+            want.is_none() && ![c.value, c.list, c.seq, c.ty].contains(&class)
+        };
+        match ty {
+            None | Some(PropTy::Native(Ty::Var)) => is(None),
+            Some(PropTy::Object(want)) => is(Some(*want)),
+            Some(PropTy::Native(Ty::String)) => ctx.type_of(v) == "string",
+            Some(PropTy::Native(Ty::Bool)) => v.as_bool().is_some(),
+            Some(PropTy::Native(Ty::Real)) => v.as_f64().is_some(),
+            Some(PropTy::Native(Ty::Int)) => v.as_f64().is_some_and(|n| f64::from(n as i32).to_bits() == n.to_bits()),
+            _ => false,
+        }
+    }
+
     /// A value for a typed function, or from one. They copy all but lists.
     fn passed_from_js<'a>(&self, ctx: &mut HostCtx<'a>, v: Val<'a>) -> Value {
         if let Some((class, h)) = ctx.as_host_object(v)
@@ -1150,7 +1252,13 @@ impl Js {
         self.from_js(ctx, v)
     }
 
+    #[inline]
     pub fn from_js<'a>(&self, ctx: &mut HostCtx<'a>, v: Val<'a>) -> Value {
+        // Most are numbers.
+        if let Some(n) = v.as_f64() { Value::Number(n) } else { self.convert_js(ctx, v) }
+    }
+
+    fn convert_js<'a>(&self, ctx: &mut HostCtx<'a>, v: Val<'a>) -> Value {
         if v.is_undefined() {
             return Value::Undefined;
         }
@@ -1159,9 +1267,6 @@ impl Js {
         }
         if let Some(b) = v.as_bool() {
             return Value::Bool(b);
-        }
-        if let Some(n) = v.as_f64() {
-            return Value::Number(n);
         }
         if let Some(s) = ctx.text(v) {
             if s.len() < texts::LONG {
@@ -1518,8 +1623,10 @@ impl Js {
 
     /// Whether JavaScript finds nothing of that name on the wrapper of an object, or on what it inherits from.
     pub(crate) fn absent_field(&self, o: &Obj, name: &str) -> bool {
+        // Opens it if this is the first that asks, and makes the classes.
+        let session = &self.session().1;
         let (class, handle) = (self.classes().object, o.js_handle().get().checked_sub(1).map(u64::from));
-        self.session().1.look(|js| js.absent_host_field(class, handle, name)).unwrap_or(false)
+        session.look(|js| js.absent_host_field(class, handle, name)).unwrap_or(false)
     }
 
     /// Whether strings have the method of that name they came with.
@@ -1531,6 +1638,14 @@ impl Js {
     pub(crate) fn replace_text(&self, text: &str, source: &str, flags: &str, with: &str) -> Option<Option<String>> {
         let again = self.session().1.look(|js| js.replace_text(text, source, flags, with)).flatten();
         again.or_else(|| self.with(|ctx| ctx.replace_text(text, source, flags, with)))
+    }
+
+    /// A `Date` of its own, which keeps what a script sets in it.
+    pub fn date_object(&self, ms: f64) -> Value {
+        self.with(|ctx| {
+            let date = ctx.date(ms);
+            self.from_js(ctx, date)
+        })
     }
 
     /// A plain object with these fields.
@@ -1617,6 +1732,15 @@ impl Js {
             let key = ctx.string(key);
             let item = ctx.find_data(array, field, key)?;
             Some(self.from_js(ctx, item))
+        })
+    }
+
+    /// What `push` gives for an array that only has its items. `None` is not having done it.
+    pub(crate) fn push(&self, r: &JsRef, v: &Value) -> Option<Value> {
+        self.with(|ctx| {
+            let array = r.get(ctx)?;
+            let v = self.operand(ctx, v);
+            ctx.push_data(array, v).map(Value::from)
         })
     }
 
@@ -1755,7 +1879,7 @@ impl Js {
                 self.run_loaded(ctx, scope, func, this, &args).0.map(Detached::Ended)
             };
             let result = result.and_then(|r| match r {
-                Detached::Ended(v) => self.typed_result(ctx, e, scope, func, v),
+                Detached::Ended(v) => self.typed_result(ctx, e, scope.ctx.doc(), func, v),
                 Detached::Waits(id) => {
                     let (parked, scope) = (self.park(), scope.clone());
                     e.when_ended(id, move |e, r| {
@@ -1830,6 +1954,10 @@ impl Js {
     }
 
     pub(crate) fn shape_of<'a>(&self, ctx: &mut HostCtx<'a>, v: Val<'a>) -> Shape {
+        // All but a proxy of one.
+        if ctx.is_array(v) {
+            return Shape::Array;
+        }
         match self.help(ctx, |h| &h.shape, &[v]).as_f64().unwrap_or(0.0) as u8 {
             1 => Shape::Array,
             2 => Shape::Date,
@@ -1857,8 +1985,40 @@ impl Js {
         })
     }
 
+    /// The same with what the conversion throws, as an object's can run code.
+    pub fn converted_number(&self, v: &Value) -> Result<f64, Error> {
+        match v {
+            Value::Js(_) | Value::Object(_) | Value::Array(_) | Value::Live(_) => {
+                self.on_module(|h| &h.number, from_ref(v)).map(|n| n.number())
+            }
+            _ => Ok(v.number()),
+        }
+    }
+
     pub(crate) fn elements(&self, r: &JsRef) -> Rc<Vec<Value>> {
         if let Some(Value::Array(a)) = self.unpack(r, Ty::Array) { a } else { Rc::default() }
+    }
+
+    /// The objects in an array, with `other` for what else is there and for anything but an array. `None` for a function.
+    pub(crate) fn objects_in(&self, r: &JsRef, other: impl Fn() -> Option<Obj>) -> Option<Items> {
+        self.with(|ctx| {
+            let other = |ctx: &mut HostCtx<'_>| ctx.with_reentry(&other);
+            let Some(v) = r.get(ctx) else { return Some(Items::new()) };
+            match self.shape_of(ctx, v) {
+                Shape::Function => return None,
+                Shape::Array => {}
+                _ => return Some(other(ctx).into_iter().collect()),
+            }
+            let len = ctx.array_len(v).unwrap_or(0);
+            let mut all = Items::with_capacity(len);
+            for i in 0..len {
+                let Ok(item) = ctx.get_index(v, i as u32) else { continue };
+                let object = ctx.as_host_object(item).filter(|(class, _)| *class == self.classes().object);
+                let object = object.and_then(|(_, h)| self.0.objects.get(h).flatten());
+                all.extend(object.or_else(|| other(ctx)))
+            }
+            Some(all)
+        })
     }
 
     /// `v` with the fields that the object has.
@@ -2093,26 +2253,58 @@ impl Js {
             args
         };
         let args: smallvec::SmallVec<[Val<'a>; 4]> = args.iter().map(|v| self.to_js(ctx, v)).collect();
-        if ctx.can_suspend() {
-            return (self.run_waiting(ctx, e, scope, func, this, &args), true);
+        self.run_typed(ctx, e, scope, func, this, &args)
+    }
+
+    /// An argument as the type of its parameter.
+    fn argument<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        e: &Engine,
+        doc: &Doc,
+        func: u32,
+        param: usize,
+        v: Val<'a>,
+    ) -> Js2<'a, Val<'a>> {
+        let v = self.passed_from_js(ctx, v);
+        match ctx.with_reentry(|| doc.coerce_argument(e, func, param, v)) {
+            Ok(v) => Ok(self.to_js(ctx, &v)),
+            Err(e) => Err(self.throw(ctx, &e)),
         }
-        let (r, kept) = self.run_loaded(ctx, scope, func, this, &args);
-        (r.and_then(|v| self.typed_result(ctx, e, scope, func, v)), kept)
+    }
+
+    /// Runs a function with arguments that are of its types.
+    fn run_typed<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        e: &Engine,
+        scope: &Rc<Scope>,
+        func: u32,
+        this: Val<'a>,
+        args: &[Val<'a>],
+    ) -> (Js2<'a, Val<'a>>, bool) {
+        if ctx.can_suspend() {
+            return (self.run_waiting(ctx, e, scope, func, this, args), true);
+        }
+        let (r, kept) = self.run_loaded(ctx, scope, func, this, args);
+        (r.and_then(|v| self.typed_result(ctx, e, scope.ctx.doc(), func, v)), kept)
     }
 
     fn typed_result<'a>(
         &self,
         ctx: &mut HostCtx<'a>,
         e: &Engine,
-        scope: &Scope,
+        doc: &Doc,
         func: u32,
         v: Val<'a>,
     ) -> Js2<'a, Val<'a>> {
-        let body = scope.function(func);
-        if !body.typed() {
+        if !doc.function(func).typed() {
             return Ok(v);
         }
-        let doc = scope.ctx.doc();
+        let returns = doc.known_signature(func).filter(|s| !s.is_void()).and_then(|s| s.returns.as_ref());
+        if returns.is_some_and(|ty| self.fits_as_is(ctx, v, Some(ty))) {
+            return Ok(v);
+        }
         if ctx.with_reentry(|| doc.is_void(e, func)) {
             if !v.is_undefined() {
                 self.warn_of_void(ctx, e, v);
@@ -2120,7 +2312,7 @@ impl Js {
             return Ok(v);
         }
         let v = self.passed_from_js(ctx, v);
-        match ctx.with_reentry(|| scope.ctx.doc().coerce_result(e, func, v)) {
+        match ctx.with_reentry(|| doc.coerce_result(e, func, v)) {
             Ok(v) => Ok(self.to_js(ctx, &v)),
             Err(e) => Err(self.throw(ctx, &e)),
         }
@@ -2172,7 +2364,7 @@ impl Js {
         };
         // Nothing of ours uses `this` or the arguments again.
         ctx.collect_in_next_call();
-        self.with_caller(&scope.ctx, || {
+        self.called_from(&scope.ctx, ctx.depth(), || {
             match scope.function(func).kind {
                 // Only handlers can have a temporary scope of injected signal parameters. Nobody needs their result.
                 FunctionKind::Handler | FunctionKind::HandlerFunction => {
@@ -2185,7 +2377,11 @@ impl Js {
 
     /// Calls in native bindings need the same document as bytecode, e.g. for Qt.resolvedUrl.
     pub(crate) fn with_caller<T>(&self, ctx: &Ctx, f: impl FnOnce() -> T) -> T {
-        self.0.callers.borrow_mut().push(Caller { ctx: ctx.clone(), compiled: None });
+        self.called_from(ctx, self.depth(), f)
+    }
+
+    fn called_from<T>(&self, ctx: &Ctx, depth: usize, f: impl FnOnce() -> T) -> T {
+        self.0.callers.borrow_mut().push(Caller { ctx: ctx.clone(), depth, compiled: None });
         let result = f();
         self.leave();
         result
@@ -2208,8 +2404,8 @@ impl Js {
 
     /// A compiled function calls something at `op`. Stacks show it until [`Self::leave`].
     pub(crate) fn enter(&self, ctx: &Ctx, func: u32, op: usize, waits: bool) {
-        let compiled = Some(Compiled { func, op: op as u32, depth: self.depth(), waits, object: false });
-        self.0.callers.borrow_mut().push(Caller { ctx: ctx.clone(), compiled });
+        let compiled = Some(Compiled { func, op: op as u32, waits, object: false });
+        self.0.callers.borrow_mut().push(Caller { ctx: ctx.clone(), depth: self.depth(), compiled });
     }
 
     /// An error now is one of what the compiled function calls something on, or no longer.
@@ -2220,8 +2416,14 @@ impl Js {
     }
 
     pub(crate) fn leave(&self) {
-        let last = self.0.callers.borrow_mut().pop();
+        let mut callers = self.0.callers.borrow_mut();
+        let last = callers.pop();
+        let is_over = callers.is_empty();
+        drop(callers);
         drop(last);
+        if is_over && !self.0.ended.borrow().is_empty() {
+            drop(self.0.ended.take());
+        }
     }
 
     fn depth(&self) -> usize {
@@ -2231,7 +2433,7 @@ impl Js {
     /// Whether the compiled code can wait that called what runs now. `None` when it wasn't compiled code.
     pub(crate) fn compiled_waits(&self) -> Option<bool> {
         let callers = self.0.callers.borrow();
-        let c = callers.last()?.compiled.filter(|c| c.depth == self.depth())?;
+        let c = callers.last().filter(|c| c.depth == self.depth())?.compiled?;
         Some(c.waits && self.0.parked.borrow().is_none())
     }
 
@@ -2259,7 +2461,7 @@ impl Js {
             let doc = c.ctx.doc();
             let (name, pos) = doc.place(at.func, at.op, at.object);
             Some(HostFrame {
-                depth: at.depth,
+                depth: c.depth,
                 name: Some(name),
                 file: doc.url().to_string(),
                 line: pos.line,
@@ -2338,7 +2540,7 @@ impl Js {
         args: &[Val<'a>],
     ) -> Js2<'a, Val<'a>> {
         let id = match self.run_detached(ctx, scope, func, this, args)? {
-            Detached::Ended(v) => return self.typed_result(ctx, e, scope, func, v),
+            Detached::Ended(v) => return self.typed_result(ctx, e, scope.ctx.doc(), func, v),
             Detached::Waits(id) => id,
         };
         let Some(outer) = ctx.with_reentry(|| e.suspend()) else {
@@ -2383,6 +2585,40 @@ impl Js {
         self.wrap(ctx, class, h)
     }
 
+    /// A function in Rust of an object that is there, if it takes what it is given as it is.
+    fn native_method(&self, handle: u64) -> Option<(Obj, crate::types::NativeFn)> {
+        let all = self.0.functions.all.borrow();
+        let Some(Some(Method { obj: Some(o), member: Member::Method(i), .. })) = all.get(handle as usize) else {
+            return None;
+        };
+        let MethodInfo::Native { of, .. } = o.ty().methods[*i as usize] else { return None };
+        // `Qt.callLater` keeps the wrappers it gets.
+        let plain = !of.name.ends_with(')') && of.name != "callLater";
+        (plain && !o.is_destroyed()).then(|| (o.clone(), of.f))
+    }
+
+    /// Whether `v` is the object as code has it.
+    fn is_wrapper<'a>(&self, ctx: &HostCtx<'a>, o: &Obj, v: Val<'a>) -> bool {
+        let known = o.js_handle().get();
+        known > 0 && !o.is_destroyed() && ctx.as_host_object(v) == Some((self.classes().object, u64::from(known) - 1))
+    }
+
+    /// What `for (let k in o)` gives.
+    fn object_keys(&self, ctx: &mut HostCtx<'_>, o: &Obj) -> Vec<PropKey> {
+        let ty = o.ty();
+        let known = self.0.listed.borrow().get(&Rc::as_ptr(ty)).map(|k| k.1.clone());
+        let known = known.unwrap_or_else(|| {
+            let keys: Rc<[_]> = type_keys(ty).iter().map(|n| ctx.prop_key(n)).collect();
+            let mut listed = self.0.listed.borrow_mut();
+            listed.retain(|_, (t, _)| t.strong_count() > 0);
+            listed.insert(Rc::as_ptr(ty), (Rc::downgrade(ty), keys.clone()));
+            keys
+        });
+        let mut keys = known.to_vec();
+        keys.extend(o.added_names().iter().map(|n| ctx.prop_key(n.str())));
+        keys
+    }
+
     pub fn member_function(&self, o: &Obj, m: Member) -> Value {
         self.function(o, m, false)
     }
@@ -2410,7 +2646,9 @@ impl Js {
 
     /// Assigns what code gave: a value, or a binding.
     pub fn assign(&self, o: &Obj, slot: Slot, v: Value) -> Result<(), Error> {
-        if let Value::Js(r) = &v {
+        if let Value::Js(r) = &v
+            && r.pin.is_host_object()
+        {
             let binding = self.with(|ctx| {
                 let (class, h) = r.get(ctx).and_then(|v| ctx.as_host_object(v))?;
                 if class == self.classes().binding { self.0.bindings.get(h) } else { None }
@@ -2437,6 +2675,8 @@ impl Js {
                 b.run_first();
                 return Ok(());
             }
+        }
+        if matches!(v, Value::Js(_)) {
             let info = &o.ty().props[slot];
             if (!matches!(info.ty, PropTy::Native(Ty::Var)) || info.is_model()) && self.is_function(&v) {
                 return Err(Error::new(format!(
@@ -2517,7 +2757,7 @@ impl Js {
         let len = if let Some((class, h)) = ctx.as_host_object(v)
             && class == self.classes().list
         {
-            self.0.lists.get(h).map(|l| l.len())
+            self.0.lists.get(h).map(|l| list_len(ctx, &l))
         } else if let Some((class, h)) = ctx.as_host_object(v)
             && class == self.classes().seq
         {
@@ -2606,9 +2846,9 @@ fn extra_name(o: &Obj, name: Atom) -> Option<Result<Value, Error>> {
         // `item.Layout.fillWidth`, `item.Text.AlignRight`: a name the code that asks has imported.
         let e = o.engine();
         if let Some(ctx) = e.js().caller()
-            && let Some(t) = ctx.doc().type_ref(text)
+            && let Some((doc, t)) = ctx.type_scopes().find_map(|doc| Some((doc, doc.type_ref(text)?)))
         {
-            return Some(e.type_value_on(ctx.doc(), o.downgrade(), &t));
+            return Some(e.type_value_on(doc, o.downgrade(), &t));
         }
         let class = o.engine().class_named(text)?;
         class.attached?;
@@ -2718,21 +2958,37 @@ impl HostClass for Bridge {
         match self.kind {
             Kind::Object => {
                 let Some(o) = Self::object(&js, handle) else { return Ok(None) };
-                match js.member(&o, name) {
+                match js.member(ctx, &o, name) {
                     Some(Member::Prop(slot)) => {
-                        let v = js.ready(ctx, &o, slot).unwrap_or_else(|| {
+                        let Some(v) = js.ready(ctx, &o, slot) else {
                             let value = ctx.with_reentry(|| o.read(slot));
-                            js.to_js_from(ctx, &value, Some((&o, slot)))
-                        });
+                            return Ok(Some(js.to_js_from(ctx, &value, Some((&o, slot)))));
+                        };
+                        // Which property a name means can depend on who asks.
+                        if o.ty().shadowed.contains(&name) {
+                            ctx.keep_scope_values(false);
+                        }
                         return Ok(Some(v));
                     }
                     // The caller is already in JS. Returning the cached callable directly
                     // avoids re-entering the VM to root it as a Value and immediately unroot it.
                     Some(m) => {
-                        ctx.keep_scope_values(true);
+                        // The same goes for a method.
+                        if o.ty().shadowed.is_empty() {
+                            ctx.keep_always()
+                        } else {
+                            ctx.keep_scope_values(!o.ty().shadowed.contains(&name))
+                        }
                         return Ok(Some(js.function_object(ctx, &o, m, false)));
                     }
                     None => {}
+                }
+                // Code that copies an object asks for all of these.
+                if let Some(m) = o.ty().any_member(name)
+                    && ctx.with_reentry(|| o.lookup(name)).is_none()
+                {
+                    ctx.keep_scope_values(true);
+                    return Ok(Some(js.function_object(ctx, &o, m, false)));
                 }
                 match ctx.with_reentry(|| extra_name(&o, name)) {
                     Some(Ok(v)) => Ok(Some(js.to_js(ctx, &v))),
@@ -2764,8 +3020,8 @@ impl HostClass for Bridge {
                 Ok(Some(if tags { js.help(ctx, |h| &h.tag_object, &[x]) } else { x }))
             }
             Kind::List => {
-                let len = js.0.lists.get(handle).map_or(0, |l| l.len());
-                Ok((name == known::LENGTH).then(|| Val::num(len as f64)))
+                let Some(l) = js.0.lists.get(handle).filter(|_| name == known::LENGTH) else { return Ok(None) };
+                Ok(Some(Val::num(list_len(ctx, &l) as f64)))
             }
             Kind::Type => {
                 let Some(t) = js.0.types.get(handle) else { return Ok(None) };
@@ -2790,14 +3046,20 @@ impl HostClass for Bridge {
         match self.kind {
             Kind::Object => {
                 let Some(o) = Self::object(&js, handle) else { return Ok(true) };
-                let member = js.member(&o, name);
-                if let Some(Member::Prop(slot)) = member
-                    && let Some(n) = value.as_f64()
-                    && o.assign_unobserved_number(slot, n)
-                {
-                    return Ok(true);
+                let member = js.member(ctx, &o, name);
+                let mut v = js.from_js(ctx, value);
+                if let Some(Member::Prop(slot)) = member {
+                    v = match o.assign_unheard(slot, v) {
+                        Ok(()) => {
+                            ctx.keep_scope_objects();
+                            return Ok(true);
+                        }
+                        Err(v) => v,
+                    };
                 }
-                let v = js.from_js(ctx, value);
+                if o.is_alone() {
+                    ctx.keep_names();
+                }
                 let r = ctx.with_reentry(|| match member {
                     Some(Member::Prop(slot)) => js.assign(&o, slot, v),
                     Some(_) => Err(Error::new(format!("TypeError: Cannot assign to read-only property \"{name}\""))),
@@ -2877,7 +3139,7 @@ impl HostClass for Bridge {
                 if let Some((o, _)) = &ends {
                     ctx.with_reentry(|| renew(&l, o));
                 }
-                let now = l.len();
+                let now = list_len(ctx, &l);
                 let why = || format!("Cannot make a QML list of {now} items {len} long");
                 if let Some((o, ends)) = ends {
                     let Ends::Open { take, .. } = ends else { return Err(ctx.type_error(&refusal(&o, &l, ends))) };
@@ -2907,8 +3169,7 @@ impl HostClass for Bridge {
                     js.warn_here(ctx, &js.engine(), Error::new("Index out of range during length set"));
                     return Ok(true);
                 };
-                let blank = s.blank();
-                let r = ctx.with_reentry(|| s.edit(&js.engine(), |v, _| v.resize(len, blank)));
+                let r = ctx.with_reentry(|| s.resize(len));
                 r.map(|()| true).map_err(|e| js.throw(ctx, &e))
             }
             // Lost.
@@ -2927,7 +3188,9 @@ impl HostClass for Bridge {
             let item = ctx.with_reentry(|| s.now().get(index as usize).cloned());
             return Ok(item.map(|v| js.to_js(ctx, &v)));
         }
-        let item = js.0.lists.get(handle).and_then(|l| l.get(index as usize));
+        let Some(l) = js.0.lists.get(handle) else { return Ok(None) };
+        let at = index as usize;
+        let item = if l.is_late() { ctx.with_reentry(|| l.get(at)) } else { l.get(at) };
         Ok(item.map(|o| js.to_js(ctx, &Value::Object(o))))
     }
 
@@ -2942,15 +3205,7 @@ impl HostClass for Bridge {
         let js = self.js(ctx)?;
         if self.kind == Kind::Seq {
             let (Some(s), v) = (js.0.seqs.get(handle), js.from_js(ctx, value)) else { return Ok(false) };
-            let (i, blank) = (index as usize, s.blank());
-            let r = ctx.with_reentry(|| {
-                s.edit(&js.engine(), |items, fit| {
-                    if items.len() <= i {
-                        items.resize(i + 1, blank);
-                    }
-                    items[i] = fit(v);
-                })
-            });
+            let r = ctx.with_reentry(|| s.put(&js.engine(), index as usize, v));
             return r.map(|()| true).map_err(|e| js.throw(ctx, &e));
         }
         let Some(l) = js.0.lists.get(handle) else { return Ok(false) };
@@ -2960,14 +3215,14 @@ impl HostClass for Bridge {
         }
         // Without effect, and Qt goes on too.
         if let Some((owner, ends)) = &ends
-            && (index as usize != l.len() || matches!(ends, Ends::Fixed))
+            && (index as usize != list_len(ctx, &l) || matches!(ends, Ends::Fixed))
         {
             js.warn_here(ctx, &js.engine(), Error::new(refusal(owner, &l, ends)));
             return Ok(true);
         }
         let o = match js.from_js(ctx, value) {
             Value::Object(o) => o,
-            Value::Null if let Some(owner) = takes_null(&l) => nothing(&owner),
+            Value::Null if let Some(owner) = takes_null(&l) => Obj::nothing(owner.engine()),
             Value::Undefined if ends.is_none() => return Err(ctx.type_error("Cannot insert undefined into a QML list")),
             v => {
                 js.warn_here(ctx, &js.engine(), Error::new(format!("Cannot insert {v} into a QML list")));
@@ -3007,7 +3262,10 @@ impl HostClass for Bridge {
             Kind::Value => js.0.values.get(handle).is_some_and(|b| valuetype::get(&b.value.borrow(), name).is_some()),
             Kind::List => {
                 name == known::LENGTH
-                    || name.str().parse::<usize>().is_ok_and(|i| js.0.lists.get(handle).is_some_and(|l| i < l.len()))
+                    || name
+                        .str()
+                        .parse::<usize>()
+                        .is_ok_and(|i| js.0.lists.get(handle).is_some_and(|l| i < list_len(ctx, &l)))
             }
             Kind::Seq => {
                 name == known::LENGTH
@@ -3026,7 +3284,7 @@ impl HostClass for Bridge {
     fn own_keys<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64) -> Js2<'a, Vec<PropKey>> {
         let js = self.js(ctx)?;
         let names: Vec<Rc<str>> = match self.kind {
-            Kind::Object => Self::object(&js, handle).map(|o| object_keys(&o)).unwrap_or_default(),
+            Kind::Object => return Ok(Self::object(&js, handle).map(|o| js.object_keys(ctx, &o)).unwrap_or_default()),
             Kind::Value => {
                 js.0.values
                     .get(handle)
@@ -3034,7 +3292,7 @@ impl HostClass for Bridge {
                     .unwrap_or_default()
             }
             Kind::List => {
-                let len = js.0.lists.get(handle).map_or(0, |l| l.len());
+                let len = js.0.lists.get(handle).map_or(0, |l| list_len(ctx, &l));
                 (0..len).map(|i| Rc::from(i.to_string())).collect()
             }
             Kind::Seq => {
@@ -3044,7 +3302,7 @@ impl HostClass for Bridge {
             }
             Kind::Type => {
                 let attached = js.0.types.get(handle).and_then(|t| t.attached());
-                attached.map(|a| object_keys(&a)).unwrap_or_default()
+                return Ok(attached.map(|a| js.object_keys(ctx, &a)).unwrap_or_default());
             }
             Kind::Function | Kind::Binding => Vec::new(),
         };
@@ -3062,7 +3320,7 @@ impl HostClass for Bridge {
             Kind::Type => &["toString"],
             Kind::Function => &["connect", "disconnect"],
             Kind::Seq => &["shift", "unshift", "push", "pop", "splice", "valueOf"],
-            Kind::List => &["push"],
+            Kind::List => &["push", "pop"],
             Kind::Binding => &[],
         }
     }
@@ -3078,7 +3336,7 @@ impl HostClass for Bridge {
         }
         let index = name.str().parse::<usize>().ok().filter(|_| self.kind == Kind::Seq);
         match index.and_then(|i| Some((i, js.0.seqs.get(handle)?))) {
-            Some((i, s)) => ctx.with_reentry(|| s.clear(&js.engine(), i)).map(|()| true).map_err(|e| js.throw(ctx, &e)),
+            Some((i, s)) => ctx.with_reentry(|| s.clear(i)).map(|()| true).map_err(|e| js.throw(ctx, &e)),
             None => Ok(!self.has(ctx, handle, key)?),
         }
     }
@@ -3092,39 +3350,8 @@ impl HostClass for Bridge {
     ) -> Js2<'a, Option<Vec<Val<'a>>>> {
         let js = self.js(ctx)?;
         let Some(l) = js.0.lists.get(handle).filter(|_| self.kind == Kind::List) else { return Ok(None) };
-        let owner = l.owner();
-        let ends = ends_of(&l);
-        if let Some((o, ends)) = &ends {
-            ctx.with_reentry(|| renew(&l, o));
-            let nothing = at_end && new.is_empty() && l.is_empty();
-            if !nothing && !(at_end && matches!(ends, Ends::Open { .. })) {
-                return Err(ctx.type_error(&refusal(o, &l, ends)));
-            }
-        }
-        if new.is_empty() {
-            return Ok(None);
-        }
-        let mut fit = Vec::with_capacity(new.len());
-        for v in new {
-            match js.from_js(ctx, *v) {
-                Value::Object(i) => {
-                    if owner.as_ref().is_none_or(|o| ctx.with_reentry(|| fits(o, l.slot(), &i, at_end))) {
-                        fit.push(*v);
-                    }
-                }
-                // Left out, and Qt goes on too.
-                Value::Null if ends.is_some() => {}
-                Value::Null if takes_null(&l).is_some() => fit.push(*v),
-                Value::Null => js.warn_here(ctx, &js.engine(), Error::new("Cannot insert null into a QML list")),
-                v => return Err(ctx.type_error(&format!("Cannot insert {v} into a QML list"))),
-            }
-        }
-        if let Some((o, _)) = ends
-            && fit.len() < new.len()
-        {
-            ctx.with_reentry(|| o.warn("List didn't append all objects"));
-        }
-        Ok(Some(fit))
+        let fit = fitting(&js, ctx, &l, &ends_of(&l), at_end, new)?;
+        Ok((!new.is_empty()).then(|| fit.into_iter().map(|(v, _)| v).collect()))
     }
 
     fn call_method<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, key: PropKey, args: Args<'a>) -> Js2<'a, Val<'a>> {
@@ -3168,12 +3395,15 @@ impl HostClass for Bridge {
             // An array's own would make it as long as it should be by now, and one that is in it already goes last.
             Kind::List => {
                 let Some(l) = js.0.lists.get(handle) else { return Ok(Val::undefined()) };
-                let all: Vec<_> = (0..args.len()).map(|i| args.get(i)).collect();
-                let fit = self.edit(ctx, handle, true, &all)?.unwrap_or_default();
-                let (ends, before, whole) = (ends_of(&l), l.len(), fit.len() == all.len());
-                for v in fit {
-                    let o = js.from_js(ctx, v).as_object().or_else(|| takes_null(&l).map(|o| nothing(&o)));
-                    let Some(o) = o else { continue };
+                let ends = ends_of(&l);
+                if name.str() == "pop" {
+                    return pop_listed(&js, ctx, &l, ends);
+                }
+                let all: smallvec::SmallVec<[_; 2]> = (0..args.len()).map(|i| args.get(i)).collect();
+                let fit = fitting(&js, ctx, &l, &ends, true, &all)?;
+                let (before, whole) = (list_len(ctx, &l), fit.len() == all.len());
+                for (_, o) in fit {
+                    let Some(o) = o.or_else(|| takes_null(&l).map(|o| Obj::nothing(o.engine()))) else { continue };
                     ctx.with_reentry(|| match &ends {
                         Some((owner, Ends::Open { add, .. })) => add(owner, &o),
                         _ => {
@@ -3188,7 +3418,7 @@ impl HostClass for Bridge {
                 if let Some((owner, _)) = &ends {
                     ctx.with_reentry(|| renew(&l, owner));
                 }
-                let now = l.len();
+                let now = list_len(ctx, &l);
                 if let Some((o, _)) = ends
                     && whole
                     && now < before + all.len()
@@ -3205,32 +3435,26 @@ impl HostClass for Bridge {
         self.kind == Kind::Function
     }
 
-    fn call_target<'a>(
-        &self,
-        ctx: &mut HostCtx<'a>,
-        handle: u64,
-        this: Val<'a>,
-    ) -> Js2<'a, Option<(Val<'a>, Val<'a>)>> {
+    fn call_target<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, this: Val<'a>) -> Js2<'a, Option<CallTarget<'a>>> {
         let js = self.js(ctx)?;
         // `call` knows what is left to run of one that ended.
         let Some(Method { obj: Some(o), member: Member::Method(i), free, .. }) = js.0.functions.get(handle) else {
+            ctx.keep_always();
             return Ok(None);
         };
-        let MethodInfo::Qml { func, doc, .. } = o.ty().methods[i as usize] else { return Ok(None) };
+        let MethodInfo::Qml { func, doc, .. } = o.ty().methods[i as usize] else {
+            ctx.keep_always();
+            return Ok(None);
+        };
         if o.is_destroyed() {
             return Ok(None);
         }
         let doc = &o.ty().docs[doc as usize];
         let f = doc.function(func);
-        // The current Rust entry already supplies this document's caller context.
-        // Crossing contexts or coercing a parameter or result needs the full bridge.
-        if f.typed() {
-            return Ok(None);
-        }
+        // The first call of a typed function looks the types up.
+        let types = if f.typed() { doc.known_signature(func).and_then(|s| s.fits) } else { Some(Types::default()) };
+        let Some(types) = types else { return Ok(None) };
         let Some(scope) = o.scope_in(doc, f.component) else { return Ok(None) };
-        if js.0.callers.borrow().last().map(|c| &c.ctx) != Some(&scope.ctx) {
-            return Ok(None);
-        }
         let Some(code) = doc.inner_code().get() else { return Ok(None) };
         // Profiling needs one visit here for every method invocation.
         #[cfg(feature = "profile-qml")]
@@ -3238,17 +3462,68 @@ impl HostClass for Bridge {
         #[cfg(not(feature = "profile-qml"))]
         ctx.keep_call_target();
         let this = if free { js.wrap_object(ctx, &o) } else { this };
-        let target = ctx.cached_function(&code.set, func as usize, scope.handle())?;
+        let function = ctx.cached_function(&code.set, func as usize, scope.handle())?;
         #[cfg(feature = "profile-qml")]
         {
             let count = &doc.counts(func).vm;
             count.set(count.get() + 1);
         }
-        Ok(Some((target, this)))
+        Ok(Some(CallTarget { function, this, types }))
+    }
+
+    fn convert<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, param: Option<usize>, v: Val<'a>) -> Js2<'a, Val<'a>> {
+        let js = self.js(ctx)?;
+        let ty = {
+            let all = js.0.functions.all.borrow();
+            let Some(Some(Method { ty, member: Member::Method(i), .. })) = all.get(handle as usize) else {
+                return Ok(v);
+            };
+            let MethodInfo::Qml { func, doc, .. } = ty.methods[*i as usize] else { return Ok(v) };
+            let signature = ty.docs[doc as usize].known_signature(func);
+            let to = signature.and_then(|s| param.map_or(s.returns.as_ref(), |i| s.params.get(i)?.as_ref()));
+            if (param.is_some() || signature.is_some_and(|s| !s.is_void())) && js.fits_as_is(ctx, v, to) {
+                ctx.keep_scope_values(true);
+                return Ok(v);
+            }
+            (ty.clone(), func, doc)
+        };
+        let (doc, func) = (&ty.0.docs[ty.2 as usize], ty.1);
+        let e = doc.engine().map_err(|e| js.throw(ctx, &e))?;
+        match param {
+            Some(param) => js.argument(ctx, &e, doc, func, param, v),
+            None => js.typed_result(ctx, &e, doc, func, v),
+        }
     }
 
     fn call<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, args: Args<'a>) -> Js2<'a, Val<'a>> {
         let js = self.js(ctx)?;
+        if let Some((o, f)) = js.native_method(handle) {
+            // Each is made where it goes: to move a `Value` costs more than all that is done with a number here.
+            let mut few: [Value; 6] = Default::default();
+            let many: Vec<Value>;
+            let these = if let Some(few) = few.get_mut(..args.len()) {
+                for (i, to) in few.iter_mut().enumerate() {
+                    let v = args.get(i);
+                    match v.as_f64() {
+                        Some(n) => *to = Value::Number(n),
+                        None => *to = js.convert_js(ctx, v),
+                    }
+                }
+                few
+            } else {
+                many = (0..args.len()).map(|i| js.from_js(ctx, args.get(i))).collect();
+                &many[..]
+            };
+            if o.is_alone() {
+                ctx.keep_names();
+            }
+            return match ctx.with_reentry(|| f(&o, these)) {
+                // What draws gives the object it is called on.
+                Ok(Value::Object(x)) if x == o && js.is_wrapper(ctx, &o, args.this()) => Ok(args.this()),
+                Ok(v) => Ok(js.to_js(ctx, &v)),
+                Err(e) => Err(js.throw(ctx, &e)),
+            };
+        }
         let Some(Method { obj, ty, member: m, free, .. }) = js.0.functions.get(handle) else {
             return Ok(Val::undefined());
         };
@@ -3281,10 +3556,30 @@ impl HostClass for Bridge {
                     }
                     return js.run_loaded(ctx, &scope, func, this, &these).0;
                 }
+                let signature = ctx.with_reentry(|| doc.signature(o.engine(), func));
+                if let Some(params) = signature.ok().map(|s| &s.params).filter(|p| p.len() <= args.len()) {
+                    // One after the other and without what is too many, as later calls do it in the VM.
+                    let mut these = smallvec::SmallVec::<[Val<'a>; 4]>::new();
+                    for (i, ty) in params.iter().enumerate() {
+                        let v = args.get(i);
+                        let fits = js.fits_as_is(ctx, v, ty.as_ref());
+                        these.push(if fits { v } else { js.argument(ctx, o.engine(), doc, func, i, v)? })
+                    }
+                    return js.run_typed(ctx, o.engine(), &scope, func, this, &these).0;
+                }
                 let these: smallvec::SmallVec<[Value; 4]> =
                     (0..args.len()).map(|i| js.passed_from_js(ctx, args.get(i))).collect();
                 return js.run(ctx, o.engine(), &scope, func, this, &these).0;
             }
+        }
+        // Without arguments to convert, a signal that nobody hears does nothing.
+        if let Member::Signal(i) = m
+            && args.is_empty()
+            && o.ty().signals[i as usize].params.is_empty()
+            && !o.hears(SigId::signal(i as usize))
+        {
+            ctx.keep_scope_values(false);
+            return Ok(Val::undefined());
         }
         // A deferred JS call must retain the original wrappers. Converting a sequence
         // to a native array here would detach it from its property before dispatch.
@@ -3377,7 +3672,7 @@ pub(crate) fn emit(o: &Obj, s: SigId, args: &[Value]) -> Result<Value, Error> {
                 Some(ty) => crate::signature::told(o.engine(), i, ty, v),
                 None => v.clone(),
             })
-            .collect::<Vec<_>>();
+            .collect::<smallvec::SmallVec<[Value; 4]>>();
         o.emit(s, &args);
     } else {
         o.emit(s, args);
@@ -3396,8 +3691,75 @@ fn refusal(o: &Obj, l: &ObjList, ends: &Ends) -> String {
     format!("'{}' of {o} can {how}", o.ty().props[l.slot()].name)
 }
 
+/// Which of `new` may go into a list, each with its object unless it is `null`. Throws when the list can't be changed there.
+fn fitting<'a>(
+    js: &Js,
+    ctx: &mut HostCtx<'a>,
+    l: &ObjList,
+    ends: &Option<(Obj, &'static Ends)>,
+    at_end: bool,
+    new: &[Val<'a>],
+) -> Js2<'a, smallvec::SmallVec<[(Val<'a>, Option<Obj>); 1]>> {
+    if let Some((o, ends)) = ends {
+        ctx.with_reentry(|| renew(l, o));
+        let nothing = at_end && new.is_empty() && list_len(ctx, l) == 0;
+        if !nothing && !(at_end && matches!(ends, Ends::Open { .. })) {
+            return Err(ctx.type_error(&refusal(o, l, ends)));
+        }
+    }
+    let mut fit = smallvec::SmallVec::new();
+    let owner = if new.is_empty() { None } else { l.owner() };
+    for v in new {
+        match js.from_js(ctx, *v) {
+            Value::Object(i) => {
+                if owner.as_ref().is_none_or(|o| ctx.with_reentry(|| fits(o, l.slot(), &i, at_end))) {
+                    fit.push((*v, Some(i)));
+                }
+            }
+            // Left out, and Qt goes on too.
+            Value::Null if ends.is_some() => {}
+            Value::Null if takes_null(l).is_some() => fit.push((*v, None)),
+            Value::Null => js.warn_here(ctx, &js.engine(), Error::new("Cannot insert null into a QML list")),
+            v => return Err(ctx.type_error(&format!("Cannot insert {v} into a QML list"))),
+        }
+    }
+    if let Some((o, _)) = ends
+        && fit.len() < new.len()
+    {
+        ctx.with_reentry(|| o.warn("List didn't append all objects"));
+    }
+    Ok(fit)
+}
+
+/// An array's own asks three times how long the list is, and cutting it goes through all that is in it.
+fn pop_listed<'a>(js: &Js, ctx: &mut HostCtx<'a>, l: &ObjList, ends: Option<(Obj, &'static Ends)>) -> Js2<'a, Val<'a>> {
+    if let Some((o, _)) = &ends {
+        ctx.with_reentry(|| renew(l, o));
+    }
+    let n = list_len(ctx, l);
+    let Some(last) = n.checked_sub(1).and_then(|i| ctx.with_reentry(|| l.get(i))) else { return Ok(Val::undefined()) };
+    // Before it goes, as that may end it.
+    let given = js.to_js(ctx, &Value::Object(last.clone()));
+    match ends {
+        Some((o, Ends::Open { take, .. })) => ctx.with_reentry(|| {
+            take(&o, &last);
+            renew(l, &o);
+        }),
+        Some((o, ends)) => return Err(ctx.type_error(&refusal(&o, l, ends))),
+        None => ctx.with_reentry(|| edit_list(l, &[], |v| v.pop().into_iter().collect())),
+    }
+    Ok(given)
+}
+
+fn list_len(ctx: &mut HostCtx<'_>, l: &ObjList) -> usize {
+    if l.is_late() { ctx.with_reentry(|| l.len()) } else { l.len() }
+}
+
 /// A list that is put together when it is read shows what became of it.
 fn renew(l: &ObjList, o: &Obj) {
+    if l.is_of_owner() {
+        return;
+    }
     if let Value::List(now) = o.engine().untracked(|| o.get(l.slot()))
         && !now.same(l)
     {
@@ -3408,13 +3770,6 @@ fn renew(l: &ObjList, o: &Obj) {
 /// The owner of a list property of a document: only such a list may hold `null`.
 fn takes_null(l: &ObjList) -> Option<Obj> {
     l.owner().filter(|o| matches!(o.ty().props[l.slot()].ty, PropTy::ListOf(_)))
-}
-
-/// What stands for `null` in such a list: an object that ended reads like that too.
-fn nothing(owner: &Obj) -> Obj {
-    let o = Obj::of(owner.engine(), &crate::builtin::QT_OBJECT);
-    o.destroy();
-    o
 }
 
 /// Whether an object may be in a list property, and tells of one that may not.
@@ -3484,9 +3839,8 @@ fn member_name(ty: &Type, m: Member) -> String {
     }
 }
 
-/// What `for (let k in object)` gives: all properties, then change signals, signals and methods, class by class.
-fn object_keys(o: &Obj) -> Vec<Rc<str>> {
-    let ty = o.ty();
+/// All properties, then change signals, signals and methods, class by class.
+fn type_keys(ty: &Type) -> Vec<Rc<str>> {
     let mut seen = rustc_hash::FxHashSet::default();
     let mut out = Vec::new();
     let hidden = |n: &str| ty.hides(Atom::new(n));
@@ -3499,28 +3853,39 @@ fn object_keys(o: &Obj) -> Vec<Rc<str>> {
         }
     };
     let row = &crate::models::list_model::LIST_ROW;
-    if o.is_class(row) {
+    if ty.is_class(row) {
         ty.props.iter().skip(row.slot_count()).for_each(|p| add(p.name.str().into()));
         return out;
     }
     let named = ty.class.added_name().map(|s| ty.props[s].name.str());
     named.iter().for_each(|n| add((*n).into()));
-    ty.props.iter().for_each(|p| add(p.name.str().into()));
-    let mut levels: Vec<&crate::types::Type> = std::iter::successors(Some(&**ty), |t| t.base.as_deref()).collect();
+    let mut levels: Vec<&Type> = std::iter::successors(Some(ty), |t| t.base.as_deref()).collect();
     levels.reverse();
+    // The aliases of a document come after its other properties.
+    let own = |t: &Type, from: usize| {
+        let (aliases, others): (Vec<Slot>, Vec<Slot>) =
+            (from..t.props.len()).partition(|s| t.props[*s].has(flag::ALIAS));
+        others.into_iter().chain(aliases)
+    };
+    let mut props = 0;
+    for t in &levels {
+        own(t, props).for_each(|s| add(t.props[s].name.str().into()));
+        props = t.props.len();
+    }
     let (mut props, mut signals, mut methods) = (0, 0, 0);
     if named.is_some() {
         add("objectNameChanged".into())
     }
     for t in levels {
-        for (slot, _) in t.props.iter().enumerate().skip(props).filter(|(_, p)| !p.has(flag::CONSTANT)) {
+        let tells =
+            |p: &crate::types::PropInfo| !p.has(flag::CONSTANT) || matches!(p.default, crate::types::Def::Declared);
+        for slot in own(t, props).filter(|s| tells(&t.props[*s])) {
             add(Rc::from(t.change_name(slot)));
         }
         t.signals.iter().skip(signals).for_each(|s| add(s.name.str().into()));
         t.methods.iter().skip(methods).for_each(|m| add(m.name().str().into()));
         (props, signals, methods) = (t.props.len(), t.signals.len(), t.methods.len());
     }
-    o.added_names().iter().for_each(|n| add(n.str().into()));
     out
 }
 

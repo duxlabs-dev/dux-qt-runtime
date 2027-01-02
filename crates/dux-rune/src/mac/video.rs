@@ -122,8 +122,13 @@ mod tests {
             assert_eq!(off.render(&frame, 1.0).unwrap().rgba[..4], [r, g, b, a]);
             before = Some(held);
         }
+        // Also in a window where it stays the same.
+        let mut window = None;
         for _ in 0..100 {
             off.render(&frame, 1.0).unwrap();
+        }
+        for _ in 0..100 {
+            off.show(&mut window, &frame, 1.0).unwrap();
         }
         off.set_external(1, None).unwrap();
         surface.clear();

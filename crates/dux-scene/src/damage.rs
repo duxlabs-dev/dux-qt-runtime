@@ -66,6 +66,7 @@ fn same_draw(a: &Cmd, b: &Cmd) -> bool {
         }
         (Cmd::Fragment { rect: a, data: x }, Cmd::Fragment { rect: b, data: y }) => a == b && Rc::ptr_eq(x, y),
         (Cmd::Rect(a), Cmd::Rect(b)) => a == b,
+        (Cmd::Boxes(a), Cmd::Boxes(b)) => a == b,
         (Cmd::Shadow(a), Cmd::Shadow(b)) => a == b,
         _ => false,
     }

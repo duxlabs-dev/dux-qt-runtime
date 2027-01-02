@@ -1,0 +1,164 @@
+name: CI
+
+on:
+  push:
+    branches: [master, rust-beta]
+    paths-ignore: [docs/**, "**.md"]
+  pull_request:
+    paths-ignore: [docs/**, "**.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_TERM_COLOR: always
+  CARGO_UNSTABLE_CHECKSUM_FRESHNESS: true
+  CARGO_UNSTABLE_GIT: shallow-deps
+  # Of dux-conformance.
+  JOBS: 8
+  NEXTEST_TEST_THREADS: 8
+  RUSTC_BOOTSTRAP: 1
+  RUSTUP_MAX_RETRIES: 10
+
+jobs:
+  clippy:
+    name: Clippy (Linux, macOS, Windows)
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    env:
+      # Clippy needs no linker, so one machine looks at the code of every system.
+      TARGETS: --target x86_64-unknown-linux-gnu --target aarch64-apple-darwin --target x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc
+      - uses: astral-sh/github-actions/rust-workspace-cache@7bbc49eb2b2fb43532bb65b0bc4d74bb073ba10c # 2026.12.21
+        with:
+          cache-bin: false
+          profile: |
+            x86_64-unknown-linux-gnu/debug
+            aarch64-apple-darwin/debug
+            x86_64-pc-windows-msvc/debug
+          save-if: ${{ github.event_name == 'push' }}
+      - run: cargo clippy --locked --workspace --all-targets $TARGETS -- -D warnings
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, runner: ubuntu-26.04-arm, packages: --workspace --exclude psychoscript, conformance: --other-font }
+          - { name: native, runner: ubuntu-26.04-arm, packages: "-p dux-native -p dux-quick -p dux-qt-runtime -p dux-rune --features dux-rune/native,dux-qt-runtime/surfaces,dux-qt-runtime/scroll-replay" }
+          - { name: psychoscript, runner: ubuntu-26.04-arm, packages: -p psychoscript }
+    name: Test (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps: &test
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fonts
+        if: matrix.name != 'psychoscript'
+        background: true
+        run: |
+          git init -q "$RUNNER_TEMP/common" && cd "$RUNNER_TEMP/common"
+          git sparse-checkout set DCommon/assets/fonts
+          git fetch -q --depth 1 --filter=blob:none https://github.com/duxlabs-dev/dux-qml-common 503fc7e59ccac627c4f369ceefb77f21c21fce20
+          git checkout -q FETCH_HEAD
+      # It does other work too: a job for each 2 GB that are free, and three at most.
+      - name: Go easy on the Mac mini
+        if: runner.environment == 'self-hosted'
+        run: |
+          free=$(memory_pressure -Q | awk '/free percentage/ { print int($NF) }')
+          jobs=$((free * $(sysctl -n hw.memsize) / 100 / 2147483648))
+          jobs=$((jobs < 1 ? 1 : jobs > 3 ? 3 : jobs))
+          echo "$free% of the memory is free: $jobs jobs"
+          # What is built stays there, unless it has grown too large.
+          target=$RUNNER_WORKSPACE/target
+          [ "$(du -sg "$target" 2>/dev/null | cut -f1)" -lt 15 ] 2>/dev/null || rm -rf "$target"
+          printf '%s\n' "CARGO_BUILD_JOBS=$jobs" "NEXTEST_TEST_THREADS=$jobs" "JOBS=$jobs" "CARGO_TARGET_DIR=$target" >> "$GITHUB_ENV"
+      - id: image
+        run: echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+      # Ubuntu's server for ARM sometimes takes ten minutes.
+      - uses: actions/cache@v6
+        if: runner.os == 'Linux' && matrix.name != 'psychoscript'
+        with:
+          path: ~/apt
+          key: apt-${{ steps.image.outputs.version }}-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: apt-
+      - name: Programs the tests use
+        if: runner.os == 'Linux' && matrix.name != 'psychoscript'
+        background: true
+        run: |
+          mkdir -p ~/apt/{lists,debs}/partial
+          apt() { sudo apt-get -qq -o Dir::State::Lists="$HOME/apt/lists" -o Dir::Cache::Archives="$HOME/apt/debs" -o APT::Sandbox::User=root "$@"; }
+          programs() {
+            apt install -y --no-install-recommends \
+              dbus-daemon fonts-dejavu-core fonts-droid-fallback fonts-noto-mono gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+              libfontconfig1 libpam0g libwayland-client0 libxkbcommon0 mesa-vulkan-drivers pipewire pipewire-bin
+          }
+          programs || { apt update && programs; }
+          sudo chown -R "$USER" ~/apt
+      - run: rustup toolchain install
+      - uses: astral-sh/github-actions/rust-workspace-cache@7bbc49eb2b2fb43532bb65b0bc4d74bb073ba10c # 2026.12.21
+        # psychoscript's build is short, and the repository has 10 GB for all caches.
+        if: matrix.name != 'psychoscript' && runner.environment == 'github-hosted'
+        with:
+          key: ${{ matrix.name }}
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - name: Build
+        run: cargo nextest run --locked --no-run ${{ matrix.packages }}
+      - wait-all:
+      - name: Test
+        run: DUX_TEST_FONTS=$RUNNER_TEMP/common/DCommon/assets/fonts cargo nextest run --locked --profile ci --status-level all --final-status-level slow ${{ matrix.packages }}
+      - name: Compare with Qt
+        if: ${{ !cancelled() && matrix.conformance }}
+        run: ${CARGO_TARGET_DIR:-target}/debug/dux-conformance ${{ matrix.conformance }}
+
+  # As in build.yml on master: the Mac mini if it is idle, else GitHub's. Pull requests never run on the Mac mini.
+  mac:
+    name: Pick a Mac
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+      shell: ${{ steps.pick.outputs.shell }}
+    steps:
+      - id: pick
+        env:
+          MACMINI: ${{ github.event_name == 'push' && vars.MACMINI || '' }}
+        run: |
+          read -r seen status busy <<< "${MACMINI:-0 offline true}"
+          if [ $(($(date +%s) - seen)) -lt 180 ] && [ "$status" = online ] && [ "$busy" = false ]; then
+            echo 'runner=["self-hosted", "macmini"]' >> "$GITHUB_OUTPUT"
+            echo 'shell=nice -n 10 taskpolicy -c utility bash -e {0}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'runner="macos-26"' >> "$GITHUB_OUTPUT"
+            echo 'shell=bash -e {0}' >> "$GITHUB_OUTPUT"
+          fi
+
+  test-mac:
+    needs: mac
+    strategy:
+      matrix:
+        include:
+          # Only text differs there, and the cases about time need a machine for themselves.
+          - { name: macOS, packages: --workspace --exclude psychoscript, conformance: --other-font text/ }
+    name: Test (${{ matrix.name }})
+    runs-on: ${{ fromJSON(needs.mac.outputs.runner) }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: ${{ needs.mac.outputs.shell }}
+    steps: *test

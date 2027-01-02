@@ -912,6 +912,9 @@ pub(crate) struct Weak {
     /// Where the scan of `tables` is, and later the weak sweep: the index of a table, and the logical position of its
     /// next entry.
     at: (usize, u64),
+    /// How far the scan, and later the sweep, of what the host keeps by other objects is, and where it ends: what came
+    /// since the cycle began is marked, and so is what keeps it.
+    kept: (usize, usize),
     /// Per object, the first of the `WeakMap` values waiting for it, a white key, to be marked (`parked`, from 1; 0
     /// for none). Empty until a value waits.
     waiting: Vec<u32>,
@@ -931,9 +934,17 @@ impl Weak {
         }
     }
 
+    /// The next part of what the host keeps.
+    fn next_kept(&mut self, most: usize) -> (usize, usize) {
+        let from = self.kept.0;
+        let chunk = if stress() { STRESS_CHUNK } else { CHUNK };
+        self.kept.0 = (from + chunk.min(most).max(1)).min(self.kept.1);
+        (from, self.kept.0)
+    }
+
     /// Whether every value released is marked and every table scanned.
     fn done(&self) -> bool {
-        self.released.is_empty() && self.at.0 >= self.tables.len()
+        self.released.is_empty() && self.at.0 >= self.tables.len() && self.kept.0 >= self.kept.1
     }
 }
 
@@ -2433,7 +2444,24 @@ impl Marker<'_> {
             self.scan_weak(budget);
             return true;
         }
+        if w.kept.0 < w.kept.1 {
+            self.scan_kept(budget);
+            return true;
+        }
         false
+    }
+
+    /// The same for what the host keeps by other objects, `CHUNK` at most.
+    fn scan_kept(&mut self, budget: usize) {
+        let vm = self.vm;
+        let (Some(w), Some(live)) = (self.weak.as_deref_mut(), vm.live.as_deref()) else {
+            return;
+        };
+        let (from, to) = w.next_kept(budget - self.work);
+        for (by, object) in live.kept.range(from, to) {
+            self.ephemeron(Value::Obj(by), Value::Obj(object));
+        }
+        self.work += to - from;
     }
 
     /// Scans up to `CHUNK` entries of the next live `WeakMap` (Hayes's ephemerons): an entry whose key is marked
@@ -4314,6 +4342,10 @@ impl Vm {
         self.gc.weak = None;
         if let Some(live) = self.live.as_deref_mut() {
             live.roots_removed = false;
+            live.kept.trim();
+            if self.heap.weak && live.kept.len() > 0 {
+                self.gc.weak = Some(Box::new(Weak { kept: (0, live.kept.len()), ..Weak::default() }));
+            }
         }
         self.heap.marks.color.resize(self.heap.len(), WHITE);
         self.gc.cell_color.resize(self.cells.len(), WHITE);
@@ -4329,7 +4361,7 @@ impl Vm {
             c.shape_seen.clear();
         }
         self.refresh_code_root_cache();
-        self.scope_values.clear();
+        self.scope_values.forget();
         self.heap.set_marking(true);
         let base = self.snapshot_base.heap.min(self.heap.len());
         if self.heap.is_base_shared() {
@@ -4374,13 +4406,23 @@ impl Vm {
         w.waiting = Vec::new();
         w.parked = Vec::new();
         w.at = (0, 0);
+        w.kept.0 = 0;
     }
 
     fn gc_sweep_weak(&mut self, budget: usize) {
         let Some(mut weak) = self.gc.weak.take() else {
             return self.start_sweep();
         };
-        let done = self.heap.sweep_weak(&mut weak, budget);
+        let mut done = self.heap.sweep_weak(&mut weak, budget);
+        if done && let Some(live) = self.live.as_deref_mut() {
+            let mut work = 0;
+            while weak.kept.0 < weak.kept.1 && work < budget {
+                let (from, to) = weak.next_kept(budget - work);
+                live.kept.sweep(from, to, |by| self.heap.marks.color.get(by as usize) == Some(BLACK));
+                work += to - from;
+            }
+            done = weak.kept.0 >= weak.kept.1;
+        }
         self.jobs.extend(weak.cleanup.drain(..));
         self.gc.weak = Some(weak);
         if done {

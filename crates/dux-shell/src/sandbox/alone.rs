@@ -42,7 +42,7 @@ pub(crate) fn targets_changed(_: &Engine) {}
 pub struct Host;
 impl Native for Host {
     fn read(&self, o: &Obj, _: Slot) -> Value {
-        json::decode(o, &serde_json::json!({}))
+        json::decode_sent(o, &serde_json::json!({}))
     }
 }
 pub(super) fn call(o: &Obj, _: &str, _: Value, callback: &Value) {

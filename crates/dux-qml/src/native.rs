@@ -559,8 +559,7 @@ pub(crate) mod compile {
         intern: &mut dyn FnMut(&str) -> Name,
     ) -> Result<Compiled, &'static str> {
         let mut c = Compiler::new(free, intern);
-        c.expression(expression).ok_or(c.reason)?;
-        c.program.ops.push(Op::Return);
+        c.result(expression).ok_or(c.reason)?;
         Ok(c.finish())
     }
 
@@ -621,8 +620,7 @@ pub(crate) mod compile {
         // A method falls through to undefined. Only a concise arrow returns its expression.
         c.function = true;
         if let Some(expr) = expression {
-            c.expression(expr).ok_or(c.reason)?;
-            c.program.ops.push(Op::Return);
+            c.result(expr).ok_or(c.reason)?;
         } else {
             let statements = &body.ok_or("missing body")?.statements;
             if let [Statement::ForStatement(it), rest @ ..] = statements.as_slice()
@@ -1141,8 +1139,7 @@ pub(crate) mod compile {
             let continues = self.exits.last_mut()?.continues.replace(Vec::new())?;
             self.patch(continues);
             if let Some(update) = update {
-                self.expression(update)?;
-                self.op(Op::Pop);
+                self.discarded(update)?;
             }
             if first {
                 out = test_at(self)?;
@@ -1305,22 +1302,20 @@ pub(crate) mod compile {
             let returns = match statement {
                 Statement::ReturnStatement(it) => {
                     match &it.argument {
-                        Some(argument) => self.expression(argument)?,
+                        Some(argument) => self.result(argument)?,
                         None => {
                             self.op(Op::Undefined);
+                            self.op(Op::Return);
                         }
                     }
-                    self.op(Op::Return);
                     true
                 }
                 Statement::ExpressionStatement(it) if last => {
-                    self.expression(&it.expression)?;
-                    self.op(Op::Return);
+                    self.result(&it.expression)?;
                     true
                 }
                 Statement::ExpressionStatement(it) if self.function => {
-                    self.expression(&it.expression)?;
-                    self.op(Op::Pop);
+                    self.discarded(&it.expression)?;
                     false
                 }
                 Statement::BlockStatement(it) => self.scope(&it.body, last)?,
@@ -1398,6 +1393,44 @@ pub(crate) mod compile {
             Some(())
         }
 
+        /// An expression whose value nobody asks for, which makes `x++` the same as `++x`.
+        fn discarded(&mut self, expression: &Expression) -> Option<()> {
+            match expression {
+                Expression::UpdateExpression(it) => self.update(it, false)?,
+                _ => self.expression(expression)?,
+            }
+            self.op(Op::Pop);
+            Some(())
+        }
+
+        /// An expression whose value is the program's, with only the locals below it on the stack.
+        fn result(&mut self, expression: &Expression) -> Option<()> {
+            match expression {
+                Expression::UpdateExpression(it)
+                    if !it.prefix
+                        && let SimpleAssignmentTarget::StaticMemberExpression(m) = &it.argument
+                        && !m.optional =>
+                {
+                    let object = self.locals.len() as u32;
+                    self.expression(&m.object)?;
+                    let name = self.name(&m.property.name);
+                    self.op(Op::Dup);
+                    self.at_member(m.span.start, &m.object);
+                    self.op(Op::Get(name));
+                    self.op(Op::Plus);
+                    self.op(Op::Local(object));
+                    self.op(Op::Local(object + 1));
+                    self.op(Op::Number(1.0));
+                    self.op(if it.operator == UpdateOperator::Increment { Op::Add } else { Op::Sub });
+                    self.op(Op::Set(name));
+                    self.op(Op::Pop);
+                }
+                _ => self.expression(expression)?,
+            }
+            self.op(Op::Return);
+            Some(())
+        }
+
         fn assignment(&mut self, it: &AssignmentExpression) -> Option<()> {
             let start = it.span.start;
             let op = match it.operator {
@@ -1468,8 +1501,9 @@ pub(crate) mod compile {
         }
 
         /// `x++` and the like. What comes before the assignment stays below it when that is the value.
-        fn update(&mut self, it: &UpdateExpression) -> Option<()> {
+        fn update(&mut self, it: &UpdateExpression, used: bool) -> Option<()> {
             let start = it.span.start;
+            let keep = used && !it.prefix;
             let op = if it.operator == UpdateOperator::Increment { Op::Add } else { Op::Sub };
             let step = |c: &mut Self| {
                 c.op(Op::Plus);
@@ -1487,7 +1521,7 @@ pub(crate) mod compile {
                         Ok(local) => Op::Local(local),
                         Err(free) => Op::Load(free),
                     });
-                    if !it.prefix {
+                    if keep {
                         self.op(Op::Plus);
                         self.op(Op::Dup);
                     }
@@ -1496,11 +1530,11 @@ pub(crate) mod compile {
                         Ok(local) => Op::SetLocal(local),
                         Err(free) => Op::SetFree(free),
                     });
-                    if !it.prefix {
+                    if keep {
                         self.op(Op::Pop);
                     }
                 }
-                SimpleAssignmentTarget::StaticMemberExpression(m) if !m.optional && it.prefix => {
+                SimpleAssignmentTarget::StaticMemberExpression(m) if !m.optional && !keep => {
                     self.expression(&m.object)?;
                     let name = self.name(&m.property.name);
                     self.op(Op::Dup);
@@ -1520,7 +1554,7 @@ pub(crate) mod compile {
         fn expression_inner(&mut self, expression: &Expression) -> Option<()> {
             match expression {
                 Expression::AssignmentExpression(it) => self.assignment(it)?,
-                Expression::UpdateExpression(it) => self.update(it)?,
+                Expression::UpdateExpression(it) => self.update(it, true)?,
                 Expression::RegExpLiteral(it) => {
                     let source = self.text(it.regex.pattern.text.as_str());
                     let flags = self.text(&it.regex.flags.to_string());

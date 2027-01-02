@@ -12,7 +12,7 @@ use crate::engine::Engine;
 use crate::js::Shape;
 use crate::object::Obj;
 use crate::types::{Class, Def, ObjTy, Origin, PropInfo, PropTy, Slot, Ty, Type, qt_class};
-use crate::value::Value;
+use crate::value::{Items, Value};
 use crate::valuetype::parse_numbers;
 
 mod unlike;
@@ -321,22 +321,21 @@ pub fn values(o: &Obj, v: &Value) -> Vec<Value> {
     }
 }
 
-/// The objects a list property takes from a value. `None` when it isn't written at all.
-pub fn objects(engine: &Engine, v: &Value) -> Option<Vec<Obj>> {
-    let each =
-        |a: &[Value]| a.iter().filter_map(|v| if let Value::Object(o) = v { Some(o.clone()) } else { None }).collect();
+/// The objects a list property takes from a value. `None` when it isn't written at all. `nulls`: whether anything else
+/// has its place there too, as a null.
+pub fn objects(engine: &Engine, v: &Value, nulls: bool) -> Option<Items> {
+    let other = || nulls.then(|| Obj::nothing(engine));
     Some(match v {
         Value::Undefined => return None,
-        Value::Object(o) => vec![o.clone()],
-        Value::List(l) => l.to_vec(),
-        Value::Array(a) => each(a),
-        Value::Js(js) => match engine.js().shape(js) {
-            Shape::Function => return None,
-            Shape::Array => each(&engine.js().elements(js)),
-            _ => Vec::new(),
-        },
-        // Qt's list has a null then.
-        _ => Vec::new(),
+        Value::Object(o) => std::iter::once(o.clone()).collect(),
+        // A null in one is an object that has ended.
+        Value::List(l) if nulls => l.to_vec().into(),
+        Value::List(l) => l.to_vec().into_iter().filter(|o| !o.is_destroyed()).collect(),
+        Value::Array(a) => {
+            a.iter().filter_map(|v| if let Value::Object(o) = v { Some(o.clone()) } else { other() }).collect()
+        }
+        Value::Js(js) => return engine.js().objects_in(js, other),
+        _ => other().into_iter().collect(),
     })
 }
 

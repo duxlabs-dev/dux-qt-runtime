@@ -223,7 +223,7 @@ fn save(r: &Obj, a: &[Value]) -> R {
         r.warn(&format!("saveToFile can only save to a file on the local filesystem: {name}"));
         return Ok(Value::Bool(false));
     };
-    let saved = pixels(r).and_then(|p| p.pixels(0)).is_some_and(|p| decode::save(&p, &path).is_ok());
+    let saved = pixels(r).is_some_and(|p| p.save(&path).is_ok());
     Ok(Value::Bool(saved))
 }
 

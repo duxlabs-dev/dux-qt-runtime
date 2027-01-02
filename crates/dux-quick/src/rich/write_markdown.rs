@@ -38,7 +38,7 @@ struct Open {
 impl Writer<'_> {
     fn document(&mut self) {
         let doc = self.doc;
-        let table_at = |i| doc.tables.iter().position(|t| t.blocks.start == i);
+        let table_at = |i| doc.table_at(i, 0);
         let mut i = 0;
         let mut before: Option<&Block> = None;
         while i < doc.blocks.len() {
@@ -78,7 +78,7 @@ impl Writer<'_> {
             let starts = before.is_none_or(|p| p.code != b.code);
             if starts {
                 // As many ticks as it takes not to end in the text.
-                let lines = self.doc.blocks[index..].iter().take_while(|l| l.code == b.code);
+                let lines = self.doc.blocks.range(index..self.doc.blocks.len()).take_while(|l| l.code == b.code);
                 self.fence = lines.map(|l| longest_ticks(&l.text) + 1).fold(3, usize::max);
             }
             let ticks = "`".repeat(self.fence);
@@ -103,7 +103,7 @@ impl Writer<'_> {
         }
         if b.text.is_empty() && b.item.is_none() {
             // There are no empty paragraphs in Markdown.
-            self.out += if index > 0 { "\n" } else { "" };
+            self.out += if index > 0 && !self.out.ends_with("\n\n") { "\n" } else { "" };
             return;
         }
         let mut hang = inner.clone();
@@ -223,10 +223,10 @@ impl Writer<'_> {
                 '\\' | '`' => out.extend(['\\', c]),
                 '*' if !(space(before) && space(after)) => *out += "\\*",
                 '_' if !(space(before) && space(after) || word(before) && word(after)) => *out += "\\_",
-                '~' if after == Some('~') => *out += "\\~",
+                '~' if after == Some('~') || !space(before) && b.text[..at].contains('~') => *out += "\\~",
                 '<' if after.is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '/' | '!')) => *out += "\\<",
                 '&' if after.is_some_and(|c| c.is_ascii_alphabetic() || c == '#') => *out += "\\&",
-                '[' if at == 0 => *out += "\\[",
+                '[' if at == 0 || b.text[at..].contains("](") => *out += "\\[",
                 c => out.push(c),
             }
         }
@@ -258,7 +258,7 @@ impl Writer<'_> {
         let mut rows = vec![vec![String::new(); t.columns.len()]; t.rows];
         for c in &t.cells {
             let bold = c.row == 0;
-            let blocks = self.doc.blocks[c.blocks.clone()].iter();
+            let blocks = self.doc.blocks.range(c.blocks.clone());
             let text: Vec<_> = blocks.map(|b| self.line(b, bold).replace('\u{2}', " ").replace('|', "\\|")).collect();
             rows[c.row][c.column] = text.join("<br>");
         }

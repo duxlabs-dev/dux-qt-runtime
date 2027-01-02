@@ -1,0 +1,38 @@
+name: Pre-commit Checks
+
+on:
+  push:
+    branches: [master, rust-beta]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prek-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pre-commit-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Else each rustfmt that runs at once would install it.
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - name: Install cargo-deny and cargo-machete
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-machete
+
+      - name: run pre-commit hooks
+        uses: j178/prek-action@v3.1.3
+        env:
+          # CI runs it on the whole workspace.
+          SKIP: clippy

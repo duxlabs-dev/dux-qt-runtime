@@ -63,7 +63,7 @@ fn strings(o: &Obj, slot: Slot) -> Vec<String> {
 impl Native for Sandbox {
     fn read(&self, o: &Obj, slot: Slot) -> Value {
         match slot {
-            own::CONTEXT => json::decode(o, &Json::Object(self.context.borrow().clone())),
+            own::CONTEXT => json::decode_sent(o, &Json::Object(self.context.borrow().clone())),
             own::RUNNING => self.session.borrow().is_some().into(),
             own::PID => self.pid.get().into(),
             own::AVAILABLE => launch::unavailable().is_none().into(),
@@ -89,7 +89,7 @@ impl Native for Sandbox {
             }
             // A binding that gives the same list anew changes nothing.
             own::READ | own::WRITE | own::DEVICES | own::HOSTS | own::PROGRAMS | own::RESERVED | own::MOUNTS => {
-                let json = |v: Value| json::encode(o, v, 0);
+                let json = |v: Value| serde_json::Value::from(json::encode(o, v, 0));
                 (json(value.clone()) != json(o.get(slot))).then_some(value)
             }
             _ => Some(value),
@@ -355,7 +355,7 @@ fn happened(o: &Obj, s: &Rc<Session>, event: Event) {
         Event::Log(line) => log(o.engine(), &WORKER, Level::Info, &format!("{}: {line}", label(o))),
         Event::Call { call, name, arguments } => called(o, s, call, &name, &arguments),
         Event::Answered { call, error } => answered(o, s, call, error.is_some()),
-        Event::Message { name, data } => o.emit(own::MESSAGE, &[name.into(), json::decode(o, &data)]),
+        Event::Message { name, data } => o.emit(own::MESSAGE, &[name.into(), json::decode_sent(o, &data)]),
         Event::TrackedEnded { call } => end_program(o, s, call),
         // By older rules. One by those of now is on its way.
         Event::Targets { policy, .. } if policy != s.policy.get() => {}
@@ -418,7 +418,7 @@ impl Native for Request {}
 fn called(o: &Obj, s: &Rc<Session>, call: u64, name: &str, arguments: &Json) {
     let r = services::child(o, &types::REQUEST);
     r.set_quiet(request::NAME, name);
-    r.set_quiet(request::ARGS, json::decode(o, arguments));
+    r.set_quiet(request::ARGS, json::decode_sent(o, arguments));
     if let Some(state) = r.state::<Request>() {
         state.session.replace(Rc::downgrade(s));
         state.call.set(call);

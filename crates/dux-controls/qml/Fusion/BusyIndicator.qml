@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
+import Dux.Controls.Parts
 import QtQuick.Templates as T
 
 T.BusyIndicator {
@@ -37,7 +38,7 @@ T.BusyIndicator {
                 }
             }
             RotationAnimation on rotation {
-                running: control.running && control.visible && !(control.Window.window && control.Window.visibility === Window.Hidden)
+                running: control.running && control.visible && !(control.Window.window ? control.Window.visibility === Window.Hidden : Sight.isUnopened(control))
                 from: 0
                 to: 360
                 duration: 1000

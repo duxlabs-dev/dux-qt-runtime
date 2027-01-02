@@ -1,5 +1,6 @@
 //! The one GPU device of the process.
 
+use std::cell::Cell;
 #[cfg(target_os = "linux")]
 use std::sync::Condvar;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -18,6 +19,8 @@ pub(crate) struct Gpu {
     pub adapter: gpu::Adapter,
     pub device: gpu::Device,
     pub queue: gpu::Queue,
+    /// Pixels were written to the queue since the last frame was submitted. They wait there, in memory of their own.
+    pub wrote: Cell<bool>,
     /// Why nothing on it works any more: its driver was reset or updated, or the card is gone.
     lost: Arc<OnceLock<String>>,
 }
@@ -71,7 +74,7 @@ impl Gpu {
                 Note::Quiet => {}
             }
         }));
-        Ok(Self { instance, adapter, device, queue, lost })
+        Ok(Self { instance, adapter, device, queue, lost, wrote: Cell::new(false) })
     }
 
     /// Why it was lost, if it was.

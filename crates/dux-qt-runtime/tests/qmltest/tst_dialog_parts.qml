@@ -12,6 +12,7 @@ Item {
     Component { id: chain; Column { DialogButtonBox { standardButtons: DialogButtonBox.Ok | DialogButtonBox.Cancel } RangeSlider { first.handle.objectName: "first"; second.handle.objectName: "second" } Button { text: "last" } } }
     Component { id: button; Button { } }
     Component { id: view; ScrollView { width: 80; height: 80; contentItem.objectName: "mine"; Item { implicitWidth: 40; implicitHeight: 300 } } }
+    Component { id: fields; Column { TextField { placeholderText: "hint" } TextArea { placeholderText: "hint" } } }
     TestCase {
         name: "DialogParts"
         when: windowShown
@@ -91,6 +92,17 @@ Item {
                 seen.push(at() + " " + o.children[0].currentIndex)
             }
             console.log(seen.join(", "))
+        }
+        function test_placeholder() {
+            const o = createTemporaryObject(fields, win)
+            for (const f of o.children) {
+                const hint = Array.from(f.children).find(c => c.text === "hint"), seen = []
+                for (const align of [TextInput.AlignLeft, TextInput.AlignHCenter]) {
+                    f.horizontalAlignment = align
+                    for (const focus of [false, true]) { f.focus = focus; seen.push(hint.visible) }
+                }
+                console.log(seen.join(", "))
+            }
         }
         function test_scroll_view() {
             const o = createTemporaryObject(view, win)

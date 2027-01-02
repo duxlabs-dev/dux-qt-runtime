@@ -11,6 +11,8 @@ Text {
     font: field.font
     text: field.placeholderText
     color: field.placeholderTextColor
-    visible: !field.text.length && !field.preeditText.length
+    // A caret in the middle of it would be hard to see.
+    visible: !field.length && !field.preeditText.length
+             && !(field.activeFocus && field.horizontalAlignment === Text.AlignHCenter)
     elide: Text.ElideRight
 }

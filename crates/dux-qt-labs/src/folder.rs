@@ -64,7 +64,7 @@ const ROLES: [&str; 9] = [
     "fileIsDir",
     "fileUrl",
 ];
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 struct Row {
     path: PathBuf,
     name: String,
@@ -806,8 +806,9 @@ mod tests {
                 mirror.kept.set(before);
                 let rows = query.scan();
                 let least = rows.len().min(before);
+                // Not a second look: the access times change when anyone reads the folders.
+                let fresh = Directory { rows: RefCell::new(rows.clone()), ..Default::default() };
                 d.apply(&o, query.id, rows);
-                let fresh = Directory { rows: RefCell::new(query.scan()), ..Default::default() };
                 let fresh: Vec<_> = (0..fresh.count()).map(|i| Mirror::row(&fresh, i)).collect();
                 assert_eq!(*mirror.rows.borrow(), fresh, "{kind}");
                 assert_eq!((o.num(COUNT), o.num(STATUS)), (fresh.len() as f64, 1.));

@@ -3,6 +3,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::time::SystemTime;
 
+use super::walk::CERTAIN;
 use super::*;
 
 /// The walk without anything that saves work: it asks the system about each entry, each time that a path leads there.
@@ -241,7 +242,7 @@ fn starts_find_every_change() {
             starts.push((&*setup, setup.env(data), random.pick(&["a", "b"]), what));
         }
         // What changed just now isn't kept.
-        std::thread::sleep(Duration::from_millis(2100));
+        std::thread::sleep(CERTAIN * 2);
         for (setup, env, theme, what) in starts {
             let plain = Plain::files(&env, theme);
             assert_eq!(scan(&env, theme).0, plain, "{what}");
@@ -281,7 +282,7 @@ fn a_new_version_behind_a_link_is_found() {
         ["system-v1", "system-v2", "app"].map(|name| files.contains_key(name))
     };
     // What changed just now isn't kept.
-    std::thread::sleep(Duration::from_millis(2100));
+    std::thread::sleep(CERTAIN * 2);
     assert_eq!(found(), [true, false, true]);
     link("store/v2", "current");
     link("v2", "app/active");

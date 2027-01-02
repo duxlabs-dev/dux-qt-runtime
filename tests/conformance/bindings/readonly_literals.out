@@ -1,0 +1,17 @@
+true,4,t,,1.5 3 t4 true
+
+Cannot assign to read-only property "flag"
+Cannot assign to read-only property "count"
+Cannot assign to read-only property "text"
+Cannot assign to read-only property "any"
+count 4; heard
+W file:///conformance/bindings/readonly_literals.qml:32:37: QML PropertyChanges: Cannot assign to read-only property "count"
+W file:///conformance/bindings/readonly_literals.qml:32:90: QML PropertyChanges: Cannot assign to read-only property "flag"
+4 true
+4 true
+W file:///conformance/bindings/readonly_literals.qml:35:57: QML PropertyChanges: Cannot assign to read-only property "ends"
+W file:///conformance/bindings/readonly_literals.qml:36:5: QML NumberAnimation: Cannot animate read-only property "named"
+W file:///conformance/bindings/readonly_literals.qml:36:5: QML NumberAnimation: Cannot animate read-only property "count"
+2 1 4 t4
+objectName,count,text,inner,named,flag,any,tint,objectNameChanged,countChanged,textChanged,innerChanged,namedChanged,flagChanged,anyChanged,tintChanged
+1

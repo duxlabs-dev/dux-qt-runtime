@@ -3,17 +3,18 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use psychoscript::Hold;
+
 use crate::builtin::QT_OBJECT;
 use crate::class;
 use crate::error::Error;
 use crate::incubate::Mode;
-use crate::js::JsRef;
 use crate::model::Change;
 use crate::models::delegates::{Event, Instances, Listener, Listeners};
 use crate::models::item_model::int;
 use crate::object::Obj;
 use crate::types::{Ends, Native, Slot};
-use crate::value::{ObjList, Value};
+use crate::value::{Late, ObjList, Value, lists_changed};
 
 class! {
     pub OBJECT_MODEL "ObjectModel": QT_OBJECT, mod object_model {
@@ -88,13 +89,19 @@ struct State {
 struct Row {
     object: Obj,
     /// Of what a script owns, which no view may show.
-    pin: Option<JsRef>,
+    pin: Option<Hold>,
     held: Cell<u32>,
 }
 
 fn state(o: &Obj) -> &State {
     o.state().expect("an ObjectModel has its state")
 }
+
+static CHILDREN: Late = Late {
+    count: Some(|o| state(o).len()),
+    at: |o, i| state(o).rows.borrow().get(i).map(|r| r.object.clone()),
+    all: |o| state(o).rows.borrow().iter().map(|r| r.object.clone()).collect(),
+};
 
 fn object(a: &[Value], i: usize) -> Result<Obj, Error> {
     a[i].as_object().ok_or_else(|| {
@@ -107,22 +114,25 @@ impl State {
         self.rows.borrow().len()
     }
 
-    fn renumber(&self) {
-        let all: Vec<_> = self.rows.borrow().iter().map(|r| r.object.clone()).collect();
-        for (i, o) in all.iter().enumerate() {
+    /// Tells those from `first` on, before `end`, where they are now.
+    fn renumber(&self, first: usize, end: usize) {
+        let all: Vec<_> =
+            self.rows.borrow().iter().take(end).enumerate().skip(first).map(|(i, r)| (i, r.object.clone())).collect();
+        for (i, o) in all {
             o.attached(&PLACE).set(place::INDEX, i);
         }
     }
 }
 
-fn pin(o: &Obj, row: &Obj) -> Option<JsRef> {
+fn pin(o: &Obj, row: &Obj) -> Option<Hold> {
     if row.is_loose() { o.pin(row) } else { None }
 }
 
 fn insert(o: &Obj, at: usize, object: Obj) {
     let (s, pin) = (state(o), pin(o, &object));
     s.rows.borrow_mut().insert(at, Row { object, pin, held: Cell::new(0) });
-    s.renumber();
+    lists_changed();
+    s.renumber(at, usize::MAX);
     s.listeners.tell(&Event::Rows(&[Change::Insert { at, count: 1 }]));
     o.announce(object_model::COUNT);
     o.announce(object_model::CHILDREN);
@@ -135,7 +145,8 @@ fn move_rows(o: &Obj, from: usize, to: usize, count: usize) {
         let taken: Vec<_> = rows.drain(from..from + count).collect();
         rows.splice(to..to, taken);
     }
-    s.renumber();
+    lists_changed();
+    s.renumber(from.min(to), from.max(to) + count);
     s.listeners.tell(&Event::Rows(&[Change::Move { from, to, count }]));
     o.announce(object_model::CHILDREN);
 }
@@ -146,8 +157,9 @@ fn remove(o: &Obj, at: usize, count: usize) {
     }
     let s = state(o);
     let gone: Vec<_> = s.rows.borrow_mut().drain(at..at + count).collect();
+    lists_changed();
     gone.iter().for_each(|r| r.object.attached(&PLACE).set(place::INDEX, -1.0));
-    s.renumber();
+    s.renumber(at, usize::MAX);
     s.listeners.tell(&Event::Rows(&[Change::Remove { at, count }]));
     o.announce(object_model::COUNT);
     o.announce(object_model::CHILDREN);
@@ -157,9 +169,7 @@ impl Native for State {
     fn read(&self, o: &Obj, slot: Slot) -> Value {
         match slot {
             object_model::COUNT => Value::from(self.len()),
-            object_model::CHILDREN => {
-                Value::List(ObjList::copied(o, slot, self.rows.borrow().iter().map(|r| r.object.clone()).collect()))
-            }
+            object_model::CHILDREN => Value::List(ObjList::late(o, slot, &CHILDREN)),
             _ => Value::Undefined,
         }
     }
@@ -221,7 +231,7 @@ impl Instances for Shared {
 
     fn release(&self, item: &Obj, _: bool) {
         let Some(s) = self.0.state::<State>() else { return };
-        if let Some(r) = s.rows.borrow().iter().find(|r| r.object == *item) {
+        if let Some(r) = s.rows.borrow().iter().rev().find(|r| r.object == *item) {
             r.held.set(r.held.get().saturating_sub(1));
         }
     }

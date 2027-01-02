@@ -56,10 +56,10 @@ mod gc;
 mod heap;
 mod host;
 mod host_object;
-pub use functions::{CompiledFunctions, ErrorInfo, HostFrame, LoadedSet, ScopeHost};
+pub use functions::{CompiledFunctions, ErrorInfo, HostFrame, Lasting, LoadedSet, ScopeHost};
 #[cfg(feature = "compiler")]
 pub use functions::{FunctionBody, FunctionSpec, Resolution, compile_functions, compile_script};
-pub use host_object::{HostClass, HostClassId, Parent, PropKey};
+pub use host_object::{CallTarget, Fit, HostClass, HostClassId, Parent, PropKey, Types};
 pub use ops::Hint as PrimitiveHint;
 mod host_function;
 mod iteration;
@@ -136,7 +136,7 @@ pub use labels::{
 };
 pub use builtins::date::qml_text_utc;
 pub use native_stack::with_stack;
-pub use live_session::{LiveSession, Look, Pinned, Root, SessionHandle, SharedSession, Waiting};
+pub use live_session::{Hold, LiveSession, Look, Pinned, Root, SessionHandle, SharedSession, Waiting};
 pub use mem_stats::AllocatedBytes;
 pub use module_bytes::DecodeError;
 pub use ops::{DEFAULT_MAX_ARRAY_LENGTH, MAX_JOINED_LEN};

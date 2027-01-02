@@ -1,7 +1,8 @@
 //! Keep one input inline. Longer lists in the same component usually
 //! arrive consecutively, so append them to a single buffer.
 use super::{Handle, Record};
-use crate::object::WeakObj;
+use crate::object::{Obj, WeakObj};
+use rustc_hash::FxHashSet;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -12,6 +13,29 @@ pub(super) struct Dependency {
     pub slot: u32,
     /// The reader's number in the source's list.
     pub number: u32,
+}
+
+/// The inputs of a long run so far. A loop over a list asks the list for its length and its items at every step, which
+/// must not take a look at all that the run read before.
+#[derive(Default)]
+pub(crate) struct Known {
+    /// So many of the binding's inputs are in here.
+    upto: usize,
+    all: FxHashSet<(usize, u32)>,
+}
+
+impl Known {
+    /// Whether the first `len` inputs have this one.
+    pub(super) fn has(&mut self, inputs: &Inputs, len: usize, obj: &Obj, slot: u32) -> bool {
+        if len < self.upto {
+            *self = Self::default()
+        }
+        for i in self.upto..len {
+            self.all.extend(inputs.at(i, |source, slot| (source.address(), slot)));
+        }
+        self.upto = len;
+        self.all.contains(&(obj.address(), slot))
+    }
 }
 
 /// In two words, as every binding has one. Few have more than three, so only those take a list that can grow.

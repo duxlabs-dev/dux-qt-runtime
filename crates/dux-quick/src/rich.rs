@@ -2,6 +2,9 @@
 //!
 //! Style sheets are passed over; the `style` of an element is not.
 
+mod again;
+mod blocks;
+mod difference;
 mod edit;
 mod grid;
 mod html;
@@ -16,10 +19,13 @@ use std::rc::Rc;
 
 use dux_scene::{Color, FontSpec, HAlign, LineHeight, Size};
 
+pub use again::{Done, place_again, replace};
+pub use blocks::Blocks;
+pub use difference::Difference;
 pub use edit::{AFTER_TABLE, CELL, is_break};
 pub use html::html;
-pub use markdown::markdown;
-pub use place::{Page, Part, Setting, Shape, make_room, paint, place};
+pub use markdown::{markdown, paragraph_gap};
+pub use place::{Far, Page, Part, Setting, Shape, make_room, paint, place};
 pub use write_html::{fragment, html as to_html};
 pub use write_markdown::markdown as to_markdown;
 
@@ -29,12 +35,13 @@ use crate::styled::{SIZES, number, unescaped};
 pub struct Document {
     /// Those in tables too, cell by cell. An empty one is before a table that starts the text or a cell, and after
     /// each table.
-    pub blocks: Vec<Rc<Block>>,
+    pub blocks: Blocks,
     /// Outer ones before those in them.
-    pub tables: Vec<Table>,
+    pub tables: Vec<Rc<Table>>,
     pub lists: Vec<List>,
     /// The font of what has none of its own.
-    pub base: FontSpec,
+    pub base: Rc<FontSpec>,
+    pub places: edit::Places,
 }
 
 /// How text looks.
@@ -252,7 +259,7 @@ pub enum Mark {
     Text(String),
 }
 
-/// The system's fixed font, for Markdown's code. HTML's always asks for Courier.
+/// The system's fixed font, for code.
 const FIXED: &str = if cfg!(target_os = "macos") { "Menlo" } else { "monospace" };
 
 /// Pixels a list is indented by.
@@ -506,8 +513,14 @@ impl Builder {
             self.blocks.push(Block::default());
         }
         self.tables.retain(|t| !t.cells.is_empty());
-        let blocks = self.blocks.into_iter().map(Rc::new).collect();
-        Document { blocks, tables: self.tables, lists: self.all_lists, base: self.base }
+        let tables = self.tables.into_iter().map(Rc::new).collect();
+        Document {
+            blocks: self.blocks.into_iter().collect(),
+            tables,
+            lists: self.all_lists,
+            base: self.base.into(),
+            ..Document::default()
+        }
     }
 
     fn depth(&self) -> usize {
@@ -533,7 +546,11 @@ impl Block {
     fn push_span(&mut self, span: Span) {
         match self.spans.last_mut() {
             Some(l) if l.range.end == span.range.start && l.look == span.look => l.range.end = span.range.end,
-            _ => self.spans.push(span),
+            _ => {
+                // Mostly it's the only one, and a vector starts with room for four.
+                self.spans.reserve_exact(usize::from(self.spans.is_empty()));
+                self.spans.push(span);
+            }
         }
     }
 }
@@ -543,8 +560,13 @@ fn is_code(families: &[Rc<str>]) -> bool {
     families == monospace() || families.first().is_some_and(|f| &**f == FIXED)
 }
 
-/// Stands for the system's font of one width.
+/// What HTML's code is given, which reads `monospace` when it is written.
 pub fn monospace() -> Vec<Rc<str>> {
+    if cfg!(target_os = "linux") { vec![FIXED.into()] } else { courier() }
+}
+
+/// What `<pre>` is given in styled text.
+pub fn courier() -> Vec<Rc<str>> {
     vec!["Courier New".into(), "courier".into()]
 }
 
@@ -552,18 +574,20 @@ impl Document {
     /// What stands before each block that starts an item.
     pub fn marks(&self) -> Vec<Option<Mark>> {
         let mut counts = vec![0; self.lists.len()];
-        let one = |b: &Rc<Block>| {
-            let item = b.item?;
-            let list = self.lists.get(item.list)?;
-            counts[item.list] += 1;
-            let n = list.start + counts[item.list] - 1;
-            Some(match (item.task, &list.style) {
-                (Some(done), _) => Mark::Text(if done { "☒" } else { "☐" }.into()),
-                (None, ListStyle::Mark(m)) => m.clone(),
-                (None, ListStyle::Numbers(style, end)) => Mark::Text(format!("{}{end}", number(n, *style))),
-            })
-        };
-        self.blocks.iter().map(one).collect()
+        self.blocks.iter().map(|b| self.mark(b, &mut counts)).collect()
+    }
+
+    /// The same of one, after so many items of each list.
+    fn mark(&self, b: &Block, counts: &mut [usize]) -> Option<Mark> {
+        let item = b.item?;
+        let list = self.lists.get(item.list)?;
+        counts[item.list] += 1;
+        let n = list.start + counts[item.list] - 1;
+        Some(match (item.task, &list.style) {
+            (Some(done), _) => Mark::Text(if done { "☒" } else { "☐" }.into()),
+            (None, ListStyle::Mark(m)) => m.clone(),
+            (None, ListStyle::Numbers(style, end)) => Mark::Text(format!("{}{end}", number(n, *style))),
+        })
     }
 }
 
@@ -703,7 +727,7 @@ mod tests {
     // Qt keeps the font of the document then, so `font.bold` does nothing to a text that was saved and loaded again.
     #[test]
     fn a_whole_document_follows_the_font_it_was_written_with() {
-        let (font, bold) = (FontSpec::default(), FontSpec { weight: 700, ..FontSpec::default() });
+        let (font, bold) = (Rc::default(), FontSpec { weight: 700, ..FontSpec::default() }.into());
         let saved = to_html(&html("a<b>b</b>", &font, Color::BLACK), None);
         let mut doc = html(&saved, &font, Color::BLACK);
         let weights = |doc: &Document| {

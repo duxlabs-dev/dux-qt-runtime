@@ -645,6 +645,7 @@ impl<'a> Flatten<'a> {
                 }
                 Cmd::Group(l) => self.group(l),
                 _ if self.opacity <= 0.0 || self.clip.is_empty() => {}
+                Cmd::Boxes(all) => self.boxes(all, true),
                 _ => self.one(cmd, true),
             }
         }
@@ -694,6 +695,7 @@ impl<'a> Flatten<'a> {
             #[cfg(not(feature = "native"))]
             Cmd::Fragment { .. } => self.problem("unknown display list fragment"),
             Cmd::Rect(r) => self.rect(r),
+            Cmd::Boxes(all) => self.boxes(all, false),
             Cmd::Shadow(s) => self.shadow(s),
             Cmd::Image(i) => self.image(i),
             Cmd::Text(t) => self.text(t),
@@ -897,6 +899,43 @@ impl<'a> Flatten<'a> {
             q.params[2] = r.border.max(0.0) as f32;
             q.refs[3] = u32::from(r.antialias || !self.m.is_axis_aligned());
             self.push_quad(q, None);
+        }
+    }
+
+    /// Draws each as [`Self::rect`] does, with a mark of its own or without.
+    fn boxes(&mut self, all: &[(Rect, Color)], marks: bool) {
+        let [a, b, c, d, ..] = self.m.0;
+        let direct = b == 0.0 && c == 0.0 && a > 0.0 && d > 0.0 && self.clip.node == 0 && !self.scene.plainly();
+        // As `look` has it for one box.
+        let look = mix(mix(self.salt, self.clip.key), 0);
+        let mut last = (Color::TRANSPARENT, [0; 4]);
+        for &(rect, color) in all.iter().filter(|b| !b.0.is_empty()) {
+            let at = self.m.map_rect(rect);
+            let dev = edges(at);
+            // What is on whole pixels is but one box of plain ones: see `split`.
+            if !direct || dev.iter().any(|v| v.fract() != 0.0) || dev[2] - dev[0] < 1.0 || dev[3] - dev[1] < 1.0 {
+                let (radii, fill, border_color) = ([0.0; 4], Paint::Solid(color), Color::TRANSPARENT);
+                let cmd = Cmd::from(RectCmd { rect, radii, fill, border: 0.0, border_color, antialias: true });
+                self.one(&cmd, marks);
+                continue;
+            }
+            if self.culled(at) {
+                continue;
+            }
+            if last.0 != color {
+                last = (color, ink(premultiply(color, self.opacity)));
+            }
+            if last.1[3] == 0 {
+                continue;
+            }
+            let Some(f) = Fill::new(dev, last.1, self.clip.rect) else { continue };
+            let (n, area) = (self.scene.flat.fills.len() as u32, f.area());
+            self.scene.flat.fills.push(f);
+            self.push_step(Op::Fills { range: n..n + 1, opaque: f.is_opaque() }, area);
+            if marks {
+                let key = hash(look, bytemuck::bytes_of(&f));
+                self.marks.all.push(Mark { key, area, inner: 0, far: 0 });
+            }
         }
     }
 
@@ -1521,6 +1560,7 @@ pub(super) fn drawn_box(cmd: &Cmd) -> Option<Rect> {
     Some(match cmd {
         Cmd::Fragment { rect, .. } => *rect,
         Cmd::Rect(r) => r.rect,
+        Cmd::Boxes(all) => all.iter().map(|b| b.0).reduce(|a, b| a.union(b))?,
         Cmd::Shadow(s) => s.rect.inflate(s.spread + s.blur * 1.5).translate(s.offset.x, s.offset.y),
         Cmd::Image(i) => i.dst,
         Cmd::Text(t) => text_box(t),

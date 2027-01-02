@@ -1,17 +1,19 @@
 //! Where the paragraphs, tables and marks of a document go.
 
+use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
 use dux_scene::{
-    Cmd, Color, DisplayList, FontSpec, HAlign, LineHeight, Paint, Point, Rect, RectCmd, Size, TextEngine, TextLayout,
-    TextRequest, TextSpan, TextWrap,
+    Cmd, Color, DisplayList, FontMetrics, FontSpec, HAlign, LineHeight, Paint, Point, Rect, RectCmd, Size, TextEngine,
+    TextLayout, TextRequest, TextSpan, TextWrap,
 };
 
 use super::grid::{self, Frame};
 use super::{Block, Document, INDENT, Image, Look, Mark, Rise, Stand};
 
 /// A layout and where it goes, from the top left of the text.
+#[derive(Clone)]
 pub struct Part {
     pub at: Point,
     pub layout: Rc<dyn TextLayout>,
@@ -22,6 +24,7 @@ pub struct Part {
 }
 
 /// What isn't text: a rule, or what is around and behind a table's cells.
+#[derive(Clone)]
 pub struct Shape {
     pub rect: Rect,
     /// How wide its outline is, or 0 for one that is filled.
@@ -36,7 +39,7 @@ impl Shape {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Page {
     pub parts: Vec<Part>,
     pub shapes: Vec<Shape>,
@@ -67,59 +70,108 @@ pub struct Setting<'a> {
     /// Where a paragraph has none of its own.
     pub line_height: LineHeight,
     pub tab_stop: f64,
+    /// Lays out a paragraph of a document that is mostly out of sight.
+    pub far: Option<&'a Far<'a>>,
 }
 
-/// Makes room for the pictures. `size` gives that of one by its place in the document.
-pub fn make_room(doc: &mut Document, t: &dyn TextEngine, mut size: impl FnMut(usize, &Image) -> Size) {
-    let mut count = 0;
-    for b in doc.blocks.iter_mut().filter(|b| !b.images.is_empty()) {
-        let b = Rc::make_mut(b);
-        for image in &mut b.images {
-            let size = size(count, image);
-            count += 1;
-            let look = b.spans.iter().find(|s| s.range.contains(&image.at)).map(|s| &s.look);
-            let m = t.metrics(look.map_or(&doc.base, |l| &l.font));
-            let below = match image.stand {
-                Stand::Bottom => 0.0,
-                Stand::Middle => size.h / 2.0 - m.x_height.round() / 4.0,
-                Stand::Top => (size.h - m.ascent + m.descent) / 2.0,
-            };
-            // As Qt's numbers have it, in parts of 64.
-            image.room = (size, -((below * 64.0).floor() / 64.0) as f32);
+pub type Far<'a> = dyn Fn(&Rc<Block>, Option<f64>) -> Rc<dyn TextLayout> + 'a;
+
+impl Setting<'_> {
+    /// What a block is laid out from, in a document with the font `base`. `metrics` measures a font.
+    pub fn request(
+        &self,
+        b: &Block,
+        base: &FontSpec,
+        width: Option<f64>,
+        metrics: &dyn Fn(&FontSpec) -> FontMetrics,
+    ) -> TextRequest {
+        let left = b.left + INDENT * b.depth as f64;
+        let empty = b.blank.as_ref().filter(|_| b.text.is_empty());
+        let mut r = TextRequest::new(b.text.as_str(), empty.map_or(self.font, |l| &l.font).clone());
+        r.spans = spans(b, base, metrics);
+        r.width = width.map(|w| (w - left - b.right).max(0.0));
+        r.wrap = if b.pre { TextWrap::None } else { self.wrap };
+        r.align = b.align.unwrap_or(self.align);
+        r.line_height = b.line_height.unwrap_or(self.line_height);
+        r.indent = b.first;
+        r.document = true;
+        r.leading = true;
+        r.tab_stop = self.tab_stop;
+        if b.images.iter().any(|i| i.stand != Stand::Top) {
+            r.object_leading = -1.0;
         }
+        r
     }
+}
+
+/// Makes room for the pictures of some blocks. `size` gives that of one by its place among them.
+pub fn make_room(
+    doc: &mut Document,
+    t: &dyn TextEngine,
+    blocks: Range<usize>,
+    mut size: impl FnMut(usize, &Image) -> Size,
+) {
+    let (mut count, base) = (0, &doc.base);
+    doc.blocks.change_some(
+        blocks,
+        |b| !b.images.is_empty(),
+        |_, b| {
+            for image in &mut b.images {
+                let size = size(count, image);
+                count += 1;
+                let look = b.spans.iter().find(|s| s.range.contains(&image.at)).map(|s| &s.look);
+                let m = t.metrics(look.map_or(base, |l| &l.font));
+                let below = match image.stand {
+                    Stand::Bottom => 0.0,
+                    Stand::Middle => size.h / 2.0 - m.x_height.round() / 4.0,
+                    Stand::Top => (size.h - m.ascent + m.descent) / 2.0,
+                };
+                // As Qt's numbers have it, in parts of 64.
+                image.room = (size, -((below * 64.0).floor() / 64.0) as f32);
+            }
+        },
+    );
 }
 
 pub fn place(doc: &Document, t: &dyn TextEngine, s: &Setting<'_>) -> Page {
-    let mut first_image = Vec::with_capacity(doc.blocks.len());
-    let mut count = 0;
-    for b in &doc.blocks {
-        first_image.push(count);
-        count += b.images.len();
-    }
-    let p = Placer { doc, t, s, first_image, marks: doc.marks() };
+    let mut p = Placer::new(doc, t, s);
     let all = 0..doc.blocks.len();
-    // Without a width, what is aligned is aligned in the widest line.
-    let mut width = s.width;
-    let aligned =
-        doc.blocks.iter().any(|b| b.align.is_some() || b.rule) || doc.tables.iter().any(|t| t.align.is_some());
-    if width.is_none() && (aligned || s.align != HAlign::Start) {
-        width = Some(p.flow(all.clone(), 0, None).natural_width);
-    }
+    p.count(all.clone(), 0, &mut vec![0; doc.lists.len()]);
+    let width = if p.goes_by_widest() { Some(p.flow(all.clone(), 0, None).natural_width) } else { s.width };
     p.flow(all, 0, width)
 }
 
-struct Placer<'a> {
+pub(super) struct Placer<'a> {
     doc: &'a Document,
     t: &'a dyn TextEngine,
     s: &'a Setting<'a>,
-    /// By block, the place of its first picture in the document.
-    first_image: Vec<usize>,
-    marks: Vec<Option<Mark>>,
+    /// The blocks that have pictures or are items, of those that come next: each picture's place in the document, of a
+    /// block's first one, and each item's mark.
+    first_image: Vec<(usize, usize)>,
+    marks: Vec<(usize, Mark)>,
+    /// The mark that was drawn last, with its font and where it goes from its text's start on the baseline. Most items
+    /// of a list have the same.
+    last_mark: RefCell<Option<(Mark, FontSpec, Point, Rc<dyn TextLayout>)>>,
+}
+
+/// How far down the blocks of a flow go.
+#[derive(Clone, Copy, Default)]
+pub struct At {
+    pub y: f64,
+    /// The margin under the last block, which that of the next can cover.
+    pub below: f64,
+    pub after_table: bool,
+}
+
+/// What there is already of the next paragraph or table.
+pub(super) enum Known {
+    Nothing,
+    Paragraph(Rc<dyn TextLayout>),
+    Table(Rc<Page>),
 }
 
 /// The spans of a block for the engine: raised text is smaller, and pictures have theirs.
-pub fn spans(b: &Block, base: &FontSpec, t: &dyn TextEngine) -> Vec<TextSpan> {
+fn spans(b: &Block, base: &FontSpec, metrics: &dyn Fn(&FontSpec) -> FontMetrics) -> Vec<TextSpan> {
     let mut out = Vec::with_capacity(b.spans.len() + b.images.len());
     let mut push = |range: Range<usize>, look: Option<&Look>, image: Option<&Image>| {
         if range.is_empty() || look.is_none() && image.is_none() {
@@ -128,7 +180,7 @@ pub fn spans(b: &Block, base: &FontSpec, t: &dyn TextEngine) -> Vec<TextSpan> {
         let mut font = look.map_or(base, |l| &l.font).clone();
         let mut rise = 0.0;
         if let Some(by) = look.map(|l| l.rise).filter(|r| *r != Rise::None) {
-            let m = t.metrics(&font);
+            let m = metrics(&font);
             rise = if by == Rise::Super { m.ascent / 2.0 } else { -m.descent / 2.0 } as f32;
             font.pixel_size = (font.pixel_size * 2.0 / 3.0).floor();
         }
@@ -172,114 +224,158 @@ pub fn paint(shapes: &[Shape], from: Point, ink: Color, list: &mut DisplayList) 
 }
 
 impl Page {
-    fn add(&mut self, other: Self, at: Point) {
+    fn add(&mut self, other: &Self, at: Point) {
         let moved = |r: Rect| Rect { x: r.x + at.x, y: r.y + at.y, ..r };
-        self.shapes.extend(other.shapes.into_iter().map(|s| Shape { rect: moved(s.rect), ..s }));
-        self.pictures.extend(other.pictures.into_iter().map(|(i, r)| (i, moved(r))));
-        let part = |p: Part| Part {
+        self.shapes.extend(other.shapes.iter().map(|s| Shape { rect: moved(s.rect), ..*s }));
+        self.pictures.extend(other.pictures.iter().map(|(i, r)| (*i, moved(*r))));
+        let part = |p: &Part| Part {
             at: Point::new(p.at.x + at.x, p.at.y + at.y),
-            cell: p.cell.map(|c| Box::new(moved(*c))),
-            ..p
+            layout: p.layout.clone(),
+            block: p.block,
+            cell: p.cell.as_ref().map(|c| Box::new(moved(**c))),
         };
-        self.parts.extend(other.parts.into_iter().map(part));
+        self.parts.extend(other.parts.iter().map(part));
     }
 }
 
-impl Placer<'_> {
+impl Document {
+    /// The table that starts with a block. Those that it is in come before `from`.
+    pub fn table_at(&self, block: usize, from: usize) -> Option<usize> {
+        let at = from + self.tables[from..].partition_point(|t| t.blocks.start < block);
+        self.tables.get(at).filter(|t| t.blocks.start == block).map(|_| at)
+    }
+}
+
+impl<'a> Placer<'a> {
+    pub fn new(doc: &'a Document, t: &'a dyn TextEngine, s: &'a Setting<'a>) -> Self {
+        Self { doc, t, s, first_image: Vec::new(), marks: Vec::new(), last_mark: RefCell::default() }
+    }
+
+    /// Without a width, what is aligned is aligned in the widest line.
+    pub fn goes_by_widest(&self) -> bool {
+        let aligned = || self.doc.blocks.is_aligned() || self.doc.tables.iter().any(|t| t.align.is_some());
+        self.s.width.is_none() && (self.s.align != HAlign::Start || aligned())
+    }
+
+    /// Numbers the items and pictures of the blocks that come next, after so many pictures and items of each list.
+    /// Gives how many pictures there are then.
+    pub fn count(&mut self, blocks: Range<usize>, mut images: usize, items: &mut [usize]) -> usize {
+        self.marks.clear();
+        self.first_image.clear();
+        for (i, b) in blocks.clone().zip(self.doc.blocks.range(blocks)) {
+            self.marks.extend(self.doc.mark(b, items).map(|m| (i, m)));
+            if !b.images.is_empty() {
+                self.first_image.push((i, images));
+                images += b.images.len();
+            }
+        }
+        images
+    }
+
     /// Places some of the blocks, with the tables among them from `tables` on.
     fn flow(&self, blocks: Range<usize>, tables: usize, width: Option<f64>) -> Page {
-        let mut page = Page::default();
-        let (mut y, mut below) = (0.0, 0.0f64);
-        let mut i = blocks.start;
-        let table_at = |i| (tables..self.doc.tables.len()).find(|t| self.doc.tables[*t].blocks.start == i);
-        let mut after_table = false;
+        let (mut page, mut at, mut i) = (Page::default(), At::default(), blocks.start);
         while i < blocks.end {
-            if let Some(index) = table_at(i) {
-                let table = &self.doc.tables[index];
-                let [above, right, under, left] = table.margins;
-                let room = width.map(|w| (w - left - right).max(0.0));
-                let inner = self.table(index, room);
-                let free = room.map_or(0.0, |w| (w - inner.size.w).max(0.0));
-                let shift = match table.align {
-                    Some(HAlign::Right) => free,
-                    Some(HAlign::Center) => free / 2.0,
-                    _ => 0.0,
-                };
-                page.natural_width = page.natural_width.max(inner.natural_width + left + right);
-                page.size.w = page.size.w.max(inner.size.w + left + right);
-                y += above;
-                let height = inner.size.h;
-                page.tables.push((table.blocks.clone(), Rect::new(left + shift, y, inner.size.w, height)));
-                page.add(inner, Point::new(left + shift, y));
-                y += height + under;
-                (below, after_table) = (0.0, true);
-                i = table.blocks.end;
-                continue;
-            }
-            let b = &self.doc.blocks[i];
-            let is_empty = b.text.is_empty() && !b.rule;
-            // An empty paragraph beside a table takes no room. Before one its margin does.
-            if is_empty && (after_table || i + 1 < blocks.end && table_at(i + 1).is_some()) {
-                if !after_table {
-                    y += b.top.max(below);
-                }
-                let l = self.t.layout(&self.request(b, width));
-                if i == blocks.start {
-                    page.baseline = l.lines().first().map_or(0.0, |l| l.baseline);
-                }
-                // Nothing to draw, but the caret can go there.
-                page.parts.push(Part { at: Point::new(0.0, y), layout: l, block: Some(i as u32), cell: None });
-                (below, after_table) = (0.0, false);
-                i += 1;
-                continue;
-            }
-            after_table = false;
-            if i > blocks.start {
-                y += b.top.max(below);
-            }
-            below = b.bottom;
-            y += self.paragraph(&mut page, i, width, y, i == blocks.start);
-            i += 1;
+            i = self.step(&mut page, &mut at, i, &blocks, tables, width, Known::Nothing);
         }
-        page.size.h = y;
+        page.size.h = at.y;
         page
     }
 
-    fn request(&self, b: &Block, width: Option<f64>) -> TextRequest {
-        let left = b.left + INDENT * b.depth as f64;
-        let empty = b.blank.as_ref().filter(|_| b.text.is_empty());
-        let mut r = TextRequest::new(b.text.as_str(), empty.map_or(self.s.font, |l| &l.font).clone());
-        r.spans = spans(b, &self.doc.base, self.t);
-        r.width = width.map(|w| (w - left - b.right).max(0.0));
-        r.wrap = if b.pre { TextWrap::None } else { self.s.wrap };
-        r.align = b.align.unwrap_or(self.s.align);
-        r.line_height = b.line_height.unwrap_or(self.s.line_height);
-        r.indent = b.first;
-        r.document = true;
-        r.leading = true;
-        r.tab_stop = self.s.tab_stop;
-        if b.images.iter().any(|i| i.stand != Stand::Top) {
-            r.object_leading = -1.0;
+    /// Places a paragraph or a table, and gives the block after it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step(
+        &self,
+        page: &mut Page,
+        at: &mut At,
+        i: usize,
+        blocks: &Range<usize>,
+        tables: usize,
+        width: Option<f64>,
+        known: Known,
+    ) -> usize {
+        if let Some(index) = self.doc.table_at(i, tables) {
+            let inner = match known {
+                Known::Table(page) => page,
+                _ => Rc::new(self.table_in(index, width)),
+            };
+            let table = &self.doc.tables[index];
+            let [above, right, under, left] = table.margins;
+            let free = width.map_or(0.0, |w| ((w - left - right).max(0.0) - inner.size.w).max(0.0));
+            let shift = match table.align {
+                Some(HAlign::Right) => free,
+                Some(HAlign::Center) => free / 2.0,
+                _ => 0.0,
+            };
+            page.natural_width = page.natural_width.max(inner.natural_width + left + right);
+            page.size.w = page.size.w.max(inner.size.w + left + right);
+            at.y += above;
+            let height = inner.size.h;
+            page.tables.push((table.blocks.clone(), Rect::new(left + shift, at.y, inner.size.w, height)));
+            page.add(&inner, Point::new(left + shift, at.y));
+            at.y += height + under;
+            (at.below, at.after_table) = (0.0, true);
+            return table.blocks.end;
         }
-        r
+        let b = &self.doc.blocks[i];
+        let layout = || match (known, self.s.far) {
+            (Known::Paragraph(l), _) => l,
+            (_, Some(far)) if b.images.is_empty() => far(b, width),
+            _ => self.t.layout(&self.s.request(b, &self.doc.base, width, &|font| self.t.metrics(font))),
+        };
+        let is_empty = b.text.is_empty() && !b.rule;
+        // An empty paragraph beside a table takes no room. Before one its margin does.
+        if is_empty && (at.after_table || i + 1 < blocks.end && self.doc.table_at(i + 1, tables).is_some()) {
+            if !at.after_table {
+                at.y += b.top.max(at.below);
+            }
+            let l = layout();
+            if i == blocks.start {
+                page.baseline = l.lines().first().map_or(0.0, |l| l.baseline);
+            }
+            // Nothing to draw, but the caret can go there.
+            page.parts.push(Part { at: Point::new(0.0, at.y), layout: l, block: Some(i as u32), cell: None });
+            (at.below, at.after_table) = (0.0, false);
+            return i + 1;
+        }
+        at.after_table = false;
+        if i > blocks.start {
+            at.y += b.top.max(at.below);
+        }
+        at.below = b.bottom;
+        at.y += self.paragraph(page, i, layout(), width, at.y, i == blocks.start);
+        i + 1
     }
 
     /// Gives its height.
-    fn paragraph(&self, page: &mut Page, index: usize, width: Option<f64>, y: f64, is_first: bool) -> f64 {
-        let b = &self.doc.blocks[index];
+    fn paragraph(
+        &self,
+        page: &mut Page,
+        index: usize,
+        l: Rc<dyn TextLayout>,
+        width: Option<f64>,
+        y: f64,
+        is_first: bool,
+    ) -> f64 {
+        let b = &*self.doc.blocks[index];
         let left = b.left + INDENT * b.depth as f64;
-        let l = self.t.layout(&self.request(b, width));
-        let Some(first) = l.lines().first() else { return 0.0 };
+        let part = |l| Part { at: Point::new(left, y), layout: l, block: Some(index as u32), cell: None };
+        let Some(first) = l.lines().first() else {
+            page.parts.push(part(l));
+            return 0.0;
+        };
         if is_first {
             (page.baseline, page.right_to_left) = (first.baseline - first.rect.y, first.right_to_left);
         }
         page.natural_width = page.natural_width.max(l.natural_width() + left + b.right);
         page.size.w = page.size.w.max(l.size().w + left + b.right);
-        if let Some(m) = &self.marks[index] {
+        if let Ok(n) = self.marks.binary_search_by_key(&index, |m| m.0) {
+            let (_, m) = &self.marks[n];
             let look = b.spans.first().filter(|s| s.range.start == 0).map(|s| &s.look);
             let font = look.or(b.blank.as_ref().filter(|_| b.text.is_empty())).map_or(self.s.font, |l| &l.font);
-            mark(page, self.t, m, font, Point::new(left, y + first.baseline));
+            self.mark(page, m, font, Point::new(left, y + first.baseline));
         }
+        let first_image = self.first_image.binary_search_by_key(&index, |i| i.0).map_or(0, |n| self.first_image[n].1);
         for (n, (_, rect)) in if b.images.is_empty() { Vec::new() } else { l.objects() }.into_iter().enumerate() {
             let line = l.lines().iter().find(|l| l.range.contains(&b.images[n].at)).map_or(rect, |l| l.rect);
             let down = match b.images[n].stand {
@@ -287,19 +383,41 @@ impl Placer<'_> {
                 Stand::Middle => line.y + (line.h - rect.h) / 2.0,
                 Stand::Top => line.y,
             };
-            page.pictures.push((self.first_image[index] + n, Rect { x: left + rect.x, y: y + down, ..rect }));
+            page.pictures.push((first_image + n, Rect { x: left + rect.x, y: y + down, ..rect }));
         }
         let height = l.lines().last().map_or(0.0, |l| l.rect.bottom());
         if b.rule {
             let rect = Rect::new(left, y + height / 2.0 - 1.0, width.unwrap_or(0.0) - left - b.right, 2.0);
             page.shapes.push(Shape::filled(rect, None));
         }
-        page.parts.push(Part { at: Point::new(left, y), layout: l, block: Some(index as u32), cell: None });
+        page.parts.push(part(l));
         height
     }
 
-    fn table(&self, index: usize, room: Option<f64>) -> Page {
+    /// Draws an item's mark left of `at`, its text's start on the baseline.
+    fn mark(&self, page: &mut Page, m: &Mark, font: &FontSpec, at: Point) {
+        let mut last = self.last_mark.borrow_mut();
+        if last.as_ref().is_none_or(|l| l.0 != *m || l.1 != *font) {
+            let sign = match m {
+                Mark::Disc => "\u{2022}",
+                Mark::Circle => "\u{25e6}",
+                Mark::Square => "\u{25aa}",
+                Mark::Text(s) => s,
+            };
+            let l = self.t.layout(&TextRequest::new(sign, font.clone()));
+            let up = l.lines().first().map_or(0.0, |l| l.baseline);
+            let from = Point::new(-self.t.advance(" ", font) - l.size().w, -up);
+            *last = Some((m.clone(), font.clone(), from, l));
+        }
+        if let Some((_, _, from, l)) = &*last {
+            page.parts.push(Part::new(Point::new(at.x + from.x, at.y + from.y), l.clone()));
+        }
+    }
+
+    /// A table that is to go in a width, from its own top left.
+    pub fn table_in(&self, index: usize, width: Option<f64>) -> Page {
         let t = &self.doc.tables[index];
+        let room = width.map(|w| (w - t.margins[3] - t.margins[1]).max(0.0));
         let frame = Frame::new(t);
         let paddings: Vec<[f64; 4]> = t.cells.iter().map(|c| c.padding.map(|p| p.unwrap_or(t.padding))).collect();
         let mut sizes = vec![[0.0f64; 2]; t.columns.len()];
@@ -374,7 +492,7 @@ impl Placer<'_> {
             for part in &mut page_of.parts {
                 part.cell.get_or_insert_with(|| Box::new(Rect { x: -p[3], y: -p[0] - down, ..*area }));
             }
-            page.add(page_of, Point::new(inner.x, inner.y + down));
+            page.add(&page_of, Point::new(inner.x, inner.y + down));
         }
         let b = t.border;
         if b > 0.0 {
@@ -389,18 +507,4 @@ impl Placer<'_> {
         }
         page
     }
-}
-
-/// Draws an item's mark left of `at`, its text's start on the baseline.
-fn mark(page: &mut Page, t: &dyn TextEngine, m: &Mark, font: &FontSpec, at: Point) {
-    let sign = match m {
-        Mark::Disc => "\u{2022}",
-        Mark::Circle => "\u{25e6}",
-        Mark::Square => "\u{25aa}",
-        Mark::Text(s) => s,
-    };
-    let l = t.layout(&TextRequest::new(sign, font.clone()));
-    let up = l.lines().first().map_or(0.0, |l| l.baseline);
-    let left = at.x - t.advance(" ", font) - l.size().w;
-    page.parts.push(Part::new(Point::new(left, at.y - up), l));
 }

@@ -53,6 +53,7 @@ Changes in this copy are listed here.
   `Look::same_date_field` checks the original getter once for two plain dates. Calendar getters
   skip the time within the day and time getters skip the calendar conversion.
   `Look::same_calendar_day` checks all three original getters before comparing local day numbers.
+- `HostCtx::push_data` appends to an array that only has its items while `push` is the original one.
 - `HostCtx::original_string_method` checks a builtin on `String.prototype` without invoking a getter
   before handling a string method itself.
 - Added `HostCtx::object_literal` for a new object whose fields are defined without calling
@@ -301,9 +302,13 @@ Changes in this copy are listed here.
   `HostClass::call_target`. The interpreter pushes a frame in the current run. A host method
   still needs its return value, so it blocks suspension of an outer detached entry.
   `HostCtx::cached_function` exposes the same scoped closure used by `call_function`.
+- A `CallTarget` can have `Types`. The interpreter checks plain arguments and results against them itself and has
+  `HostClass::convert` see to the others. The frame is a `FrameKind::Typed`, which holds the host object.
 
 ## Call sites
 
+- `SessionHandle::running_scope` and `find_running_scope` give the scope of the functions in progress, so that a host needs
+  no list of its own of whose code runs.
 - `HostCtx::site(skip)` gives the source and offset of a program frame, for hosts that compare call sites.
 
 ## Speed
@@ -324,6 +329,11 @@ Changes in this copy are listed here.
   copies its text.
 - `HostCtx::keep_scope_values` lets a host say that what it answered for a name of a scope holds until other host code
   runs.
+  `HostCtx::keep_scope_objects` says the same of a write, after which only the objects that were read still count.
+- `HostCtx::keep_always` does so for a member of a host object, and for a callable that has no `call_target`, until the
+  host calls `Lasting::end` or a collection begins. `HostCtx::keep_names` lets it say that a write or a call changed
+  nothing that it answered for names of scopes.
+- The short loop reads and writes properties of host objects itself.
 - Patterns of characters and classes in a row are matched in ASCII text by `src/builtins/regexp_simple.rs`. `replace`
   hands its callback the arguments without an array for each match, and pieces of one character are the shared
   strings. These don't count against `max_strings`, so two cases of `tests/engine_caps.rs` use two characters.
@@ -346,6 +356,8 @@ Changes in this copy are listed here.
 - In a `LiveSession` a program reads an error's `stack` as Qt writes it: `name@file:line`, without a header.
 - An array method asks a list of the host (`HostClass::edit`) before its first write, so one that only changes at its
   end refuses `splice` and its like with nothing done, and one that takes only some values leaves the others out.
+- `HostCtx::keep_while` keeps an object as long as another is reachable, as the entry of a `WeakMap` does, or for good.
+  The collector goes through all that the host keeps so (`KeptSlots`) after the tables, without a table for each.
 - `HostClass::tag` names a host object for `Object.prototype.toString`, and `HostClass::spreads` has `[].concat` take the
   items of one.
 - In a live session a sort without a comparator orders everything by its string, numbers and objects too, and

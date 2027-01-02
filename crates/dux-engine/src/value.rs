@@ -463,12 +463,40 @@ impl WeakList {
     }
 }
 
+/// A list that a class shows of what its owner has. As in Qt one that a script holds shows what is there by now.
+pub struct Late {
+    /// `None` if all must be looked through for it, and for an item those before it.
+    pub count: Option<fn(&Obj) -> usize>,
+    pub at: fn(&Obj, usize) -> Option<Obj>,
+    pub all: fn(&Obj) -> Vec<Obj>,
+}
+
+/// An [`ObjList::kept`] that stays right.
+const ALWAYS: u64 = u64::MAX;
+thread_local!(static TURN: std::cell::Cell<u64> = const { std::cell::Cell::new(1) });
+/// Another turn: a [`Late`] list may have others by now than the ones it keeps. Each change of a list is one, and a
+/// class tells of what else decides what is in its own.
+pub fn lists_changed() {
+    TURN.set(TURN.get() + 1)
+}
+
+/// What a list doesn't hold yet.
+enum Pending {
+    Components(smallvec::SmallVec<[ComponentEntry; 1]>),
+    /// All of it, always.
+    Late(&'static Late),
+}
+
 struct ListInner {
-    pending: std::cell::Cell<Option<Box<smallvec::SmallVec<[ComponentEntry; 1]>>>>,
+    pending: std::cell::Cell<Option<Box<Pending>>>,
     owner: WeakObj,
     slot: u32,
     /// Code wrote an item into it, and may have put it there twice.
     repeats: std::cell::Cell<bool>,
+    /// Nothing may have changed since someone looked through it, see [`ObjList::look`].
+    seen: std::cell::Cell<bool>,
+    /// The turn until which `items` are all that is in it. A loop over a late list looks for them once.
+    kept: std::cell::Cell<u64>,
     items: RefCell<Items>,
 }
 
@@ -500,6 +528,8 @@ impl ObjList {
             owner: owner.downgrade(),
             slot: slot as u32,
             repeats: Default::default(),
+            seen: Default::default(),
+            kept: std::cell::Cell::new(ALWAYS),
             items: RefCell::default(),
         }))
     }
@@ -511,6 +541,8 @@ impl ObjList {
             owner: WeakObj::default(),
             slot: 0,
             repeats: Default::default(),
+            seen: Default::default(),
+            kept: std::cell::Cell::new(ALWAYS),
             items: RefCell::new(items.into()),
         }))
     }
@@ -524,6 +556,57 @@ impl ObjList {
         l
     }
 
+    /// What `late` says at any time. Nothing is copied for who only adds to it or asks how many there are.
+    pub fn late(owner: &Obj, slot: usize, late: &'static Late) -> Self {
+        let l = Self::new(owner, slot);
+        l.0.pending.set(Some(Box::new(Pending::Late(late))));
+        l.0.kept.set(0);
+        l
+    }
+
+    /// Whether all that is in it is in `items`.
+    #[inline]
+    fn is_kept(&self) -> bool {
+        let kept = self.0.kept.get();
+        kept == ALWAYS || kept == TURN.get()
+    }
+
+    /// Whether it shows what its owner has.
+    pub(crate) fn is_of_owner(&self) -> bool {
+        self.0.kept.get() != ALWAYS && self.fill().is_some()
+    }
+
+    /// Whether a look at it may run code.
+    pub(crate) fn is_late(&self) -> bool {
+        !self.is_kept() && self.fill().is_some()
+    }
+
+    fn now<R>(&self, late: impl FnOnce(&'static Late, &Obj) -> R) -> Option<Option<R>> {
+        if self.is_kept() {
+            return None;
+        }
+        let what = self.fill()?;
+        Some(self.owner().map(|o| o.engine().untracked(|| late(what, &o))))
+    }
+
+    fn late_at(&self, late: &'static Late, o: &Obj, i: usize) -> Option<Obj> {
+        // Who asks for the second one goes through them all.
+        if i == 0 || i > 1 && late.count.is_some() {
+            return (late.at)(o, i);
+        }
+        self.keep(late, o);
+        self.0.items.borrow().get(i).cloned()
+    }
+
+    fn keep(&self, late: &Late, o: &Obj) -> usize {
+        let turn = TURN.get();
+        let all = (late.all)(o);
+        let count = all.len();
+        self.0.items.replace(all.into());
+        self.0.kept.set(turn);
+        count
+    }
+
     pub fn owner(&self) -> Option<Obj> {
         self.0.owner.upgrade()
     }
@@ -533,10 +616,13 @@ impl ObjList {
     }
 
     pub(crate) fn reserve_component(&self, ctx: &crate::context::Ctx, id: Option<u32>, body: u32, object: u32) {
-        let mut pending = self.0.pending.take().unwrap_or_default();
-        let at = self.0.items.borrow().len() + pending.len();
-        pending.push(ComponentEntry { at, ctx: ctx.clone(), id, body, object });
+        let mut pending = self.0.pending.take().unwrap_or_else(|| Box::new(Pending::Components(Default::default())));
+        if let Pending::Components(entries) = &mut *pending {
+            let at = self.0.items.borrow().len() + entries.len();
+            entries.push(ComponentEntry { at, ctx: ctx.clone(), id, body, object });
+        }
         self.0.pending.set(Some(pending));
+        self.0.kept.set(0);
         if let Some(i) = id {
             ctx.reserve_id(i, WeakList(Rc::downgrade(&self.0)));
         }
@@ -545,9 +631,31 @@ impl ObjList {
     // Id lookup and list inspection share the same identities. Preserve the
     // positions between resources that did need eager construction.
     fn materialize(&self) {
-        let Some(pending) = self.0.pending.take() else { return };
-        let Some(owner) = self.owner() else { return };
-        for r in *pending {
+        let Some(late) = self.fill() else { return };
+        // Somebody changes it, and has a list of its own from now on.
+        self.0.pending.set(None);
+        self.0.kept.set(ALWAYS);
+        if let Some(owner) = self.owner() {
+            let all = owner.engine().untracked(|| (late.all)(&owner));
+            self.0.items.replace(all.into());
+        }
+    }
+
+    /// Gives what a late list has still to ask.
+    fn fill(&self) -> Option<&'static Late> {
+        if self.0.kept.get() == ALWAYS {
+            return None;
+        }
+        let pending = self.0.pending.take()?;
+        if let Pending::Late(late) = *pending {
+            self.0.pending.set(Some(pending));
+            return Some(late);
+        }
+        let Pending::Components(entries) = *pending else { return None };
+        self.0.seen.set(false);
+        self.0.kept.set(ALWAYS);
+        let owner = self.owner()?;
+        for r in entries {
             let recipe = crate::Recipe::Object { doc: r.ctx.doc().clone(), object: r.body, ctx: r.ctx.clone() };
             let o = crate::builtin::component_in(owner.engine(), recipe, Some(&owner), Some(&r.ctx));
             o.set_written(r.object);
@@ -556,15 +664,20 @@ impl ObjList {
             }
             self.0.items.borrow_mut().insert(r.at, o);
         }
+        None
     }
 
     /// Append without inspecting earlier entries.
     pub fn push(&self, obj: Obj) {
+        self.0.seen.set(false);
+        lists_changed();
         self.0.items.borrow_mut().push(obj);
     }
 
     pub fn len(&self) -> usize {
-        self.materialize();
+        if let Some(count) = self.now(|late, o| late.count.map_or_else(|| self.keep(late, o), |count| count(o))) {
+            return count.unwrap_or(0);
+        }
         self.0.items.borrow().len()
     }
 
@@ -573,24 +686,40 @@ impl ObjList {
     }
 
     pub fn get(&self, i: usize) -> Option<Obj> {
-        self.materialize();
+        if let Some(found) = self.now(|late, o| self.late_at(late, o, i)) {
+            return found.flatten();
+        }
         self.0.items.borrow().get(i).cloned()
     }
 
     pub fn to_vec(&self) -> Vec<Obj> {
-        self.materialize();
+        if let Some(all) = self.now(|late, o| (late.all)(o)) {
+            return all.unwrap_or_default();
+        }
         self.0.items.borrow().to_vec()
     }
 
     /// Changes the contents without telling anyone: callers follow with [`Obj::list_changed`].
     pub fn edit<R>(&self, f: impl FnOnce(&mut Items) -> R) -> R {
         self.materialize();
+        self.0.seen.set(false);
+        lists_changed();
         f(&mut self.0.items.borrow_mut())
     }
 
-    /// Takes an item out. Tells nobody, as [`Self::edit`].
-    pub fn remove(&self, o: &Obj) {
-        self.edit(|all| self.take(all, o));
+    pub fn view<R>(&self, f: impl FnOnce(&[Obj]) -> R) -> R {
+        if self.is_late() { f(&self.to_vec()) } else { f(&self.0.items.borrow()) }
+    }
+
+    /// The same for the one that keeps what it saw: nothing when it can't have changed since.
+    pub fn look<R>(&self, f: impl FnOnce(&[Obj]) -> R) -> Option<R> {
+        self.materialize();
+        (!self.0.seen.replace(true)).then(|| f(&self.0.items.borrow()))
+    }
+
+    /// Takes an item out. Tells nobody, as [`Self::edit`]. `false` when it wasn't in it.
+    pub fn remove(&self, o: &Obj) -> bool {
+        self.edit(|all| self.take(all, o))
     }
 
     /// Puts an item right before or after another. It goes last when that one isn't here. Tells nobody either.
@@ -603,12 +732,14 @@ impl ObjList {
     }
 
     #[inline]
-    fn take(&self, all: &mut Items, o: &Obj) {
+    fn take(&self, all: &mut Items, o: &Obj) -> bool {
+        let before = all.len();
         if self.0.repeats.get() {
             all.retain(|x| x != o);
         } else if let Some(at) = position_from_ends(all, |x| x == o) {
             all.remove(at);
         }
+        all.len() < before
     }
 
     pub(crate) fn may_repeat(&self) {

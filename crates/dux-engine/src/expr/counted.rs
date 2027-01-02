@@ -132,7 +132,7 @@ fn execute(steps: &[Step], r: &mut [f64]) {
     for step in steps {
         match *step {
             Step::Read(ref o, slot, dst) => r[dst] = o.untracked_number(slot).expect("guarded number"),
-            Step::Write(ref o, slot, src) => assert!(o.assign_unobserved_number(slot, r[src])),
+            Step::Write(ref o, slot, src) => assert!(o.assign_unheard(slot, Value::Number(r[src])).is_ok()),
             Step::Neg(a, dst) => r[dst] = -r[a],
             Step::Binary(op, a, b, dst) => {
                 r[dst] = match op {

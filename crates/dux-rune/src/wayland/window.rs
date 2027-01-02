@@ -65,8 +65,12 @@ const UNSIZED: Size = Size { w: 160.0, h: 160.0 };
 const FRAMELESS: u32 = 0x800;
 /// How long a frame waits for the compositor to agree to its size.
 const PATIENCE: Duration = Duration::from_millis(50);
-/// Bridge brief holds in an animation, up to 200 ms at 60 Hz.
-const LOCAL_TICKS: u8 = 12;
+/// Bridge brief holds in an animation, up to 100 ms at 60 Hz.
+const LOCAL_TICKS: u8 = 6;
+/// What moves where nobody sees it goes on at this pace after that. Short enough for `clock::STALLED`.
+const UNSEEN_TICK: Duration = Duration::from_millis(33);
+/// After this many of them a commit asks whether the window is seen at all. Of one that is covered, no answer comes.
+const UNSEEN_TICKS: u8 = 150;
 
 /// Which window an object was made for, and in which of its lives.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -201,6 +205,7 @@ fn invisible(list: &DisplayList) -> bool {
             Cmd::Rect(r)
                 if matches!(&r.fill, Paint::Solid(c) if c.a == 0.0) && (r.border == 0.0 || r.border_color.a == 0.0) => {
             }
+            Cmd::Boxes(all) if all.iter().all(|b| b.1.a == 0.0) => {}
             Cmd::Shadow(s) if s.color.a == 0.0 => {}
             _ => return false,
         }
@@ -254,7 +259,7 @@ struct Live {
     superseded: bool,
     /// Layer setters and size limits are double buffered. Flush once when no picture carries them.
     pending: bool,
-    /// Consecutive animation ticks since the last picture paced without a compositor callback.
+    /// Consecutive animation ticks since the last picture or question paced without a compositor callback.
     paced_locally: u8,
     /// Those that haven't come. Some compositors drop them with their surface, and libwayland keeps them until told.
     callbacks: Vec<WlCallback>,
@@ -466,6 +471,11 @@ pub(crate) struct WlWindow {
     changed: Cell<Option<Instant>>,
     /// No earlier than this, after the handler had nothing new.
     not_before: Cell<Option<Instant>>,
+    /// Nor than this while only an animation that changes no picture asks.
+    unseen_until: Cell<Option<Instant>>,
+    /// Something else asked before that, and is drawn at once. Only every other time, or a handler of frameSwapped that
+    /// always asks would keep it busy.
+    hurried: Cell<bool>,
     /// How many times in a row the GPU had no image for it.
     misses: Cell<u32>,
     /// The last frame that was seen, and the time between two.
@@ -566,6 +576,8 @@ impl WlWindow {
             shown: Cell::new(None),
             changed: Cell::new(None),
             not_before: Cell::new(None),
+            unseen_until: Cell::new(None),
+            hurried: Cell::new(false),
             misses: Cell::new(0),
             seen: Cell::new(None),
             due: Cell::new(None),
@@ -911,7 +923,9 @@ impl WlWindow {
         if let Some(live) = live {
             self.retire(live);
         }
-        for c in [&self.waiting, &self.shown, &self.changed, &self.not_before, &self.due, &self.rests] {
+        for c in
+            [&self.waiting, &self.shown, &self.changed, &self.not_before, &self.unseen_until, &self.due, &self.rests]
+        {
             c.set(None);
         }
         self.owed.set(0);
@@ -1094,6 +1108,9 @@ impl WlWindow {
         }
         if self.waits(live) {
             return live.lacks_next_canvas().then(|| self.not_before.get().unwrap_or(now));
+        }
+        if let Some(at) = self.unseen_until.get().filter(|_| !self.repaint.get()) {
+            return Some(at);
         }
         let at = self.not_before.get().filter(|at| !self.refreshed_since(live, *at - self.refresh()));
         Some(at.unwrap_or(now))
@@ -1317,6 +1334,7 @@ impl WlWindow {
         if self.is_awaited() && !self.can_open_on_one_buffer() && !self.first_canvas_ready() {
             return;
         }
+        self.unseen_until.set(None);
         let mut fresh = None;
         if self.wanted.replace(false) {
             let due = self.aim(now);
@@ -1449,17 +1467,21 @@ impl WlWindow {
             && told
             && self.mapped.get()
             && !self.regions.get()
-            && (!self.wanted.get() || live.paced_locally < LOCAL_TICKS)
+            && (!self.wanted.get() || live.paced_locally < LOCAL_TICKS + UNSEEN_TICKS)
         {
-            // After a short pause, go back to compositor pacing so an obscured
-            // window cannot keep a timer running. A real picture always gets a callback.
+            let now = Instant::now();
             if self.wanted.get() {
                 live.paced_locally += 1;
+                if live.paced_locally > LOCAL_TICKS && !self.hurried.take() {
+                    self.unseen_until.set(Some(now + UNSEEN_TICK));
+                }
             }
             // A frameSwapped handler can ask for the next picture after draw returns.
-            self.not_before.set(Some(Instant::now() + self.refresh()));
+            self.not_before.set(Some(now + self.refresh()));
             return;
         }
+        // An obscured window must not keep a timer running: it goes on once the compositor has answered.
+        live.paced_locally = live.paced_locally.min(LOCAL_TICKS);
         live.drawn = Some(Drawn { target: None, size: logical, scale, shows: Shows::new() });
     }
 
@@ -1847,6 +1869,10 @@ impl Window for WlWindow {
 
     fn request_frame(&self) {
         self.wanted.set(true);
+        if self.unseen_until.take().is_some() {
+            self.not_before.set(None);
+            self.hurried.set(true);
+        }
     }
 
     fn scale(&self) -> f64 {

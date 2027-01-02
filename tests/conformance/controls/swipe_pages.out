@@ -1,3 +1,26 @@
 3 0 true true
 true true 2
 0 true false
+50,20,60,30
+30,60,40,70
+70,60,80,70
+90
+[1,2,3]
+4 4 true
+7 1 120
+5 true
+a,b,c,+ c,a,b,+ c,a,b,d,+ e,c,a,b,d,+ f,+
+a,b,z n,a,b,z a,b,n,z b,n,z
+0 a a,r,b 3 true
+0 a a,x,r,b 4
+1 a b,a,x,r 4
+1 b a,b 2 true
+1 b a,b,d,e 4
+0 b b,d,e 3
+0 d d,e 2
+0 d d 1
+2 true
+1 b a,b,d,n 4 [1b]
+a,b,sub a,sub,b
+0 a a,c 2 0 0
+0 c c 1

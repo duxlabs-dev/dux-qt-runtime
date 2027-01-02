@@ -568,7 +568,8 @@ fn read(o: &Obj, t: &dyn TextEngine, key: (FontSpec, Color)) -> Read {
     } else {
         rich::markdown(&given, &key.0, key.1, marked(o).gap.get().unwrap_or_default())
     };
-    let pictures = pictures::place(&mut doc, t, |n, source, size| picture(o, n, source, size));
+    let all = 0..doc.blocks.len();
+    let pictures = pictures::place(&mut doc, t, all, |n, source, size| picture(o, n, source, size));
     Read { key, doc: Rc::new(doc), pictures }
 }
 
@@ -582,7 +583,7 @@ fn rich_text(o: &Obj, t: &dyn TextEngine, font: &FontSpec, width: Option<f64>) -
             Value::Font(f) if s.gap.get().is_some() => f.points,
             _ => base_font().points,
         };
-        s.gap.set(Some((points.unwrap_or(0.0).floor() * 2.0 / 3.0).floor()));
+        s.gap.set(Some(rich::paragraph_gap(points)));
     }
     let key = (font.clone(), o.get(text::LINK_COLOR).as_color()?);
     if s.read.borrow().as_ref().is_none_or(|r| r.key != key) {
@@ -595,7 +596,7 @@ fn rich_text(o: &Obj, t: &dyn TextEngine, font: &FontSpec, width: Option<f64>) -
     let page = rich::place(
         doc,
         t,
-        &rich::Setting { font, width, wrap, align: h_align(o), line_height: line_height(o), tab_stop: 80.0 },
+        &rich::Setting { font, width, wrap, align: h_align(o), line_height: line_height(o), tab_stop: 80.0, far: None },
     );
     let last = page.parts.last().and_then(|p| p.layout.lines().last().cloned());
     let below = stretched(o, last.as_ref());
@@ -921,6 +922,10 @@ impl TextState {
 }
 
 impl Native for TextState {
+    fn ignores_declared(&self) -> bool {
+        true
+    }
+
     dux_engine::renew!();
 
     fn begin(&self, o: &Obj) {

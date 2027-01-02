@@ -1,6 +1,7 @@
 //! Porter-Duff operations on two immutable display lists.
 use crate::texture::texture_id;
-use dux_scene::{Affine, Cmd, DisplayList, Paint, Rect, Sampling, ShaderCmd, TextureDef, TextureSource};
+use dux_scene::{Affine, Cmd, DisplayList, Paint, Rect, Sampling, ShaderCmd, ShaderProgram, TextureDef, TextureSource};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 fn uniform(cmds: &[Cmd], area: Rect) -> bool {
@@ -24,7 +25,15 @@ fn uniform(cmds: &[Cmd], area: Rect) -> bool {
         && bounds.intersect(area) == area
 }
 
-pub fn compose(dst: Vec<Cmd>, src: Vec<Cmd>, mode: &str, rect: Rect) -> Result<Vec<Cmd>, String> {
+thread_local! {
+    /// By mode.
+    static PROGRAMS: RefCell<Vec<(&'static str, Rc<ShaderProgram>)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn program(mode: &'static str) -> Result<Rc<ShaderProgram>, String> {
+    if let Some(known) = PROGRAMS.with_borrow(|all| all.iter().find(|(m, _)| *m == mode).map(|(_, p)| p.clone())) {
+        return Ok(known);
+    }
     let expr = match mode {
         "source-in" => "s*d.a",
         "source-out" => "s*(1.-d.a)",
@@ -49,6 +58,12 @@ void main() {{
 }}"
     );
     let program = Rc::new(dux_qsb::load(None, Some(code.as_bytes())).map_err(|e| e.to_string())?);
+    PROGRAMS.with_borrow_mut(|all| all.push((mode, program.clone())));
+    Ok(program)
+}
+
+pub fn compose(dst: Vec<Cmd>, src: Vec<Cmd>, mode: &'static str, rect: Rect) -> Result<Vec<Cmd>, String> {
+    let program = program(mode)?;
     let mut cmds = Vec::new();
     let textures = [dst, src].map(|cmds_in| {
         let id = texture_id();

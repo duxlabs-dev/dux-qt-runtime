@@ -51,6 +51,8 @@ pub(crate) struct Analysis {
     pub free: Vec<(String, bool)>,
     pub uses_arguments: bool,
     pub gives_function: bool,
+    /// See [`crate::unit::Function::gives_nothing`].
+    pub gives_nothing: bool,
     pub native: Option<Native>,
     /// See [`crate::unit::Function::places`].
     pub places: Vec<(u32, u32)>,
@@ -428,6 +430,22 @@ fn uses_this(program: &Program) -> bool {
     own.0
 }
 
+/// Whether no `return` of a function has a value.
+fn gives_nothing(body: &FunctionBody) -> bool {
+    struct Gives(bool);
+    impl<'a> Visit<'a> for Gives {
+        fn visit_return_statement(&mut self, it: &ReturnStatement<'a>) {
+            self.0 |= it.argument.is_some();
+        }
+        fn visit_expression(&mut self, _: &Expression<'a>) {}
+        fn visit_function(&mut self, _: &Function<'a>, _: oxc_syntax::scope::ScopeFlags) {}
+        fn visit_class(&mut self, _: &Class<'a>) {}
+    }
+    let mut gives = Gives(false);
+    gives.visit_function_body(body);
+    !gives.0
+}
+
 /// The edits for generating code of a script, given its syntax tree with its types.
 fn rewrite(text: &str, program: &Program, kind: ScriptKind, role: Role, typed: bool) -> Result<Vec<Edit>, Error> {
     let mut rewriter = Rewriter::new(text);
@@ -790,6 +808,7 @@ fn describe(function: &FunctionRef, types: &Types, analysis: &mut Analysis) {
         FunctionRef::Function(f) => {
             analysis.name = f.id.as_ref().map(|id| id.name.to_string()).unwrap_or_default();
             analysis.is_generator = f.generator;
+            analysis.gives_nothing = !f.generator && !f.r#async && f.body.as_deref().is_some_and(gives_nothing);
             &f.params
         }
         FunctionRef::Arrow(f) => &f.params,

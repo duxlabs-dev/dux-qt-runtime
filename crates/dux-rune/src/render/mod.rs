@@ -335,6 +335,12 @@ impl Painter {
         let g = &*self.gpu.clone();
         if let Some((_, region)) = into {
             self.scene.close_frame(region);
+        } else if !self.scene.passes.iter().any(|p| matches!(p.target, Target::Texture(_)))
+            && !self.parts.images.owes(g)
+        {
+            // The same picture again. What the next one needs besides is uploaded with that.
+            self.parts.images.end();
+            return;
         }
         let view = into.map(|i| i.0);
         let viewport = self.scene.passes.iter().fold((1, 1), |v, p| (v.0.max(p.size.0), v.1.max(p.size.1)));

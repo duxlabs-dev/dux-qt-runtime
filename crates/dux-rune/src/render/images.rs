@@ -119,6 +119,14 @@ impl Drawn {
     }
 }
 
+/// The targets that no list defines any more when a paint first looks for one, by what has to be the same: density, size
+/// and mipmaps. Of each, the one drawn first is the last.
+#[derive(Default)]
+struct Spares {
+    clock: u64,
+    all: HashMap<(Density, (u32, u32), bool), Vec<(TextureId, Density)>>,
+}
+
 /// A bind group, with a key that is equal for equal ones.
 #[derive(Clone)]
 pub(crate) struct Bind {
@@ -193,6 +201,7 @@ pub(crate) struct Images {
     /// By address. The `Weak` keeps the address from being used again.
     pub(super) pixels: HashMap<*const (), (Source, Image)>,
     drawn: HashMap<(TextureId, Density), Drawn>,
+    spares: Spares,
     /// Of the paint.
     scale: f64,
     external: HashMap<u64, Image>,
@@ -238,6 +247,7 @@ impl Images {
         Self {
             pixels: HashMap::new(),
             drawn: HashMap::new(),
+            spares: Spares::default(),
             scale: 1.0,
             external: HashMap::new(),
             whole: HashMap::new(),
@@ -535,12 +545,20 @@ impl Images {
         Ok(())
     }
 
-    /// Submits a paint, between what hands the buffers it draws from over to our GPU and back.
-    pub fn submit(&mut self, g: &Gpu, encoder: gpu::CommandEncoder) {
+    /// Ends a paint, also one that hands over nothing, as for the videos of macOS, or isn't submitted.
+    pub fn end(&mut self) {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
-            // Also without anything to hand over, as for the videos of macOS.
             self.carried = 0;
+        }
+    }
+
+    /// Submits a paint, between what hands the buffers it draws from over to our GPU and back.
+    pub fn submit(&mut self, g: &Gpu, encoder: gpu::CommandEncoder) {
+        g.wrote.set(false);
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            self.end();
             if let Some(importer) = self.importer.as_ref().filter(|i| i.has_pending_submit()) {
                 importer.submit(&g.queue, encoder);
                 return;
@@ -616,6 +634,15 @@ impl Images {
         {
             importer.trim_unused();
         }
+    }
+
+    /// Whether something has to be submitted even if nothing is drawn.
+    pub fn owes(&self, g: &Gpu) -> bool {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if self.importer.as_ref().is_some_and(|i| i.has_pending_submit()) {
+            return true;
+        }
+        g.wrote.get()
     }
 
     /// Sets or removes what [`TextureSource::External`] draws.
@@ -817,11 +844,20 @@ impl Images {
         let order = self.targets;
         if of.is_some() && !self.drawn.contains_key(&id) {
             // The one that was drawn first: a list like the last one asks for them in the same order.
-            let fits = |d: &Drawn| d.is_spare() && d.image.size == size && d.mipmap == mipmap;
-            let spare = self.drawn.iter().filter(|(k, d)| k.1 == id.1 && fits(d)).min_by_key(|(_, d)| d.order);
-            if let Some(key) = spare.map(|(k, _)| *k)
-                && let Some(mut d) = self.drawn.remove(&key)
-            {
+            if self.spares.clock != self.clock {
+                let mut spares: Vec<_> = self.drawn.iter().filter(|(_, d)| d.is_spare()).collect();
+                spares.sort_unstable_by_key(|(_, d)| std::cmp::Reverse(d.order));
+                self.spares = Spares { clock: self.clock, all: HashMap::new() };
+                for (key, d) in spares {
+                    self.spares.all.entry((key.1, d.image.size, d.mipmap)).or_default().push(*key);
+                }
+            }
+            let spares = self.spares.all.get_mut(&(id.1, size, mipmap));
+            // Some may have gone since.
+            let spare = spares.and_then(|all| {
+                std::iter::from_fn(|| all.pop()).find(|key| self.drawn.get(key).is_some_and(Drawn::is_spare))
+            });
+            if let Some(mut d) = spare.and_then(|key| self.drawn.remove(&key)) {
                 d.image.used = self.clock;
                 self.drawn.insert(id, d);
             }
@@ -1013,6 +1049,7 @@ pub(crate) fn write_rows(
     if w == 0 || h == 0 {
         return;
     }
+    g.wrote.set(true);
     g.queue.write_texture(
         gpu::TexelCopyTextureInfo {
             texture,

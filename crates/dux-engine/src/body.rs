@@ -4,12 +4,13 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use dux_qml::unit::{FunctionKind, Span, Unit};
+use psychoscript::{Fit, Types};
 use rustc_hash::FxHashMap;
 
 use crate::Value;
 use crate::atom::Atom;
 use crate::context::{Found, TypeRef};
-use crate::types::{Member, PropTy};
+use crate::types::{Member, PropTy, Ty};
 
 /// A function as calls need it, read from the unit at the first one.
 #[derive(Default)]
@@ -37,7 +38,30 @@ const _: () = assert!(size_of::<Body>() == 32);
 pub(crate) struct Signature {
     pub params: Vec<Option<PropTy>>,
     pub returns: Option<PropTy>,
-    pub void: bool,
+    void: bool,
+    /// What the VM needs to call the function itself. `None` when it has too many parameters for that.
+    pub fits: Option<Types>,
+}
+
+impl Signature {
+    pub fn new(params: Vec<Option<PropTy>>, returns: Option<PropTy>, void: bool) -> Self {
+        let fit = |ty: &Option<PropTy>| match ty {
+            None | Some(PropTy::Native(Ty::Var)) => Fit::Any,
+            Some(PropTy::Native(Ty::String)) => Fit::String,
+            Some(PropTy::Native(Ty::Bool)) => Fit::Bool,
+            Some(PropTy::Native(Ty::Real)) => Fit::Number,
+            Some(PropTy::Native(Ty::Int)) => Fit::Int,
+            _ => Fit::Ask,
+        };
+        let result = if void || returns.is_none() { Fit::Undefined } else { fit(&returns) };
+        let fits = Types::new(result, params.iter().map(fit));
+        Self { params, returns, void, fits }
+    }
+
+    /// Whether it declares no result.
+    pub fn is_void(&self) -> bool {
+        self.void || self.returns.is_none()
+    }
 }
 
 impl Body {
@@ -83,13 +107,16 @@ impl Body {
         let Some(o) = unit.outline(func) else { return Self::default() };
         // Qt drops the types of a function that leaves one of its parameters without.
         let is_typed = o.params.iter().all(|p| p.ty.is_some());
+        let is_void = o.returns.as_ref().is_some_and(|t| t.qualifier.is_none() && t.name == "void");
+        // Nothing to convert or to remark on.
+        let as_untyped = is_void && o.gives_nothing && o.params.is_empty() && !o.uses_arguments;
         Self {
             kind: o.kind,
             component: o.component,
             // JavaScript has no function of more than 65535 parameters either.
             params: o.params.len().try_into().unwrap_or(u16::MAX),
             typed_params: is_typed && !o.params.is_empty(),
-            typed_result: is_typed && (o.returns.is_some() || !o.params.is_empty()),
+            typed_result: is_typed && !as_untyped && (o.returns.is_some() || !o.params.is_empty()),
             first: unit.free_of(func).start,
             // It addresses free names by position, so that functions that compute the same share one.
             native: unit.span(func),

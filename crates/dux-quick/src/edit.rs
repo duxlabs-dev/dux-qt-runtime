@@ -10,7 +10,7 @@ use icu_properties::CodePointSetData;
 use icu_properties::props::{Emoji, EmojiModifier, EmojiModifierBase, EmojiPresentation};
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
-use crate::rich::{Document, is_break};
+use crate::rich::{Difference, Document, is_break};
 
 /// What differs between `TextInput` and `TextEdit`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,8 +56,32 @@ struct Step {
     changes: Vec<Change>,
     /// The caret before, and the selection's other end if the selection is what went first.
     before: (usize, usize),
-    /// The formatted text before and after, if it was one.
-    docs: [Option<Rc<Document>>; 2],
+    docs: Docs,
+}
+
+/// The formatted text before and after a step, if it was one. There can be thousands of steps, so what a long one has
+/// in both is left out.
+#[derive(Debug)]
+enum Docs {
+    Whole([Option<Rc<Document>>; 2]),
+    Differing(Box<Difference>),
+}
+
+impl Docs {
+    fn new(old: Option<Rc<Document>>, new: Option<Rc<Document>>) -> Self {
+        match (&old, &new) {
+            (Some(a), Some(b)) if Rc::ptr_eq(&a.base, &b.base) => Self::Differing(Box::new(Difference::new(a, b))),
+            _ => Self::Whole([old, new]),
+        }
+    }
+
+    /// The one before or after, given the other as it is now.
+    fn get(&self, after: bool, other: Option<&Rc<Document>>) -> Option<Rc<Document>> {
+        match self {
+            Self::Whole(docs) => docs[usize::from(after)].clone(),
+            Self::Differing(d) => other.map(|doc| Rc::new(d.apply(doc, after))),
+        }
+    }
 }
 
 /// What happened to the text since a document last heard of it.
@@ -97,6 +121,8 @@ pub struct Editor {
     version: u64,
     /// How many bytes at the start and at the end no change has touched since somebody asked.
     kept: Cell<Option<[usize; 2]>>,
+    /// A part of the text that somebody asked about, until it or its place changes.
+    followed: Cell<Option<(usize, usize)>>,
     // Edits are published even when there is no text layout yet.
     pub(crate) pending: Cell<Option<Pending>>,
     /// A position in bytes and in UTF-16, near which the next one asked for often is, and the length in UTF-16.
@@ -121,6 +147,7 @@ impl Editor {
             clean: Some(0),
             version: 0,
             kept: Cell::default(),
+            followed: Cell::default(),
             pending: Cell::default(),
             near: Cell::default(),
             units: Cell::default(),
@@ -142,12 +169,18 @@ impl Editor {
         self.kept.take().unwrap_or([self.text.len(); 2])
     }
 
+    /// Gives the part followed so far if it is as it was, and follows another.
+    pub fn follow(&self, part: Option<&Range<usize>>) -> Option<Range<usize>> {
+        self.followed.replace(part.map(|r| (r.start, r.end))).map(|(start, end)| start..end)
+    }
+
     /// Before a range is replaced.
     fn touch(&mut self, range: &Range<usize>, with: &str) {
         let after = self.text.len() - range.end;
         self.pending.set(Some(Pending::and(self.pending.get(), [range.start, after], false)));
         let [head, tail] = self.kept.get().unwrap_or([range.start, after]);
         self.kept.set(Some([head.min(range.start), tail.min(after)]));
+        self.followed.update(|part| part.filter(|(_, end)| range.start >= *end));
         if self.near.get().0 > range.start {
             let n = self.to_utf16(range.start);
             self.near.set((range.start, n));
@@ -258,6 +291,7 @@ impl Editor {
             self.pending.set(Some(Pending::and(self.pending.get(), [head, tail], true)));
             let [before, after] = self.kept.get().unwrap_or([usize::MAX; 2]);
             self.kept.set(Some([head.min(before), tail.min(after)]));
+            self.followed.take();
             self.version += 1;
         }
         self.near.take();
@@ -336,9 +370,7 @@ impl Editor {
     /// Another version of the formatted text, which differs from this one in a range only. The caret goes to `cursor`, or
     /// stays at its letter.
     pub fn rewrite(&mut self, doc: Document, range: Range<usize>, cursor: Option<usize>, kind: How) {
-        let text = doc.flat();
-        let end = text.len() - (self.text.len() - range.end);
-        let with = &text[range.start..end];
+        let with = &*doc.part(range.start..doc.len() - (self.text.len() - range.end));
         let ends = cursor.map_or_else(|| self.after(&range, with.len()), |c| (c, c));
         self.change(range, with, kind, Some(Rc::new(doc)));
         (self.cursor, self.anchor) = ends;
@@ -347,7 +379,7 @@ impl Editor {
     /// The same text with other formats.
     pub fn restyle(&mut self, doc: Document) {
         let doc = Some(Rc::new(doc));
-        let docs = [std::mem::replace(&mut self.doc, doc.clone()), doc];
+        let docs = Docs::new(std::mem::replace(&mut self.doc, doc.clone()), doc);
         self.forget_undone();
         self.done.push(Step {
             kind: How::Single,
@@ -391,7 +423,7 @@ impl Editor {
             Some(s) => {
                 (s.kind, s.emptied) = (kind, emptied);
                 s.changes.push(change);
-                s.docs[1] = doc;
+                s.docs = Docs::new(s.docs.get(false, old.as_ref()), doc);
             }
             None => self.done.push(Step {
                 kind,
@@ -399,7 +431,7 @@ impl Editor {
                 word_caret,
                 changes: vec![change],
                 before: (self.cursor, anchor),
-                docs: [old, doc],
+                docs: Docs::new(old, doc),
             }),
         }
         self.sealed = false;
@@ -426,7 +458,7 @@ impl Editor {
             self.text.replace_range(range, &c.removed);
             self.cursor = c.at + c.removed.len();
         }
-        self.doc.clone_from(&step.docs[0]);
+        self.doc = step.docs.get(false, self.doc.as_ref());
         if step.kind == How::Delete {
             self.cursor = step.changes[0].at + step.changes.iter().map(|c| c.removed.len()).sum::<usize>();
         }
@@ -448,7 +480,7 @@ impl Editor {
             self.text.replace_range(range, &c.inserted);
             self.cursor = c.at + c.inserted.len();
         }
-        self.doc.clone_from(&step.docs[1]);
+        self.doc = step.docs.get(true, self.doc.as_ref());
         self.anchor = self.cursor;
         self.done.push(step);
         self.sealed = true;

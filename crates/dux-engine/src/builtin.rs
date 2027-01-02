@@ -1050,7 +1050,7 @@ fn qt_call_later(o: &Obj, a: &[Value]) -> R {
                     continue;
                 }
                 if let Some(prepare) = &prepare
-                    && let Some(root) = call.caller.as_ref().and_then(Ctx::root)
+                    && let Some(root) = call.caller.as_ref().and_then(|c| c.chain().find_map(Ctx::root))
                 {
                     (prepare.0)(&root);
                 }
@@ -1192,7 +1192,7 @@ pub(crate) fn register_script(e: &Engine) {
             let text = |i: usize| ctx.text(args.get(i)).map(|s| Rc::<str>::from(&*s)).unwrap_or_default();
             let (first, second) = (text(0), text(1));
             let plural = args.get(if id { 1 } else { 2 }).as_f64().map_or(-1, |n| n as i32);
-            let context = e.js().caller_url().map(|u| context_of(&u)).unwrap_or_default();
+            let context = ctx.with_reentry(|| e.js().caller_url()).map(|u| context_of(&u)).unwrap_or_default();
             let t = crate::link::Translation { context, text: first, comment: second, plural, id };
             let v = ctx.with_reentry(|| e.translate(&t));
             Ok(e.js().to_js(ctx, &v))

@@ -114,6 +114,10 @@ struct Panel {
     releasing: Cell<bool>,
 }
 impl Native for Panel {
+    fn ignores_declared(&self) -> bool {
+        true
+    }
+
     fn begin(&self, o: &Obj) {
         // WlrLayershell and PanelWindow expose the same layer surface.
         let opts = o.attached(&ATTACHED);

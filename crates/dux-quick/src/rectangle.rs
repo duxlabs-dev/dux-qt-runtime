@@ -133,6 +133,10 @@ impl Rectangle {
     }
 }
 impl Native for Rectangle {
+    fn ignores_declared(&self) -> bool {
+        true
+    }
+
     dux_engine::renew!();
 
     fn init_field(&self, o: &Obj, slot: Slot, field: dux_engine::Atom, value: &Value) -> bool {

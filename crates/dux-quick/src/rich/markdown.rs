@@ -3,7 +3,12 @@
 use dux_scene::{Color, FontSpec, HAlign};
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, Options, Parser, Tag as MarkTag, TagEnd};
 
-use super::{Builder, Code, Document, INDENT, Image, ListStyle, Mark, Stand, html, table};
+use super::{Block, Builder, Code, Document, INDENT, Image, ListStyle, Mark, Stand, html, table};
+
+/// How much room Qt leaves around a paragraph, for a font with a size in points.
+pub fn paragraph_gap(points: Option<f64>) -> f64 {
+    (points.unwrap_or(0.0).floor() * 2.0 / 3.0).floor()
+}
 
 /// `gap` is above and below a paragraph, but not of a heading or code.
 pub fn markdown(source: &str, font: &FontSpec, link_color: Color, gap: f64) -> Document {
@@ -143,6 +148,9 @@ pub fn markdown(source: &str, font: &FontSpec, link_color: Color, gap: f64) -> D
             Event::HardBreak => b.end(0.0),
             Event::Rule => {
                 b.gap = 0.0;
+                if b.blocks.is_empty() {
+                    b.blocks.push(Block::default());
+                }
                 b.rule();
                 b.gap = gap;
             }

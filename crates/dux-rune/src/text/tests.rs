@@ -1560,19 +1560,37 @@ fn a_paragraph_is_as_its_layout() {
     let how = Rc::new(how);
     let text =
         |i: usize| -> Rc<str> { format!("{i} Hillimanjaro office waves {}", "to and fro ".repeat(i % 40)).into() };
-    let rows: Vec<_> = (0..3000).map(|i| t.paragraph(text(i), &how)).collect();
+    // With formats too, for the second half.
+    let whole = {
+        let how = how.clone();
+        move |i: usize| {
+            let mut r = TextRequest { text: text(i % 1500), ..(*how).clone() };
+            if i >= 1500 {
+                let (font, link) = (FontSpec { weight: 700, ..r.font.clone() }, Some("x".into()));
+                r.spans =
+                    vec![TextSpan { range: 2..9, font, color: None, background: None, link, rise: 0.0, object: None }];
+            }
+            r
+        }
+    };
+    let row = |i: usize| {
+        let whole = whole.clone();
+        if i < 1500 { t.paragraph(text(i), &how) } else { t.formatted(Rc::new(move |_| whole(i))) }
+    };
+    let rows: Vec<_> = (0..3000).map(row).collect();
     // Those of most are gone by now.
     assert!(t.near.borrow().len() < 2000, "{}", t.near.borrow().len());
     for i in [0, 7, 39, 1500, 2999, 0] {
-        let own = t.layout(&TextRequest { text: text(i), ..(*how).clone() });
+        let own = t.layout(&whole(i));
         let (a, b) = (&rows[i], &own);
         let of = |l: &Rc<dyn TextLayout>| (l.size(), l.natural_width(), l.lines().to_vec(), l.truncated(), l.ink());
         assert_eq!(of(a), of(b), "{i}");
-        for at in [0, 5, 9, text(i).len()] {
+        for at in [0, 5, 9, whole(i).text.len()] {
             assert_eq!(a.caret(at, Affinity::After), b.caret(at, Affinity::After));
             assert_eq!(a.range_rects(0..at), b.range_rects(0..at));
             let p = Point::new(at as f64 * 3.0, at as f64);
             assert_eq!(a.hit(p), b.hit(p));
+            assert_eq!(a.link_at(p), b.link_at(p));
         }
         let drawn = |l: &Rc<dyn TextLayout>| {
             let mut c = plain(&t, FLEX, "");

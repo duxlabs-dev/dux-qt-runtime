@@ -8,9 +8,11 @@ use std::rc::Rc;
 use icu_properties::{CodePointMapData, props::BidiClass};
 
 use crate::edit;
-use crate::pictures::Picture;
-use crate::rich::{self, Document, Part, Shape};
-use dux_scene::{Affinity, HAlign, Point, Rect, Size, TextEngine, TextLayout, TextRequest, TextSpan};
+use crate::pictures::{self, Ink, Picture};
+use crate::rich::{self, Block, Document, Part, Shape};
+use dux_scene::{
+    Affinity, FontSpec, HAlign, LineHeight, Point, Rect, Size, TextEngine, TextLayout, TextRequest, TextSpan,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Echo {
@@ -155,7 +157,7 @@ impl Row {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Page {
     pub rows: Vec<Row>,
     /// What formatted text has besides: the marks of lists, rules and borders, and pictures.
@@ -174,6 +176,31 @@ pub struct Page {
     lines: usize,
     /// Of a text without formats, for the page after it.
     source: Option<Source>,
+    /// The same of one with formats.
+    done: Option<Box<(rich::Done, Rc<How>)>>,
+}
+
+/// What a page with formats was laid out by, but for its document.
+struct How {
+    base: TextRequest,
+    /// Of the document.
+    font: Rc<FontSpec>,
+    room: f64,
+    epoch: u64,
+}
+
+impl How {
+    fn setting<'a>(&'a self, far: Option<&'a rich::Far<'a>>) -> rich::Setting<'a> {
+        rich::Setting {
+            line_height: LineHeight::Proportional(1.0),
+            font: &self.base.font,
+            width: Some(self.room).filter(|r| r.is_finite()),
+            wrap: self.base.wrap,
+            align: self.base.align,
+            tab_stop: self.base.tab_stop,
+            far,
+        }
+    }
 }
 
 /// What a page was made from.
@@ -326,20 +353,6 @@ impl Page {
         Self { rows, source: Some(Source { len: text.len(), text: None, composed, base, epoch, room }), ..p }
     }
 
-    /// What the page after it goes by.
-    pub fn for_next(&self) -> Self {
-        Self {
-            rows: self.rows.clone(),
-            size: self.size,
-            natural: self.natural,
-            baseline: self.baseline,
-            right_to_left: self.right_to_left,
-            lines: self.lines,
-            source: self.source.clone(),
-            ..Self::default()
-        }
-    }
-
     fn room(&self, room: f64) -> f64 {
         if room.is_finite() { room } else { self.size.w }
     }
@@ -372,38 +385,94 @@ impl Page {
         out
     }
 
-    /// The page of a document, whose parts each show one of its blocks.
-    pub fn of_blocks(page: rich::Page, doc: &Document, pictures: Vec<Picture>) -> Self {
-        let starts = doc.starts();
-        let (mut rows, mut marks) = (Vec::with_capacity(starts.len()), Vec::new());
-        for p in page.parts {
-            match p.block.map(|b| b as usize) {
-                Some(b) => {
-                    let len = doc.blocks[b].text.len();
-                    rows.push(Row::new(starts[b], len, p.at, p.layout, p.cell.map(|c| *c)));
-                }
-                None => marks.push(p),
+    /// The page of a document. What it has in common with that of the page before is taken from there. `base` and `room`
+    /// are as for a plain text, and `ink` is what the pictures show.
+    pub fn of_document(
+        doc: &Rc<Document>,
+        t: &dyn TextEngine,
+        base: &TextRequest,
+        room: f64,
+        before: Option<Self>,
+        ink: &[Option<Ink>],
+    ) -> Self {
+        let epoch = t.epoch();
+        let is_same = |h: &How| h.epoch == epoch && h.room == room && h.base == *base && h.font == doc.base;
+        let mut p = before.filter(|p| p.done.as_ref().is_some_and(|d| is_same(&d.1))).unwrap_or_default();
+        if let Some(d) = p.done.as_ref().filter(|d| d.0.is_of(doc)) {
+            p.pictures = pictures::placed(&d.0.pictures, ink);
+            return p;
+        }
+        let (done, how) = p.done.take().map(|d| *d).unzip();
+        let how = how.unwrap_or_else(|| Rc::new(How { base: base.clone(), font: doc.base.clone(), room, epoch }));
+        let far = |b: &Rc<Block>, width| {
+            let (how, b) = (how.clone(), b.clone());
+            t.formatted(Rc::new(move |metrics| how.setting(None).request(&b, &how.font, width, metrics)))
+        };
+        // What is aligned in the widest line is laid out whenever that changes, and needs its letters then.
+        let goes_by_widest = room.is_infinite() && (base.align != HAlign::Start || doc.blocks.is_aligned());
+        let is_long = !goes_by_widest && doc.blocks.bytes() > LONG;
+        let setting = how.setting(is_long.then_some(&far));
+        let row = |i: usize| p.rows.get(i).filter(|r| r.cell.is_none()).map(|r| r.layout.clone());
+        let (new, done, from, joint) = rich::place_again(doc, t, &setting, done, row);
+        // What is below only moves.
+        let last = joint.as_ref().map_or([p.rows.len(), p.marks.len(), p.shapes.len(), p.tables.len()], |[was, _]| {
+            [was.block, was.marks, was.shapes, was.tables]
+        });
+        let breaks = doc.breaks();
+        let mut blocks = doc.blocks.range(from.block..doc.blocks.len()).enumerate();
+        let mut start = p.rows[..from.block].last().map_or(0, |r| r.start + r.len);
+        let (mut rows, mut marks) = (Vec::with_capacity(new.parts.len()), Vec::new());
+        for part in new.parts {
+            // The blocks' numbers are old ones in a table that only moved, but all come in order.
+            let Some((i, b)) = part.block.and_then(|_| blocks.next()) else {
+                marks.push(part);
+                continue;
+            };
+            let i = from.block + i;
+            if i > 0 {
+                start += breaks.map_or(1, |b| b[i].len_utf8());
+            }
+            let row = Row::new(start, b.text.len(), part.at, part.layout, part.cell.map(|c| *c));
+            p.lines += row.lines;
+            rows.push(row);
+            start += b.text.len();
+        }
+        p.lines -= p.rows[from.block..last[0]].iter().map(|r| r.lines).sum::<usize>();
+        rich::replace(&mut p.rows, from.block..last[0], rows);
+        rich::replace(&mut p.marks, from.marks..last[1], marks);
+        rich::replace(&mut p.shapes, from.shapes..last[2], new.shapes);
+        if let Some([was, here]) = joint {
+            let old = p.rows[here.block].start;
+            let new = start + breaks.map_or(1, |b| b[here.block].len_utf8());
+            let by = here.y() - was.y();
+            for r in &mut p.rows[here.block..] {
+                r.start = r.start - old + new;
+                r.at.y += by;
+                r.cell.iter_mut().for_each(|c| c.y += by);
+            }
+            p.marks[here.marks..].iter_mut().for_each(|m| m.at.y += by);
+            p.shapes[here.shapes..].iter_mut().for_each(|s| s.rect.y += by);
+            for (ends, rect) in &mut p.tables[last[3]..] {
+                *ends = ends.map(|at| at + new - old);
+                rect.y += by;
             }
         }
-        let lines = rows.iter().map(|r| r.lines).sum();
-        let around = |b: Range<usize>| [starts[b.start - 1] + doc.blocks[b.start - 1].text.len(), starts[b.end]];
-        Self {
-            tables: page.tables.into_iter().map(|(b, r)| (around(b), r)).collect(),
-            rows,
-            marks,
-            shapes: page.shapes,
-            pictures,
-            size: page.size,
-            natural: page.natural_width,
-            baseline: page.baseline,
-            right_to_left: page.right_to_left,
-            lines,
-            source: None,
+        let before_and_after =
+            |b: Range<usize>| [p.rows[b.start - 1].start + p.rows[b.start - 1].len, p.rows[b.end].start];
+        let tables: Vec<_> = new.tables.into_iter().map(|(b, r)| (before_and_after(b), r)).collect();
+        rich::replace(&mut p.tables, from.tables..last[3], tables);
+        p.pictures = pictures::placed(&done.pictures, ink);
+        (p.size, p.natural) = (new.size, new.natural_width);
+        if from.block == 0 {
+            (p.baseline, p.right_to_left) = (new.baseline, new.right_to_left);
         }
+        p.done = Some(Box::new((done, how)));
+        p
     }
 
     pub fn link_at(&self, p: Point) -> Option<Rc<str>> {
-        self.rows.iter().find_map(|r| r.layout.link_at(Point::new(p.x - r.at.x, p.y - r.at.y)))
+        let here = self.rows.iter().filter(|r| (r.at.y..r.at.y + r.size.h).contains(&p.y));
+        here.filter_map(|r| r.layout.link_at(Point::new(p.x - r.at.x, p.y - r.at.y))).next()
     }
 
     fn row(&self, at: usize) -> &Row {
@@ -416,6 +485,15 @@ impl Page {
 
     /// The caret's place, without a width.
     pub fn caret(&self, at: usize) -> Rect {
+        let (row, mut r) = (self.row(at), self.caret_in_row(at));
+        // An empty paragraph after a table has no room of its own, and the caret stands beside the table.
+        if row.len == 0 && self.tables.binary_search_by_key(&row.start, |t| t.0[1]).is_ok() {
+            r.y -= row.size.h
+        }
+        r
+    }
+
+    fn caret_in_row(&self, at: usize) -> Rect {
         let row = self.row(at);
         let r = row.layout.caret((at - row.start).min(row.len), Affinity::After);
         Rect::new(r.x + row.at.x, r.y + row.at.y, 0.0, r.h)
@@ -452,6 +530,11 @@ impl Page {
 
     /// The row a point is in. What is between two of them belongs to the lower one, and a cell has its own.
     fn row_near(&self, p: Point) -> Option<&Row> {
+        if self.tables.is_empty()
+            && let Some(row) = self.rows.get(self.rows.partition_point(|r| r.at.y + r.size.h <= p.y))
+        {
+            return Some(row);
+        }
         let past = |from: f64, to: f64, at: f64| (from - at).max(at - to).max(0.0);
         // What is between two cells is part of the first.
         let near = |from: f64, to: f64, at: f64| (from - at).max((at - to) * 1e-3).max(0.0);
@@ -481,7 +564,7 @@ impl Page {
 
     /// The caret's place a line up or down, at `x`. `None` past the first and the last.
     pub fn next_line(&self, at: usize, x: f64, down: bool) -> Option<usize> {
-        let r = self.caret(at);
+        let r = self.caret_in_row(at);
         let lines = self.rows.iter().flat_map(|r| r.layout.lines().iter().map(|l| (r.at.y + l.rect.y, l.rect.h)));
         // The nearest line may be in a cell that isn't above or below this one.
         let mut to: Vec<f64> = if down {
@@ -491,7 +574,7 @@ impl Page {
         };
         to.sort_by(|a, b| if down { a.total_cmp(b) } else { b.total_cmp(a) });
         to.into_iter().map(|y| self.hit(Point::new(x, y))).find(|at| {
-            let new = self.caret(*at);
+            let new = self.caret_in_row(*at);
             if down { new.y > r.bottom() - 0.5 } else { new.bottom() < r.y + 0.5 }
         })
     }
@@ -521,6 +604,8 @@ impl Page {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pictures::{Found, Roomy};
+    use crate::rich::Difference;
     use dux_scene::{FontMetrics, FontSpec, Path, TextLine};
     use std::any::Any;
     use std::cell::Cell;
@@ -644,7 +729,7 @@ mod tests {
                     .with_text(text.as_str().into())
             };
             // Somebody may hold the one before.
-            let before = if random(2) == 0 { last.for_next() } else { last };
+            let before = if random(2) == 0 { last.clone() } else { last };
             let (next, fresh) = (page(Some(before)), page(None));
             assert_eq!(rows(&next), rows(&fresh), "{text:?} {composed:?}");
             assert_eq!(rest(&next), rest(&fresh), "{text:?}");
@@ -664,10 +749,92 @@ mod tests {
             ("a\nbb\nccc\ndddde", 1),
         ] {
             t.0.set(0);
-            let next = page(text, Some(first.for_next()));
+            let next = page(text, Some(first.clone()));
             assert!(t.0.get() <= max_layouts, "{text:?} took {}", t.0.get());
             let fresh = page(text, None);
             assert_eq!((rows(&next), rest(&next)), (rows(&fresh), rest(&fresh)), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_document_laid_out_again_is_as_a_new_one() {
+        let t = Engine(Cell::default());
+        let base = TextRequest::new("", FontSpec::default());
+        let read = |html: &str| rich::html(html, &FontSpec::default(), dux_scene::Color::BLACK);
+        let of = |doc: &Rc<Document>, room, before: Option<(Page, Roomy)>| {
+            let (page, roomy) = before.unzip();
+            let roomy = Roomy::new(doc.clone(), &t, roomy, |_, source, _| match source {
+                "p" => Found::Failed("".into()),
+                _ => Found::Loading,
+            });
+            (Page::of_document(&roomy.doc, &t, &base, room, page, &roomy.ink), roomy)
+        };
+        let laid = |l: &Rc<dyn TextLayout>| l.as_any().downcast_ref::<Laid>().unwrap().0.clone();
+        let all = |p: &Page| {
+            let rows: Vec<_> = p.rows.iter().map(|r| (r.start, r.len, r.at, r.cell, laid(&r.layout))).collect();
+            let marks: Vec<_> = p.marks.iter().map(|m| (m.at, laid(&m.layout))).collect();
+            let shapes: Vec<_> = p.shapes.iter().map(|s| (s.rect, s.border, s.color)).collect();
+            let pictures: Vec<_> = p.pictures.iter().map(|p| p.rect).collect();
+            let rest = (p.size, p.natural, p.baseline, p.right_to_left, p.lines);
+            (rows, marks, shapes, pictures, p.tables.clone(), rest)
+        };
+        let parts = [
+            "x",
+            "<p>bb</p>",
+            "<p>a</p><p></p>",
+            "<ol><li>one<li>two</ol>",
+            "a<img src=p width=3 height=5>b",
+            "<p align=center>mid</p>",
+            "<hr>",
+            "<table border=1><tr><td>x<td><ol><li>y</ol></table>",
+            "<table><tr><td>a<table><tr><td>in</table><td>b<tr><td><img src=q width=2></table>",
+        ];
+        let mut seed = 3u32;
+        let mut random = |n: usize| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 16) as usize % n
+        };
+        let mut known = vec![Rc::new(read("<p>one</p><p>two</p>"))];
+        let mut last = of(&known[0], 9.0, None);
+        for i in 0..6000 {
+            let mut doc = known[if random(6) == 0 { random(known.len()) } else { known.len() - 1 }].clone();
+            let text = doc.flat();
+            let at = text.floor_char_boundary(random(text.len() + 1));
+            let end = text.floor_char_boundary((at + random(12)).min(text.len()));
+            let old = doc.clone();
+            let now = Rc::make_mut(&mut doc);
+            match random(if text.len() > 400 { 4 } else { 12 }) {
+                0..4 => _ = now.remove(at..end),
+                4 => now.reformat(at..end, |b| b.align = Some(HAlign::Right)),
+                5 => now.restyle(at..end, |l| l.font.weight = 700),
+                6 => now.write(at, "q\nr", &rich::Look::plain(&FontSpec::default())),
+                _ => now.insert(at, read(parts[random(parts.len())])),
+            }
+            let d = Difference::new(&old, &doc);
+            assert_eq!([d.apply(&doc, false), d.apply(&old, true)], [&old, &doc].map(|d| (**d).clone()), "{i}");
+            let text = doc.flat();
+            assert_eq!(doc.len(), text.len(), "{i}");
+            let at = text.floor_char_boundary(random(text.len() + 1));
+            assert_eq!(doc.part(at..text.len()), text[at..], "{i}");
+            let room = [9.0, 9.0, 9.0, 12.0, f64::INFINITY, f64::INFINITY][i / 50 % 6];
+            last = of(&doc, room, Some(last));
+            assert_eq!(all(&last.0), all(&of(&doc, room, None).0), "{i}: {text:?}");
+            known.push(doc);
+        }
+        // The same item with a picture has another number in another list.
+        let [doc, other] = [3, 7]
+            .map(|n| Rc::new(read(&format!("<ol start={n}><li>a<img src=p width=3><li>b<img src=p width=3></ol>"))));
+        let before = of(&doc, 9.0, None);
+        assert_eq!(all(&of(&other, 9.0, Some(before)).0), all(&of(&other, 9.0, None).0));
+        // Only the paragraph typed in is laid out, whether the others have tables among them or not.
+        for part in ["<p>some</p>", "<p>some</p><table><tr><td>x</table>"] {
+            let mut doc = Rc::new(read(&part.repeat(300)));
+            let first = of(&doc, 9.0, None);
+            let at = doc.len() / 2;
+            Rc::make_mut(&mut doc).write(at, "x", &rich::Look::plain(&FontSpec::default()));
+            t.0.set(0);
+            of(&doc, 9.0, Some(first));
+            assert!(t.0.get() < 9, "{part} took {}", t.0.get());
         }
     }
 

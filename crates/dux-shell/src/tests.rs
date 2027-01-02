@@ -53,6 +53,27 @@ fn root() {
     assert_eq!(&*o.get_named("copy").unwrap().text(), "copy");
 }
 #[test]
+fn a_busy_ring_rests_until_its_window_is_opened() {
+    let e = Engine::new(source(
+        "import QtQuick.Controls.Basic
+        FloatingWindow { visible: false; BusyIndicator {} }",
+    ));
+    dux_quick::register(&e);
+    dux_controls::register(&e);
+    register(&e);
+    let o = e.create("file:///tmp/Test.qml").unwrap_or_else(|es| panic!("{es:?}"));
+    reload(&o, None);
+    let moves = || dux_quick::clock::active(&e);
+    assert!(!moves());
+    let visible = o.ty().slot(dux_engine::Atom::new("visible")).unwrap();
+    o.write(visible, true.into()).unwrap();
+    assert!(moves());
+    o.write(visible, false.into()).unwrap();
+    assert!(!moves());
+    o.destroy();
+    e.shut_down();
+}
+#[test]
 fn written_size_is_the_implicit_one() {
     let o = make(
         "FloatingWindow { implicitWidth: 400; property string sizes: [width, height, implicitWidth, implicitHeight].join() }",
@@ -289,7 +310,11 @@ fn until(o: &Obj, condition: impl Fn() -> bool) {
 fn files() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.json");
-    std::fs::write(&path, r#"{"name":"ok","nested":{"count":5},"items":["x","y"],"other":{"a":4}}"#).unwrap();
+    std::fs::write(
+        &path,
+        r#"{"name":"ok","nested":{"count":5},"items":["x","y"],"other":{"a":4},"fixed":9,"rows":[{}]}"#,
+    )
+    .unwrap();
     let o=qml(&r#"import Quickshell.Io
  FileView {
  path: "PATH"; blockLoading: true; blockWrites: true; watchChanges: true
@@ -304,8 +329,10 @@ fn files() {
  property JsonObject nested: JsonObject { property int count }
  property list<string> items
  property var other
+ readonly property int fixed: 2
+ readonly property list<JsonObject> rows: []
  }
- property bool ok: loaded && adapter.name === "ok" && adapter.items.length === 2 && adapter.nested.count === 5 && adapter.other.a === 4
+ property bool ok: loaded && adapter.fixed === 2 && adapter.rows.length === 1 && adapter.name === "ok" && adapter.items.length === 2 && adapter.nested.count === 5 && adapter.other.a === 4
  function save() { adapter.nested.count = 7; return writeAdapter() }
  }"#.replace("PATH", &in_qml(&path)));
     until(&o, || o.get_named("runs").unwrap().number() > 0.);
@@ -316,6 +343,140 @@ fn files() {
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(v["nested"]["count"], 7);
     until(&o, || o.get_named("changes").unwrap().number() > 0.);
+
+    // What is written reaches the adapter too, in the order that Quickshell has on Qt 6.12. There `waiting` ends with 7.
+    let o = qml(&r#"import QtQuick
+import Quickshell.Io
+FileView {
+    path: "DIR/new"; blockWrites: true; printErrors: false
+    property string log
+    function say(what) { log += what + a.n + " " }
+    onDataChanged: say("data")
+    onTextChanged: say("text")
+    onSaved: say("saved")
+    onSaveFailed: code => say("failed" + code + ":")
+    onLoaded: say("loaded")
+    JsonAdapter { id: a; property int n: 1 }
+    property JsonAdapter shapes: JsonAdapter {
+        property var none: []; property var nothing: ({}); property var list: [1, [2.5], { k: "a\"/\u00e9" }]
+        property real small: 1e-7; property date day: new Date(2001, 1, 3, 4, 5, 6, 7); property var days: [day]
+    }
+    function shaped() { adapter = shapes; writeAdapter(); return text() }
+    function took() { const all = log; log = ""; return all }
+    function digit() { return text().match(/\d/)[0] }
+    function run() {
+        waitForJob()
+        const all = [(took(), setText('{"n": 5}'), took())]
+        a.n = 6; reload(); waitForJob(); all.push("again", took())
+        blockWrites = false
+        setText('{"n": 7}'); all.push("later", took()); waitForJob(); all.push(took())
+        writeAdapter(); a.n = 8; waitForJob(); all.push("waiting", took())
+        blockWrites = true
+        path = "DIR/settings.json/none"; waitForJob(); took()
+        setText('{"n": 9}'); all.push("failing", took())
+        blockWrites = false
+        path = "DIR/first"
+        all.push("two", setText('{"n": 1}'), setText('{"n": 2}'), setText('{"n": 2}'), took())
+        path = "DIR/new"; all.push(took(), "old", loaded, digit()); waitForJob(); all.push("new", digit(), took())
+        blockWrites = true
+        return all.join(" ").replace(/ +/g, " ")
+    }
+}"#
+    .replace("DIR", &in_qml(dir.path())));
+    assert_eq!(
+        &*o.engine().invoke(&o, "run", &[]).unwrap().unwrap().text(),
+        "data1 text5 saved5 again loaded6 later data6 text7 saved7 waiting data8 text8 saved8 failing data8 text9 \
+         failed3:9 two true true false data9 text1 saved1 data1 text2 saved2 old true 2 new 7 data2 text7 loaded7 "
+    );
+    o.set(o.ty().slot(dux_engine::Atom::new("path")).unwrap(), Value::str(in_qml(&dir.path().join("shapes"))));
+    assert_eq!(
+        &*o.engine().invoke(&o, "shaped", &[]).unwrap().unwrap().text(),
+        r#"{
+    "day": "2001-02-03T04:05:06.007",
+    "days": [
+        "2001-02-03T04:05:06.007"
+    ],
+    "list": [
+        1,
+        [
+            2.5
+        ],
+        {
+            "k": "a\"/é"
+        }
+    ],
+    "none": [
+    ],
+    "nothing": {
+    },
+    "small": 1e-07
+}
+"#
+    );
+}
+/// None of these may leave an old value, which the next save would write.
+#[test]
+fn an_adapter_keeps_up_with_what_is_written_and_read() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, text) in [
+        ("both", "{}"),
+        ("again", r#"{"n": 7}"#),
+        ("nested", "{}"),
+        ("same", "{}"),
+        ("early", r#"{"n": 7}"#),
+        ("other", "old"),
+        ("b", r#"{"m": 2}"#),
+    ] {
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
+    std::fs::write(dir.path().join("a"), "\u{feff}{\"n\": 1, \"m\": 1}").unwrap();
+    let o = qml(&r#"import QtQuick
+import Quickshell.Io
+Item {
+    component Two: JsonAdapter { property int n; property int m }
+    // An adapter that is written after a text was.
+    FileView { id: both; path: "DIR/both"; Two { id: first } }
+    // The same text is read again before the adapter has it.
+    FileView {
+        id: again
+        property bool once: true
+        property int told
+        onDataChanged: if (once) { once = false; reload(); waitForJob() }
+        onTextChanged: told++
+        Two { id: second }
+    }
+    // Another text is written while the adapter takes one over.
+    FileView {
+        id: nested; path: "DIR/nested"; blockWrites: true
+        Two { id: third; onMChanged: if (m === 1) nested.setText('{"n": 2, "m": 2}') }
+    }
+    // The adapter writes what a text has.
+    FileView { id: same; path: "DIR/same"; Two { id: sixth } }
+    // The adapter is written before it has what was read.
+    FileView { id: early; path: "DIR/early"; onDataChanged: writeAdapter(); Two { id: seventh } }
+    // The same text is written to another file.
+    FileView {
+        id: copied; path: "DIR/first"; preload: false
+        onSaved: if (path === "DIR/other") setText("copy")
+    }
+    FileView { id: swapped; path: "DIR/a"; Two { id: fourth } }
+    Two { id: fifth }
+    function run() {
+        both.waitForJob()
+        both.setText('{"n": 1}'); first.n = 2; both.writeAdapter(); both.waitForJob()
+        again.path = "DIR/again"; again.waitForJob()
+        same.waitForJob(); same.setText('{\n    "m": 0,\n    "n": 2\n}\n'); sixth.n = 2; same.writeAdapter(); sixth.n = 3; same.waitForJob()
+        nested.waitForJob(); nested.setText('{"n": 1, "m": 1}')
+        early.waitForJob(); early.waitForJob()
+        copied.setText("copy"); copied.path = "DIR/other"; copied.waitForJob()
+        swapped.waitForJob(); const old = fourth.n
+        swapped.path = "DIR/b"; swapped.adapter = fifth; swapped.waitForJob()
+        return [first.n, second.n, again.told, third.n, third.m, old, fifth.n, fifth.m, sixth.n, seventh.n].join()
+    }
+}"#
+    .replace("DIR", &in_qml(dir.path())));
+    assert_eq!(&*o.engine().invoke(&o, "run", &[]).unwrap().unwrap().text(), "2,7,1,2,2,1,0,2,3,7");
+    assert_eq!(std::fs::read(dir.path().join("other")).unwrap(), b"copy");
 }
 /// The counts are those of Quickshell on Qt 6.12.
 #[test]
@@ -497,7 +658,8 @@ FileView {
     // An update for each that ended, whose handler changed something and loaded the same again.
     let loaded = o.engine().invoke(&o, "load", &[]).unwrap().unwrap();
     assert_eq!(loaded.text().as_ref(), ",7,1,3,4,52,2");
-    // One that a script took out ends with the next load.
+    // One that a script took out ends with the next load, which is one of another file.
+    std::fs::write(&path, r#"{"l":[{"x":1}],"kept":43}"#).unwrap();
     o.engine().invoke(&o, "drop", &[]).unwrap().unwrap();
     let loaded = o.engine().invoke(&o, "load", &[]).unwrap().unwrap();
     assert_eq!(loaded.text().as_ref(), ",7,1,3,,524,1");
@@ -1015,14 +1177,21 @@ fn generations() {
  LazyLoader { active: true; Scope {
  PersistentProperties { id: pp; property int value: 3 }
  } }
- PersistentProperties { id: p; property int count: 2; onLoaded: log += "l"; onReloaded: log += "r" }
- function change() { p.count = 17 }
+ property int fixed: p.fixed
+ property var when: p.day?.getTime()
+ PersistentProperties { id: p; property int count: 2; property var day; readonly property int fixed: 1; onLoaded: log += "l"; onReloaded: log += "r" }
+ function change() { p.count = 17; p.day = new Date(5) }
+ function later() { const day = p.day; day.setTime(10); p.count = p.day.getTime() }
  }"#;
     let old = qml(doc);
     old.engine().invoke(&old, "change", &[]).unwrap().unwrap();
-    let new = make(doc);
+    let new = make(doc.replace("int fixed: 1", "int fixed: 5").leak());
     reload(&new, Some(&old));
     assert_eq!(new.get_named("answer").unwrap().number(), 17.);
+    assert_eq!(new.get_named("when").unwrap().number(), 5.);
+    new.engine().invoke(&new, "later", &[]).unwrap().unwrap();
+    assert_eq!(new.get_named("answer").unwrap().number(), 10.);
+    assert_eq!(new.get_named("fixed").unwrap().number(), 5.);
     assert_eq!(&*new.get_named("log").unwrap().text(), "lr");
     old.destroy();
     post_reload(new.engine());

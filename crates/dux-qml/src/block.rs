@@ -433,6 +433,7 @@ impl Unit {
                 is_generator: o.is_generator,
                 uses_arguments: o.uses_arguments,
                 gives_function: o.gives_function,
+                gives_nothing: o.gives_nothing,
             })
         });
         Some(Tree {
@@ -502,6 +503,7 @@ impl From<&Tree> for Unit {
                 is_generator: f.is_generator,
                 uses_arguments: f.uses_arguments,
                 gives_function: f.gives_function,
+                gives_nothing: f.gives_nothing,
             };
             outline.write(&mut w);
             f.shown.write(&mut w);

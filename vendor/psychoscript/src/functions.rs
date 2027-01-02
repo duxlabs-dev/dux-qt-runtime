@@ -4,7 +4,7 @@
 use crate::{
     DecodeError, HostCtx, SharedBytes, Val,
     bytecode::{ModuleSource, Program, SourceCode, SourceText},
-    host_object::HostObject,
+    host_object::{HostObject, Target},
     module_bytes,
     strings::{Atom, ModuleStrings},
     value::{Id, Slot, Value},
@@ -61,14 +61,23 @@ pub trait ScopeHost: 'static {
     }
 }
 
+/// The scope, unit and slot of a name.
+type Name = (u64, u32, u32);
+
 /// The last names read from the host that it let the VM keep, until host code runs again.
 pub(crate) struct ScopeValues {
     /// The reads kept, each where its name's hash puts it, and the round it was made in.
-    kept: [(u64, (u64, u32, u32), Slot); Self::ROOM],
-    calls: [Target; 16],
+    kept: [(u64, Name, Slot, u64); Self::ROOM],
+    calls: [Called; 16],
     /// The same for what was read of the host's objects.
     members: [Known; Self::ROOM],
+    /// Counts the writes after which only the objects among them count.
+    writes: u64,
+    /// What lasts beyond a round was read while this was the same.
+    lasting: Lasting,
     round: u64,
+    /// The same for `members`, which the host can end alone.
+    members_round: u64,
     last: u64,
     keep: Keep,
 }
@@ -76,22 +85,46 @@ pub(crate) struct ScopeValues {
 // Like a scope read, a target lasts at most until the next host change,
 // reentry or GC. These are heap indices, never roots of their own.
 #[derive(Clone, Copy, Default)]
-struct Target {
+struct Called {
     round: u64,
+    /// As in `Known`, of an object that has none: `target` counts only in the round.
+    lasting: u64,
     object: Id,
-    callee: Id,
     receiver: Slot,
-    this: Slot,
+    target: Target,
+}
+
+/// Ends what the host said would last ([`HostCtx::keep_always`]), from wherever it is.
+#[derive(Clone, Debug)]
+pub struct Lasting(Arc<std::sync::atomic::AtomicU64>);
+impl Lasting {
+    pub fn end(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    #[inline(always)]
+    fn now(&self) -> u64 {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// Where the rounds were before host code ran.
+#[derive(Clone, Copy)]
+pub(crate) struct Round {
+    names: u64,
+    members: u64,
 }
 
 /// A property of a host object, in the round it was read in.
 #[derive(Clone, Copy)]
 struct Known {
     round: u64,
+    /// What `Lasting` was if it stays beyond the round, or else 0.
+    lasting: u64,
     class: usize,
     handle: u64,
     key: Atom,
     value: Slot,
+    writes: u64,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -101,21 +134,30 @@ pub(crate) enum Keep {
     Earlier,
     All,
     Target,
+    Objects,
+    Always,
+    /// Of what was read before, all but properties of objects.
+    Names,
 }
 
 impl Default for ScopeValues {
     fn default() -> Self {
         Self {
-            kept: [(0, (0, 0, 0), Slot::UNDEF); Self::ROOM],
-            calls: [Target::default(); 16],
+            kept: [(0, (0, 0, 0), Slot::UNDEF, 0); Self::ROOM],
+            calls: [Called::default(); 16],
             members: [Known {
                 round: 0,
+                lasting: 0,
                 class: 0,
                 handle: 0,
                 key: 0,
                 value: Slot::UNDEF,
+                writes: 0,
             }; Self::ROOM],
+            writes: 0,
+            lasting: Lasting(Arc::new(1.into())),
             round: 1,
+            members_round: 1,
             last: 1,
             keep: Keep::Nothing,
         }
@@ -130,32 +172,48 @@ impl ScopeValues {
     pub fn clear(&mut self) {
         self.last += 1;
         self.round = self.last;
+        self.members_round = self.last;
         self.keep = Keep::Nothing;
     }
 
+    /// Nothing counts any more, whatever the host said: a collection begins.
+    pub fn forget(&mut self) {
+        self.lasting.end();
+        self.clear();
+    }
+
     #[inline(always)]
-    fn place((scope, unit, slot): (u64, u32, u32)) -> usize {
+    fn place((scope, unit, slot): Name) -> usize {
         (scope as usize ^ (unit as usize).wrapping_mul(7) ^ slot as usize) % Self::ROOM
     }
 
     #[inline(always)]
     pub fn get(&self, unit: u32, scope: u64, slot: u32) -> Option<Slot> {
         let name = (scope, unit, slot);
-        let (round, kept, v) = self.kept[Self::place(name)];
-        (round == self.round && kept == name).then_some(v)
+        let (round, kept, v, writes) = self.kept[Self::place(name)];
+        (round == self.round && kept == name && self.holds(v, writes)).then_some(v)
     }
 
     #[inline(always)]
-    pub fn round(&self) -> u64 {
-        self.round
+    fn holds(&self, v: Slot, writes: u64) -> bool {
+        writes == self.writes || v.obj().is_some()
+    }
+
+    #[inline(always)]
+    pub fn round(&self) -> Round {
+        Round { names: self.round, members: self.members_round }
     }
 
     /// After host code that began in `round`: what was read before it counts again if it said so.
     #[inline(always)]
-    pub fn resume(&mut self, round: u64) -> Keep {
+    pub fn resume(&mut self, round: Round) -> Keep {
         let keep = std::mem::take(&mut self.keep);
         if keep != Keep::Nothing {
-            self.round = round;
+            self.round = round.names;
+        }
+        if !matches!(keep, Keep::Nothing | Keep::Names) {
+            self.members_round = round.members;
+            self.writes += u64::from(keep == Keep::Objects);
         }
         keep
     }
@@ -168,49 +226,64 @@ impl ScopeValues {
     #[inline(always)]
     pub fn member(&self, object: HostObject, key: Atom) -> Option<Slot> {
         let known = &self.members[Self::member_place(object, key)];
-        (known.round == self.round
+        ((known.round == self.members_round || known.lasting == self.lasting.now())
             && known.key == key
-            && (known.class, known.handle) == (object.class, object.handle))
+            && (known.class, known.handle) == (object.class, object.handle)
+            && self.holds(known.value, known.writes))
             .then_some(known.value)
     }
 
     /// After a read of `object` that began in `round`.
-    pub fn read_member(&mut self, round: u64, object: HostObject, key: Atom, v: Option<Slot>) {
-        if self.resume(round) == Keep::All
+    pub fn read_member(&mut self, round: Round, object: HostObject, key: Atom, v: Option<Slot>) {
+        let keep = self.resume(round);
+        if matches!(keep, Keep::All | Keep::Always)
             && let Some(value) = v
         {
             self.members[Self::member_place(object, key)] = Known {
-                round,
+                round: round.members,
+                lasting: if keep == Keep::Always { self.lasting.now() } else { 0 },
                 class: object.class,
                 handle: object.handle,
                 key,
                 value,
+                writes: self.writes,
             };
         }
     }
 
     #[inline]
-    pub fn target(&self, object: Id, receiver: Slot) -> Option<(Id, Slot)> {
+    pub fn target(&self, object: Id, receiver: Slot) -> Option<Option<Target>> {
         let t = &self.calls[object as usize % self.calls.len()];
-        (t.round == self.round && t.object == object && t.receiver == receiver)
-            .then_some((t.callee, t.this))
+        if t.object != object {
+            return None;
+        }
+        if t.lasting == self.lasting.now() {
+            return Some(None);
+        }
+        (t.round == self.round && t.receiver == receiver).then_some(Some(t.target))
     }
 
-    pub fn remember_target(&mut self, object: Id, receiver: Slot, callee: Id, this: Slot) {
-        self.calls[object as usize % self.calls.len()] = Target {
+    /// The host said that `object` never has one.
+    pub fn remember_no_target(&mut self, object: Id) {
+        let lasting = self.lasting.now();
+        self.calls[object as usize % self.calls.len()] = Called { lasting, object, ..Default::default() };
+    }
+
+    pub fn remember_target(&mut self, object: Id, receiver: Slot, target: Target) {
+        self.calls[object as usize % self.calls.len()] = Called {
             round: self.round,
+            lasting: 0,
             object,
-            callee,
             receiver,
-            this,
+            target,
         };
     }
 
     /// After a read that began in `round`.
-    fn read(&mut self, round: u64, name: (u64, u32, u32), v: &Value) {
+    fn read(&mut self, round: Round, name: Name, v: &Value) {
         let keep = self.resume(round);
         if keep == Keep::All {
-            self.kept[Self::place(name)] = (round, name, Slot::pack(*v));
+            self.kept[Self::place(name)] = (round.names, name, Slot::pack(*v), self.writes);
         }
     }
 }
@@ -380,7 +453,7 @@ impl Vm {
             };
         };
         let span = self.host_span();
-        let round = self.scope_values.round;
+        let round = self.scope_values.round();
         let mut ctx = HostCtx::new(self, span);
         let r = if ty {
             Ok(host.scope_type_of(&mut ctx, unit, scope, slot).v)
@@ -458,6 +531,29 @@ impl<'a> HostCtx<'a> {
     /// change it. As for `keep_scope_values`, reentry takes this back.
     pub fn keep_call_target(&mut self) {
         self.vm_mut().scope_values.keep = Keep::Target;
+    }
+
+    /// Tells from inside of [`HostClass::set`](crate::HostClass::set) that it did no more than store a value that is no
+    /// object: the objects the VM read before are still the same.
+    pub fn keep_scope_objects(&mut self) {
+        self.vm_mut().scope_values.keep = Keep::Objects;
+    }
+
+    /// Tells from inside of [`HostClass::get`](crate::HostClass::get) that the object gives the same value for the name
+    /// until the host calls [`Lasting::end`], and from inside of [`HostClass::call_target`](crate::HostClass::call_target)
+    /// that there is none until then. Else as `keep_scope_values`.
+    pub fn keep_always(&mut self) {
+        self.vm_mut().scope_values.keep = Keep::Always;
+    }
+
+    /// Tells from inside of any method of [`HostClass`](crate::HostClass) that of all the VM read before only properties of
+    /// the host's objects can have changed, and none of those that a scope has names for. Else as `keep_scope_values`.
+    pub fn keep_names(&mut self) {
+        self.vm_mut().scope_values.keep = Keep::Names;
+    }
+
+    pub fn lasting(&self) -> Lasting {
+        self.vm().scope_values.lasting.clone()
     }
 
     pub fn set_scope_host(&mut self, host: impl ScopeHost) -> Result<(), Val<'a>> {

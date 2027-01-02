@@ -1,5 +1,5 @@
 #![cfg(feature = "compiler")]
-use psychoscript::{Args, HostClass, HostCtx, ProgramOptions, PropKey, Runtime, Val};
+use psychoscript::{Args, CallTarget, Fit, HostClass, HostCtx, ProgramOptions, PropKey, Runtime, Types, Val};
 use std::{cell::Cell, rc::Rc};
 
 struct Item {
@@ -212,13 +212,46 @@ fn weak_identity_and_stable_atoms() {
         .unwrap();
     session.collect_garbage();
     assert_eq!(count.get(), 2);
+
+    // One that keeps the next, which keeps a third that leads back to the first.
+    let (first, mut kept) = session
+        .enter(|ctx| {
+            let [a, b, c] = [1, 2, 3].map(|h| ctx.host_object(class, h).unwrap());
+            let kept = [(b, c), (c, a), (a, b)].map(|(by, o)| ctx.keep_while(Some(by), o).unwrap());
+            assert!(ctx.keep_while(Some(a), Val::num(1.)).is_none());
+            (ctx.keep_while(None, a).unwrap(), Vec::from(kept))
+        })
+        .unwrap();
+    session.collect_garbage();
+    session.collect_garbage();
+    assert_eq!(count.get(), 2);
+    kept.remove(0);
+    session.collect_garbage();
+    assert_eq!(count.get(), 3);
+    drop(first);
+    session.collect_garbage();
+    assert_eq!(count.get(), 5);
+    // Those before it let go of nothing now: their places are taken.
+    let (last, _new) = session
+        .enter(|ctx| {
+            let [a, b] = [1, 2].map(|h| ctx.host_object(class, h).unwrap());
+            (ctx.root(a).unwrap(), ctx.keep_while(Some(a), b).unwrap())
+        })
+        .unwrap();
+    drop(kept);
+    session.collect_garbage();
+    assert_eq!(count.get(), 5);
+    session.enter(|ctx| ctx.unroot(last)).unwrap();
+    session.collect_garbage();
+    assert_eq!(count.get(), 7);
+
     session
         .enter(|ctx| {
             ctx.host_object(class, 1).unwrap();
         })
         .unwrap();
     drop(session);
-    assert_eq!(count.get(), 3);
+    assert_eq!(count.get(), 8);
     let mut second = rt
         .live_session("undefined;", &ProgramOptions::new())
         .unwrap();
@@ -300,13 +333,13 @@ fn call_targets_follow_the_receiver_and_expire_on_host_access() {
             ctx: &mut HostCtx<'a>,
             handle: u64,
             this: Val<'a>,
-        ) -> Result<Option<(Val<'a>, Val<'a>)>, Val<'a>> {
+        ) -> Result<Option<CallTarget<'a>>, Val<'a>> {
             self.lookups.set(self.lookups.get() + 1);
             if handle == 1 {
                 ctx.keep_call_target();
             }
             let code = self.code[usize::from(self.changed.get())];
-            Ok(Some((ctx.get_root(code).unwrap(), this)))
+            Ok(Some(CallTarget { function: ctx.get_root(code).unwrap(), this, types: Types::default() }))
         }
     }
 
@@ -343,6 +376,154 @@ fn call_targets_follow_the_receiver_and_expire_on_host_access() {
             for root in code {
                 ctx.unroot(root);
             }
+        })
+        .unwrap();
+}
+
+#[test]
+fn typed_call_targets_convert_what_does_not_fit() {
+    struct Typed {
+        asked: Rc<Cell<u32>>,
+        code: psychoscript::Root,
+    }
+
+    impl HostClass for Typed {
+        fn callable(&self) -> bool {
+            true
+        }
+
+        fn call_target<'a>(
+            &self,
+            ctx: &mut HostCtx<'a>,
+            _: u64,
+            this: Val<'a>,
+        ) -> Result<Option<CallTarget<'a>>, Val<'a>> {
+            ctx.keep_call_target();
+            let types = Types::new(Fit::String, [Fit::Int, Fit::Any]).unwrap();
+            Ok(Some(CallTarget { function: ctx.get_root(self.code).unwrap(), this, types }))
+        }
+
+        fn convert<'a>(
+            &self,
+            ctx: &mut HostCtx<'a>,
+            _: u64,
+            param: Option<usize>,
+            v: Val<'a>,
+        ) -> Result<Val<'a>, Val<'a>> {
+            self.asked.set(self.asked.get() + 1);
+            match param {
+                Some(_) => Ok(Val::num(v.as_f64().unwrap_or(0.).trunc())),
+                None if v.is_null() => Err(ctx.type_error("no text")),
+                None => Ok(ctx.string("given")),
+            }
+        }
+
+        fn call<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, args: Args<'a>) -> Result<Val<'a>, Val<'a>> {
+            Ok(ctx.string(&format!("{} arguments", args.len())))
+        }
+    }
+
+    let mut session = Runtime::make().live_session("undefined;", &ProgramOptions::new()).unwrap();
+    session
+        .enter(|ctx| {
+            let f = ctx.eval_module("return (n, v) => v === undefined ? n + 'x' : v", "typed.js").unwrap();
+            let asked = Rc::new(Cell::new(0));
+            let code = ctx.root(f).unwrap();
+            let class = ctx.register_host_class(Typed { asked: asked.clone(), code }).unwrap();
+            let f = ctx.host_object(class, 1).unwrap();
+            let run = ctx.eval_module(
+                "return f => {
+                    const all = [f(1, undefined), f(2.5, undefined), f(1, 'text'), f(1, 7), f(1), f(1, 2, 3)];
+                    for (let i = 0; i < 100000; i++) if (f(i, 'a') !== 'a') throw i;
+                    try {
+                        f(1, null)
+                    } catch (e) {
+                        all.push(e.message, e.stack.includes('typed.js'), e.stack.includes('calls.js:5'))
+                    }
+                    return all.join();
+                }",
+                "calls.js",
+            );
+            let out = ctx.call(run.unwrap(), Val::undefined(), &[f]).unwrap();
+            assert_eq!(
+                ctx.text(out).unwrap(),
+                "1x,2x,text,given,1 arguments,3 arguments,no text,false,true"
+            );
+            assert_eq!(asked.get(), 3);
+            ctx.unroot(code);
+        })
+        .unwrap();
+}
+
+#[test]
+fn what_the_host_says_lasts_is_asked_for_once_until_it_ends() {
+    struct Kept(Rc<Cell<u32>>);
+
+    impl HostClass for Kept {
+        fn get<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, key: PropKey) -> Result<Option<Val<'a>>, Val<'a>> {
+            let name = ctx.prop_name(key);
+            if name.as_deref() == Some("fails") {
+                return Err(ctx.type_error("no read"));
+            }
+            self.0.set(self.0.get() + 1);
+            if name.as_deref() == Some("always") {
+                ctx.keep_always();
+            } else {
+                ctx.keep_scope_values(true);
+            }
+            Ok(Some(Val::num(f64::from(self.0.get()))))
+        }
+
+        fn set<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, key: PropKey, v: Val<'a>) -> Result<bool, Val<'a>> {
+            match ctx.prop_name(key).as_deref() {
+                Some("fails") => Err(ctx.type_error("no write")),
+                Some("fixed") => Ok(false),
+                _ => {
+                    // The names stay, what was read of objects doesn't.
+                    ctx.keep_names();
+                    self.0.set(v.as_f64().unwrap() as u32);
+                    Ok(true)
+                }
+            }
+        }
+    }
+
+    let mut session = Runtime::make().live_session("undefined;", &ProgramOptions::new()).unwrap();
+    session
+        .enter(|ctx| {
+            let count = Rc::new(Cell::new(0));
+            let class = ctx.register_host_class(Kept(count.clone())).unwrap();
+            let o = ctx.host_object(class, 1).unwrap();
+            let run = ctx
+                .eval_module(
+                    "return function(o) {
+                        const r = [];
+                        for (let i = 0; i < 2; i++) {
+                            r.push(o.always, o.n, o.n, o.always);
+                            o.n = 10 * (i + 1);
+                            r.push(o.always, o.n);
+                            for (const f of [() => o.fails, () => { o.fails = 1 }, () => { o.fixed = 1 }])
+                                r.push(1 + (() => { try { return f() } catch (e) { return e.message } })());
+                        }
+                        return r.join();
+                    }",
+                    "kept.js",
+                )
+                .unwrap();
+            let mut results = Vec::new();
+            for end in [false, false, true] {
+                if end {
+                    ctx.lasting().end();
+                }
+                count.set(0);
+                let out = ctx.call(run, Val::undefined(), &[o]).unwrap();
+                results.push(ctx.text(out).unwrap().to_string());
+            }
+            let errors = "1no read,1no write,1Host property is not writable";
+            let once = |always: u32, first: u32| {
+                format!("{always},{first},{first},{always},{always},11,{errors},{always},12,12,{always},{always},21,{errors}")
+            };
+            assert_eq!(results, [once(1, 2), once(1, 1), once(1, 2)]);
         })
         .unwrap();
 }

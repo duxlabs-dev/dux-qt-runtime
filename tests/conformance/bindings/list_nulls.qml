@@ -12,11 +12,45 @@ Item {
     readonly property var ways: [l => l.shift(), l => l.pop(), l => l.splice(0, 1), l => l.splice(1, 2, null), l => l.unshift(root),
         l => l.reverse(), l => l[0] = null, l => l[0] = l[1], l => l.push(null), l => l.fill(null, 1, 3)]
 
+    property Item none: null
+    property list<Item> given: [null]
+    property list<Item> bound: [none, root]
+    property list<Item> written
+    property int told
+    readonly property int count: written.length
+    readonly property var values: [[null, root], [null, root], [null], [undefined, root], [1, root, "x", {}], [timer, root],
+        null, root, 5, root, "x", root, {}, [], [, root]]
+    onWrittenChanged: told++
+
     Component { id: kid; Item { } }
+    function show(list) {
+        const all = []
+        for (const o of list)
+            all.push(o === null ? "null" : o.objectName)
+        return list.length + " " + [...list].length + " " + all + " " + list.includes(null) + " " + list.map(o => o === list[0])
+    }
+    Component.onCompleted: {
+        console.log(show(given), "|", show(bound))
+        none = root
+        console.log(show(bound))
+        none = null
+        console.log(show(bound))
+        for (const value of values) {
+            written = value
+            console.log(show(written), told, count)
+        }
+        try { written = undefined } catch (e) { console.log(e) }
+        children = [null, kid.createObject(root, { objectName: "child" })]
+        console.log(show(children))
+        written = [null, kid.createObject(null, { objectName: "other" })]
+        children = written
+        console.log(written.length, show(children))
+    }
     function names() { return Array.from(all, o => o === null ? "null" : o.objectName).join() }
     objectName: "root"
 
     Timer {
+        id: timer
         interval: 1; repeat: true; running: true
         onTriggered: {
             if (root.filled) {

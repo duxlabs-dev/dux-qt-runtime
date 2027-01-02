@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use crate::{
     anchor_lines,
-    animation::{Change, SCRIPT_STRING, Script, reparent, resolve},
+    animation::{Change, SCRIPT_STRING, Script, is_readonly, reparent, resolve},
     item::{self, item as i},
     view_transition::{self, Runner, transition as t},
 };
@@ -472,6 +472,10 @@ impl Plan {
                 operation.warn(&format!("Cannot assign to non-existent property \"{path}\""));
                 continue;
             };
+            if property && is_readonly(&obj, path, &o, slot) {
+                operation.warn(&format!("Cannot assign to read-only property \"{path}\""));
+                continue;
+            }
             let mut a = Assignment::literal(&o, slot, Value::Undefined);
             a.field = field;
             a.restore = restore;

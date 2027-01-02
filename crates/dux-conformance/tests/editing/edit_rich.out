@@ -148,6 +148,21 @@ k Delete
     <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">a</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">z</p> 3 u | cursorPosition selectedText selectionEnd text textEdited
 k Z ctrl
     <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p><p style="~">n</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">z</p> 6 u r | canRedo cursorPosition selectionEnd selectionStart text textEdited
+= a table at the end
+e t.cursorPosition = 4
+    <p style="~">x</p><table border="0" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">a</p></td></tr><tr><td><p style="~">b</p></td></tr></table> 4 | cursorPosition selectionEnd selectionStart
+k Down
+    <p style="~">x</p><table border="0" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">a</p></td></tr><tr><td><p style="~">b</p></td></tr></table> 6 | cursorPosition selectionEnd selectionStart
+k Down
+    <p style="~">x</p><table border="0" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">a</p></td></tr><tr><td><p style="~">b</p></td></tr></table> 6 |  ignored
+k Up
+    <p style="~">x</p><table border="0" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">a</p></td></tr><tr><td><p style="~">b</p></td></tr></table> 4 | cursorPosition selectionEnd selectionStart
+k Up
+    <p style="~">x</p><table border="0" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">a</p></td></tr><tr><td><p style="~">b</p></td></tr></table> 2 | cursorPosition selectionEnd selectionStart
+k Down
+    <p style="~">x</p><table border="0" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">a</p></td></tr><tr><td><p style="~">b</p></td></tr></table> 4 | cursorPosition selectionEnd selectionStart
+k Down shift
+    <p style="~">x</p><table border="0" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">a</p></td></tr><tr><td><p style="~">b</p></td></tr></table> 6 [1 6 "﷐a﷐b﷑"] | cursorPosition selectedText selectionEnd selectionStart
 = words and lines
 w Right
     <p style="~">x</p><table border="1" style="~ margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0"><tr><td><p style="~">ab</p></td><td><p style="~">cd</p></td></tr><tr><td><p style="~">ef</p></td><td><p style="~">gh</p></td></tr></table><p style="~">yz</p> 16 | cursorPosition selectionEnd selectionStart by 1 2 4 5 7 8 10 11 13 14 16

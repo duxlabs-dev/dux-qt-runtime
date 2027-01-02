@@ -270,19 +270,26 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
 - Scripts can add to the end of `children`, `data` and `resources` and cut them there
   ([children_written](quick/children_written.qml)). Outside of strict code Qt loses `children[i] = item` without a
   word, and here with a warning. The index after the last one adds the item.
-- A `data` or `visibleChildren` that a script holds on to stays as it was when it was read, until the script changes it.
-  In Qt it always has what is there now.
 - The `data` of `Window.window` in a shell window can only be read here. In Qt scripts can add to it and cut it, and with it
   the window's own content.
 - `Array.prototype.push.call(item.children, other)` adds the item here. Qt throws a `TypeError`.
 - `pop()` on the `children` of a `Flickable` or the `data` of an `ApplicationWindow` takes out its content item, as in Qt.
-- What a script puts into the `contentData` of a finished `ScrollView` or `Container` (`SwipeView`, `TabBar`) is counted
-  but not shown, and what it takes out stays visible. `addItem` and `removeItem` of a `Container` work.
+- `pop()` and `length` on the `contentData` of a finished `Container` (`SwipeView`, `TabBar`) take its items out, and it
+  lists them. In Qt the items stay, and it lists only what is no item, like a `Timer`. Those of a `ScrollView` stay
+  visible in both, but its `contentData` lists what was put in, where Qt's is always empty.
+- `insertItem` at or before the current item of a `Container` keeps that one current, as rows of a `Repeater` do. In Qt
+  `currentIndex` stays and is another item's, without a signal. Qt's `currentIndex` is that of the last item, not 0, at
+  the start of a `TabBar` with a `Repeater` and an item after it.
+- Rows of a `Repeater` that are added or moved after `moveItem` keep to their own rows. In Qt all items go back to the
+  order that they were declared in.
+- A `Repeater` that a script puts into a finished `Container` makes nothing that counts, and a `SwipeView` keeps a
+  `contentWidth` of its own. In Qt it does and it doesn't.
+- A `Container` doesn't count what a `Repeater` inside its own `contentItem` makes, and a `ListView` as its `contentItem`
+  doesn't show the `contentModel`. In Qt it does both.
 - A script-made item that only its parent shows ends with a script-made parent once no script has that. A JavaScript value
   of the item that leads back to the parent (`property var info: ({ owner: panel })`) keeps both for good. Qt ends them.
   An item that leads back to the script-made window it is in keeps both as well, as in Qt.
-- An array loses its `null`s when it is assigned to a `list<Item>`, and only there. In Qt the list has them. Lists of
-  Qt's own types take no `null` here.
+- Lists of Qt's own types take no `null` here. In Qt some do, such as `states`.
 - [children_rect](quick/children_rect.qml) includes an invisible child's
   geometry and removes it when the child is reparented.
 - [child_at_opacity](quick/child_at_opacity.qml) still hits the front item
@@ -522,10 +529,10 @@ Not seen, only in the order of signals or in numbers:
   values are there, each once a step. On the way back what lies behind the new place keeps its value, where Qt puts it to
   its `from`. Back from the end Qt begins anew and runs the scripts before `progress`, and here those behind it run. With
   an endless animation inside a group Qt's controller does nothing, and here that one counts as one loop.
-- Busy bars and BusyIndicators rest while they, an item they are in or their window is hidden. A bar that is only clipped
-  or scrolled away goes on. Differs: the bar of Fusion goes on in a hidden Window in Qt. Here those of Fusion and Material
-  and all BusyIndicators go on in a PanelWindow, PopupWindow or FloatingWindow that was never shown, as long as another
-  window is. In Qt only the bar of Fusion does.
+- Busy bars and BusyIndicators rest while they, an item they are in or their window is hidden, also in a window that was
+  never shown. A bar that is only clipped or scrolled away goes on. Differs: the bar of Fusion goes on in a hidden or
+  never shown window in Qt. A ShaderEffectSource here also shows an item of another window, where Qt refuses, and
+  one that rests stands still in it.
 - Another state that is asked for while one is being applied is refused with a warning
   ([state_write_refused](animation/state_write_refused.qml)). For an item's own `state` it names the item and its place,
   where Qt says `<Unknown File>`. An item without `states` takes it here, and Qt refuses that too.

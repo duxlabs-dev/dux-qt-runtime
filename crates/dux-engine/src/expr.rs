@@ -1062,12 +1062,14 @@ fn execute(
                     return None;
                 }
                 run.begun = true;
-                let engine = o.engine();
-                engine.js().enter(&scope.ctx, func, at - 1, false);
-                let result = engine.js().assign(o, slot, stack.last()?.clone().settled());
-                engine.js().leave();
-                if let Err(e) = result {
-                    return Some(Err(e));
+                if let Err(v) = o.assign_unheard(slot, stack.last()?.clone().settled()) {
+                    let engine = o.engine();
+                    engine.js().enter(&scope.ctx, func, at - 1, false);
+                    let result = engine.js().assign(o, slot, v);
+                    engine.js().leave();
+                    if let Err(e) = result {
+                        return Some(Err(e));
+                    }
                 }
                 if let Op::Set(_) = op {
                     // The value takes the place of the object.
@@ -1259,6 +1261,17 @@ fn execute(
                         {
                             stack.truncate(below);
                             stack.push(v);
+                            continue;
+                        }
+                        if let Value::Js(array) = receiver
+                            && *name.str() == *"push"
+                            && let [v] = &stack[first..]
+                            && matches!(v, Value::String(_) | Value::Number(_) | Value::Js(_) | Value::Object(_))
+                            && let Some(len) = scope.engine().ok()?.js().push(array, v)
+                        {
+                            run.begun = true;
+                            stack.truncate(below);
+                            stack.push(len);
                             continue;
                         }
                         match receiver {
@@ -1671,6 +1684,11 @@ fn string_method(js: &Js, text: &Rc<str>, name: &str, args: &[Value]) -> Option<
         return Some(Value::from(text.get(from as usize..to as usize).unwrap_or_default()));
     }
     let text: Option<Rc<str>> = match (name, args) {
+        ("trim", []) => {
+            // What JavaScript takes for white space.
+            let part = text.trim_matches(|c: char| c == '\u{feff}' || c.is_whitespace() && c != '\u{85}');
+            Some(if part.len() == text.len() { text.clone() } else { part.into() })
+        }
         ("toUpperCase", []) => Some(text.to_uppercase().into()),
         ("toLowerCase", []) => Some(text.to_lowercase().into()),
         ("charAt", [Value::Number(index)]) if index.is_finite() => {

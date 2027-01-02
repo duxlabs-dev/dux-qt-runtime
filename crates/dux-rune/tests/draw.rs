@@ -479,3 +479,40 @@ fn a_whole_texture_fills_at_any_scale() {
         }
     }
 }
+
+/// Boxes drawn together, wherever they are.
+#[test]
+fn boxes_are_what_each_would_be() {
+    let _one = lock();
+    let boxes: Vec<(Rect, Color)> = (0..60)
+        .map(|i| {
+            let (x, y) = (f64::from(i % 10) * 7.0, f64::from(i / 10) * 6.0);
+            let soft = if i % 7 == 0 { 0.5 } else { 0.0 };
+            (Rect::new(x + soft, y, 9.0, 4.0 + soft), hex([0xffff0000, 0x8000ff00, 0xff3050ff, 0][i as usize % 4]))
+        })
+        .chain([(Rect::default(), Color::WHITE), (Rect::new(-90.0, 3.0, 9.0, 9.0), Color::WHITE)])
+        .collect();
+    let single = |(r, c): &(Rect, Color)| {
+        Cmd::from(RectCmd { fill: Paint::Solid(*c), antialias: true, ..rect(r.x, r.y, r.w, r.h, 0) })
+    };
+    let each: Vec<Cmd> = boxes.iter().map(single).collect();
+    let all = vec![Cmd::Boxes(Rc::new(boxes))];
+    let under = [
+        vec![],
+        vec![save(Affine::translate(3.0, 2.0), 0.5)],
+        vec![save(Affine::scale(1.25, 1.5), 1.0)],
+        vec![save(turn(20.0, 30.0, 20.0), 1.0)],
+        vec![clip(5.5, 4.0, 50.0, 30.0, 9.0), save(Affine::IDENTITY, 1.0)],
+    ];
+    for (n, under) in under.into_iter().enumerate() {
+        let shot = |cmds: &[Cmd]| {
+            let ends =
+                under.iter().rev().map(|c| if matches!(c, Cmd::Save { .. }) { Cmd::Restore } else { Cmd::PopClip });
+            shoot((80.0, 50.0), 1.0, [&under[..], cmds, &ends.collect::<Vec<_>>()].concat())
+        };
+        let (one, other) = (shot(&each), shot(&all));
+        for (x, y) in (0..80).flat_map(|x| (0..50).map(move |y| (x, y))) {
+            assert_eq!(one.at(x, y), other.at(x, y), "case {n} at {x}, {y}");
+        }
+    }
+}

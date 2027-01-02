@@ -83,7 +83,7 @@ pub enum Def {
 
 pub mod flag {
     pub const READONLY: u16 = 1;
-    /// Never changes: reads record no dependency.
+    /// Never changes: reads record no dependency. Also what a document declares as `readonly` with a literal.
     pub const CONSTANT: u16 = 1 << 1;
     /// [`super::Native::read`] gives the value.
     pub const COMPUTED: u16 = 1 << 2;
@@ -244,6 +244,10 @@ pub struct Class {
     pub freed: &'static [&'static str],
     /// Asks for [`Native::announced`]: the type has a signal that follows those of its properties.
     pub tells: bool,
+    /// Only code has to do with such an object: no document names its properties, and neither a write to one that nobody
+    /// listens to nor a method of it runs other code or changes what else code can read.
+    /// Code that the conversion of an argument runs may do both, as it ends what the VM keeps.
+    pub alone: bool,
     /// Handler-only attachments have no work at completion or destruction.
     /// Their event source looks them up with attached_if before dispatch.
     pub defer_handlers: bool,
@@ -404,6 +408,10 @@ pub trait Native: Any {
     }
     /// A slot of this object changed, inherited and derived ones included. Runs before the change is announced.
     fn changed(&self, obj: &Obj, slot: Slot, old: &Value) {}
+    /// Whether what a document declares is nothing to it: it only looks at properties of its own class and those below.
+    fn ignores_declared(&self) -> bool {
+        false
+    }
     /// Generated together with the filter by [`crate::filter_slots!`].
     fn filters(slot: Slot) -> bool
     where
@@ -655,6 +663,8 @@ pub struct Type {
     pub singleton: bool,
     /// Of any class in the chain: [`Class::tells`].
     pub(crate) tells: bool,
+    /// [`Class::alone`].
+    pub(crate) alone: bool,
     pub creating: Cell<bool>,
     pub(crate) slot_bucket: Cell<Option<usize>>,
     pub(crate) factories: Rc<[StateFactory]>,
@@ -862,6 +872,7 @@ impl Type {
             required: Vec::new(),
             singleton: false,
             tells: class.chain().any(|c| c.tells),
+            alone: class.alone,
             instance: OnceCell::new(),
             creating: Cell::new(false),
             printed: OnceCell::new(),
@@ -1202,6 +1213,7 @@ macro_rules! class {
             $(fixed: [$($fixed:literal),* $(,)?];)?
             $(freed: [$($freed:literal),* $(,)?];)?
             $(tells: $tells:expr;)?
+            $(alone: $alone:expr;)?
             $(defer_handlers: $defer:expr;)?
             $(props { $($p:ident $pname:literal: $ty:expr $(, $flags:expr)? $(=> $def:expr)?;)* })?
             $(signals { $($s:ident $sname:literal $(($($param:literal),* $(,)?))?;)* })?
@@ -1245,6 +1257,7 @@ macro_rules! class {
                 fixed: &[$($($fixed),*)?],
                 freed: &[$($($freed),*)?],
                 tells: $crate::class!(@bool $($tells)?),
+                alone: $crate::class!(@bool $($alone)?),
                 defer_handlers: $crate::class!(@bool $($defer)?),
             }
         };

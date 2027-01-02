@@ -22,7 +22,7 @@ const ROOM: usize = 16;
 
 #[inline(always)]
 fn make_room(stack: &mut Vec<Slot>) {
-    stack.resize(stack.len() + ROOM, Slot::UNDEF);
+    stack.extend_from_slice(&[Slot::UNDEF; ROOM]);
 }
 
 /// Why the loop ended.
@@ -199,6 +199,27 @@ impl Vm {
             return Some(v);
         }
         self.ic_read_at(ic, id, key)
+    }
+
+    /// A property of an object of the host. `None` for what is no such object, or has none of the name.
+    #[inline(never)]
+    fn read_host(&mut self, o: Slot, key: Atom) -> Option<Result<Slot, Value>> {
+        let Kind::HostObject(obj) = self.heap[o.obj()? as usize].kind else {
+            return None;
+        };
+        Some(self.host_get(obj, key).transpose()?.map(Slot::pack))
+    }
+
+    /// Writes one. `None` for what the whole loop has to do.
+    #[inline(never)]
+    fn write_host(&mut self, o: Slot, key: Atom, v: Slot, sloppy: bool) -> Option<Result<(), Value>> {
+        let id = o.obj()?;
+        if v.is_lbl() {
+            return None;
+        }
+        let v = v.get();
+        let fits = self.check_assignment_at(&Value::Obj(id), key, &v);
+        Some(fits.and_then(|()| self.set_obj_computed(id, key, v, false, sloppy)))
     }
 
     /// A method as an instruction reads it, of an object or a primitive.
@@ -469,13 +490,21 @@ impl Vm {
     /// The property a string names, of an object that keeps its properties like a record.
     #[inline(never)]
     fn read_named(&mut self, id: Id, s: Slot) -> Option<Slot> {
+        if is_host(&self.heap, Slot::pack(Value::Obj(id))) {
+            return None;
+        }
+        let key = self.atoms.intern_id(s.payload());
+        self.read_plain(id, key)
+    }
+
+    #[inline(never)]
+    fn read_plain(&mut self, id: Id, key: Atom) -> Option<Slot> {
         if !matches!(
             self.heap[id as usize].kind,
             Kind::Ordinary | Kind::Array(_) | Kind::Closure(_)
         ) {
             return None;
         }
-        let key = self.atoms.intern_id(s.payload());
         if key == self.names.length || key == self.names.stack {
             return None;
         }
@@ -737,6 +766,21 @@ impl Vm {
                     }
                 };
             }
+            // Gives what is next to code of the host, which can do anything. An error ends the loop.
+            macro_rules! host {
+                ($e:expr) => {{
+                    self.frames[fi].pc = pc!();
+                    plain = false;
+                    match synced!($e) {
+                        Some(Err(e)) => {
+                            self.stack.truncate(base + sp);
+                            return Err(e);
+                        }
+                        Some(Ok(v)) => Some(v),
+                        None => None,
+                    }
+                }};
+            }
             macro_rules! branch {
                 ($r:expr, $t:expr) => {{
                     let r: bool = $r;
@@ -772,6 +816,11 @@ impl Vm {
                     Op::Swap => {
                         let (a, b) = two!();
                         (st[sp - 2], st[sp - 1]) = (b, a);
+                        continue;
+                    }
+                    Op::Rot3 => {
+                        let (a, (b, c)) = (st[sp - 3], two!());
+                        (st[sp - 3], st[sp - 2], st[sp - 1]) = (c, a, b);
                         continue;
                     }
                     Op::Undef => put!(Slot::UNDEF),
@@ -880,16 +929,46 @@ impl Vm {
                             st[sp - 1] = v;
                             continue;
                         }
+                        if is_host(&self.heap, o)
+                            && let Some(v) = host!(self.read_host(o, a))
+                        {
+                            st[sp - 1] = v;
+                            continue;
+                        }
+                    }
+                    // What is read to be written again.
+                    Op::GetPropW(a) => {
+                        let o = st[sp - 1];
+                        let known = if is_host(&self.heap, o) {
+                            host!(self.read_host(o, a))
+                        } else if let Some(id) = o.obj() {
+                            vm!(self.read_plain(id, a))
+                        } else {
+                            None
+                        };
+                        if let Some(v) = known {
+                            st[sp - 1] = v;
+                            continue;
+                        }
                     }
                     Op::GetPropLocal(packed, a) => {
                         let o = local!(packed & 0xffff);
                         if let Some(v) = vm!(self.read_known(func, (packed >> 16) as usize, o, a)) {
                             put!(v);
                         }
+                        if is_host(&self.heap, o)
+                            && let Some(v) = host!(self.read_host(o, a))
+                        {
+                            put!(v);
+                        }
                     }
                     Op::SetProp(a, slot) => {
                         let (o, v) = two!();
-                        if let Some(id) = o.obj()
+                        if is_host(&self.heap, o) {
+                            if host!(self.write_host(o, a, v, func.meta.sloppy)).is_some() {
+                                put2!(v);
+                            }
+                        } else if let Some(id) = o.obj()
                             && vm!(self.write_data(&func.ic_slots()[slot as usize], id, a, v))
                         {
                             plain = false;
@@ -1577,6 +1656,12 @@ impl Vm {
                             if let Some(f) = self.frames.pop() {
                                 self.retire_frame(f);
                             }
+                            continue 'frame;
+                        }
+                        if matches!(f.kind, FrameKind::Typed(..)) {
+                            let v = st[sp - 1];
+                            let v = self.end_typed(v)?;
+                            self.stack.push(v);
                             continue 'frame;
                         }
                     }

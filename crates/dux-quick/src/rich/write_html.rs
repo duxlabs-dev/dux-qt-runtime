@@ -58,7 +58,7 @@ impl<'a> Writer<'a> {
     /// Writes some of the blocks, with the tables among them from `tables` on.
     fn flow(&mut self, blocks: std::ops::Range<usize>, tables: usize) {
         let doc = self.doc;
-        let table_at = |i| (tables..doc.tables.len()).find(|t| doc.tables[*t].blocks.start == i);
+        let table_at = |i| doc.table_at(i, tables);
         let outer = std::mem::take(&mut self.lists);
         let mut after_table = false;
         let mut i = blocks.start;

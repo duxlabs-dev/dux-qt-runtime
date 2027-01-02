@@ -6,8 +6,12 @@ Item {
     property list<int> ints: [3, 1, 2]
     property list<string> texts: ["a", "b"]
     property list<real> reals: [1.5, 2.5]
+    property int held: reals.length
     property var arr: [1, 2, 3]
     property list<point> points: [Qt.point(1, 2)]
+    property list<int> unset
+    property alias named: root.ints
+    onUnsetChanged: console.log("  unset", unset)
     onIntsChanged: console.log("  ints", ints)
     onTextsChanged: console.log("  texts", texts)
     onRealsChanged: console.log("  reals", reals)
@@ -24,6 +28,7 @@ Item {
     function any(x: var): var { return x }
     function step(n, f) { console.log("-", n); try { console.log(n, f()) } catch (x) { console.log(x) } }
     function facts(l) { return [Array.isArray(l), typeof l, l instanceof Array, String(l), JSON.stringify(l), Object.prototype.toString.call(l), l.length, l.constructor === Array, Object.keys(l).join()].join("|") }
+    QtObject { id: other; property list<int> a; property list<int> b: root.ints }
     Component.onCompleted: {
         step("facts own", () => facts(ints))
         step("facts give", () => facts(give(ints)))
@@ -61,6 +66,21 @@ Item {
         step("slice", () => facts(open([1, 2, 3]).slice(1)))
         step("map", () => facts(open([1, 2, 3]).map(x => x)))
         step("destroyed", () => { const o = Qt.createQmlObject("import QtQml; QtObject { property list<int> a: [1, 2]; function f(): list<int> { return a } }", root); const l = o.f(); o.destroy(); return facts(l) })
+        // Who is told, and who else keeps what was there.
+        step("as it is", () => { ints = [3, 1, 2]; ints[1] = 1; ints.length = 3; ints.splice(1, 1, 1); return ints })
+        step("no number", () => { reals = [NaN, 1]; reals[1] = 1; reals[1] = 2; return reals })
+        step("first", () => { unset.length = 0; unset.push(0); unset.pop(); unset.pop(); return unset.length })
+        step("copies", () => { const a = [...ints]; arr = ints; other.a = ints; ints[0] = 7; ints.reverse(); return [a, arr, other.a, other.b, ints].join(" ") })
+        step("named", () => { named[0] = 6; named.sort(); return [named, ints].join(" ") })
+        // A value that changes the list while it is converted.
+        const emptying = { valueOf() { reals.length = 0; return 9.5 } }
+        step("same again", () => { reals = [9.5, 2]; reals[0] = emptying; return [reals, held] })
+        step("push emptying", () => { reals = [1, 2, 3]; return [reals.push(emptying), reals].join(" ") })
+        step("unshift emptying", () => { reals = [1, 2, 3]; return [reals.unshift(emptying), reals].join(" ") })
+        step("splice emptying", () => { reals = [1, 2, 3]; return [reals.splice(1, 1, emptying, 4), reals].join(" ") })
+        step("set emptying", () => { reals = [1, 2, 3]; reals[2] = emptying; return reals })
+        step("zero", () => { reals = [0, 1]; reals[0] = -0; return 1 / reals[0] })
+        step("bound", () => { other.b.push(5); const b = other.b.join(); ints.push(1); return [b, other.b].join(" ") })
         Qt.quit()
     }
 }

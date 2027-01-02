@@ -1,7 +1,7 @@
 use std::any::Any;
 use std::sync::{Arc, Mutex};
 
-use dux_scene::{Frame, Pixels, Sampling, Snapshot};
+use dux_scene::{Buffer, Frame, Lines, Pixels, Sampling, Snapshot};
 use rune_gpu as gpu;
 use rune_staging::Readback;
 
@@ -39,13 +39,39 @@ impl Snapshot for Grab {
             Backup::Read(p) => return Some(p.clone()),
             Backup::Staged(s) => s,
         };
-        let bytes = staged.try_take_mapped().or_else(|| {
-            finish(&self.device, PATIENCE).ok()?;
-            staged.try_take_mapped()
+        let (width, height) = self.size();
+        let row = width as usize * 4;
+        let mut rgba = Buffer::zeroed(row * height as usize);
+        self.read(staged, |lines| {
+            for (to, from) in rgba.chunks_exact_mut(row).zip(lines.bytes.chunks(lines.stride)) {
+                for (to, [b, g, r, a]) in to.as_chunks_mut().0.iter_mut().zip(from.as_chunks().0) {
+                    *to = [*r, *g, *b, *a];
+                }
+            }
         })?;
-        let pixels = Arc::new(Painter::pixels(&bytes, self.size()));
+        let pixels = Arc::new(Pixels { width, height, rgba });
         *backup = Backup::Read(pixels.clone());
         Some(pixels)
+    }
+
+    fn look(&self, read: &mut dyn FnMut(Lines<'_>)) -> bool {
+        match &*self.backup.lock().unwrap() {
+            Backup::Read(p) => read(Lines { bytes: &p.rgba, stride: p.width as usize * 4, is_bgra: false }),
+            Backup::Staged(s) => return self.read(s, read).is_some(),
+        }
+        true
+    }
+}
+
+impl Grab {
+    fn read(&self, staged: &Readback, read: impl FnOnce(Lines<'_>)) -> Option<()> {
+        let mapped = || staged.buffer().slice(..).get_mapped_range().ok();
+        let bytes = mapped().or_else(|| {
+            finish(&self.device, PATIENCE).ok()?;
+            mapped()
+        })?;
+        read(Lines { bytes: &bytes, stride: staged.padded_row() as usize, is_bgra: true });
+        Some(())
     }
 }
 

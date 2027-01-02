@@ -1,5 +1,9 @@
 # Testing
 
+Run `prek install` once. Each commit then checks formatting, and runs Clippy on
+the crates it changes. With `cargo-deny` and `cargo-machete` installed, it checks
+dependencies too.
+
 For a change in one crate, run its tests and Clippy. For example, from the
 workspace root run
 
@@ -38,3 +42,7 @@ For interactive regressions, see the [Wayland tests](../tests/walks),
 
 Run `cargo xtask` for the full list of checks, including fuzzing, sanitizers
 and Miri.
+
+GitHub runs the hooks, Clippy, the tests and the conformance corpus for each push
+and pull request. Each push also runs AddressSanitizer and the next part of the
+tests in Miri. Run ThreadSanitizer and fuzzing yourself.

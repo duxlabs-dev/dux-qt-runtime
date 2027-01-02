@@ -219,6 +219,42 @@
 1 <p align="right" style=" margin-top:12px; margin-bottom:12px; ">n</p>
 --  @0 n "n" 1 true
 1 <p style="~">n</p>
+-- abcd @0 <ul><li>n<li>m</ul> "n mabcd" 7 true
+3 <ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">n</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">mabcd</li></ul>
+-- abcd @2 <ul><li>n<li>m</ul> "ab n mcd" 8 true
+0 <p style="~">ab</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">n</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">mcd</li></ul>
+-- abcd @4 <ul><li>n<li>m</ul> "abcd n m" 8 true
+0 <p style="~">abcd</p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:0px; ">n</li>
+<li style=" margin-top:0px; margin-bottom:12px; ">m</li></ul>
+-- abcd @4 x<hr> "abcdx " 6 true
+0 <p style="~">abcdx</p>
+<hr />
+--  @0 <hr>x "  x" 3 true
+3 <p style="-qt-paragraph-type:empty;~"><br /></p>
+<hr />
+<p style="~">x</p>
+-- append li "ab  n" 5 true
+0 <p style="~">ab</p>
+<p style="-qt-paragraph-type:empty;~"><br /></p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">n</li></ul>
+-- and more "ab  n m" 7 true
+0 <p style="~">ab</p>
+<p style="-qt-paragraph-type:empty;~"><br /></p>
+<ul style="-qt-list-indent: 1;">
+<li style=" margin-top:12px; margin-bottom:12px; ">n</li>
+<li style=" margin-top:12px; margin-bottom:12px; ">m</li></ul>
+-- append nothing after a heading "ab n " 5 true
+0 <p style="~">ab</p>
+<p style="~"><span style=" font-size:xx-large; font-weight:700;">n</span></p>
+<p style="-qt-paragraph-type:empty;~ font-size:xx-large; font-weight:700;"><br /></p>
 -- <table><tr><td><td>b</table> @1 new "﷐new﷐b﷑" 7 true
 0 <table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0">
 <tr>
@@ -240,3 +276,17 @@
 <p align="right" style="~">a</p></td>
 <td>
 <p style="~">newb</p></td></tr></table>
+selected 5401 d cd  5401ab  1
+selected 5400 d cd  5400b a 2
+selected 5400 d cd  5400b a 2
+selected 5402 cd xy 5402b a 3
+selected 5399 cd xy 5399b a 4
+selected 2  a 2 a 5
+selected 5000  cd c 5000ab  6
+selected 0  0 7
+selected 4500 cd cd 4500ab  8
+selected 4500 cd cd 4500ab  8
+selected 4500 cd cd 4500ab  8
+selected 4500 cd cd 4500ab  9
+selected 4501 cd cd 4501ab  10
+See [draft](notes)

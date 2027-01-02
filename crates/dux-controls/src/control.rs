@@ -4,7 +4,7 @@ use crate::{
     hovering::{self, Hovering},
     inherited_font, inherited_locale, register_types,
 };
-use dux_engine::{Engine, Native, Obj, Slot, Value, WeakObj, class};
+use dux_engine::{Engine, Native, Obj, ObjList, SigId, Slot, Value, WeakObj, class};
 use dux_quick::{
     attached,
     item::{self, Change, ITEM, item as i},
@@ -130,6 +130,10 @@ struct Control {
     busy: Cell<bool>,
     /// Its parts, made last, were there when it was completed.
     ready: Cell<bool>,
+    /// The number of the watcher that tells of other `contentChildren`, while someone listens.
+    children_watch: Cell<u64>,
+    /// The `contentChildren` that someone saw before it was completed.
+    early: RefCell<Option<Vec<Obj>>>,
     /// Where the background and the content were put. Each may bind its own size, so nothing but another place, or
     /// one of the control's own sizes changing, gives it that again.
     placed: [Cell<Option<Rect>>; 2],
@@ -174,7 +178,8 @@ impl Control {
         1u64.checked_shl((s - i::IMPLICIT_WIDTH) as u32).unwrap_or(0)
     }
     fn put(&self, o: &Obj, s: Slot, v: f64) {
-        if self.explicit.get() & Self::bit(s) == 0 && o.binding(s).is_none() {
+        // Most layouts change one thing of all.
+        if self.explicit.get() & Self::bit(s) == 0 && o.binding(s).is_none() && o.num(s).to_bits() != v.to_bits() {
             self.writing.set(Some(s));
             o.set(s, v);
             self.writing.set(None)
@@ -244,6 +249,31 @@ impl Control {
             item::unwatch(&child, old.1)
         }
     }
+    /// Has `contentChildrenChanged` follow the content, while someone listens. A container sends it for its own list.
+    fn tell_children(&self, o: &Obj, old: Option<Obj>) {
+        let id = self.children_watch.take();
+        if id != 0
+            && let Some(old) = old
+        {
+            item::unwatch(&shown_in(o, old), id)
+        }
+        if o.is_class(&PANE)
+            && !o.is_class(&crate::navigation::CONTAINER)
+            && (o.is_listened(SigId::changed(pane::CHILDREN)) || o.is_read(pane::CHILDREN))
+            && let Some(content) = o.obj(c::CONTENT)
+        {
+            let weak = o.downgrade();
+            self.children_watch.set(item::watch(&shown_in(o, content), move |_, change| {
+                if matches!(change, Change::Children)
+                    && let Some(o) = weak.upgrade().filter(|o| !o.is_ending())
+                    && o.state::<Self>().is_some_and(|c| c.ready.get())
+                    && crate::scroll::is_ready(&o)
+                {
+                    o.announce(pane::CHILDREN)
+                }
+            }));
+        }
+    }
     fn padding(&self, o: &Obj) {
         for (slot, parent) in [
             (c::H_PADDING, c::PADDING),
@@ -259,6 +289,21 @@ impl Control {
             }
             self.put(o, slot, value)
         }
+    }
+    /// What a pane's content would like, or else the only item in it.
+    fn content_size(&self, o: &Obj, content: &Obj) -> (f64, f64) {
+        let (w, h) = (content.num(i::IMPLICIT_WIDTH), content.num(i::IMPLICIT_HEIGHT));
+        let Some(only) = item::only_child(content) else { return (w, h) };
+        self.follow(o, &only);
+        let or = |own, slot| if own == 0. { only.num(slot) } else { own };
+        (or(w, i::IMPLICIT_WIDTH), or(h, i::IMPLICIT_HEIGHT))
+    }
+    /// Whether the item that came into the content, or left it, gives the pane another size. Most of many don't.
+    fn is_resized(&self, o: &Obj) -> bool {
+        let Some(content) = o.obj(c::CONTENT) else { return true };
+        let (w, h) = self.content_size(o, &content);
+        let differs = |s, size| self.explicit.get() & Self::bit(s) == 0 && o.binding(s).is_none() && o.num(s) != size;
+        differs(pane::W, w) || differs(pane::H, h)
     }
     fn layout(&self, o: &Obj) {
         if self.busy.replace(true) {
@@ -308,16 +353,15 @@ impl Control {
                 && let Some(sizes) = crate::scroll::content_size(o)
             {
                 (cw, ch) = sizes;
-            } else if let Some(c) = &content
-                && let [only] = item::children(c).as_slice()
-            {
-                self.follow(o, only);
-                if cw == 0. {
-                    cw = only.num(i::IMPLICIT_WIDTH)
+            } else if o.is_class(&crate::navigation::SWIPE) {
+                // As large as its current page.
+                let page = o.obj(crate::navigation::container::ITEM);
+                if let Some(page) = &page {
+                    self.follow(o, page)
                 }
-                if ch == 0. {
-                    ch = only.num(i::IMPLICIT_HEIGHT)
-                }
+                (cw, ch) = (implicit(&page, i::IMPLICIT_WIDTH), implicit(&page, i::IMPLICIT_HEIGHT));
+            } else if let Some(content) = &content {
+                (cw, ch) = self.content_size(o, content)
             }
             self.put(o, pane::W, cw);
             self.put(o, pane::H, ch);
@@ -582,6 +626,24 @@ fn finished(o: &Obj, s: Slot) -> Option<Obj> {
     let is = s == pane::DATA && o.is_class(&PANE) && o.state::<Control>()?.ready.get();
     if is { body(o) } else { None }
 }
+/// The `contentChildren` that someone saw before the control was completed.
+pub(crate) fn take_early(o: &Obj) -> Option<Vec<Obj>> {
+    o.state::<Control>()?.early.take()
+}
+/// What was declared is in its place, which only matters to who saw something else.
+pub(crate) fn settle_children(o: &Obj) {
+    if let Some(early) = take_early(o)
+        && let Some(content) = o.obj(c::CONTENT)
+        && item::children(&shown_in(o, content))[..] != early[..]
+    {
+        o.announce(pane::CHILDREN)
+    }
+}
+/// The item whose children are the `contentChildren` of a pane that is no container.
+fn shown_in(o: &Obj, content: Obj) -> Obj {
+    let view = o.is_class(&crate::scroll::VIEW).then(|| crate::scroll::viewport_content(&content)).flatten();
+    view.unwrap_or(content)
+}
 fn put_into(body: &Obj, part: &Obj) {
     if item::is_item(part) && !item::is_laid_out(part) {
         // A popup.
@@ -593,6 +655,18 @@ pub(crate) fn refresh(o: &Obj) {
     if let Some(c) = o.state::<Control>().filter(|c| c.ready.get()) {
         c.layout(o)
     }
+}
+fn part_changed(o: &Obj, change: item::Change) {
+    let others = [&crate::popup::MENU, &crate::popup::BOX, &crate::scroll::VIEW, &crate::navigation::SWIPE];
+    if change == item::Change::Children
+        && o.is_class(&PANE)
+        && !others.iter().any(|kind| o.is_class(kind))
+        && let Some(state) = o.state::<Control>().filter(|state| state.ready.get())
+        && !state.is_resized(o)
+    {
+        return;
+    }
+    refresh(o)
 }
 impl Native for Control {
     fn begin(&self, o: &Obj) {
@@ -707,7 +781,13 @@ impl Native for Control {
                 let sized = o.is_class(&PAGE) && s >= page::HEADER
                     || o.is_class(&crate::buttons::ABSTRACT) && s == crate::buttons::b::INDICATOR
                     || o.is_class(&crate::combo::COMBO) && s == crate::combo::cb::INDICATOR;
-                item::watch_part(&part, o, s, sized, refresh);
+                item::watch_part(&part, o, s, sized, part_changed);
+            }
+            if s == c::CONTENT {
+                self.tell_children(o, old.as_object());
+                if self.children_watch.get() != 0 && self.ready.get() && crate::scroll::is_ready(o) {
+                    o.announce(pane::CHILDREN)
+                }
             }
             if s == c::CONTENT && (o.is_class(&crate::combo::COMBO) || crate::ranges::is_spin(o)) {
                 crate::editing::follow(o)
@@ -757,6 +837,14 @@ impl Native for Control {
             }
             return;
         }
+        // A container lays itself out where that depends on its items, and a view has the size of its page before anybody
+        // hears that there is another.
+        if o.is_class(&crate::navigation::CONTAINER)
+            && (crate::navigation::container::COUNT..=crate::navigation::container::MODEL).contains(&s)
+            && !(s == crate::navigation::container::ITEM && o.is_class(&crate::navigation::SWIPE))
+        {
+            return;
+        }
         if o.is_complete()
             && (matches!(s, i::WIDTH | i::HEIGHT | i::ACTIVE_FOCUS)
                 || s >= c::FONT && s < CONTROL.slot_count()
@@ -769,6 +857,17 @@ impl Native for Control {
         }
     }
     fn append(&self, o: &Obj, s: Slot, part: &Obj) -> bool {
+        if s == pane::CHILDREN && o.is_class(&PANE) {
+            match o.obj(c::CONTENT).filter(|_| self.ready.get()) {
+                Some(content) => item::set_parent_item(part, Some(&shown_in(o, content))),
+                None => {
+                    if let Value::List(data) = o.stored_list(pane::DATA) {
+                        data.push(part.clone())
+                    }
+                }
+            }
+            return true;
+        }
         finished(o, s).is_some_and(|body| {
             put_into(&body, part);
             true
@@ -777,6 +876,14 @@ impl Native for Control {
     fn list_cleared(&self, o: &Obj, s: Slot, _: &[Obj]) {
         if let Some(body) = finished(o, s) {
             body.objects(i::DATA).iter().for_each(|part| item::take_data(&body, part))
+        }
+        if s == pane::CHILDREN
+            && self.ready.get()
+            && o.is_class(&PANE)
+            && !o.is_class(&crate::navigation::CONTAINER)
+            && let Some(content) = o.obj(c::CONTENT)
+        {
+            item::children(&shown_in(o, content)).iter().for_each(|part| item::set_parent_item(part, None))
         }
     }
     fn read(&self, o: &Obj, s: Slot) -> Value {
@@ -789,18 +896,36 @@ impl Native for Control {
         if s == c::LOCALE {
             return inherited_locale::read(o);
         }
-        if o.is_class(&PANE)
-            && s == pane::CHILDREN
-            && let Some(c) = o.obj(c::CONTENT)
-        {
-            if o.is_class(&crate::scroll::VIEW)
-                && let Some(content) = crate::scroll::viewport_content(&c)
-            {
-                return content.get(i::CHILDREN);
+        if o.is_class(&PANE) && s == pane::CHILDREN {
+            if o.is_class(&crate::navigation::CONTAINER) {
+                if !self.ready.get() {
+                    let all = crate::navigation::items(o);
+                    self.early.replace(Some(all.clone()));
+                    return Value::List(ObjList::copied(o, s, all));
+                }
+                // Whoever reads it now depends on them.
+                let _all = o.get(pane::DATA);
+                return Value::List(ObjList::late(o, s, &crate::navigation::CHILDREN));
             }
-            return c.get(i::CHILDREN);
+            if self.children_watch.get() == 0 && o.is_read(s) {
+                self.tell_children(o, None)
+            }
+            let shown = o.obj(c::CONTENT).map(|c| shown_in(o, c));
+            if let Some(shown) = shown.as_ref().filter(|_| self.ready.get() && crate::scroll::is_ready(o)) {
+                return shown.get(i::CHILDREN);
+            }
+            // What is declared goes there at the end.
+            let mut all = shown.map_or_else(Vec::new, |shown| item::children(&shown).to_vec());
+            all.extend(o.objects(pane::DATA).into_iter().filter(item::is_laid_out));
+            self.early.replace(Some(all.clone()));
+            return Value::List(ObjList::copied(o, s, all));
         }
         Value::Undefined
+    }
+    fn listened(&self, o: &Obj, signal: SigId, _: bool) {
+        if o.is_class(&PANE) && signal == SigId::changed(pane::CHILDREN) {
+            self.tell_children(o, o.obj(c::CONTENT))
+        }
     }
     fn make_default(&self, o: &Obj, s: Slot) {
         if s == c::CONTENT && o.is_class(&crate::scroll::VIEW) {
@@ -865,6 +990,9 @@ impl Native for Control {
         crate::parts::order(o);
         self.placed.iter().for_each(|p| p.set(None));
         self.ready.set(true);
+        if !o.is_class(&crate::scroll::VIEW) && !o.is_class(&crate::navigation::CONTAINER) {
+            settle_children(o)
+        }
         self.layout(o)
     }
 }

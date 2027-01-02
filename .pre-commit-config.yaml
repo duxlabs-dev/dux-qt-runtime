@@ -1,0 +1,41 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      # Recorded output and other people's files stay as they are.
+      - id: trailing-whitespace
+        exclude: &recorded (^vendor/|^tests/conformance/|/(tests|testdata|protocols)/|\.metallib$)
+      - id: check-yaml
+      - id: end-of-file-fixer
+        exclude: *recorded
+  - repo: local
+    hooks:
+      - id: rustfmt
+        name: rustfmt
+        entry: rustfmt --edition 2024 --check
+        language: system
+        files: ^(crates|fuzz|xtask)/.*\.rs$
+        # An expression that is included.
+        exclude: ^crates/dux-quick/src/presets\.rs$
+  - repo: local
+    hooks:
+      - id: clippy
+        name: clippy on the changed crates
+        entry: bash -c 'cargo clippy --locked --all-targets $(printf "%s\n" "$@" | sed -nE "s#^(crates/|vendor/)?(xtask|psychoscript|dux-[^/]+)/.*#-p \2#p" | sort -u) -- -D warnings' --
+        language: system
+        files: ^(crates|xtask|vendor/psychoscript)/.*\.rs$
+        require_serial: true
+  - repo: local
+    hooks:
+      - id: cargo-deny
+        name: cargo deny
+        entry: bash -c 'command -v cargo-deny >/dev/null || { echo "cargo-deny not installed, skipping"; exit 0; }; cargo deny --locked --log-level error check'
+        language: system
+        files: (^|/)Cargo\.(toml|lock)$|^deny\.toml$
+        pass_filenames: false
+      - id: cargo-machete
+        name: cargo machete
+        entry: bash -c 'command -v cargo-machete >/dev/null || { echo "cargo-machete not installed, skipping"; exit 0; }; cargo machete --skip-target-dir --with-metadata'
+        language: system
+        files: ^(crates|xtask)/.*\.rs$|(^|/)Cargo\.toml$
+        pass_filenames: false

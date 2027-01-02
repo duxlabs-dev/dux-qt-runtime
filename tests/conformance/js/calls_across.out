@@ -1,0 +1,24 @@
+file:///conformance/js/calls_across/here file:///conformance/js/calls_across/made file:///conformance/js/here file:///conformance/js/there
+file:///conformance/js/calls_across/library file:///conformance/js/here file:///conformance/js/calls_across/made
+thrown 0 12 file:///conformance/js/calls_across/Base.qml
+thrown 0 12 file:///conformance/js/calls_across/Base.qml
+base derived [functionbase,functionbase,functionbase] file:///conformance/js/here
+[4,8,0,0,2,1705032704]
+[5!,null!,false,true,2.5]
+[true,null,null,true]
+[1,2,3] [2,4] 1 1
+W file:///conformance/js/calls_across.qml:31: 0 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+undefined 0
+55296 55296 9 7
+file:///conformance/js/calls_across/here file:///conformance/js/calls_across/made file:///conformance/js/here file:///conformance/js/there
+file:///conformance/js/calls_across/library file:///conformance/js/here file:///conformance/js/calls_across/made
+thrown 1 12 file:///conformance/js/calls_across/Base.qml
+thrown 1 12 file:///conformance/js/calls_across/Base.qml
+base derived [functionbase,functionbase,functionbase] file:///conformance/js/here
+[4,8,0,0,2,1705032704]
+[5!,null!,false,true,2.5]
+[true,null,null,true]
+[1,2,3] [2,4] 1 1
+W file:///conformance/js/calls_across.qml:31: 1 should be coerced to void because the function called is insufficiently annotated. The original value is retained. This will change in a future version of Qt.
+undefined 1
+55296 55296 9 7

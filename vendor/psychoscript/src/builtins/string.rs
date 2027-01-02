@@ -25,6 +25,7 @@ pub(crate) fn original_method(vm: &Vm, name: &str) -> bool {
         "slice" => s_slice,
         "substring" => s_substring,
         "replace" => s_replace,
+        "trim" => s_trim,
         _ => return false,
     };
     super::native_fn_prop(vm, vm.realm.string_proto, name)

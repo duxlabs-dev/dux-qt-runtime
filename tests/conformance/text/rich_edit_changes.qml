@@ -8,6 +8,10 @@ Item {
 
     TextEdit { id: t; textFormat: TextEdit.RichText; width: 300; font.pixelSize: 16 }
 
+    readonly property string held: t.selectedText.length + t.selectedText.slice(0, 3)
+    property int heard: 0
+    Connections { target: t; function onSelectedTextChanged() { ++heard } }
+
     function show(what, short) {
         console.log("--", what, JSON.stringify(t.getText(0, 1000)), t.length, t.canUndo)
         if (!short)
@@ -59,9 +63,24 @@ Item {
         ins(c,3," b");
         ins("", 0, "<p align=right>n</p>")
         ins("", 0, "n")
+        // A list and a rule start a block, but for a list at the start and in another.
+        for (const at of [0, 2, 4]) ins("abcd", at, "<ul><li>n<li>m</ul>")
+        ins("abcd", 4, "x<hr>")
+        ins("", 0, "<hr>x")
+        t.text = "ab"; t.append("<ul><li>n</ul>"); show("append li"); t.append("m"); show("and more")
+        t.text = "ab"; t.append("<h1>n</h1>"); t.append(""); show("append nothing after a heading")
         ins("<table><tr><td><td>b</table>",1,"new")
         ins("<table><tr><td align=right>a<td>b</table>",1,"new")
         ins("<table><tr><td align=right>a<td>b</table>",3,"new")
+        // Long selections, and one that gets short.
+        t.text = "<p>" + "ab ".repeat(900) + "</p><p>" + "cd ".repeat(900) + "</p>"
+        const length = t.length, told = () => console.log("selected", t.selectedText.length, t.selectedText.slice(-5), held, heard)
+        t.select(0, length); told(); t.select(1, length); told(); t.select(1, length); told()
+        t.insert(length, "xy"); told(); t.remove(5, 8); told()
+        t.select(2, 4); told(); t.select(0, 5000); told(); t.deselect(); told()
+        // What changes beside one is no news of it.
+        t.select(0, 4500); told(); t.append("z"); told(); t.insert(5000, "z"); told(); t.insert(0, "z"); told(); t.insert(9, "z"); told()
+        t.text = "<p>See [draft](notes)</p>"; t.textFormat = TextEdit.MarkdownText; console.log(t.getText(0, t.length))
         Qt.quit()
     }
 }

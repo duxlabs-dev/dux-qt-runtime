@@ -43,6 +43,9 @@ pub enum Cmd {
         data: Rc<dyn std::any::Any>,
     },
     Rect(Box<RectCmd>),
+    /// Many boxes of one colour each, drawn one over the other as a [`RectCmd`] each with square corners, no border and
+    /// soft edges would be.
+    Boxes(Rc<Vec<(Rect, Color)>>),
     Shadow(Box<ShadowCmd>),
     Image(Box<ImageCmd>),
     Text(Box<TextCmd>),
@@ -116,6 +119,20 @@ pub trait Snapshot: std::any::Any + Send + Sync {
     fn size(&self) -> (u32, u32);
     fn bytes(&self) -> usize;
     fn pixels(self: Arc<Self>) -> Option<Arc<Pixels>>;
+    /// Has `read` look at the pixels where they are, for which a large one needs no copy. False where they can't be.
+    fn look(&self, _read: &mut dyn FnMut(Lines<'_>)) -> bool {
+        false
+    }
+}
+
+/// Pixels as a GPU may leave them.
+#[derive(Clone, Copy)]
+pub struct Lines<'a> {
+    pub bytes: &'a [u8],
+    /// From one line to the next.
+    pub stride: usize,
+    /// Blue comes first instead of red.
+    pub is_bgra: bool,
 }
 
 impl Snapshot for Pixels {

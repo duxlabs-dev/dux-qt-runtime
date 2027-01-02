@@ -517,6 +517,10 @@ impl<'s> Parser<'s> {
         if self.t.kind == Tok::Colon {
             self.bump();
             value = Some(self.value()?);
+            // Only a declaration needs a separator after its array of objects.
+            if matches!(value, Some(Value::Array(_))) && self.t.kind != Tok::Semi {
+                self.end_of_member()?;
+            }
         } else if self.t.kind != Tok::Semi && self.t.kind != Tok::RBrace && !self.t.newline {
             return self.expected(":");
         }
@@ -671,9 +675,6 @@ impl<'s> Parser<'s> {
             }
             Tok::LBracket => {
                 if let Some(objects) = self.array()? {
-                    if self.t.kind != Tok::Semi {
-                        self.end_of_member()?;
-                    }
                     return Ok(Value::Array(objects));
                 }
             }

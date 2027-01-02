@@ -10,7 +10,7 @@ thread_local! {
 
 mod again;
 use again::Repeated;
-mod cache;
+pub(crate) mod cache;
 mod emit;
 mod far;
 mod fills;
@@ -41,8 +41,8 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use dux_scene::{
-    Affine, Color, FontInfo, FontMetrics, FontSpec, LineHeight, Path, Point, Rect, Size, TextCmd, TextEngine,
-    TextLayout, TextRequest, TextSpan, TextStyleEffect,
+    Affine, Color, FontInfo, FontMetrics, FontSpec, LineHeight, MakeRequest, Path, Point, Rect, Size, TextCmd,
+    TextEngine, TextLayout, TextRequest, TextSpan, TextStyleEffect,
 };
 use rune_paint::Instance;
 use rune_paint::atlas::GlyphAtlas;
@@ -51,7 +51,7 @@ use rune_text::FontSmoothing;
 use rune_text::fonts::blob::FontBlob;
 
 use cache::{Cache, Fx, hash_of};
-use far::{Far, Of};
+use far::{Far, Of, Paragraph};
 use fonts::{Font, Fonts, Rules, px};
 use layout::Layout;
 use shape::{Run, Shaped, Spans, hash_font};
@@ -187,7 +187,7 @@ impl Maker {
             return s;
         }
         let text = shared.cloned().unwrap_or_else(|| text.into());
-        let spans = Spans { list: spans.into(), fonts: spans.iter().map(|s| self.font(&s.font)).collect() };
+        let spans = self.spans(spans);
         #[cfg(feature = "delegate-profile")]
         SHAPES.with(|s| s.set(s.get() + 1));
         let s = Rc::new(shape::shape(&mut self.fonts.borrow_mut(), text, font, spans));
@@ -196,12 +196,21 @@ impl Maker {
     }
 
     /// A paragraph that is looked at.
-    fn lay_out_near(&self, id: u64, text: &Rc<str>, how: &TextRequest) -> Rc<Layout> {
-        let font = self.font(&how.font);
-        let shaped = shape::shape(&mut self.fonts.borrow_mut(), text.clone(), &font, Spans::default());
-        let l = Rc::new(self.lay_out(Rc::new(shaped), how));
+    fn keep_near(&self, id: u64, l: Layout) -> Rc<Layout> {
+        let l = Rc::new(l);
         self.near.borrow_mut().insert(id, &l);
         l
+    }
+
+    /// Without the letters kept for other layouts.
+    fn lay_out_once(&self, text: &Rc<str>, how: &TextRequest) -> Layout {
+        let (font, spans) = (self.font(&how.font), self.spans(&how.spans));
+        let shaped = shape::shape(&mut self.fonts.borrow_mut(), text.clone(), &font, spans);
+        self.lay_out(Rc::new(shaped), how)
+    }
+
+    fn spans(&self, spans: &[TextSpan]) -> Spans {
+        Spans { list: spans.into(), fonts: spans.iter().map(|s| self.font(&s.font)).collect() }
     }
 
     fn lay_out(&self, shaped: Rc<Shaped>, request: &TextRequest) -> Layout {
@@ -480,9 +489,19 @@ impl TextEngine for RuneText {
         if let Some(f) = self.far.borrow_mut().get(hash, |f| f.is_of(&text, how)) {
             return f;
         }
-        let f = Rc::new(Far::new(&self.maker, text, how));
+        let l = self.lay_out_once(&text, how);
+        let f = Rc::new(Far::new(&self.maker, Paragraph::Plain(text, how.clone()), l));
         self.far.borrow_mut().insert(hash, &f);
         f
+    }
+
+    fn formatted(&self, make: Rc<MakeRequest>) -> Rc<dyn TextLayout> {
+        let how = make(&|font| self.metrics(font));
+        if how.text.len() > far::LONGEST {
+            return self.layout(&how);
+        }
+        let l = self.lay_out_once(&how.text, &how);
+        Rc::new(Far::new(&self.maker, Paragraph::Formatted(make), l))
     }
 
     fn metrics(&self, font: &FontSpec) -> FontMetrics {

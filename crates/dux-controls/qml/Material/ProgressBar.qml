@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Material
+import Dux.Controls.Parts
 import QtQuick.Templates as T
 
 T.ProgressBar {
@@ -24,7 +25,7 @@ T.ProgressBar {
             x: progress.indeterminate ? way * (parent.width + width) - width : progress.mirrored ? parent.width - width : 0
             color: progress.Material.accent
             NumberAnimation on way {
-                running: progress.indeterminate && progress.visible && !(progress.Window.window && progress.Window.visibility === Window.Hidden)
+                running: progress.indeterminate && progress.visible && !(progress.Window.window ? progress.Window.visibility === Window.Hidden : Sight.isUnopened(progress))
                 from: 0
                 to: 1
                 easing.type: Easing.InOutQuad

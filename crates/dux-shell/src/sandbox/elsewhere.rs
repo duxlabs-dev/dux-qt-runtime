@@ -1,6 +1,7 @@
 //! `system` where there are no workers. The types say so.
 use super::types::sandbox as own;
 use super::*;
+use serde_json::{Map, Value as Json};
 
 pub(super) use super::worker::{Host, call, tell};
 
@@ -10,14 +11,14 @@ pub(super) fn register(_: &Engine) {}
 
 #[derive(Default)]
 pub struct Sandbox {
-    context: RefCell<serde_json::Map<String, Json>>,
+    context: RefCell<Map<String, Json>>,
     wanted: Cell<bool>,
     is_complete: Cell<bool>,
 }
 impl Native for Sandbox {
     fn read(&self, o: &Obj, slot: Slot) -> Value {
         match slot {
-            own::CONTEXT => json::decode(o, &Json::Object(self.context.borrow().clone())),
+            own::CONTEXT => json::decode_sent(o, &Json::Object(self.context.borrow().clone())),
             own::REASON => REASON.into(),
             own::PID => 0.into(),
             _ => false.into(),

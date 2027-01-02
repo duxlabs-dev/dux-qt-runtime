@@ -94,3 +94,59 @@ slice true|object|true|2,3|[2,3]|[object Array]|2|true|0,1
 map true|object|true|1,2,3|[1,2,3]|[object Array]|3|true|0,1,2
 - destroyed
 destroyed false|object|true|1,2|[1,2]|[object V4Sequence]|2|true|0,1
+- as it is
+  ints [3,1,2]
+as it is [3,1,2]
+- no number
+  reals [NaN,1]
+  reals [NaN,1]
+  reals [NaN,2]
+no number [NaN,2]
+- first
+  unset [0]
+  unset []
+first 0
+- copies
+  arr [3,1,2]
+  ints [7,1,2]
+  ints [2,1,2]
+  ints [2,1,7]
+copies 3,1,2 3,1,2 3,1,2 2,1,7 2,1,7
+- named
+  ints [6,1,7]
+  ints [1,1,7]
+  ints [1,6,7]
+named 1,6,7 1,6,7
+- same again
+  reals [9.5,2]
+  reals []
+  reals [9.5,2]
+same again [[9.5,2],2]
+- push emptying
+  reals [1,2,3]
+  reals []
+  reals [1,2,3,9.5]
+push emptying 4 1,2,3,9.5
+- unshift emptying
+  reals [1,2,3]
+  reals []
+  reals [9.5,1,2,3]
+unshift emptying 4 9.5,1,2,3
+- splice emptying
+  reals [1,2,3]
+  reals [1,2,3,3]
+  reals []
+  reals [1,9.5,3,3]
+  reals [1,9.5,4,3]
+splice emptying 2 1,9.5,4,3
+- set emptying
+  reals [1,2,3]
+  reals []
+  reals [1,2,9.5]
+set emptying [1,2,9.5]
+- zero
+  reals [0,1]
+zero Infinity
+- bound
+  ints [1,6,7,1]
+bound 1,6,7,5 1,6,7,1

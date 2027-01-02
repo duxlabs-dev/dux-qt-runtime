@@ -8,7 +8,7 @@ mod job;
 mod path;
 use animation as a;
 use dux_engine::{Engine, Interceptor, Native, Obj, Slot, Value, WeakObj, builtin::QT_OBJECT, class};
-pub(crate) use job::{Change, Job, Playback, SCRIPT_STRING, Script, reparent, resolve};
+pub(crate) use job::{Change, Job, Playback, SCRIPT_STRING, Script, is_readonly, reparent, resolve};
 pub use path::PATH_ANIMATION;
 use property as p;
 use std::cell::{Cell, RefCell};

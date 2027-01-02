@@ -1005,6 +1005,7 @@ impl Doc {
             let mut flags = 0;
             for (on, f) in [
                 (p.readonly, flag::READONLY),
+                (p.fixed, flag::CONSTANT),
                 (p.required, flag::REQUIRED),
                 (own && p.is_final, flag::FINAL),
                 (is_virtual, flag::VIRTUAL),
@@ -1031,7 +1032,8 @@ impl Doc {
             let slot = t
                 .slot(self.name_of(p.name))
                 .ok_or_else(|| fail(format!("Required property {} was not declared", p.name), p.pos))?;
-            t.props[slot].flags |= flag::REQUIRED;
+            // Who makes one gives it a value of its own.
+            t.props[slot].flags = t.props[slot].flags & !flag::CONSTANT | flag::REQUIRED;
             if !t.required.contains(&slot) {
                 t.required.push(slot);
             }
@@ -1758,15 +1760,13 @@ impl Doc {
     pub(crate) fn coerce_arguments(&self, engine: &Engine, func: u32, args: &[Value]) -> R<Vec<Value>> {
         // A typed call gives the body exactly the declared arguments, also
         // visible through arguments.length. Evaluate extra arguments at the caller.
-        let params = &self.signature(engine, func)?.params;
-        Ok(params
-            .iter()
-            .enumerate()
-            .map(|(i, ty)| {
-                let v = args.get(i).cloned().unwrap_or_default();
-                if let Some(ty) = ty { coerce::for_call(engine, ty, v) } else { v }
-            })
-            .collect())
+        let count = self.signature(engine, func)?.params.len();
+        (0..count).map(|i| self.coerce_argument(engine, func, i, args.get(i).cloned().unwrap_or_default())).collect()
+    }
+
+    pub(crate) fn coerce_argument(&self, engine: &Engine, func: u32, i: usize, v: Value) -> R<Value> {
+        let ty = self.signature(engine, func)?.params.get(i).and_then(Option::as_ref);
+        Ok(if let Some(ty) = ty { coerce::for_call(engine, ty, v) } else { v })
     }
 
     /// The types a function is annotated with: of its parameters, and of what it gives.
@@ -1784,7 +1784,12 @@ impl Doc {
         let params = f.params.iter().map(|p| p.ty.as_ref().map(of).transpose()).collect::<R<_>>()?;
         let void = f.returns.as_ref().is_some_and(|t| t.qualifier.is_none() && t.name == "void");
         let returns = f.returns.as_deref().map(of).transpose()?;
-        Ok(known.get_or_init(|| Box::new(Signature { params, returns, void })))
+        Ok(known.get_or_init(|| Box::new(Signature::new(params, returns, void))))
+    }
+
+    /// The same, if it was asked for before.
+    pub(crate) fn known_signature(&self, func: u32) -> Option<&Signature> {
+        self.function(func).signature.get().map(|s| &**s)
     }
 
     /// What a function gives, as the type it is annotated with.
@@ -1794,13 +1799,13 @@ impl Doc {
 
     /// Whether a typed function declares no result: Qt remarks on one that gives something, and keeps it.
     pub(crate) fn is_void(&self, engine: &Engine, func: u32) -> bool {
-        self.signature(engine, func).is_ok_and(|s| s.void || s.returns.is_none())
+        self.signature(engine, func).is_ok_and(Signature::is_void)
     }
 
     pub(crate) fn coerce_result(&self, engine: &Engine, func: u32, v: Value) -> R<Value> {
         let s = self.signature(engine, func)?;
         Ok(match &s.returns {
-            Some(ty) if !s.void => coerce::for_call(engine, ty, v),
+            Some(ty) if !s.is_void() => coerce::for_call(engine, ty, v),
             _ => v,
         })
     }
@@ -2196,7 +2201,8 @@ fn literal_value(ty: &PropTy, b: &Bound<Word>, named: impl Fn(&str) -> Option<i3
     let ty = match ty {
         PropTy::Native(t) => *t,
         PropTy::QmlEnum => Ty::Enum(""),
-        PropTy::Object(_) | PropTy::ListOf(_) => return matches!(b, Bound::Null).then_some(Value::Null),
+        PropTy::Object(_) => return matches!(b, Bound::Null).then_some(Value::Null),
+        PropTy::ListOf(_) => return None,
     };
     Some(match (ty, b) {
         (Ty::Var | Ty::Bool, Bound::Bool(v)) => Value::Bool(*v),

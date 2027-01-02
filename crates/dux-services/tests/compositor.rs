@@ -761,7 +761,12 @@ fn hyprland_is_connected_to_again() {
     wait("1", 1);
     for id in 2..=4 {
         desktop(id);
-        let clients = std::mem::take(&mut hyprland.state.lock().unwrap().clients);
+        // The service can be connected before this has accepted it.
+        let mut clients = vec![];
+        until("the connection", || {
+            clients.append(&mut hyprland.state.lock().unwrap().clients);
+            !clients.is_empty()
+        });
         assert_eq!(clients.len(), 1);
         clients[0].shutdown(std::net::Shutdown::Both).unwrap();
         wait(&id.to_string(), id as u32);

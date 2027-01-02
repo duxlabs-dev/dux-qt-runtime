@@ -126,14 +126,14 @@ impl Shell {
             }
             Notice::Message { name, data } => {
                 if let Some(host) = host {
-                    host.emit(own::MESSAGE, &[name.into(), json::decode(&host, &data)])
+                    host.emit(own::MESSAGE, &[name.into(), json::decode_sent(&host, &data)])
                 }
             }
             Notice::Reply { call, result } => {
                 let Some(Waiting::Function(f)) = self.calls.borrow_mut().remove(&call) else { return };
                 let Some(host) = host else { return };
                 let answer = match result {
-                    Ok(result) => [json::decode(&host, &result), Value::Undefined],
+                    Ok(result) => [json::decode_sent(&host, &result), Value::Undefined],
                     Err(why) if why.is_empty() => [Value::Undefined, "failed".into()],
                     Err(why) => [Value::Undefined, why.into()],
                 };
@@ -373,7 +373,7 @@ impl Native for Host {
     }
     fn read(&self, o: &Obj, _: Slot) -> Value {
         let context = shell(o.engine()).map(|shell| shell.context.borrow().clone()).unwrap_or_default();
-        json::decode(o, &Json::Object(context))
+        json::decode_sent(o, &Json::Object(context))
     }
 }
 pub(super) fn call(o: &Obj, name: &str, arguments: Value, callback: &Value) {

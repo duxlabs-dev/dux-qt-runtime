@@ -9,14 +9,14 @@ publish = false
 name = "rune_a11y"
 
 [dependencies]
-rune-core = { git = "https://github.com/anomalyco/rune", rev = "1f4754c25ba25e19569f7c0a393c40ce1882b342", default-features = false }
-rune-text-types = { git = "https://github.com/anomalyco/rune", rev = "1f4754c25ba25e19569f7c0a393c40ce1882b342" }
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "beb8cb3be6710e271507efa19dd111f0c9cb636f", default-features = false }
+rune-text-types = { git = "https://github.com/anomalyco/rune", rev = "beb8cb3be6710e271507efa19dd111f0c9cb636f" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "1f4754c25ba25e19569f7c0a393c40ce1882b342" }
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "beb8cb3be6710e271507efa19dd111f0c9cb636f" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-rune-objc = { git = "https://github.com/anomalyco/rune", rev = "1f4754c25ba25e19569f7c0a393c40ce1882b342", features = ["app-kit", "foundation"] }
+rune-objc = { git = "https://github.com/anomalyco/rune", rev = "beb8cb3be6710e271507efa19dd111f0c9cb636f", features = ["app-kit", "foundation"] }
 
 # Shared tree code checks the upstream feature names.
 [features]

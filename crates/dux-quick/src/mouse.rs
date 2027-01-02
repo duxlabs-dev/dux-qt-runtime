@@ -132,6 +132,10 @@ pub(crate) fn take_all_buttons(o: &Obj) {
 }
 
 impl Native for Area {
+    fn ignores_declared(&self) -> bool {
+        true
+    }
+
     dux_engine::renew!();
 
     fn begin(&self, o: &Obj) {

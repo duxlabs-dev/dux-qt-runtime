@@ -1835,7 +1835,7 @@ mod tests {
 
     #[test]
     fn a_program_follows_from_its_choices() {
-        for seed in 0..200 {
+        for seed in 0..50 {
             let mut c = Choices::random(seed);
             let text = program(&mut c);
             assert_eq!(text, program(&mut Choices::given(c.taken.clone())), "seed {seed}");

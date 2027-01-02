@@ -14,4 +14,16 @@ late changed 1
 "**x** y\n\n"
 "x y"
 "<p style=\"~\"><span style=\" font-weight:700;\">x</span> y</p>"
+"a b" 2 13
+"a b c d" 4 39
+"ae f b c d" 5 52
+"  a b" 4 0
+"- - -\na\n\n- b\n"
+<p style="-qt-paragraph-type:empty;~"><br /></p>
+<hr />
+<p style="~">a</p>
+<ul style="-qt-list-indent: 1;">
+<li style="~">b</li></ul>
+"a b" 2 12
+"a b" 2 0
 early completed 5 <p style="~"><span style=" font-weight:700;">early</span></p>

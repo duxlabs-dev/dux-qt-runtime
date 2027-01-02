@@ -1902,7 +1902,7 @@ impl Buttons {
             }
         }
         for p in &buttons {
-            item::set_parent_item(p, o.obj(c::CONTENT).as_ref())
+            crate::navigation::show(o, p)
         }
         let was_standard = |p: &Obj| p.attached_if(&BUTTON_ID).is_some();
         let current = o.obj(container::ITEM).or_else(|| data.get(0)).filter(|p| !renewed || !was_standard(p));
