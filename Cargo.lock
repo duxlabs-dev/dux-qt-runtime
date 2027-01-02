@@ -1044,6 +1044,7 @@ dependencies = [
  "rune-dbus",
  "rustc-hash 2.1.5",
  "rustix",
+ "serde",
  "serde_json",
  "syntect",
  "tempfile",

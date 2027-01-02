@@ -5,7 +5,8 @@ use dux_engine::{
     types::{ObjTy, PropTy},
 };
 use rustc_hash::FxHashSet;
-use serde_json::Value as Json;
+use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
+use std::{borrow::Cow, fmt};
 class! {
     pub(super) BASE "FileViewAdapter", mod base {
         qt: "qs::io::FileViewAdapter";
@@ -109,6 +110,79 @@ fn listen_once(root: &Obj, o: &Obj) {
         own.1 = ids;
     }
 }
+/// Its text is that of the file where nothing in it is escaped, and an object is a list in the order of its names: a
+/// tree of owned text takes longer to put together than the objects that are made from it.
+pub enum Json<'a> {
+    Null,
+    Bool(bool),
+    Number(f64),
+    Text(Cow<'a, str>),
+    Array(Vec<Self>),
+    Object(Vec<(Cow<'a, str>, Self)>),
+}
+impl<'a> Json<'a> {
+    /// Of two with the same name the last one counts.
+    fn object(mut all: Vec<(Cow<'a, str>, Self)>) -> Self {
+        if !all.is_sorted_by(|(a, _), (b, _)| a < b) {
+            all.reverse();
+            all.sort_by(|(a, _), (b, _)| a.cmp(b));
+            all.dedup_by(|(a, _), (b, _)| a == b)
+        }
+        Self::Object(all)
+    }
+    fn get(&self, name: &str) -> Option<&Self> {
+        let Self::Object(all) = self else { return None };
+        all.binary_search_by(|(k, _)| (**k).cmp(name)).ok().map(|at| &all[at].1)
+    }
+}
+struct Reader;
+impl<'a> Visitor<'a> for Reader {
+    type Value = Json<'a>;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("JSON")
+    }
+    fn visit_unit<E>(self) -> Result<Json<'a>, E> {
+        Ok(Json::Null)
+    }
+    fn visit_bool<E>(self, v: bool) -> Result<Json<'a>, E> {
+        Ok(Json::Bool(v))
+    }
+    fn visit_i64<E>(self, v: i64) -> Result<Json<'a>, E> {
+        Ok(Json::Number(v as f64))
+    }
+    fn visit_u64<E>(self, v: u64) -> Result<Json<'a>, E> {
+        Ok(Json::Number(v as f64))
+    }
+    fn visit_f64<E>(self, v: f64) -> Result<Json<'a>, E> {
+        Ok(Json::Number(v))
+    }
+    fn visit_borrowed_str<E>(self, v: &'a str) -> Result<Json<'a>, E> {
+        Ok(Json::Text(v.into()))
+    }
+    fn visit_str<E>(self, v: &str) -> Result<Json<'a>, E> {
+        Ok(Json::Text(v.to_owned().into()))
+    }
+    fn visit_seq<A: SeqAccess<'a>>(self, mut from: A) -> Result<Json<'a>, A::Error> {
+        let mut all = Vec::new();
+        while let Some(v) = from.next_element()? {
+            all.push(v)
+        }
+        Ok(Json::Array(all))
+    }
+    fn visit_map<A: MapAccess<'a>>(self, mut from: A) -> Result<Json<'a>, A::Error> {
+        let mut all = Vec::new();
+        while let Some((name, v)) = from.next_entry()? {
+            let Json::Text(name) = name else { continue };
+            all.push((name, v))
+        }
+        Ok(Json::object(all))
+    }
+}
+impl<'a> Deserialize<'a> for Json<'a> {
+    fn deserialize<D: Deserializer<'a>>(from: D) -> Result<Self, D::Error> {
+        from.deserialize_any(Reader)
+    }
+}
 /// As Qt writes it: a file that Quickshell wrote isn't another one just because it was written here.
 pub(super) fn to_text(v: &Json) -> String {
     let mut text = String::new();
@@ -141,16 +215,21 @@ fn put(to: &mut String, v: &Json, depth: usize) {
                     to.push(',')
                 }
                 line(to, depth);
-                *to += &format!("{}: ", Json::from(&**name));
+                *to += &quoted(name);
+                *to += ": ";
                 put(to, v, depth + 1)
             }
             line(to, depth - 1);
             to.push('}')
         }
-        _ => {
-            let text = v.to_string();
+        Json::Null => *to += "null",
+        Json::Bool(v) => *to += if *v { "true" } else { "false" },
+        Json::Text(v) => *to += &quoted(v),
+        Json::Number(n) if n.fract() == 0. && n.abs() < 9e15 => *to += &(*n as i64).to_string(),
+        Json::Number(n) => {
+            let text = serde_json::Number::from_f64(*n).map_or_else(|| "null".into(), |n| n.to_string());
             // An exponent has two digits at least.
-            let short = |at: &usize| v.is_f64() && matches!(&text.as_bytes()[*at..], [b'e', b'-' | b'+', _]);
+            let short = |at: &usize| matches!(&text.as_bytes()[*at..], [b'e', b'-' | b'+', _]);
             match text.len().checked_sub(3).filter(short) {
                 Some(at) => *to += &format!("{}0{}", &text[..at + 2], &text[at + 2..]),
                 None => *to += &text,
@@ -158,40 +237,40 @@ fn put(to: &mut String, v: &Json, depth: usize) {
         }
     }
 }
-pub fn encode(o: &Obj, v: Value, depth: u32) -> Json {
+fn quoted(text: &str) -> String {
+    serde_json::Value::from(text).to_string()
+}
+pub fn encode(o: &Obj, v: Value, depth: u32) -> Json<'static> {
     if depth > 64 {
         return Json::Null;
     }
     let enc = |v| encode(o, v, depth + 1);
     match v {
-        Value::Bool(b) => b.into(),
-        Value::Number(n) if n.fract() == 0. && n.abs() < 9e15 => (n as i64).into(),
-        Value::Number(n) => n.into(),
-        Value::Date(ms) => dux_engine::iso(ms).map_or(Json::Null, |(date, _)| date.into()),
+        Value::Bool(b) => Json::Bool(b),
+        Value::Number(n) => Json::Number(n),
+        Value::Date(ms) => dux_engine::iso(ms).map_or(Json::Null, |(date, _)| Json::Text(date.into())),
         Value::Null | Value::Undefined => Json::Null,
         Value::Object(c) => {
-            Json::Object(c.ty().declared().map(|s| (c.ty().props[s].name.to_string(), enc(c.get(s)))).collect())
+            Json::object(c.ty().declared().map(|s| (c.ty().props[s].name.str().into(), enc(c.get(s)))).collect())
         }
         Value::Js(ref r) if !o.engine().js().is_array(r) => {
             if let Some(ms) = o.engine().js().date(r) {
                 return enc(Value::Date(ms));
             }
-            Json::Object(o.engine().js().entries(r).into_iter().map(|(k, v)| (k.to_string(), enc(v))).collect())
+            Json::object(o.engine().js().entries(r).into_iter().map(|(k, v)| (k.to_string().into(), enc(v))).collect())
         }
         Value::Array(_) | Value::Js(_) | Value::List(_) => Json::Array(values(o, &v).into_iter().map(enc).collect()),
-        _ => Json::String(v.text().to_string()),
+        _ => Json::Text(v.text().to_string().into()),
     }
 }
 pub fn decode(o: &Obj, v: &Json) -> Value {
     match v {
         Json::Null => Value::Null,
         Json::Bool(b) => (*b).into(),
-        Json::String(s) => Value::str(s),
-        Json::Number(n) => n.as_f64().unwrap_or_default().into(),
+        Json::Text(s) => Value::str(s),
+        Json::Number(n) => (*n).into(),
         Json::Array(a) => o.engine().js().array(&a.iter().map(|v| decode(o, v)).collect::<Vec<_>>()),
-        Json::Object(m) => {
-            o.engine().js().object(&m.iter().map(|(k, v)| (k.as_str(), decode(o, v))).collect::<Vec<_>>())
-        }
+        Json::Object(m) => o.engine().js().object(&m.iter().map(|(k, v)| (&**k, decode(o, v))).collect::<Vec<_>>()),
     }
 }
 pub fn load(o: &Obj, data: &[u8]) {
@@ -267,7 +346,7 @@ fn apply(adapter: &Obj, o: &Obj, json: &Json) {
         let Some(v) = json.get(prop.name.str()) else { continue };
         if let Some(c) = o.obj(s)
             && c.is_class(&OBJECT)
-            && v.is_object()
+            && matches!(v, Json::Object(_))
         {
             apply(adapter, &c, v);
             continue;
