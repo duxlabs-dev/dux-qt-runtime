@@ -360,6 +360,11 @@ impl Server {
         Ok(())
     }
 
+    pub fn clipboard_changed(&mut self) -> Result<(), Disconnected> {
+        self.clipboard.has_changed = true;
+        Ok(())
+    }
+
     pub fn set_screens(&mut self, screens: Vec<Screen>) -> Result<(), Disconnected> {
         self.soon();
         self.offer_screens(screens);

@@ -253,7 +253,7 @@ fn announce(o: &Obj, slots: &[Slot]) {
     }
 }
 
-/// Follows what the workers hear of the screens and the keyboard.
+/// Follows what the workers hear of the screens, the keyboard and the clipboard.
 fn hear(o: &Obj, sandbox: &Sandbox) {
     let Some(host) = o.engine().provided::<dux_quick::host::Host>().filter(|_| !sandbox.hears.replace(true)) else {
         return;
@@ -266,6 +266,7 @@ fn hear(o: &Obj, sandbox: &Sandbox) {
                 layers::refresh(&s);
             }
             AppEvent::KeyboardChanged => s.keyboard_changed(o.engine()),
+            AppEvent::ClipboardChanged => s.clipboard_changed(),
             _ => {}
         }
     });

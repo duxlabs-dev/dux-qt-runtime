@@ -65,7 +65,7 @@ impl ClientSurface for Picture {
 
 /// A clipboard whose owner answers when a test says.
 #[derive(Default)]
-struct Slow(RefCell<Vec<ClipboardRead>>);
+struct Slow(RefCell<Vec<ClipboardRead>>, Cell<bool>);
 impl Clipboard for Slow {
     fn formats(&self) -> Vec<String> {
         Vec::new()
@@ -74,6 +74,9 @@ impl Clipboard for Slow {
         panic!("waited for the clipboard")
     }
     fn set(&self, _: Vec<(String, Vec<u8>)>) {}
+    fn is_news(&self) -> bool {
+        self.1.get()
+    }
     fn read(&self, _: &str, _: usize, _: Duration, done: ClipboardRead) -> Hold {
         self.0.borrow_mut().push(done);
         Box::new(())
@@ -1139,12 +1142,25 @@ fn a_paste_key_waits_for_the_clipboard_and_what_follows_for_the_key() {
     key(&glass, 'V', CONTROL);
     key(&glass, 'B', 0);
     assert_eq!(stage.given(), []);
+    let host = stage.root.engine().provided::<dux_quick::host::Host>().unwrap();
+    host.tell(&dux_scene::AppEvent::ClipboardChanged);
+    assert!(stage.told().is_empty(), "it was of what was there before");
     let done = clipboard.0.borrow_mut().remove(0);
     std::thread::spawn(move || done(Some(b"secret".to_vec()))).join().unwrap();
     stage.turn();
     let given = stage.given();
     let pasted = |i: &Input| matches!(i, Input::Key { pastes: Some(text), .. } if **text == *"secret");
     assert!(pasted(&given[0]) && given.len() == 4 && !given[1..].iter().any(pasted), "{given:?}");
+
+    // The word of what it pastes is still on its way, so the worker hears that first.
+    clipboard.1.set(true);
+    key(&glass, 'V', CONTROL);
+    clipboard.1.set(false);
+    clipboard.0.borrow_mut().remove(0)(Some(b"secret".to_vec()));
+    stage.turn();
+    let told = stage.told();
+    let at = |what: &str| told.iter().position(|order| order.contains(what));
+    assert!(at("ClipboardChanged").unwrap() < at("secret").unwrap(), "{told:?}");
 
     // The focus went elsewhere before the text came.
     key(&glass, 'V', CONTROL);

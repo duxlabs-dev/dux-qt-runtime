@@ -601,6 +601,11 @@ pub trait Clipboard {
     fn data(&self, mime: &str) -> Option<Vec<u8>>;
     fn set(&self, items: Vec<(String, Vec<u8>)>);
 
+    /// It has changed, and the app's `ClipboardChanged` is still to come. Input can overtake that.
+    fn is_news(&self) -> bool {
+        false
+    }
+
     /// Reads without waiting for the program that has it. `done` gets all there is of `mime`, or `None` if that is more than
     /// `most` bytes or not there `within` this time from now, however slowly it comes. On any thread, and maybe before this
     /// returns. Dropping what this returns calls it off, though `done` can be on its way by then.

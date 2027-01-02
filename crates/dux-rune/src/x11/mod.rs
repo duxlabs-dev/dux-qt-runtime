@@ -51,7 +51,7 @@ impl RunePlatform {
                         wake()
                     })
                 });
-                Rc::new(Board)
+                Rc::new(Board(self.system.changed.clone()))
             }
             ClipboardKind::Selection => self.system.primary.clone(),
         }
@@ -123,8 +123,12 @@ fn offer(items: Vec<(String, Vec<u8>)>) -> ClipboardOffer {
     })
 }
 
-struct Board;
+/// Rune sets this when it changes, until the app is told.
+struct Board(Arc<AtomicBool>);
 impl Clipboard for Board {
+    fn is_news(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
     fn formats(&self) -> Vec<String> {
         clipboard::clipboard_available_formats()
     }

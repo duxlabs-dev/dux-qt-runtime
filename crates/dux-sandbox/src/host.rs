@@ -93,6 +93,8 @@ pub enum Order {
     },
     WindowsHidden(bool),
     Keyboard(Option<Keyboard>),
+    /// Something else is on the user's clipboard now, by whichever program.
+    ClipboardChanged,
     Screens(Vec<Screen>),
 }
 

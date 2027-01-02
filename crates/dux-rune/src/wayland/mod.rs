@@ -340,6 +340,11 @@ impl RunePlatform {
         self.later(Later::App(event));
     }
 
+    /// The app is still to hear this.
+    fn will_tell(&self, event: &AppEvent) -> bool {
+        self.later.borrow().iter().any(|next| matches!(next, Later::App(e) if e == event))
+    }
+
     fn later(&self, what: Later) {
         self.later.borrow_mut().push_back(what);
     }

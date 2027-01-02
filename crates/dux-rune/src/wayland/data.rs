@@ -336,6 +336,11 @@ impl Selection {
 }
 
 impl Clipboard for Selection {
+    fn is_news(&self) -> bool {
+        self.kind == ClipboardKind::Clipboard
+            && self.platform.upgrade().is_some_and(|p| p.will_tell(&AppEvent::ClipboardChanged))
+    }
+
     fn formats(&self) -> Vec<String> {
         if let Some(own) = &*self.own.borrow() {
             return own.iter().map(|(mime, _)| mime.clone()).collect();

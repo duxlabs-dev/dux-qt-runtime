@@ -28,7 +28,7 @@ const BETWEEN_COPIES: Duration = Duration::from_millis(500);
 /// How long the worker can ask for what the user pasted. Long enough for one that is busy.
 const PASTED: Duration = Duration::from_secs(2);
 /// For this long after a copy the shell may not have put it on the user's clipboard yet, and a paste is of the worker's
-/// own.
+/// own, unless the user copied something else since.
 const OWN_COPY: Duration = Duration::from_secs(2);
 const WRITERS: usize = 4;
 /// The better first.
@@ -45,6 +45,10 @@ pub struct Source {
 pub struct Clipboard {
     /// What the worker copied last, and when.
     source: Option<(Key, Instant)>,
+    /// The user's clipboard did since then.
+    pub(super) has_changed: bool,
+    /// The text the shell was given last, to put it there, and when.
+    pub(super) given: Option<(String, Instant)>,
     read_at: Option<Instant>,
     /// It is read once that is long enough ago.
     queued: bool,
@@ -181,6 +185,7 @@ impl Server {
             self.cancel(before);
         }
         self.clipboard.source = source.map(|source| (source, Instant::now()));
+        self.clipboard.has_changed = false;
         if source.is_none() || self.clipboard.queued {
             return;
         }
@@ -230,7 +235,9 @@ impl Server {
             let text = std::mem::take(text);
             self.stop_reading();
             if whole && !text.is_empty() {
-                self.events.push(ServerEvent::Copied(String::from_utf8_lossy(&text).into_owned()));
+                let text = String::from_utf8_lossy(&text).into_owned();
+                self.clipboard.given = Some((text.clone(), Instant::now()));
+                self.events.push(ServerEvent::Copied(text));
             }
         } else {
             self.clipboard.writers.retain_mut(|writer| {
@@ -256,7 +263,10 @@ impl Server {
     /// Offers what the user pastes, before the key that the worker answers by asking for it.
     pub(super) fn paste(&mut self, text: Arc<str>) -> Done {
         let devices = self.objects.all(Object::Clipboard);
-        let own = self.clipboard.source.is_some_and(|(_, at)| at.elapsed() < OWN_COPY);
+        // It changes for the worker's own text as well, which can be the one before the last.
+        let given = self.clipboard.given.as_ref().filter(|(_, at)| at.elapsed() < OWN_COPY);
+        let is_own = !self.clipboard.has_changed || given.is_some_and(|(given, _)| *text == **given);
+        let own = is_own && self.clipboard.source.is_some_and(|(_, at)| at.elapsed() < OWN_COPY);
         if devices.is_empty() || own {
             return Ok(());
         }

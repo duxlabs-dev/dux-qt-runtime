@@ -150,6 +150,45 @@ fn what_the_worker_copied_is_not_pasted_once_the_user_copied_something_else() {
 }
 
 #[test]
+fn right_after_a_copy_of_the_worker_only_what_was_copied_since_is_pasted_instead() {
+    let mut clicked = clicked();
+    let copy = |clicked: &mut Clicked, text: &str| {
+        clicked.copy(clicked.serial);
+        clicked.peer.until(|peer| !peer.files.is_empty());
+        write(clicked.peer.files.pop().unwrap(), text.as_bytes()).unwrap();
+        let is_it = |event: &ServerEvent| matches!(event, ServerEvent::Copied(copied) if copied == text);
+        clicked.peer.until(|peer| peer.events.iter().any(is_it));
+    };
+    let changes = |clicked: &mut Clicked| clicked.peer.server.as_mut().unwrap().clipboard_changed().unwrap();
+    // The shell hasn't put it there yet, and then it has.
+    copy(&mut clicked, "first");
+    clicked.paste("before");
+    changes(&mut clicked);
+    clicked.paste("first");
+    // And hasn't yet with the next, which it isn't even given.
+    clicked.copy(clicked.serial);
+    changes(&mut clicked);
+    clicked.paste("first");
+    assert!(clicked.offers().is_empty());
+    changes(&mut clicked);
+    clicked.paste("elsewhere");
+    let offer = clicked.offers()[0];
+    assert_eq!(clicked.text(offer), "elsewhere");
+    // That is before the next copy of the worker.
+    copy(&mut clicked, "third");
+    clicked.peer.heard.clear();
+    clicked.paste("elsewhere");
+    assert!(clicked.offers().is_empty());
+    // What it copied long ago can be what the user has copied elsewhere now.
+    let given = &mut clicked.peer.server.as_mut().unwrap().clipboard.given;
+    given.as_mut().unwrap().1 -= Duration::from_secs(60);
+    changes(&mut clicked);
+    clicked.paste("third");
+    let offer = clicked.offers()[0];
+    assert_eq!(clicked.text(offer), "third");
+}
+
+#[test]
 fn what_the_worker_no_longer_copies_is_not_read() {
     let mut clicked = clicked();
     let source = clicked.copy(clicked.serial);

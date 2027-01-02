@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use dux_engine::{Obj, Value};
 use dux_scene::{
     Button, ClientBuffers, ClientFrame, ClientGpu, ClientMemory, ClientSurface, ClientTold, InputEvent, KeyEvent,
-    Modifiers, Point, WindowRole,
+    KeyboardState, Modifiers, Point, WindowRole,
 };
 use dux_services::ipc::{IpcRegistry, IpcValue};
 use fake::{Fake, Glass};
@@ -205,16 +205,27 @@ fn click(window: &Glass, x: f64, y: f64) {
 }
 
 /// The key next to Caps Lock.
+const CONTROL: Modifiers = Modifiers(0x0400_0000);
+const KEYS: &str = r#"xkb_keymap {
+    xkb_keycodes { <A> = 38; <V> = 55; };
+    xkb_types { type "ONE_LEVEL" { modifiers = none; level_name[1] = "Any"; }; };
+    xkb_compat { };
+    xkb_symbols { key <A> { [ a ] }; key <V> { [ v ] }; };
+};
+"#;
 fn type_a(window: &Glass) {
+    press_key(window, 'A', Modifiers(0), 38);
+}
+fn press_key(window: &Glass, key: char, modifiers: Modifiers, scan_code: u32) {
     for pressed in [true, false] {
         window.handler.input(InputEvent::Key(KeyEvent {
             pressed,
-            key: u32::from('A'),
-            text: if pressed { "a".into() } else { String::new() },
-            modifiers: Modifiers(0),
+            key: key.into(),
+            text: String::new(),
+            modifiers,
             repeat: false,
-            plain: u32::from('a'),
-            scan_code: 38,
+            plain: 0,
+            scan_code,
             time_ms: 2,
         }));
     }
@@ -256,6 +267,18 @@ pub fn plugin() {
     type_a(&window);
     shell.said(r#"typed "a""#);
     shell.until("the clipboard", |shell| (shell.text("copied") == "from the plugin").then_some(()));
+    // Right after that, the user copies something else and pastes it.
+    shell.platform.board.text.replace("from elsewhere".into());
+    let host = shell.root.engine().provided::<dux_quick::host::Host>().unwrap();
+    host.tell(&dux_scene::AppEvent::ClipboardChanged);
+    let control = [4, 0, 0, 0];
+    shell.platform.keys.replace(Some(KeyboardState {
+        keymap: KEYS.as_bytes().into(),
+        modifiers: control,
+        repeat: (0, 0),
+    }));
+    press_key(&window, 'V', CONTROL, 55);
+    shell.said(r#"typed "afrom elsewhere""#);
 
     let mut targets = dux_shell::ipc_registry(shell.root.engine());
     assert!(targets.target("reserved").is_none());

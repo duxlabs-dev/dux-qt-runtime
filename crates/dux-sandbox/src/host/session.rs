@@ -604,6 +604,7 @@ impl Session {
                 self.with_server(|server, events| server.set_windows_hidden(hidden, events));
             }
             Order::Keyboard(keyboard) => self.with_server(|server, _| server.set_keyboard(keyboard)),
+            Order::ClipboardChanged => self.with_server(|server, _| server.clipboard_changed()),
             Order::Screens(screens) => self.with_server(|server, _| server.set_screens(screens)),
         }
     }

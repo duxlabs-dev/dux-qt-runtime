@@ -164,6 +164,10 @@ impl Session {
             self.sync_keyboard(e)
         }
     }
+    /// In its turn: a paste before it was of what was there then.
+    pub fn clipboard_changed(&self) {
+        self.queue(Order::ClipboardChanged)
+    }
     pub fn focus(&self, e: &Engine, surface: Key) {
         if self.input.focus.replace(Some(surface)) != Some(surface) {
             self.sync_keyboard(e);
@@ -217,7 +221,12 @@ impl Session {
             let text = data.map(|data| Arc::from(String::from_utf8_lossy(&data)));
             to.post(move |o| pasted(o, id, text));
         });
-        let reads = platform.clipboard(ClipboardKind::Clipboard).read("text/plain", PASTE, PATIENCE, done);
+        let clipboard = platform.clipboard(ClipboardKind::Clipboard);
+        // The key can come before the word of what it pastes.
+        if clipboard.is_news() {
+            self.clipboard_changed();
+        }
+        let reads = clipboard.read("text/plain", PASTE, PATIENCE, done);
         let paste = Waiting::Paste { id, surface, key, press, text: None, timer, _reads: reads };
         self.input.waiting.borrow_mut().push_back(paste);
     }

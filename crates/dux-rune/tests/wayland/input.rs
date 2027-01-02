@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io::Read;
 use std::rc::Rc;
 use std::time::Duration;
@@ -713,6 +713,8 @@ fn copies_and_pastes(name: &str) {
     let v = Kept::default();
     let reader = Rc::new(RefCell::new(None));
     let read_it = reader.clone();
+    let news = Rc::new(Cell::new(None));
+    let at_key = news.clone();
     let changed = |t: &Test| t.apps.borrow().contains(&AppEvent::ClipboardChanged);
     run(
         name,
@@ -755,16 +757,26 @@ fn copies_and_pastes(name: &str) {
                 assert_eq!(got, ("mine".into(), "<b>".into()));
                 true
             }),
-            act(&v, "another program copies", |t, _| {
+            act(&v, "another program copies, and a key follows at once", move |t, v| {
                 t.apps.borrow_mut().clear();
-                let s = t.server.get();
+                let c = t.platform.clipboard(ClipboardKind::Clipboard);
+                assert!(!c.is_news());
+                let news = at_key.clone();
+                v.on_press.replace(Some(Box::new(move |_| news.set(Some((c.is_news(), c.text()))))));
+                let mut s = t.server.get();
                 s.devices.selection.as_ref().unwrap().0.cancelled();
                 let offer = s.offer(&["TEXT", "text/plain;charset=utf-8", "image/png"]);
                 s.devices.data.as_ref().unwrap().selection(Some(&offer));
+                s.key(3, 30, true);
+                s.key(4, 30, false);
+            }),
+            hears(&v, "the key, which knows of it", 2, move |_| {
+                assert_eq!(news.take(), Some((true, "the text/plain;charset=utf-8".into())));
             }),
             until(&v, "we hear of it", move |t, _| changed(t)),
             act(&v, "paste", |t, _| {
                 let c = t.platform.clipboard(ClipboardKind::Clipboard);
+                assert!(!c.is_news());
                 assert_eq!(c.formats(), ["TEXT", "text/plain", "image/png"]);
                 assert_eq!(c.text(), "the text/plain;charset=utf-8");
                 assert_eq!(c.data("image/png").unwrap(), b"the image/png");
