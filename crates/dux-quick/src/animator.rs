@@ -93,6 +93,8 @@ impl Drop for Render {
 
 #[derive(Default)]
 struct Waiting(RefCell<Vec<(WeakObj, WeakObj)>>);
+// Whether one ever waited.
+thread_local!(static ANY: Cell<bool> = const { Cell::new(false) });
 
 pub(crate) fn wait(anim: &Obj, source: Option<Obj>) -> bool {
     let Some(target) = anim.obj(animation::animator::TARGET).or(source) else { return false };
@@ -101,6 +103,7 @@ pub(crate) fn wait(anim: &Obj, source: Option<Obj>) -> bool {
     }
     let waiting = anim.engine().provided_or(Waiting::default);
     waiting.0.borrow_mut().push((anim.downgrade(), target.downgrade()));
+    ANY.set(true);
     true
 }
 
@@ -111,6 +114,9 @@ pub(crate) fn cancel_wait(anim: &Obj) {
 }
 
 pub(crate) fn attached(e: &Engine) {
+    if !ANY.get() {
+        return;
+    }
     let Some(waiting) = e.provided::<Waiting>() else { return };
     let mut ready = Vec::new();
     for (a, t) in waiting.0.take() {

@@ -105,9 +105,16 @@ class! {pub MIRROR "QQuickLayoutMirroringAttached",mod mirror{
         INHERIT "childrenInherit":Ty::Bool;
     }
 }}
-#[derive(Default)]
 struct Mirror {
     explicit: Cell<bool>,
+}
+// Whether there ever was one. Without any, nobody has to go up the tree for it.
+thread_local!(static MIRRORS: Cell<bool> = const { Cell::new(false) });
+impl Default for Mirror {
+    fn default() -> Self {
+        MIRRORS.set(true);
+        Self { explicit: Cell::new(false) }
+    }
 }
 impl Native for Mirror {
     fn complete(&self, a: &Obj) {
@@ -160,6 +167,9 @@ fn inherited(o: &Obj) -> bool {
     from_parent(item::parent_item(o))
 }
 fn from_parent(mut at: Option<Obj>) -> bool {
+    if !MIRRORS.get() {
+        return false;
+    }
     while let Some(p) = at {
         if let Some(a) = p.attached_if(&MIRROR)
             && a.flag(mirror::INHERIT)

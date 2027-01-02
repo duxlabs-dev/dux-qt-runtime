@@ -2980,6 +2980,17 @@ impl Obj {
         }
     }
 
+    /// The same where nobody would hear of it but the only native state there is, which does itself what comes with the
+    /// change. Gives whether that is so.
+    pub fn set_own(&self, slot: Slot, value: impl Into<Value>) -> bool {
+        let is_own =
+            !self.0.ty.tells && !self.may_be_heard(slot) && self.0.natives.get().is_some_and(|all| all.len() == 1);
+        if is_own {
+            self.set_quiet(slot, value);
+        }
+        is_own
+    }
+
     fn changed(&self, slot: Slot, old: &Value) {
         if self.0.natives.get().is_some_and(|n| !n.is_empty()) {
             self.engine().notify(|| self.each_native(|n| n.changed(self, slot, old)));
