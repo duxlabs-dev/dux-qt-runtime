@@ -26,6 +26,8 @@ class I3IpcQml: public QObject {
 	/// All I3 workspaces.
 	QSDOC_TYPE_OVERRIDE(ObjectModel<qs::i3::ipc::I3Workspace>*);
 	Q_PROPERTY(UntypedObjectModel* workspaces READ workspaces CONSTANT);
+	/// Windows in the current tree, refreshed by @@refreshTree().
+	Q_PROPERTY(QVariantList windows READ windows NOTIFY windowsChanged);
 	// clang-format on
 	QML_NAMED_ELEMENT(I3);
 	QML_SINGLETON;
@@ -41,6 +43,9 @@ public:
 
 	/// Refresh workspace information.
 	Q_INVOKABLE static void refreshWorkspaces();
+
+	/// Refresh the window tree.
+	Q_INVOKABLE static void refreshTree();
 
 	/// Find an I3Workspace using its name, returns null if the workspace doesn't exist.
 	Q_INVOKABLE static qs::i3::ipc::I3Workspace* findWorkspaceByName(const QString& name);
@@ -60,6 +65,9 @@ public:
 	/// All I3Workspaces
 	[[nodiscard]] static ObjectModel<I3Workspace>* workspaces();
 
+	/// Windows in the current tree
+	[[nodiscard]] static QVariantList windows();
+
 	/// The currently focused Workspace
 	[[nodiscard]] static QBindable<I3Workspace*> bindableFocusedWorkspace();
 
@@ -71,6 +79,7 @@ signals:
 	void connected();
 	void focusedWorkspaceChanged();
 	void focusedMonitorChanged();
+	void windowsChanged();
 };
 
 } // namespace qs::i3::ipc

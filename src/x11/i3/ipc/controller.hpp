@@ -40,6 +40,9 @@ public:
 
 	void refreshWorkspaces();
 	void refreshMonitors();
+	void refreshTree();
+
+	[[nodiscard]] QVariantList treeWindows() const;
 
 	I3Monitor* monitorFor(QuickshellScreenInfo* screen);
 
@@ -52,6 +55,7 @@ public:
 signals:
 	void focusedWorkspaceChanged();
 	void focusedMonitorChanged();
+	void treeWindowsChanged();
 
 private slots:
 	void onFocusedMonitorDestroyed();
@@ -65,11 +69,16 @@ private:
 	void handleWorkspaceEvent(I3IpcEvent* event);
 	void handleGetWorkspacesEvent(I3IpcEvent* event);
 	void handleGetOutputsEvent(I3IpcEvent* event);
+	void handleGetTreeEvent(I3IpcEvent* event);
+	void handleWindowEvent(I3IpcEvent* event);
 	static void handleRunCommand(I3IpcEvent* event);
 	static bool compareWorkspaces(I3Workspace* a, I3Workspace* b);
 
 	ObjectModel<I3Monitor> mMonitors {this};
 	ObjectModel<I3Workspace> mWorkspaces {this};
+	QVariantList mTreeWindows;
+	bool treeRequestPending = false;
+	bool treeRefreshPending = false;
 
 	Q_OBJECT_BINDABLE_PROPERTY(
 	    I3IpcController,

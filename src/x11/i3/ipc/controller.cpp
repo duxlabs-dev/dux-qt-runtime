@@ -1,5 +1,6 @@
 #include "controller.hpp"
 #include <algorithm>
+#include <utility>
 
 #include <qbytearray.h>
 #include <qbytearrayview.h>
@@ -29,6 +30,55 @@ namespace qs::i3::ipc {
 namespace {
 QS_LOGGING_CATEGORY(logI3Ipc, "quickshell.I3.ipc", QtWarningMsg);
 QS_LOGGING_CATEGORY(logI3IpcEvents, "quickshell.I3.ipc.events", QtWarningMsg);
+
+void collectTreeWindows(
+    const QJsonObject& node,
+    qint32 workspaceNumber,
+    QString workspaceName,
+    QVariantList& windows
+) {
+	auto type = node.value("type").toString();
+	if (type == "workspace") {
+		workspaceNumber = node.value("num").toInt(-1);
+		workspaceName = node.value("name").toString();
+	}
+
+	if (type == "workspace" && workspaceName == "__i3_scratch") return;
+
+	auto className = node.value("window_properties").toObject().value("class").toString();
+	auto appId = node.value("app_id").toString();
+	if (appId.isEmpty()) appId = className;
+
+	if (!appId.isEmpty() && workspaceName != "__i3_scratch") {
+		auto focused = node.value("focused").toBool(false);
+
+		QVariantMap workspace;
+		workspace.insert("number", workspaceNumber);
+		workspace.insert("name", workspaceName);
+
+		QVariantMap window;
+		window.insert("id", node.value("id").toInteger());
+		window.insert("appId", appId);
+		window.insert("windowClass", className);
+		window.insert("title", node.value("name").toString());
+		window.insert("workspace", workspace);
+		window.insert("is_focused", focused);
+		windows.append(window);
+	}
+
+	for (const auto& child: node.value("nodes").toArray()) {
+		collectTreeWindows(child.toObject(), workspaceNumber, workspaceName, windows);
+	}
+	for (const auto& child: node.value("floating_nodes").toArray()) {
+		collectTreeWindows(child.toObject(), workspaceNumber, workspaceName, windows);
+	}
+}
+
+QVariantList parseTreeWindows(const QJsonDocument& document) {
+	QVariantList windows;
+	collectTreeWindows(document.object(), -1, {}, windows);
+	return windows;
+}
 } // namespace
 
 QBindable<I3Monitor*> I3IpcController::bindableFocusedMonitor() const {
@@ -39,7 +89,7 @@ QBindable<I3Workspace*> I3IpcController::bindableFocusedWorkspace() const {
 	return &this->bFocusedWorkspace;
 }
 
-I3IpcController::I3IpcController(): I3Ipc({"workspace", "output"}) {
+I3IpcController::I3IpcController(): I3Ipc({"workspace", "output", "window"}) {
 	// bind focused workspace to focused monitor's active workspace
 	this->bFocusedWorkspace.setBinding([this]() -> I3Workspace* {
 		if (!this->bFocusedMonitor) return nullptr;
@@ -53,10 +103,14 @@ I3IpcController::I3IpcController(): I3Ipc({"workspace", "output"}) {
 }
 
 void I3IpcController::onConnected() {
+	this->treeRequestPending = false;
+	this->treeRefreshPending = false;
+
 	// Workspaces must be refreshed before monitors or no focus will be
 	// detected on launch.
 	this->refreshWorkspaces();
 	this->refreshMonitors();
+	this->refreshTree();
 }
 
 void I3IpcController::setFocusedMonitor(I3Monitor* monitor) {
@@ -153,6 +207,42 @@ void I3IpcController::refreshMonitors() {
 	this->makeRequest(I3Ipc::buildRequestMessage(EventCode::GetOutputs));
 }
 
+void I3IpcController::refreshTree() {
+	if (!this->valid) return;
+
+	if (this->treeRequestPending) {
+		this->treeRefreshPending = true;
+		return;
+	}
+
+	this->treeRequestPending = true;
+	this->treeRefreshPending = false;
+	this->makeRequest(I3Ipc::buildRequestMessage(EventCode::GetTree));
+}
+
+QVariantList I3IpcController::treeWindows() const { return this->mTreeWindows; }
+
+void I3IpcController::handleGetTreeEvent(I3IpcEvent* event) {
+	auto windows = parseTreeWindows(event->mData);
+	if (windows != this->mTreeWindows) {
+		this->mTreeWindows = std::move(windows);
+		emit this->treeWindowsChanged();
+	}
+
+	this->treeRequestPending = false;
+	if (this->treeRefreshPending) {
+		this->treeRefreshPending = false;
+		this->refreshTree();
+	}
+}
+
+void I3IpcController::handleWindowEvent(I3IpcEvent* event) {
+	auto change = event->mData["change"].toString();
+	if (change == "new" || change == "close" || change == "focus" || change == "move") {
+		this->refreshTree();
+	}
+}
+
 void I3IpcController::handleGetOutputsEvent(I3IpcEvent* event) {
 	auto data = event->mData;
 
@@ -217,6 +307,8 @@ void I3IpcController::onEvent(I3IpcEvent* event) {
 	case EventCode::Subscribe: qCInfo(logI3Ipc) << "Connected to IPC"; return;
 	case EventCode::GetOutputs: this->handleGetOutputsEvent(event); return;
 	case EventCode::GetWorkspaces: this->handleGetWorkspacesEvent(event); return;
+	case EventCode::GetTree: this->handleGetTreeEvent(event); return;
+	case EventCode::Window: this->handleWindowEvent(event); return;
 	case EventCode::RunCommand: I3IpcController::handleRunCommand(event); return;
 	case EventCode::Unknown:
 		qCWarning(logI3Ipc) << "Unknown event:" << event->type() << event->data();
@@ -315,6 +407,8 @@ void I3IpcController::handleWorkspaceEvent(I3IpcEvent* event) {
 		qCInfo(logI3Ipc) << "Refreshing Workspaces...";
 		this->refreshWorkspaces();
 	}
+
+	this->refreshTree();
 }
 
 I3Monitor* I3IpcController::monitorFor(QuickshellScreenInfo* screen) {

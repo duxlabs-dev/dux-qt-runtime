@@ -20,17 +20,21 @@ I3IpcQml::I3IpcQml() {
 	QObject::connect(instance, &I3Ipc::connected, this, &I3IpcQml::connected);
 	QObject::connect(instance, &I3IpcController::focusedWorkspaceChanged, this, &I3IpcQml::focusedWorkspaceChanged);
 	QObject::connect(instance, &I3IpcController::focusedMonitorChanged, this, &I3IpcQml::focusedMonitorChanged);
+	QObject::connect(instance, &I3IpcController::treeWindowsChanged, this, &I3IpcQml::windowsChanged);
 	// clang-format on
 }
 
 void I3IpcQml::dispatch(const QString& request) { I3IpcController::instance()->dispatch(request); }
 void I3IpcQml::refreshMonitors() { I3IpcController::instance()->refreshMonitors(); }
 void I3IpcQml::refreshWorkspaces() { I3IpcController::instance()->refreshWorkspaces(); }
+void I3IpcQml::refreshTree() { I3IpcController::instance()->refreshTree(); }
 QString I3IpcQml::socketPath() { return I3IpcController::instance()->socketPath(); }
 ObjectModel<I3Monitor>* I3IpcQml::monitors() { return I3IpcController::instance()->monitors(); }
 ObjectModel<I3Workspace>* I3IpcQml::workspaces() {
 	return I3IpcController::instance()->workspaces();
 }
+
+QVariantList I3IpcQml::windows() { return I3IpcController::instance()->treeWindows(); }
 
 QBindable<I3Workspace*> I3IpcQml::bindableFocusedWorkspace() {
 	return I3IpcController::instance()->bindableFocusedWorkspace();
