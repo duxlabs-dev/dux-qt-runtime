@@ -178,6 +178,8 @@ struct Scratch {
 pub(crate) struct Images {
     /// By address. The `Weak` keeps the address from being used again.
     pub(super) pixels: HashMap<*const (), (Source, Image)>,
+    /// Those whose pixels were gone when the paint began. What a canvas draws next is of the same size.
+    left: Vec<Image>,
     drawn: HashMap<(TextureId, Density), Drawn>,
     spares: Spares,
     /// Of the paint.
@@ -211,6 +213,7 @@ impl Images {
         let blank = pipeline.image_bind(g, [&view; 2], &sampler);
         Self {
             pixels: HashMap::new(),
+            left: Vec::new(),
             drawn: HashMap::new(),
             spares: Spares::default(),
             scale: 1.0,
@@ -242,6 +245,10 @@ impl Images {
         for (of, i) in self.pixels.values_mut().filter(|(_, i)| i.made + SETTLED == clock) {
             i.only = of.let_go();
         }
+        let is_left = |of: &Source, i: &Image| {
+            matches!(of, Source::Pixels(_)) && !of.is_alive() && i.levels == 1 && i.used + 1 == clock
+        };
+        self.left = self.pixels.extract_if(|_, (of, i)| is_left(of, i)).map(|(_, (_, i))| i).collect();
         self.pixels.retain(|_, (of, i)| of.is_alive() && (i.only || i.used + KEEP > clock));
         self.drawn.retain(|_, d| d.image.used + if d.is_spare() { SPARE } else { KEEP } > clock);
         self.whole.retain(|_, w| w.image.used + KEEP > clock);
@@ -266,6 +273,7 @@ impl Images {
         self.whole.retain(|_, w| w.image.used == clock);
         self.pyramids.retain(|p| p.used == clock);
         self.scratch.clear();
+        self.left.clear();
     }
 
     fn image(&mut self, texture: gpu::Texture, size: (u32, u32), levels: u32) -> Image {
@@ -305,7 +313,19 @@ impl Images {
     fn pixels(&mut self, g: &Gpu, px: &Rc<Pixels>, sampling: Sampling) -> Result<&mut Image, String> {
         let key = Rc::as_ptr(px).cast();
         if self.lacks(key, sampling) {
-            let image = self.upload(g, px, sampling)?;
+            let size = (px.width, px.height);
+            let left = self.left.iter().position(|i| i.size == size && !sampling.mipmap);
+            let image = if let Some(mut i) = left.map(|at| self.left.swap_remove(at)) {
+                check(g, px)?;
+                // A held frame may draw the picture that was there.
+                g.send();
+                write_level(g, &i.texture, 0, size, &px.rgba);
+                i.version += 1;
+                (i.made, i.only) = (self.clock, false);
+                i
+            } else {
+                self.upload(g, px, sampling)?
+            };
             self.pixels.insert(key, (Source::Pixels(Rc::downgrade(px)), image));
         }
         Ok(&mut self.pixels.get_mut(&key).expect("inserted above").1)
