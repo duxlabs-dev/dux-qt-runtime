@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -1063,26 +1063,26 @@ fn unchanged_animation_step_needs_no_commit(name: &str) {
     let v = Kept::default();
     let before = Rc::new(Cell::new((0, 0)));
     let count = before.clone();
+    let (drawn, asked) = (Rc::new(RefCell::new(Vec::new())), RefCell::new(Vec::new()));
+    let steps = drawn.clone();
     run(
         name,
         Options::default(),
         vec![
             panel(&v, bar),
             is("bar", "one picture", |s| s.frames == 1),
-            act(&v, "ask for twenty identical frames", move |t, v| {
+            act(&v, "an animation nobody sees", move |t, v| {
                 let s = t.server.get();
                 let bar = s.named("bar").unwrap();
                 before.set((bar.commits, v.frames.get()));
-                let remaining = Cell::new(19);
+                let drawn = drawn.clone();
                 *v.each.borrow_mut() = Some(Box::new(move |w| {
-                    if remaining.get() > 0 {
-                        remaining.set(remaining.get() - 1);
-                        w.request_frame();
-                    }
+                    drawn.borrow_mut().push(Instant::now());
+                    w.request_frame();
                 }));
                 v.window().request_frame();
             }),
-            until(&v, "all twenty arrived", move |t, v| {
+            until(&v, "twenty steps", move |t, v| {
                 let (commits, frames) = count.get();
                 if v.frames.get() < frames + 20 {
                     return false;
@@ -1091,6 +1091,20 @@ fn unchanged_animation_step_needs_no_commit(name: &str) {
                 let bar = s.named("bar").unwrap();
                 assert_eq!((bar.commits, bar.frames), (commits, 1));
                 true
+            }),
+            // Its steps are far apart by now, and what else asks for a frame must not wait for one.
+            until(&v, "a frame at once", move |_, v| {
+                let (steps, mut asked) = (steps.borrow(), asked.borrow_mut());
+                if steps.len() >= 20 + 3 * asked.len() && asked.len() < 8 {
+                    asked.push((steps.len(), Instant::now()));
+                    v.window().request_frame();
+                }
+                let waits = asked.iter().filter_map(|(n, at)| Some(steps.get(*n)?.duration_since(*at)));
+                let waits = waits.collect::<Vec<_>>();
+                if waits.len() == 8 {
+                    assert!(waits.iter().any(|w| *w < Duration::from_millis(5)), "{waits:?}");
+                }
+                waits.len() == 8
             }),
         ],
     );
