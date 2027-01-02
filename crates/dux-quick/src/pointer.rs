@@ -197,6 +197,8 @@ pub struct State {
     /// It was, before a popup took the pointer, and nobody has told of it since.
     asleep: Cell<bool>,
     stale: Cell<bool>,
+    /// The window shows again, and got nothing since.
+    pub(crate) came_back: Cell<bool>,
     cursor: Cell<CursorShape>,
     /// The last press, for double clicks. `None` after one.
     clicked: Cell<Option<(u32, u64, Point)>>,
@@ -508,6 +510,29 @@ impl Scene {
         }
     }
 
+    /// Of what was down when the window went, nobody may have said that it was let go: an item that still had the mouse
+    /// would get the next press wherever that is.
+    fn forget_presses(&self) {
+        let state = &self.0.pointer;
+        if self.pressed(0).is_some() {
+            deliver(self, &InputEvent::PointerCancel);
+        }
+        state.delayed.take();
+        let gone = |e: Pointer| Finger {
+            id: e.id,
+            phase: TouchPhase::Cancel,
+            pos: e.scene,
+            pressure: 0.0,
+            time_ms: e.time_ms,
+        };
+        let down: Vec<Finger> = self.fingers(|_| true).into_iter().map(gone).collect();
+        let was_touched = !down.is_empty();
+        state.waiting.replace(down);
+        if was_touched {
+            touch(self);
+        }
+    }
+
     /// Where the mouse is, while it is over the surface.
     pub fn pointer(&self) -> Option<Point> {
         self.0.pointer.inside.get().then(|| self.step(0, |_| ()).scene)
@@ -515,6 +540,10 @@ impl Scene {
 
     /// Presses a point again for the items under it but `not`, which held the press back.
     pub fn replay_press(&self, id: u64, not: &Obj) {
+        // It was in the window before that went.
+        if self.0.pointer.came_back.get() {
+            return;
+        }
         let frame = self.next_frame();
         let Some((e, now)) = self.point(id, |p| {
             let now = p.e.scene;
@@ -565,6 +594,10 @@ fn usable(o: &Obj) -> bool {
 
 pub(crate) fn deliver(s: &Scene, e: &InputEvent) -> bool {
     let state = &s.0.pointer;
+    // Not as it came back: a handler of that could hide it in the middle of being shown.
+    if state.came_back.replace(false) {
+        s.forget_presses();
+    }
     match e {
         InputEvent::PointerMove { pos, modifiers, time_ms } => {
             state.inside.set(true);

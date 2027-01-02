@@ -806,11 +806,15 @@ impl Scene {
     }
 
     pub fn set_visibility(&self, v: u32) {
-        if self.0.visibility.replace(v) == v {
+        let before = self.0.visibility.replace(v);
+        if before == v {
             return;
         }
         if v != 0 {
             self.mark();
+            if before == 0 {
+                self.0.pointer.came_back.set(true);
+            }
         } else {
             self.forget_pointer();
         }
