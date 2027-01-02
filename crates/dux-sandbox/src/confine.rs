@@ -147,6 +147,8 @@ pub fn confine_files(confinement: &Confinement) -> Result<u32, String> {
     // messages in queues.
     let _ = limit(Resource::Sigpending, 1024);
     let _ = limit(Resource::Msgqueue, 0);
+    // What a socket sends without copying counts as locked for the user, not for the program.
+    let _ = limit(Resource::Memlock, 64 << 10);
     // The kernel counts the files that are on their way through sockets for all of the user's programs together, and lets
     // none of them send more once there are as many as its own limit, which is 1024 for most.
     let now = getrlimit(Resource::Nofile);
@@ -385,7 +387,7 @@ mod filter {
 
     /// Other processes, the kernel's wider interfaces and anything that changes namespaces. Most need privileges the
     /// worker does not have, and the filter does not rely on that.
-    const DENIED: [libc::c_long; 47] = [
+    const DENIED: [libc::c_long; 48] = [
         libc::SYS_ptrace,
         libc::SYS_process_vm_readv,
         libc::SYS_process_vm_writev,
@@ -404,6 +406,8 @@ mod filter {
         libc::SYS_userfaultfd,
         // Counted for all of the user's programs together.
         libc::SYS_fanotify_init,
+        // And these for the whole system.
+        libc::SYS_io_setup,
         libc::SYS_kexec_load,
         libc::SYS_init_module,
         libc::SYS_finit_module,

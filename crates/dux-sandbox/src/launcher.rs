@@ -946,8 +946,9 @@ fn plan_on(
         // systemd-run puts itself in the scope and then becomes the command, so the process tree, the inherited sockets
         // and dying with the shell stay as they are without it.
         before.add([&"--user", &"--scope", &"--quiet", &"--collect", &"-p", &format!("TasksMax={MAX_TASKS}")]);
-        if request.memory_limit > 0 {
-            before.add([&"-p", &format!("MemoryMax={}M", request.memory_limit), &"-p", &"MemorySwapMax=0"]);
+        let watches = fs::read_to_string("/proc/sys/fs/epoll/max_user_watches").ok();
+        if let Some(most) = most_memory(request.memory_limit, watches.and_then(|most| most.trim().parse().ok())) {
+            before.add([&"-p", &format!("MemoryMax={most}M"), &"-p", &"MemorySwapMax=0"]);
             if limiter.ends_all {
                 before.add([&"-p", &"OOMPolicy=kill"]);
             }
@@ -960,6 +961,18 @@ fn plan_on(
     plan.arguments.append(&mut all.0);
     plan.write_paths = writable;
     Ok(plan)
+}
+
+/// Megabytes for a sandbox that is given this `limit`, or none with 0. The kernel lets all of the user's programs together
+/// wait for only so many files with epoll, 4% of the memory's worth, and nothing else keeps a sandbox from taking all
+/// of them. Each takes 128 bytes or more.
+fn most_memory(limit: u32, watches: Option<u64>) -> Option<u64> {
+    const SOME: u64 = 112;
+    // Enough to draw without a GPU, and less than all of them take with 4 GB.
+    const LEAST: u64 = 96;
+    let limit = (limit > 0).then_some(limit.into());
+    let watched = watches.map(|watches| (watches.saturating_mul(SOME) >> 20).max(LEAST));
+    limit.into_iter().chain(watched).min()
 }
 
 /// Where a path leads to in the sandbox, which has only some files of the host: `on_host` says which one is at a place.
@@ -1084,6 +1097,18 @@ mod tests {
         fn drop(&mut self) {
             _ = fs::remove_dir_all(&self.base);
         }
+    }
+
+    #[test]
+    fn a_sandbox_never_has_the_memory_to_wait_for_as_many_files_as_the_user_may() {
+        // As Linux sets it with 64, 16 and 2 GB.
+        let [large, usual, small] = [14_446_525, 3_500_000, 440_000].map(Some);
+        assert_eq!(most_memory(1024, large), Some(1024));
+        assert_eq!(most_memory(1024, usual), Some(373));
+        assert_eq!(most_memory(256, usual), Some(256));
+        assert_eq!(most_memory(0, usual), Some(373));
+        assert_eq!(most_memory(1024, small), Some(96));
+        assert_eq!(most_memory(0, None), None);
     }
 
     fn place(plan: &Plan, arguments: [&OsStr; 3]) -> Option<usize> {

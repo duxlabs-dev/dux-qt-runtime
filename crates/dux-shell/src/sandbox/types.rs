@@ -291,6 +291,8 @@ class! {
             RESERVED "reservedIpcTargets": Ty::Seq(&Ty::String);
             // Megabytes of memory the worker and everything it starts may use together, or 0 for no limit. Going over it
             // ends the worker.
+            // With less than about 42 GB of memory the system can need a lower limit, about 380 with 16 GB, for the user's
+            // other programs to still be able to wait for files. That one holds with 0 too.
             //
             // The limit holds for the sandbox as a whole where `limitsEnforced` is true. Elsewhere it only caps the
             // worker's own heap, and a worker that means to can use more.
