@@ -14,6 +14,8 @@ use crate::object::{Obj, WeakObj};
 use crate::types::{EnumValues, Type};
 
 #[derive(Clone, Default)]
+// With a tag of a word a value is written in the pieces that it is read in again right after: a shorter one costs a wait.
+#[repr(u64)]
 pub enum Value {
     #[default]
     Undefined,
