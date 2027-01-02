@@ -1185,7 +1185,8 @@ impl Engine {
     pub fn call_method(&self, obj: &Obj, index: u32, args: &[Value]) -> Result<Value, Error> {
         match obj.ty().methods[index as usize] {
             MethodInfo::Native { name, of } if of.name.ends_with(')') => {
-                (of.f)(obj, &crate::signature::arguments(obj, name, of, args)?)
+                let converted = crate::signature::arguments(obj, name, of, args)?;
+                (of.f)(obj, converted.as_deref().unwrap_or(args))
             }
             MethodInfo::Native { of, .. } => (of.f)(obj, args),
             MethodInfo::Qml { func, doc, name } => {

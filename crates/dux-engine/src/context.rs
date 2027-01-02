@@ -503,6 +503,7 @@ impl Scope {
             Some(Direct::Id(i)) => return Ok(Value::object(self.ctx.id(i.into()))),
             Some(Direct::Scope(s)) => (self.obj.upgrade(), s),
             Some(Direct::Root(s)) => (self.ctx.root(), s),
+            Some(Direct::Param(i)) => return Ok(self.engine()?.parameter(self.handle(), i.into())),
             None => return self.get_from(name).map(|(v, _)| v),
         };
         Ok(obj.map_or(Value::Undefined, |o| o.read(slot.into())))
@@ -586,7 +587,7 @@ impl Scope {
         match self.ctx.doc().direct(name)? {
             Direct::Scope(slot) => Some((self.obj.upgrade()?, slot.into())),
             Direct::Root(slot) => Some((self.ctx.root()?, slot.into())),
-            Direct::Id(_) => None,
+            Direct::Id(_) | Direct::Param(_) => None,
         }
     }
 

@@ -1736,7 +1736,12 @@ impl Doc {
     }
 
     pub fn has_parameters(&self, func: u32) -> bool {
-        self.function(func).kind == FunctionKind::Handler && self.0.names.any_parameter(self.0.unit.free_of(func))
+        let known = &self.function(func).names_parameters;
+        known.get().unwrap_or_else(|| {
+            let any = self.0.names.any_parameter(self.0.unit.free_of(func));
+            known.set(Some(any));
+            any
+        })
     }
 
     /// The name of a function and where in the source this op of it is, for a stack.

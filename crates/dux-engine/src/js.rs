@@ -326,6 +326,13 @@ impl Boxed {
     }
 }
 
+enum Callee {
+    /// A function in Rust of an object that is there, which takes what it is given as it is.
+    Native(Obj, crate::types::NativeFn),
+    Signal(Obj, u32),
+    Other,
+}
+
 /// A method or signal as a function.
 #[derive(Clone)]
 struct Method {
@@ -2633,16 +2640,54 @@ impl Js {
         self.wrap(ctx, class, h)
     }
 
-    /// A function in Rust of an object that is there, if it takes what it is given as it is.
-    fn native_method(&self, handle: u64) -> Option<(Obj, crate::types::NativeFn)> {
+    /// What a call of this handle runs, where that is told at once.
+    fn callee(&self, handle: u64) -> Callee {
         let all = self.0.functions.all.borrow();
-        let Some(Some(Method { obj: Some(o), member: Member::Method(i), .. })) = all.get(handle as usize) else {
-            return None;
-        };
-        let MethodInfo::Native { of, .. } = o.ty().methods[*i as usize] else { return None };
-        // `Qt.callLater` keeps the wrappers it gets.
-        let plain = !of.name.ends_with(')') && of.name != "callLater";
-        (plain && !o.is_destroyed()).then(|| (o.clone(), of.f))
+        let Some(Some(Method { obj: Some(o), member, .. })) = all.get(handle as usize) else { return Callee::Other };
+        if o.is_destroyed() {
+            return Callee::Other;
+        }
+        match *member {
+            Member::Signal(i) => Callee::Signal(o.clone(), i),
+            Member::Method(i) => match &o.ty().methods[i as usize] {
+                // `Qt.callLater` keeps the wrappers it gets.
+                MethodInfo::Native { of, .. } if !of.name.ends_with(')') && of.name != "callLater" => {
+                    Callee::Native(o.clone(), of.f)
+                }
+                _ => Callee::Other,
+            },
+            _ => Callee::Other,
+        }
+    }
+
+    /// A call of a signal from script.
+    fn raise_signal<'a>(&self, ctx: &mut HostCtx<'a>, o: &Obj, i: u32, args: Args<'a>) -> Js2<'a, Val<'a>> {
+        let params = &o.ty().signals[i as usize].params;
+        let signal = SigId::signal(i as usize);
+        // Nothing comes of one that nobody hears, unless an argument is refused.
+        if args.len() == params.len()
+            && !o.hears(signal)
+            && params.iter().enumerate().all(|(i, (_, ty))| match ty {
+                None | Some(PropTy::Native(Ty::Var)) => true,
+                ty => self.fits_as_is(ctx, &args.get(i), ty.as_ref()),
+            })
+        {
+            ctx.keep_scope_values(false);
+            return Ok(Val::undefined());
+        }
+        let mut these: smallvec::SmallVec<[Value; 4]> = smallvec::SmallVec::new();
+        for i in 0..args.len() {
+            these.push(self.from_js(ctx, args.get(i)));
+        }
+        let extra = args.len().saturating_sub(params.len());
+        these.truncate(params.len());
+        let r = ctx.with_reentry(|| {
+            if extra > 0 {
+                crate::signature::too_many(o.engine(), extra);
+            }
+            emit(o, signal, &mut these)
+        });
+        r.map(|_| Val::undefined()).map_err(|e| self.throw(ctx, &e))
     }
 
     /// Whether `v` is the object as code has it.
@@ -3601,7 +3646,11 @@ impl HostClass for Bridge {
 
     fn call<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, args: Args<'a>) -> Js2<'a, Val<'a>> {
         let js = self.js(ctx)?;
-        if let Some((o, f)) = js.native_method(handle) {
+        let callee = js.callee(handle);
+        if let Callee::Signal(o, i) = &callee {
+            return js.raise_signal(ctx, o, *i, args);
+        }
+        if let Callee::Native(o, f) = callee {
             // Each is made where it goes: to move a `Value` costs more than all that is done with a number here.
             let mut few: [Value; 6] = Default::default();
             let many: Vec<Value>;
@@ -3676,19 +3725,10 @@ impl HostClass for Bridge {
                 return js.run(ctx, o.engine(), &scope, func, this, &these).0;
             }
         }
-        // Without arguments to convert, a signal that nobody hears does nothing.
-        if let Member::Signal(i) = m
-            && args.is_empty()
-            && o.ty().signals[i as usize].params.is_empty()
-            && !o.hears(SigId::signal(i as usize))
-        {
-            ctx.keep_scope_values(false);
-            return Ok(Val::undefined());
-        }
         // A deferred JS call must retain the original wrappers. Converting a sequence
         // to a native array here would detach it from its property before dispatch.
         let deferred = matches!(m, Member::Method(i) if o.is_class(&crate::builtin::QT) && o.ty().methods[i as usize].name().str() == "callLater");
-        let args: smallvec::SmallVec<[Value; 4]> = (0..args.len())
+        let mut args: smallvec::SmallVec<[Value; 4]> = (0..args.len())
             .map(|i| {
                 let v = args.get(i);
                 if deferred && i > 0 && ctx.as_host_object(v).is_some() {
@@ -3698,20 +3738,11 @@ impl HostClass for Bridge {
                 }
             })
             .collect();
-        if let Member::Signal(i) = m
-            && args.len() > o.ty().signals[i as usize].params.len()
-        {
-            let extra = args.len() - o.ty().signals[i as usize].params.len();
-            ctx.with_reentry(|| crate::signature::too_many(o.engine(), extra));
-        }
         let e = o.engine().clone();
         let r = ctx.with_reentry(|| match m {
             Member::Method(i) => e.call_method(&o, i, &args),
-            Member::Signal(i) => {
-                let n = o.ty().signals[i as usize].params.len();
-                emit(&o, SigId::signal(i as usize), &args[..args.len().min(n)])
-            }
-            Member::Prop(s) | Member::Changed(s) => emit(&o, SigId::changed(s), &args),
+            Member::Signal(i) => emit(&o, SigId::signal(i as usize), &mut args),
+            Member::Prop(s) | Member::Changed(s) => emit(&o, SigId::changed(s), &mut args),
         });
         match r {
             Ok(v) => Ok(js.to_js(ctx, &v)),
@@ -3762,25 +3793,19 @@ impl HostClass for Bridge {
 }
 
 /// Emits with the arguments converted to the types the signal declares.
-pub(crate) fn emit(o: &Obj, s: SigId, args: &[Value]) -> Result<Value, Error> {
+pub(crate) fn emit(o: &Obj, s: SigId, args: &mut [Value]) -> Result<Value, Error> {
     let declared: &[_] = if s.slot().is_some() { &[] } else { &o.ty().signals[s.index()].params };
-    if declared.iter().any(|(_, ty)| ty.is_some()) {
-        if args.len() < declared.len() {
+    let is_short = args.len() < declared.len();
+    for (i, (_, ty)) in declared.iter().enumerate() {
+        let Some(ty) = ty else { continue };
+        if is_short {
             return Err(Error::new("Insufficient arguments"));
         }
-        let args = declared
-            .iter()
-            .zip(args)
-            .enumerate()
-            .map(|(i, ((_, ty), v))| match ty {
-                Some(ty) => crate::signature::told(o.engine(), i, ty, v),
-                None => v.clone(),
-            })
-            .collect::<smallvec::SmallVec<[Value; 4]>>();
-        o.emit(s, &args);
-    } else {
-        o.emit(s, args);
+        if !crate::signature::is_told_as_it_is(ty, &args[i]) {
+            args[i] = crate::signature::told(o.engine(), i, ty, &args[i]);
+        }
     }
+    o.emit(s, args);
     Ok(Value::Undefined)
 }
 

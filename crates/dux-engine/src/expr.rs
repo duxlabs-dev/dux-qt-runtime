@@ -781,6 +781,11 @@ fn execute(
                         drop(previous);
                         scope.ctx.id(i.into())
                     }
+                    Some(Direct::Param(i)) => {
+                        let v = args.get(usize::from(i)).cloned().unwrap_or_default();
+                        stack.push(kept(scope, v, None, || following(body, ops, at)));
+                        continue;
+                    }
                     Some(source @ (Direct::Root(slot) | Direct::Scope(slot))) => {
                         let owner = match source {
                             Direct::Scope(_) => scope.obj.upgrade(),
