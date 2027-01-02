@@ -67,6 +67,7 @@ target_link_libraries(wl-proto-wlr-layer-shell-unstable-v1-wl wl-proto-xdg-shell
 
 qt_add_library(quickshell-sandbox STATIC
 	channel.cpp
+	sentfiles.cpp
 	clipboard.cpp
 	compositor.cpp
 	surface.cpp

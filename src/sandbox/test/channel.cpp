@@ -1,10 +1,13 @@
 #include "channel.hpp"
 #include <array>
 #include <cstddef>
+#include <cstring>
+#include <thread>
 
 #include <qbytearray.h>
 #include <qcoreapplication.h>
 #include <qendian.h>
+#include <qjsonarray.h>
 #include <qjsonobject.h>
 #include <qlogging.h>
 #include <qnamespace.h>
@@ -162,6 +165,92 @@ void TestChannel::receiveLimit() {
 	close(fds.at(1));
 }
 
+// Two bytes a value on the way, and a hundred times that once parsed.
+void TestChannel::manyValues() {
+	auto fds = socketPair();
+	auto channel = Channel(fds.at(0));
+	channel.setReceiveLimit(16LL * 1024 * 1024, 1000);
+	auto peer = Channel(fds.at(1));
+	auto received = QSignalSpy(&channel, &Channel::message);
+	auto closed = QSignalSpy(&channel, &Channel::closed);
+
+	// Text has commas too.
+	peer.send({{"text", QString(1000000, ',') + "\"["}});
+	QTRY_COMPARE(received.count(), 1);
+
+	QJsonArray values;
+	for (auto i = 0; i < 200000; i++) values.append(0);
+	peer.send({{"values", values}});
+	QTRY_COMPARE(closed.count(), 1);
+	QCOMPARE(received.count(), 1);
+}
+
+// Nobody sends files here, and closing one can take as long as its sender likes.
+void TestChannel::sentFiles() {
+	auto fds = socketPair();
+	const auto channel = Channel(fds.at(0));
+	auto closed = QSignalSpy(&channel, &Channel::closed);
+	auto pipe = socketPair();
+
+	char byte = 0;
+	iovec io = {.iov_base = &byte, .iov_len = 1}; // NOLINT(misc-include-cleaner)
+	std::array<char, CMSG_SPACE(sizeof(int))> control {};
+	msghdr message = {};
+	message.msg_iov = &io;
+	message.msg_iovlen = 1;
+	message.msg_control = control.data();
+	message.msg_controllen = control.size();
+	auto* header = CMSG_FIRSTHDR(&message);
+	header->cmsg_level = SOL_SOCKET; // NOLINT(misc-include-cleaner)
+	header->cmsg_type = SCM_RIGHTS;
+	header->cmsg_len = CMSG_LEN(sizeof(int));
+	memcpy(CMSG_DATA(header), &pipe.at(1), sizeof(int)); // NOLINT
+	QCOMPARE(sendmsg(fds.at(1), &message, 0), 1);
+	close(pipe.at(1));
+
+	QTRY_COMPARE(closed.count(), 1);
+	// The copy that was sent is closed as well.
+	QTRY_COMPARE(recv(pipe.at(0), &byte, 1, MSG_DONTWAIT), 0);
+	close(pipe.at(0));
+	close(fds.at(1));
+}
+
+void TestChannel::tooLarge() {
+	auto fds = socketPair();
+	auto a = Channel(fds.at(0));
+	const auto b = Channel(fds.at(1));
+	auto received = QSignalSpy(&b, &Channel::message);
+
+	QVERIFY(!a.send({{"t", QString(Channel::MAX_MESSAGE, 'x')}}));
+	QVERIFY(a.send({{"t", "next"}}));
+	QTRY_COMPARE(received.count(), 1);
+	QCOMPARE(received.at(0).at(0).toJsonObject().value("t").toString(), "next");
+}
+
+// More than the socket takes at once, and no event loop any more.
+void TestChannel::flushes() {
+	auto fds = socketPair();
+	auto channel = Channel(fds.at(0));
+	QVERIFY(channel.send({{"t", QString(3000000, 'x')}}));
+	QVERIFY(channel.queued() > 0);
+
+	QJsonObject message;
+	auto reader = std::thread([&] { Channel::readBlocking(fds.at(1), message); });
+	channel.flush(5000);
+	channel.close();
+	reader.join();
+	close(fds.at(1));
+	QCOMPARE(message.value("t").toString().size(), 3000000);
+
+	// Nobody reads this one.
+	fds = socketPair();
+	auto unread = Channel(fds.at(0));
+	unread.send({{"t", QString(3000000, 'x')}});
+	unread.flush(50);
+	QVERIFY(unread.queued() > 0);
+	close(fds.at(1));
+}
+
 void TestChannel::peerStopsReading() {
 	auto fds = socketPair();
 	auto channel = Channel(fds.at(0));
@@ -182,6 +271,23 @@ void TestChannel::peerHangup() {
 	close(fds.at(1));
 	QTRY_COMPARE(closed.count(), 1);
 	QVERIFY(!channel.isOpen());
+}
+
+// What a peer said before it hung up is heard, also if something is sent to it in between.
+void TestChannel::lastWords() {
+	auto fds = socketPair();
+	auto channel = Channel(fds.at(0));
+	auto received = QSignalSpy(&channel, &Channel::message);
+	auto closed = QSignalSpy(&channel, &Channel::closed);
+
+	Channel::writeBlocking(fds.at(1), {{"t", "first"}});
+	Channel::writeBlocking(fds.at(1), {{"t", "last"}});
+	close(fds.at(1));
+	channel.send({{"t", "too late"}});
+
+	QTRY_COMPARE(closed.count(), 1);
+	QCOMPARE(received.count(), 2);
+	QCOMPARE(received.at(1).at(0).toJsonObject().value("t").toString(), "last");
 }
 
 QTEST_GUILESS_MAIN(TestChannel);

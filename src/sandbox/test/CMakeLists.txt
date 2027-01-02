@@ -4,7 +4,7 @@ function (qs_test name)
 	add_test(NAME ${name} WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}" COMMAND $<TARGET_FILE:${name}>)
 endfunction()
 
-qs_test(sandbox-channel channel.cpp ../channel.cpp)
+qs_test(sandbox-channel channel.cpp ../channel.cpp ../sentfiles.cpp)
 qs_test(sandbox-playbackposition playbackposition.cpp ../playbackposition.cpp ../playbackposition.hpp)
 target_link_libraries(sandbox-playbackposition PRIVATE Qt::Qml)
 

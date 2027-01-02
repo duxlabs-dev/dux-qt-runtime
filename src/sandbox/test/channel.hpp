@@ -14,6 +14,11 @@ private slots:
 	static void yieldsBetweenReads();
 	static void receiveLimit_data(); // NOLINT(readability-identifier-naming)
 	static void receiveLimit();
+	static void manyValues();
+	static void sentFiles();
+	static void tooLarge();
+	static void flushes();
 	static void peerStopsReading();
 	static void peerHangup();
+	static void lastWords();
 };

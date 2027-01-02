@@ -26,10 +26,16 @@ public:
 	Q_DISABLE_COPY_MOVE(Channel);
 
 	[[nodiscard]] bool isOpen() const { return this->fd != -1; }
-	// Closes the channel if the peer sends more than this in one second. 0 for no limit.
+	// Closes the channel if the peer sends more than this in one second, or messages with too many
+	// values. 0 for no limit.
 	void setReceiveLimit(qsizetype bytes, int messages);
-	void send(const QJsonObject& message);
+	// False if the message is too large to be sent.
+	bool send(const QJsonObject& message);
 	void close();
+	// Takes all that is there to read, from a peer that is over.
+	void receiveRest();
+	// Waits for the peer to take what is queued, this many milliseconds at most.
+	void flush(int timeout);
 	// Bytes the peer has yet to take.
 	[[nodiscard]] qsizetype queued() const { return this->writeBuffer.size(); }
 	// Bytes the message being delivered was sent as.
@@ -52,6 +58,8 @@ private slots:
 
 private:
 	void fail();
+	// Reads once. False if there was nothing to read.
+	bool receive();
 
 	int fd;
 	QSocketNotifier* readNotifier;
@@ -62,6 +70,9 @@ private:
 	int messageLimit = 0;
 	qsizetype windowBytes = 0;
 	int windowMessages = 0;
+	qsizetype windowValues = 0;
+	// The peer takes no more, but what it sent before is still to be read.
+	bool sendsNoMore = false;
 	qsizetype currentSize = 0;
 	QElapsedTimer window;
 };
