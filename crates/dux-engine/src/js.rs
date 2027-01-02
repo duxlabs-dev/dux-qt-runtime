@@ -3179,7 +3179,7 @@ impl HostClass for Bridge {
             Kind::Type => &["toString"],
             Kind::Function => &["connect", "disconnect"],
             Kind::Seq => &["shift", "unshift", "push", "pop", "splice", "valueOf"],
-            Kind::List => &["push"],
+            Kind::List => &["push", "pop"],
             Kind::Binding => &[],
         }
     }
@@ -3209,39 +3209,8 @@ impl HostClass for Bridge {
     ) -> Js2<'a, Option<Vec<Val<'a>>>> {
         let js = self.js(ctx)?;
         let Some(l) = js.0.lists.get(handle).filter(|_| self.kind == Kind::List) else { return Ok(None) };
-        let owner = l.owner();
-        let ends = ends_of(&l);
-        if let Some((o, ends)) = &ends {
-            ctx.with_reentry(|| renew(&l, o));
-            let nothing = at_end && new.is_empty() && list_len(ctx, &l) == 0;
-            if !nothing && !(at_end && matches!(ends, Ends::Open { .. })) {
-                return Err(ctx.type_error(&refusal(o, &l, ends)));
-            }
-        }
-        if new.is_empty() {
-            return Ok(None);
-        }
-        let mut fit = Vec::with_capacity(new.len());
-        for v in new {
-            match js.from_js(ctx, *v) {
-                Value::Object(i) => {
-                    if owner.as_ref().is_none_or(|o| ctx.with_reentry(|| fits(o, l.slot(), &i, at_end))) {
-                        fit.push(*v);
-                    }
-                }
-                // Left out, and Qt goes on too.
-                Value::Null if ends.is_some() => {}
-                Value::Null if takes_null(&l).is_some() => fit.push(*v),
-                Value::Null => js.warn_here(ctx, &js.engine(), Error::new("Cannot insert null into a QML list")),
-                v => return Err(ctx.type_error(&format!("Cannot insert {v} into a QML list"))),
-            }
-        }
-        if let Some((o, _)) = ends
-            && fit.len() < new.len()
-        {
-            ctx.with_reentry(|| o.warn("List didn't append all objects"));
-        }
-        Ok(Some(fit))
+        let fit = fitting(&js, ctx, &l, &ends_of(&l), at_end, new)?;
+        Ok((!new.is_empty()).then(|| fit.into_iter().map(|(v, _)| v).collect()))
     }
 
     fn call_method<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, key: PropKey, args: Args<'a>) -> Js2<'a, Val<'a>> {
@@ -3285,12 +3254,15 @@ impl HostClass for Bridge {
             // An array's own would make it as long as it should be by now, and one that is in it already goes last.
             Kind::List => {
                 let Some(l) = js.0.lists.get(handle) else { return Ok(Val::undefined()) };
-                let all: Vec<_> = (0..args.len()).map(|i| args.get(i)).collect();
-                let fit = self.edit(ctx, handle, true, &all)?.unwrap_or_default();
-                let (ends, before, whole) = (ends_of(&l), list_len(ctx, &l), fit.len() == all.len());
-                for v in fit {
-                    let o = js.from_js(ctx, v).as_object().or_else(|| takes_null(&l).map(|o| nothing(&o)));
-                    let Some(o) = o else { continue };
+                let ends = ends_of(&l);
+                if name.str() == "pop" {
+                    return pop_listed(&js, ctx, &l, ends);
+                }
+                let all: smallvec::SmallVec<[_; 2]> = (0..args.len()).map(|i| args.get(i)).collect();
+                let fit = fitting(&js, ctx, &l, &ends, true, &all)?;
+                let (before, whole) = (list_len(ctx, &l), fit.len() == all.len());
+                for (_, o) in fit {
+                    let Some(o) = o.or_else(|| takes_null(&l).map(|o| nothing(&o))) else { continue };
                     ctx.with_reentry(|| match &ends {
                         Some((owner, Ends::Open { add, .. })) => add(owner, &o),
                         _ => {
@@ -3528,6 +3500,66 @@ fn ends_of(l: &ObjList) -> Option<(Obj, &'static Ends)> {
 fn refusal(o: &Obj, l: &ObjList, ends: &Ends) -> String {
     let how = if matches!(ends, Ends::Fixed) { "only be read" } else { "only be added to and cut at its end" };
     format!("'{}' of {o} can {how}", o.ty().props[l.slot()].name)
+}
+
+/// Which of `new` may go into a list, each with its object unless it is `null`. Throws when the list can't be changed there.
+fn fitting<'a>(
+    js: &Js,
+    ctx: &mut HostCtx<'a>,
+    l: &ObjList,
+    ends: &Option<(Obj, &'static Ends)>,
+    at_end: bool,
+    new: &[Val<'a>],
+) -> Js2<'a, smallvec::SmallVec<[(Val<'a>, Option<Obj>); 1]>> {
+    if let Some((o, ends)) = ends {
+        ctx.with_reentry(|| renew(l, o));
+        let nothing = at_end && new.is_empty() && list_len(ctx, l) == 0;
+        if !nothing && !(at_end && matches!(ends, Ends::Open { .. })) {
+            return Err(ctx.type_error(&refusal(o, l, ends)));
+        }
+    }
+    let mut fit = smallvec::SmallVec::new();
+    let owner = if new.is_empty() { None } else { l.owner() };
+    for v in new {
+        match js.from_js(ctx, *v) {
+            Value::Object(i) => {
+                if owner.as_ref().is_none_or(|o| ctx.with_reentry(|| fits(o, l.slot(), &i, at_end))) {
+                    fit.push((*v, Some(i)));
+                }
+            }
+            // Left out, and Qt goes on too.
+            Value::Null if ends.is_some() => {}
+            Value::Null if takes_null(l).is_some() => fit.push((*v, None)),
+            Value::Null => js.warn_here(ctx, &js.engine(), Error::new("Cannot insert null into a QML list")),
+            v => return Err(ctx.type_error(&format!("Cannot insert {v} into a QML list"))),
+        }
+    }
+    if let Some((o, _)) = ends
+        && fit.len() < new.len()
+    {
+        ctx.with_reentry(|| o.warn("List didn't append all objects"));
+    }
+    Ok(fit)
+}
+
+/// An array's own asks three times how long the list is, and cutting it goes through all that is in it.
+fn pop_listed<'a>(js: &Js, ctx: &mut HostCtx<'a>, l: &ObjList, ends: Option<(Obj, &'static Ends)>) -> Js2<'a, Val<'a>> {
+    if let Some((o, _)) = &ends {
+        ctx.with_reentry(|| renew(l, o));
+    }
+    let n = list_len(ctx, l);
+    let Some(last) = n.checked_sub(1).and_then(|i| ctx.with_reentry(|| l.get(i))) else { return Ok(Val::undefined()) };
+    // Before it goes, as that may end it.
+    let given = js.to_js(ctx, &Value::Object(last.clone()));
+    match ends {
+        Some((o, Ends::Open { take, .. })) => ctx.with_reentry(|| {
+            take(&o, &last);
+            renew(l, &o);
+        }),
+        Some((o, ends)) => return Err(ctx.type_error(&refusal(&o, l, ends))),
+        None => ctx.with_reentry(|| edit_list(l, &[], |v| v.pop().into_iter().collect())),
+    }
+    Ok(given)
 }
 
 fn list_len(ctx: &mut HostCtx<'_>, l: &ObjList) -> usize {

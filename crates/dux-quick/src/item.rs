@@ -1426,7 +1426,7 @@ pub fn take_child(o: &Obj, given: &Obj) -> bool {
 pub fn add_data(o: &Obj, given: &Obj) {
     if is_laid_out(given) {
         add_child(o, given);
-    } else if !o.objects(item::RESOURCES).contains(given) {
+    } else if !is_resource(o, given) {
         // A class may do more with it, as `Shape` with its paths.
         dux_engine::create::append(o, item::DATA, given);
         o.list_changed(item::RESOURCES);
@@ -1439,8 +1439,12 @@ pub fn take_data(o: &Obj, given: &Obj) {
     }
 }
 
+fn is_resource(o: &Obj, given: &Obj) -> bool {
+    matches!(o.get(item::RESOURCES), Value::List(l) if l.view(|all| all.contains(given)))
+}
+
 fn add_resource(o: &Obj, given: &Obj) {
-    if !o.objects(item::RESOURCES).contains(given) {
+    if !is_resource(o, given) {
         keep(o, given);
         o.list_changed(item::RESOURCES);
     }
@@ -1448,9 +1452,8 @@ fn add_resource(o: &Obj, given: &Obj) {
 
 fn take_resource(o: &Obj, given: &Obj) {
     if let Value::List(l) = o.get(item::RESOURCES)
-        && l.to_vec().contains(given)
+        && l.remove(given)
     {
-        l.remove(given);
         o.list_changed(item::RESOURCES);
     }
 }
@@ -2006,7 +2009,7 @@ impl dux_engine::Native for ItemState {
                 let was_in = self.joined.replace(false);
                 if let Some(p) = old.as_object() {
                     let was_shown = was_in && p.may_be_heard(item::VISIBLE_CHILDREN) && o.stored_flag(item::VISIBLE);
-                    edit_children(&p, |c| c.remove(o));
+                    edit_children(&p, |c| _ = c.remove(o));
                     update_children_box(&p, Some(o));
                     if was_shown {
                         tell_visible_children(&p);

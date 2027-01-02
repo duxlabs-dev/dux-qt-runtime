@@ -717,9 +717,9 @@ impl ObjList {
         (!self.0.seen.replace(true)).then(|| f(&self.0.items.borrow()))
     }
 
-    /// Takes an item out. Tells nobody, as [`Self::edit`].
-    pub fn remove(&self, o: &Obj) {
-        self.edit(|all| self.take(all, o));
+    /// Takes an item out. Tells nobody, as [`Self::edit`]. `false` when it wasn't in it.
+    pub fn remove(&self, o: &Obj) -> bool {
+        self.edit(|all| self.take(all, o))
     }
 
     /// Puts an item right before or after another. It goes last when that one isn't here. Tells nobody either.
@@ -732,12 +732,14 @@ impl ObjList {
     }
 
     #[inline]
-    fn take(&self, all: &mut Items, o: &Obj) {
+    fn take(&self, all: &mut Items, o: &Obj) -> bool {
+        let before = all.len();
         if self.0.repeats.get() {
             all.retain(|x| x != o);
         } else if let Some(at) = position_from_ends(all, |x| x == o) {
             all.remove(at);
         }
+        all.len() < before
     }
 
     pub(crate) fn may_repeat(&self) {
