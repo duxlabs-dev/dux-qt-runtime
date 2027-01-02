@@ -795,7 +795,7 @@ impl<'a> Flatten<'a> {
             return;
         }
         let target = self.images.target(self.gpu, id, size, def, &mut marks);
-        self.images.note_within(id, asked, shows);
+        self.images.note_within(id, def, asked, shows);
         self.drop_marks(marks);
         let views = match target {
             Some((views, region)) => {

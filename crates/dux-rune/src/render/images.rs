@@ -88,6 +88,8 @@ struct Within {
     shows: Vec<u64>,
     /// Neither says anything of the texture any more: it stays as it is.
     frozen: bool,
+    /// What defines it, if that is to stay as it is.
+    stays: Option<Weak<DisplayList>>,
 }
 
 /// What a texture's size goes by: the bits of the paint's scale, or 0 with a size of its own. Windows on several screens
@@ -113,6 +115,13 @@ struct Drawn {
 impl Drawn {
     fn is_spare(&self) -> bool {
         self.of.as_ref().is_some_and(|l| l.strong_count() == 0)
+    }
+
+    /// Whether it shows what nothing could draw again, as its external textures went on without it.
+    fn is_all_there_is(&self) -> bool {
+        !self.expired
+            && !self.within.asked.is_empty()
+            && self.within.stays.as_ref().is_some_and(|l| l.strong_count() > 0)
     }
 }
 
@@ -275,7 +284,7 @@ impl Images {
             i.only = of.let_go();
         }
         self.pixels.retain(|_, (of, i)| of.is_alive() && (i.only || i.used + KEEP > clock));
-        self.drawn.retain(|_, d| d.image.used + if d.is_spare() { SPARE } else { KEEP } > clock);
+        self.drawn.retain(|_, d| d.image.used + if d.is_spare() { SPARE } else { KEEP } > clock || d.is_all_there_is());
         self.whole.retain(|_, w| w.image.used + KEEP > clock);
         self.pyramids.retain(|p| p.used + KEEP > clock);
         self.scratch.retain(|s| s.used + KEEP > clock);
@@ -301,7 +310,7 @@ impl Images {
             i.only = of.let_go();
         }
         self.pixels.retain(|_, (of, i)| i.used == clock || (i.only && of.is_alive()));
-        self.drawn.retain(|_, d| d.image.used == clock && d.held.is_some());
+        self.drawn.retain(|_, d| d.image.used == clock && d.held.is_some() || d.is_all_there_is());
         self.whole.retain(|_, w| w.image.used == clock);
         self.pyramids.retain(|p| p.used == clock);
         self.scratch.clear();
@@ -745,7 +754,8 @@ impl Images {
         if d.expired || d.image.size != size || d.revision != contents(def) || d.mipmap != def.mipmap {
             return false;
         }
-        d.within.frozen = def.revision & TextureDef::FROZEN != 0;
+        d.within.stays = stays(def);
+        d.within.frozen = d.within.stays.is_some();
         if d.within.frozen || d.within.asked.is_empty() {
             return true;
         }
@@ -763,10 +773,10 @@ impl Images {
     }
 
     /// What was asked for while a texture was drawn, and what of it is left to see.
-    pub fn note_within(&mut self, id: (TextureId, Density), asked: Vec<u64>, shows: Vec<u64>) {
+    pub fn note_within(&mut self, id: (TextureId, Density), def: &TextureDef, asked: Vec<u64>, shows: Vec<u64>) {
         let asked = asked.into_iter().map(|e| (e, self.external_look(e))).collect();
         if let Some(d) = self.drawn.get_mut(&id) {
-            d.within = Within { asked, shows, frozen: false };
+            d.within = Within { asked, shows, frozen: false, stays: stays(def) };
         }
     }
 
@@ -896,6 +906,11 @@ fn note(all: &mut Vec<u64>, id: u64) {
     if !all.contains(&id) {
         all.push(id);
     }
+}
+
+/// The list of a texture that is to stay as it is.
+fn stays(def: &TextureDef) -> Option<Weak<DisplayList>> {
+    (def.revision & TextureDef::FROZEN != 0).then(|| Rc::downgrade(&def.list))
 }
 
 /// Its revision, but for whether it goes along with what is in it.

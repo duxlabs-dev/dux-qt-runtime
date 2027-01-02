@@ -7,7 +7,7 @@ use std::sync::Arc;
 use rune_gpu as gpu;
 use rune_media_surface::{NativeSurface, native_surface::SurfaceImporter};
 
-use super::{Images, Shared, make_texture, write_region, write_rows};
+use super::{Drawn, Images, Shared, make_texture, write_region, write_rows};
 use crate::gpu::Gpu;
 
 /// More parts than this are uploaded as the box around them.
@@ -145,9 +145,11 @@ impl Images {
         all.into_iter().for_each(|id| self.forget_external(g, id));
     }
 
-    /// Whether there are others than those of clients, which are given again to the next GPU.
+    /// Whether there are others than those of clients, which are given again to the next GPU. Or a texture that is to keep
+    /// what one of any kind showed.
     pub fn has_pictures_to_lose(&self) -> bool {
         self.external.keys().chain(self.shared.keys()).any(|id| !self.clients.knows(*id))
+            || self.drawn.values().any(Drawn::is_all_there_is)
     }
 
     pub fn drop_client(&mut self, g: &Gpu, id: u64) {

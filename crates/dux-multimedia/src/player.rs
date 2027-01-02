@@ -306,6 +306,7 @@ pub fn control(o: &Obj, wanted: i32) {
         s.repeats.set(0);
         s.loop_on(o);
         send(o, Command::Seek(0, o.num(RATE)));
+        send(o, Command::Stop);
         // The picture it stopped at must not come up when it plays again.
         drop(s.session.borrow().as_ref().map(|s| s.frame(true)));
         position(o, 0);

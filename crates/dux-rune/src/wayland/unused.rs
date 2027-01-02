@@ -2,6 +2,7 @@
 //! or more of the GPU's memory for each that draws, whatever it draws, and what Rune takes is in large pieces.
 
 use std::cell::Cell;
+use std::sync::Weak;
 use std::time::{Duration, Instant};
 
 use super::RunePlatform;
@@ -52,7 +53,8 @@ impl RunePlatform {
         None
     }
 
-    /// A video that is paused has its picture nowhere else, and it can be wanted again in a window that is hidden now.
+    /// A video that is paused has its picture nowhere else, and it can be wanted again in a window that is hidden now. So
+    /// does a layer that is to stay as it is.
     fn needs_no_gpu(&self) -> bool {
         self.windows().iter().all(|w| w.needs_no_gpu()) && !self.draw.has_pictures_to_lose()
     }
@@ -63,6 +65,7 @@ impl RunePlatform {
         let can = self.needs_no_gpu();
         if can {
             self.desk.captures.forget_exporter();
+            self.videos.borrow().iter().filter_map(Weak::upgrade).for_each(|v| v.let_go());
             self.draw.let_go();
             self.windows().iter().for_each(|w| w.outlives_the_gpu(self.draw.times_lost()));
         }

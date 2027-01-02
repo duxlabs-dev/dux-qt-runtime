@@ -36,8 +36,8 @@ struct Pictures {
     buffers: Vec<(Key, [gpu::Texture; 2])>,
     /// What is drawn.
     copy: Option<[gpu::Texture; 2]>,
-    /// For those that come from ordinary memory, and what is drawn of them. The decoder has it: it holds on to the GPU, which
-    /// is let go of when nothing draws.
+    /// For those that come from ordinary memory, and what is drawn of them. The decoder has it, and keeps it when the GPU is
+    /// let go of because nothing draws.
     memory: std::sync::Weak<Memory>,
     mark: Mark,
     shown: Shown,
@@ -70,6 +70,11 @@ fn is_written(file: &OwnedFd) -> bool {
 }
 
 impl Pictures {
+    /// All but the memory for the next ones.
+    fn forget(&mut self) {
+        (self.buffers, self.copy, self.shown) = Default::default();
+    }
+
     /// Copies the picture. Gives what to draw, and what makes RGB of it.
     fn take(
         &mut self,
@@ -145,7 +150,11 @@ impl Video {
     fn pictures(&self, p: &RunePlatform) -> RefMut<'_, Pictures> {
         let (lost, mut pictures) = (p.draw.times_lost(), self.pictures.borrow_mut());
         if self.on.replace(Some(lost)) != Some(lost) {
-            *pictures = Pictures::default();
+            if pictures.memory.upgrade().is_some_and(|m| !m.has_gpu()) {
+                pictures.forget();
+            } else {
+                *pictures = Pictures::default();
+            }
         }
         pictures
     }
@@ -193,14 +202,7 @@ impl VideoSurface for Video {
     }
 
     fn clear(&self) {
-        {
-            let mut pictures = self.pictures.borrow_mut();
-            *pictures = Pictures {
-                memory: std::mem::take(&mut pictures.memory),
-                mark: std::mem::take(&mut pictures.mark),
-                ..Default::default()
-            };
-        }
+        self.pictures.borrow_mut().forget();
         self.take_away()
     }
 

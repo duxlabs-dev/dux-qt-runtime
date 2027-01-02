@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -32,6 +33,8 @@ pub const CASES: &[Case] = &[
     ("keeps_a_picture_for_the_next_gpu", keeps_a_picture_for_the_next_gpu),
     ("a_commit_without_a_picture_costs_none", a_commit_without_a_picture_costs_none),
     ("a_small_process_has_no_gpu_while_nothing_moves", a_small_process_has_no_gpu_while_nothing_moves),
+    ("a_video_goes_on_after_the_gpu_went", a_video_goes_on_after_the_gpu_went),
+    ("a_layer_that_stays_the_same_keeps_the_gpu", a_layer_that_stays_the_same_keeps_the_gpu),
     ("tells_the_keyboard_as_it_was_for_each_key", tells_the_keyboard_as_it_was_for_each_key),
     ("tells_of_a_modifier_that_was_let_go_meanwhile", tells_of_a_modifier_that_was_let_go_meanwhile),
 ];
@@ -702,18 +705,107 @@ fn a_commit_without_a_picture_costs_none(name: &str) {
 }
 
 /// What a driver has for each that draws is more than the windows of a plugin take.
-fn a_small_process_has_no_gpu_while_nothing_moves(name: &str) {
+/// A picture of a video that is as bright as `y`, 16 to 235.
+fn grey(memory: &dyn VideoMemory, y: u8) -> Box<dyn std::any::Any> {
+    let (luma, colour) = ([y; 256], [128; 128]);
+    let plane = |bytes| PlanarPlane { bytes, stride: 16 };
+    let picture = Planar {
+        size: (16, 16),
+        format: PlanarFormat::Nv12,
+        planes: [plane(&luma[..]), plane(&colour[..]), PlanarPlane::default()],
+        matrix: YuvMatrix::Bt709,
+        full_range: false,
+        hdr: None,
+    };
+    memory.fill(&picture).expect("a picture")
+}
+
+fn video_list(video: &dyn VideoSurface) -> Rc<DisplayList> {
+    let all = Rect::new(0.0, 0.0, SIZE.0.into(), SIZE.1.into());
+    let image = ImageCmd {
+        source: TextureSource::External(video.texture()),
+        src: all,
+        dst: all,
+        radii: [0.0; 4],
+        sampling: Sampling::default(),
+        tint: Color::WHITE,
+    };
+    Rc::new(DisplayList { cmds: vec![Cmd::from(image)] })
+}
+
+/// How bright the corner of what this draws is.
+fn brightness(t: &Test, list: Rc<DisplayList>) -> u8 {
+    let size = Size::new(SIZE.0.into(), SIZE.1.into());
+    t.platform.render(&Frame { list, size, clear: Color::BLACK }, 1.0).expect("a picture").rgba[0]
+}
+
+fn color(v: &View, r: f32) {
+    let rect = Rect::new(0.0, 0.0, 400.0, 300.0);
+    let (fill, border_color) = (Paint::Solid(Color::rgba(r, 0.0, 0.0, 1.0)), Color::BLACK);
+    let cmd = RectCmd { rect, radii: [0.0; 4], fill, border: 0.0, border_color, antialias: false };
+    v.list.replace(Rc::new(DisplayList { cmds: vec![Cmd::from(cmd)] }));
+    v.window().request_frame();
+}
+
+/// The next frame is the first that it draws like that.
+fn stays_small(t: &Test, v: &View) {
+    let Some(gpu) = t.platform.client_buffers().and_then(|b| b.gpu()) else {
+        super::skip("there is no GPU, which others could draw with as well")
+    };
+    dux_rune::stay_small(Some(gpu.device));
+    color(v, 1.0);
+}
+
+/// Its decoder keeps what it writes to, and isn't started again for the next GPU.
+fn a_video_goes_on_after_the_gpu_went(name: &str) {
     needs_shared_memory();
     let v = Kept::default();
-    let frames = |t: &Test| t.server.get().window().map_or(0, |w| w.frames);
-    let before = Rc::new(std::cell::Cell::new(0));
-    let (then, shown_before) = (before.clone(), before.clone());
-    let color = |v: &View, r: f32| {
-        let rect = Rect::new(0.0, 0.0, 400.0, 300.0);
-        let (fill, border_color) = (Paint::Solid(Color::rgba(r, 0.0, 0.0, 1.0)), Color::BLACK);
-        let cmd = RectCmd { rect, radii: [0.0; 4], fill, border: 0.0, border_color, antialias: false };
-        v.list.replace(Rc::new(DisplayList { cmds: vec![Cmd::from(cmd)] }));
-        v.window().request_frame();
+    run(
+        name,
+        Options::default(),
+        vec![
+            super::input::open(&v, "one"),
+            shown(&v),
+            act(&v, "it is to stay small", stays_small),
+            until(&v, "the GPU goes", |t, _| t.platform.let_gpu_go()),
+            act(&v, "a video is shown with each GPU", |t, _| {
+                let video = t.platform.video_surface().unwrap();
+                let memory = video.memory().unwrap();
+                for _ in 0..2 {
+                    let before = grey(&*memory, 235);
+                    assert!(t.platform.let_gpu_go(), "it is stopped");
+                    let between = grey(&*memory, 126);
+                    let shows = |picture| {
+                        assert!(video.show(picture));
+                        brightness(t, video_list(&*video))
+                    };
+                    assert!(shows(before) >= 254);
+                    assert!(shows(between).abs_diff(128) <= 2);
+                    assert!(shows(grey(&*memory, 16)) <= 1);
+                    video.clear();
+                }
+            }),
+        ],
+    );
+}
+
+/// What it shows went on, or away, so that it couldn't be drawn again.
+fn a_layer_that_stays_the_same_keeps_the_gpu(name: &str) {
+    needs_shared_memory();
+    let v = Kept::default();
+    let video: Rc<RefCell<Option<Rc<dyn VideoSurface>>>> = Rc::default();
+    let (shows, goes) = (video.clone(), video);
+    let layer = |video: &dyn VideoSurface, revision| {
+        let layer = TextureDef {
+            id: TextureId(7),
+            list: video_list(video),
+            source_rect: Rect::new(0.0, 0.0, SIZE.0.into(), SIZE.1.into()),
+            size: Some(SIZE),
+            mipmap: false,
+            samples: 0,
+            revision,
+        };
+        Rc::new(DisplayList { cmds: vec![Cmd::from(layer), all_of_it(TextureSource::Texture(TextureId(7)))] })
     };
     run(
         name,
@@ -721,13 +813,48 @@ fn a_small_process_has_no_gpu_while_nothing_moves(name: &str) {
         vec![
             super::input::open(&v, "one"),
             shown(&v),
-            act(&v, "it is to stay small", move |t, v| {
-                let Some(gpu) = t.platform.client_buffers().unwrap().gpu() else {
-                    super::skip("there is no GPU, which others could draw with as well")
-                };
-                dux_rune::stay_small(Some(gpu.device));
-                color(v, 1.0);
+            act(&v, "it is to stay small", stays_small),
+            until(&v, "the GPU goes", |t, _| t.platform.let_gpu_go()),
+            act(&v, "a layer that stays the same", move |t, v| {
+                let video = t.platform.video_surface().unwrap();
+                assert!(video.show(grey(&*video.memory().unwrap(), 235)));
+                v.list.replace(layer(&*video, 1 | TextureDef::FROZEN));
+                v.window().request_frame();
+                shows.replace(Some(video));
             }),
+            wait(Duration::from_millis(200)),
+            act(&v, "the video stops", move |_, _| goes.take().unwrap().clear()),
+            wait(Duration::from_millis(200)),
+            act(&v, "its picture is kept", |t, v| {
+                assert!(!t.platform.let_gpu_go());
+                // As another window that goes on has it do.
+                for _ in 0..300 {
+                    brightness(t, Rc::default());
+                }
+                t.platform.rest();
+                assert!(brightness(t, v.list.borrow().clone()) >= 254);
+                assert!(!t.platform.let_gpu_go());
+                v.list.take();
+                v.window().request_frame();
+            }),
+            until(&v, "the GPU goes with it", |t, _| t.platform.let_gpu_go()),
+        ],
+    );
+}
+
+fn a_small_process_has_no_gpu_while_nothing_moves(name: &str) {
+    needs_shared_memory();
+    let v = Kept::default();
+    let frames = |t: &Test| t.server.get().window().map_or(0, |w| w.frames);
+    let before = Rc::new(std::cell::Cell::new(0));
+    let (then, shown_before) = (before.clone(), before.clone());
+    run(
+        name,
+        Options::default(),
+        vec![
+            super::input::open(&v, "one"),
+            shown(&v),
+            act(&v, "it is to stay small", stays_small),
             until(&v, "the GPU goes", |t, _| t.platform.let_gpu_go()),
             wait(Duration::from_millis(100)),
             act(&v, "count", move |t, _| then.set(frames(t))),
@@ -735,23 +862,17 @@ fn a_small_process_has_no_gpu_while_nothing_moves(name: &str) {
             act(&v, "none is open", |_, _| {
                 let files = std::fs::read_dir("/proc/self/fd").unwrap().flatten();
                 let files = files.filter_map(|f| std::fs::read_link(f.path()).ok());
-                let gpus: Vec<_> =
-                    files.filter(|f| f.starts_with("/dev/dri") || f.starts_with("/dev/nvidia")).collect();
+                // NVIDIA's driver has its files open for as long as it is loaded, whichever card draws.
+                let is_nvidias = |f: &Path| {
+                    let card = Path::new("/sys/class/drm").join(f.file_name().unwrap());
+                    std::fs::read_link(card.join("device/driver")).is_ok_and(|d| d.ends_with("nvidia"))
+                };
+                let gpus: Vec<_> = files.filter(|f| f.starts_with("/dev/dri") && !is_nvidias(f)).collect();
                 assert!(gpus.is_empty(), "{gpus:?}");
             }),
             act(&v, "a paused video keeps it", |t, _| {
                 let video = t.platform.video_surface().unwrap();
-                let plane = |bytes| PlanarPlane { bytes, stride: 16 };
-                let picture = Planar {
-                    size: (16, 16),
-                    format: PlanarFormat::Nv12,
-                    planes: [plane(&[90; 256][..]), plane(&[128; 128][..]), PlanarPlane::default()],
-                    matrix: YuvMatrix::Bt709,
-                    full_range: false,
-                    hdr: None,
-                };
-                let picture = video.memory().unwrap().fill(&picture).unwrap();
-                assert!(video.show(picture));
+                assert!(video.show(grey(&*video.memory().unwrap(), 90)));
                 assert!(!t.platform.let_gpu_go(), "its picture is nowhere else");
                 video.clear();
                 assert!(t.platform.let_gpu_go());
