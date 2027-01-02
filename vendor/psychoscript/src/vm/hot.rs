@@ -290,6 +290,16 @@ impl Vm {
         Ok(None)
     }
 
+    /// Takes the value on the stack for a name of a scope. Not one that has a label.
+    #[inline(never)]
+    fn write_scope_top(&mut self, base: usize, unit: u32, slot: u32) -> Result<bool, Value> {
+        let Some(&v) = self.stack.last().filter(|v| !v.is_lbl()) else { return Ok(false) };
+        let scope = self.closure_scope(base);
+        self.write_scope(unit, scope, slot, v.get())?;
+        self.stack.pop();
+        Ok(true)
+    }
+
     /// A method as an instruction reads it, of an object or a primitive.
     #[inline(always)]
     fn method_known(&mut self, ic: &AtomicU32, o: Slot, key: Atom) -> Option<Slot> {
@@ -1200,6 +1210,11 @@ impl Vm {
                             ahead.next();
                         }
                         continue;
+                    }
+                    Op::ScopeSet(slot, unit) => {
+                        if host!(self.write_scope_top(base, unit, slot)) {
+                            continue;
+                        }
                     }
                     Op::GetGlobal(g) => {
                         let v = Slot::pack(self.globals[g as usize]);

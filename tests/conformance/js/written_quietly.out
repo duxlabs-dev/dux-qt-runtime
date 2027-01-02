@@ -1,0 +1,15 @@
+names 0 0.5 01 false 1 1 1.5 11 true 2 2 2.5 21 false 3 3 3.5 31 true 4
+numbers ok ok NaN 0 ok ok Infinity 0 ok ok 3000000000 -1294967296 ok ok -0 0 ok Error 0 0 Error Error 0 0 ok ok 1 1 ok ok 7 7 ok Error NaN 7 ok Error 9 40
+others TypeError Error 6 3 7
+bound 7 6 1
+places 0 0 10 0 true 1 0.5 11 0.5 true 2 1 12 1 true
+odd places ok 2 12 ok -0 10 Error -0 10 ok 3 13 ok 3 13 ok 0 10
+row 50 60 5
+objects true true true told1 true true true told2 true true true true true true toldnull true true true true true true told1 true true true told0 true true true toldnull true true true true true true told1 true true true toldnull true true true true true true told2
+kept 1999,1998 1899,1898 1999,1998 1899,1898
+same 2 3 told3 told2 told2
+up 6 8 8 -2147483648
+count box0 12 a1 2 1 11 box-1 15 3 box-2 -2147483644
+W file:///conformance/js/written_quietly.qml:12: TypeError: Cannot read property 'k' of null
+not items ok ok {"k":4.5,"s":"1","u":2,"x":2,"heard":0}
+heard heard1 heard2 heard1
