@@ -364,6 +364,8 @@ bool applySeccomp(const Confinement& confinement, QString& error) {
 	    SYS_userfaultfd,
 	    // Counted for all of the user's programs together.
 	    SYS_fanotify_init,
+	    // And these for the whole system.
+	    SYS_io_setup,
 	    SYS_kexec_load,
 	    SYS_init_module,
 	    SYS_finit_module,
@@ -541,6 +543,9 @@ bool confineFiles(const Confinement& confinement, int& landlockAbi, QString& err
 	setrlimit(RLIMIT_SIGPENDING, &fewSignals);
 	const rlimit noQueues = {.rlim_cur = 0, .rlim_max = 0};
 	setrlimit(RLIMIT_MSGQUEUE, &noQueues);
+	// What a socket sends without copying counts as locked for the user, not for the program.
+	const rlimit littleLocked = {.rlim_cur = 65536, .rlim_max = 65536};
+	setrlimit(RLIMIT_MEMLOCK, &littleLocked);
 
 	// The kernel counts the files on their way through sockets for all of the user's programs
 	// together, and lets none of them send more once there are as many as its own limit, which is

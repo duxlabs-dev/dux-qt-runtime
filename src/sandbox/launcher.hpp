@@ -83,6 +83,11 @@ public:
 	// everything in the sandbox together.
 	[[nodiscard]] static bool limitsEnforced();
 
+	// Megabytes for a sandbox that is given this limit, or 0 for no limit. The kernel lets all of
+	// the user's programs together wait for only so many files with epoll, and nothing but its
+	// memory keeps a sandbox from taking all of these watches. 0 of them if it isn't known.
+	[[nodiscard]] static qint64 mostMemory(int limit, quint64 watches);
+
 	// False, with a reason, if the request cannot be confined.
 	[[nodiscard]] static bool plan(const LaunchRequest& request, LaunchPlan& plan, QString& error);
 };

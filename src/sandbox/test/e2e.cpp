@@ -16,6 +16,7 @@
 #include <utility>
 
 #include <fcntl.h>
+#include <linux/aio_abi.h>
 #include <linux/bpf_common.h>
 #include <linux/fanotify.h>
 #include <linux/filter.h>
@@ -820,8 +821,9 @@ QString deniedSyscalls(int tcpError) {
 
 	return line("unshare", EPERM) + line("clone", EPERM) + line("clone3", ENOSYS)
 	     + line("io_uring", EPERM) + line("ptrace", EPERM) + line("fanotify", EPERM)
-	     + line("tiocsti", EPERM) + line("unix", EAFNOSUPPORT) + "linger: ignored\n"
-	     + line("datagram pair", EAFNOSUPPORT) + line("udp", EAFNOSUPPORT) + line("tcp", tcpError);
+	     + line("aio", EPERM) + line("locked memory", ENOMEM) + line("tiocsti", EPERM)
+	     + line("unix", EAFNOSUPPORT) + "linger: ignored\n" + line("datagram pair", EAFNOSUPPORT)
+	     + line("udp", EAFNOSUPPORT) + line("tcp", tcpError);
 }
 
 int landlockVersion() {
@@ -922,6 +924,16 @@ void TestSandbox::confinement() {
 // A thread with a filter of its own cannot take the worker's.
 void TestSandbox::seccompSyncFailure() {
 	QCOMPARE(QProcess::execute(QCoreApplication::applicationFilePath(), {"--filter-check"}), 0);
+}
+
+void TestSandbox::memoryForWatches() {
+	// As many watches as Linux allows with 64, 16 and 2 GB, and none if that isn't known.
+	QCOMPARE(Launcher::mostMemory(1024, 14446525), 1024);
+	QCOMPARE(Launcher::mostMemory(1024, 3500000), 373);
+	QCOMPARE(Launcher::mostMemory(256, 3500000), 256);
+	QCOMPARE(Launcher::mostMemory(0, 3500000), 373);
+	QCOMPARE(Launcher::mostMemory(1024, 440000), 96);
+	QCOMPARE(Launcher::mostMemory(0, 0), 0);
 }
 
 // Bubblewrap follows links, and a worker can put one in any path it can write.
@@ -2217,6 +2229,10 @@ int probeSyscalls() {
 	report("ptrace", ptrace(PTRACE_ATTACH, 0, nullptr, nullptr));
 	// For files by their number, which needs no privileges.
 	report("fanotify", syscall(SYS_fanotify_init, FAN_REPORT_FID, 0));
+	aio_context_t context = 0;
+	report("aio", syscall(SYS_io_setup, 1, &context));
+	const auto large = QByteArray(1048576, 'x');
+	report("locked memory", mlock(large.constData(), large.size()));
 	report("tiocsti", ioctl(STDIN_FILENO, TIOCSTI, "x")); // NOLINT(misc-include-cleaner)
 	report("unix", socket(AF_UNIX, SOCK_STREAM, 0));
 	std::array<int, 2> pair {};

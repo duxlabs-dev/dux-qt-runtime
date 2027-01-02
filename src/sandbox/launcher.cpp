@@ -472,6 +472,17 @@ QString Launcher::unavailableReason() {
 	return reason;
 }
 
+qint64 Launcher::mostMemory(int limit, quint64 watches) {
+	const qint64 wanted = std::max(limit, 0);
+	if (watches == 0) return wanted;
+	// Each takes 128 bytes or more. The least is enough to draw without a GPU, and less than all
+	// of them take with 4 GB.
+	constexpr quint64 bytes = 112;
+	constexpr quint64 least = 96;
+	const auto most = static_cast<qint64>(std::max(watches / (1048576 / bytes), least));
+	return wanted > 0 ? std::min(wanted, most) : most;
+}
+
 bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& error) {
 	const auto reason = unavailableReason();
 	if (!reason.isEmpty()) {
@@ -1128,8 +1139,12 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		    QStringLiteral("TasksMax=%1").arg(Launcher::MAX_TASKS),
 		};
 
-		if (request.memoryLimit > 0) {
-			scope.append({"-p", QStringLiteral("MemoryMax=%1M").arg(request.memoryLimit)});
+		auto watches = QFile("/proc/sys/fs/epoll/max_user_watches");
+		const auto known = watches.open(QFile::ReadOnly);
+		const auto most = known ? watches.readAll().trimmed().toULongLong() : 0;
+
+		if (const auto memory = Launcher::mostMemory(request.memoryLimit, most); memory > 0) {
+			scope.append({"-p", QStringLiteral("MemoryMax=%1M").arg(memory)});
 			scope.append({"-p", "MemorySwapMax=0"});
 			if (scopeLimits().endAll) scope.append(endsAll());
 		}

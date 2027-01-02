@@ -371,7 +371,10 @@ What holds it there, all of which must apply or the worker does not start:
 
 Where the user's systemd is running, each sandbox is a scope with `MemoryMax`
 set to `memoryLimit` and 256 tasks. `Sandbox.limitsEnforced` says if that is
-the case; without it only the worker's own heap is capped.
+the case; without it only the worker's own heap is capped. With less than about
+42 GB of memory the limit can be lower, as the memory is also what keeps a worker
+from taking all the files that the user's programs together may wait for with
+epoll.
 
 The shell disconnects a worker that sends a buffer over 8192 pixels on an axis
 or 16 megapixels, holds over 256 MiB of surface content, 64 surfaces or 4096
@@ -404,7 +407,9 @@ window, and the same workers then held 77 and 84 MiB on the Radeon. Give a
 worker's entry the pragma.
 
 Not covered: a granted path is the worker's to read in full, and a worker can
-use its CPU, memory and GPU allowance. A GPU driver is a large surface that a
+use its CPU, memory and GPU allowance. Several together can take all the files
+the user may wait for with epoll, and so can one without the systemd scope. Many
+open pipes of a worker make new ones of the user's other programs smaller. A GPU driver is a large surface that a
 worker with the render node can call into. Drag and drop, touch, tablet and
 input methods are not passed to workers.
 

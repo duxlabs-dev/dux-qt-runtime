@@ -52,6 +52,7 @@ private slots:
 	void folderOfEntry();
 	void linkedWritePath();
 	void memoryLimit();
+	static void memoryForWatches();
 	void hostProcesses();
 	void largeInput();
 	void inputIsOver();
