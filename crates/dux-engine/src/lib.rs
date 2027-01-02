@@ -45,6 +45,7 @@ pub use tidy::Tidy;
 pub use types::{Class, Def, Ends, Interceptor, Kind, Member, Native, SigId, Slot, Ty, Type, flag};
 pub use value::{Items, Late, ObjList, Value, lists_changed};
 mod civil;
+pub use civil::iso;
 pub mod console;
 mod font_string;
 pub mod locale;

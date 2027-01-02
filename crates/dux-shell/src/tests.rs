@@ -357,6 +357,11 @@ FileView {
     onSaveFailed: code => say("failed" + code + ":")
     onLoaded: say("loaded")
     JsonAdapter { id: a; property int n: 1 }
+    property JsonAdapter shapes: JsonAdapter {
+        property var none: []; property var nothing: ({}); property var list: [1, [2.5], { k: "a\"/\u00e9" }]
+        property real small: 1e-7; property date day: new Date(2001, 1, 3, 4, 5, 6, 7); property var days: [day]
+    }
+    function shaped() { adapter = shapes; writeAdapter(); return text() }
     function took() { const all = log; log = ""; return all }
     function run() {
         waitForJob()
@@ -376,6 +381,31 @@ FileView {
         &*o.engine().invoke(&o, "run", &[]).unwrap().unwrap().text(),
         "data1 text5 saved5 again loaded6 later data6 text7 saved7 waiting data8 text8 saved8 failing data8 text9 \
          failed3:9 "
+    );
+    o.set(o.ty().slot(dux_engine::Atom::new("path")).unwrap(), Value::str(in_qml(&dir.path().join("shapes"))));
+    assert_eq!(
+        &*o.engine().invoke(&o, "shaped", &[]).unwrap().unwrap().text(),
+        r#"{
+    "day": "2001-02-03T04:05:06.007",
+    "days": [
+        "2001-02-03T04:05:06.007"
+    ],
+    "list": [
+        1,
+        [
+            2.5
+        ],
+        {
+            "k": "a\"/é"
+        }
+    ],
+    "none": [
+    ],
+    "nothing": {
+    },
+    "small": 1e-07
+}
+"#
     );
 }
 /// The counts are those of Quickshell on Qt 6.12.
@@ -1078,14 +1108,19 @@ fn generations() {
  PersistentProperties { id: pp; property int value: 3 }
  } }
  property int fixed: p.fixed
- PersistentProperties { id: p; property int count: 2; readonly property int fixed: 1; onLoaded: log += "l"; onReloaded: log += "r" }
- function change() { p.count = 17; }
+ property var when: p.day?.getTime()
+ PersistentProperties { id: p; property int count: 2; property var day; readonly property int fixed: 1; onLoaded: log += "l"; onReloaded: log += "r" }
+ function change() { p.count = 17; p.day = new Date(5) }
+ function later() { const day = p.day; day.setTime(10); p.count = p.day.getTime() }
  }"#;
     let old = qml(doc);
     old.engine().invoke(&old, "change", &[]).unwrap().unwrap();
     let new = make(doc.replace("int fixed: 1", "int fixed: 5").leak());
     reload(&new, Some(&old));
     assert_eq!(new.get_named("answer").unwrap().number(), 17.);
+    assert_eq!(new.get_named("when").unwrap().number(), 5.);
+    new.engine().invoke(&new, "later", &[]).unwrap().unwrap();
+    assert_eq!(new.get_named("answer").unwrap().number(), 10.);
     assert_eq!(new.get_named("fixed").unwrap().number(), 5.);
     assert_eq!(&*new.get_named("log").unwrap().text(), "lr");
     old.destroy();

@@ -1609,6 +1609,14 @@ impl Js {
         again.or_else(|| self.with(|ctx| ctx.replace_text(text, source, flags, with)))
     }
 
+    /// A `Date` of its own, which keeps what a script sets in it.
+    pub fn date_object(&self, ms: f64) -> Value {
+        self.with(|ctx| {
+            let date = ctx.date(ms);
+            self.from_js(ctx, date)
+        })
+    }
+
     /// A plain object with these fields.
     pub fn object(&self, fields: &[(&str, Value)]) -> Value {
         self.with(|ctx| {

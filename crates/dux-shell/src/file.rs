@@ -106,9 +106,7 @@ class! {
             };
             "writeAdapter" => |o, _| {
                 let Some(a) = o.obj(file::ADAPTER) else { return Ok(false.into()) };
-                let mut bytes = serde_json::to_vec_pretty(&json::encode(o, a.into(), 0))
-                    .map_err(|e| Error::new(e.to_string()))?;
-                bytes.push(b'\n');
+                let bytes = json::to_text(&json::encode(o, a.into(), 0)).into_bytes();
                 Ok(state(o).write(o, bytes, true).into())
             };
         }

@@ -69,6 +69,7 @@ fn restore(o: &Obj, old: Option<&Obj>) {
             // Never move a JS reference into another generation's heap.
             let value = match value {
                 Value::Object(_) | Value::List(_) | Value::Type(_) | Value::Edge(..) | Value::Undefined => continue,
+                Value::Js(ref r) if let Some(ms) = prev.engine().js().date(r) => o.engine().js().date_object(ms),
                 Value::Array(_) | Value::Js(_) => json::decode(o, &json::encode(prev, value, 0)),
                 v => v,
             };

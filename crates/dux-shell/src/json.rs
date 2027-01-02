@@ -109,6 +109,55 @@ fn listen_once(root: &Obj, o: &Obj) {
         own.1 = ids;
     }
 }
+/// As Qt writes it: a file that Quickshell wrote isn't another one just because it was written here.
+pub(super) fn to_text(v: &Json) -> String {
+    let mut text = String::new();
+    put(&mut text, v, 1);
+    text.push('\n');
+    text
+}
+fn put(to: &mut String, v: &Json, depth: usize) {
+    let line = |to: &mut String, depth: usize| {
+        to.push('\n');
+        to.extend(std::iter::repeat_n("    ", depth))
+    };
+    match v {
+        Json::Array(all) => {
+            to.push('[');
+            for (at, v) in all.iter().enumerate() {
+                if at > 0 {
+                    to.push(',')
+                }
+                line(to, depth);
+                put(to, v, depth + 1)
+            }
+            line(to, depth - 1);
+            to.push(']')
+        }
+        Json::Object(all) => {
+            to.push('{');
+            for (at, (name, v)) in all.iter().enumerate() {
+                if at > 0 {
+                    to.push(',')
+                }
+                line(to, depth);
+                *to += &format!("{}: ", Json::from(&**name));
+                put(to, v, depth + 1)
+            }
+            line(to, depth - 1);
+            to.push('}')
+        }
+        _ => {
+            let text = v.to_string();
+            // An exponent has two digits at least.
+            let short = |at: &usize| v.is_f64() && matches!(&text.as_bytes()[*at..], [b'e', b'-' | b'+', _]);
+            match text.len().checked_sub(3).filter(short) {
+                Some(at) => *to += &format!("{}0{}", &text[..at + 2], &text[at + 2..]),
+                None => *to += &text,
+            }
+        }
+    }
+}
 pub fn encode(o: &Obj, v: Value, depth: u32) -> Json {
     if depth > 64 {
         return Json::Null;
@@ -118,11 +167,15 @@ pub fn encode(o: &Obj, v: Value, depth: u32) -> Json {
         Value::Bool(b) => b.into(),
         Value::Number(n) if n.fract() == 0. && n.abs() < 9e15 => (n as i64).into(),
         Value::Number(n) => n.into(),
+        Value::Date(ms) => dux_engine::iso(ms).map_or(Json::Null, |(date, _)| date.into()),
         Value::Null | Value::Undefined => Json::Null,
         Value::Object(c) => {
             Json::Object(c.ty().declared().map(|s| (c.ty().props[s].name.to_string(), enc(c.get(s)))).collect())
         }
         Value::Js(ref r) if !o.engine().js().is_array(r) => {
+            if let Some(ms) = o.engine().js().date(r) {
+                return enc(Value::Date(ms));
+            }
             Json::Object(o.engine().js().entries(r).into_iter().map(|(k, v)| (k.to_string(), enc(v))).collect())
         }
         Value::Array(_) | Value::Js(_) | Value::List(_) => Json::Array(values(o, &v).into_iter().map(enc).collect()),
