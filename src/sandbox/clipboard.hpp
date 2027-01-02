@@ -4,6 +4,7 @@
 
 #include <qbytearray.h>
 #include <qelapsedtimer.h>
+#include <qhash.h>
 #include <qobject.h>
 #include <qpointer.h>
 #include <qstring.h>
@@ -169,9 +170,12 @@ private:
 	QElapsedTimer sinceRead;
 	bool readQueued = false;
 
-	QByteArray userText;
-	// Counts the presses it was offered for.
+	// What the worker was offered by the presses of the last moments, by their number. One that is
+	// busy can read the text of one after the next.
+	QHash<quint32, QByteArray> userTexts;
 	quint32 paste = 0;
+	// If the worker is offered something now.
+	bool offering = false;
 	int writers = 0;
 };
 

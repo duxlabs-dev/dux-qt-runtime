@@ -16,6 +16,7 @@
 #include <qlatin1stringview.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
+#include <qmimedata.h>
 #include <qobject.h>
 #include <qsocketnotifier.h>
 #include <qstring.h>
@@ -30,6 +31,7 @@
 #include "../core/logcat.hpp"
 #include "compositor.hpp"
 #include "seat.hpp"
+#include "sentfiles.hpp"
 
 namespace qs::sandbox {
 
@@ -109,7 +111,7 @@ void DataOffer::data_offer_receive(Resource* /*resource*/, const QString& mimeTy
 	if (this->clipboard && isText(mimeType)) {
 		this->clipboard->give(this->paste, fd);
 	} else {
-		close(fd);
+		closeSent(fd);
 	}
 }
 
@@ -179,7 +181,7 @@ PipeWriter::PipeWriter(int fd, QByteArray data, QObject* parent)
 		this->fd = open(path.constData(), O_WRONLY | O_NONBLOCK | O_CLOEXEC); // NOLINT(*-vararg)
 	}
 
-	close(fd);
+	closeSent(fd);
 }
 
 PipeWriter::~PipeWriter() {
@@ -262,6 +264,13 @@ void Clipboard::setSource(DataSource* source) {
 		this->source->send_cancelled();
 	}
 
+	// What it still sends of the one before is no longer what was copied.
+	if (this->reader) {
+		QObject::disconnect(this->reader, nullptr, this, nullptr);
+		this->reader->deleteLater();
+		this->reader = nullptr;
+	}
+
 	this->source = source;
 	if (!source) return;
 	source->clipboard = this;
@@ -294,18 +303,28 @@ void Clipboard::offerUserText() {
 
 	if (this->source && this->sourceAge.elapsed() < OWN_COPY_LIFETIME.count()) return;
 
+	const auto* copied = QGuiApplication::clipboard()->mimeData();
+	// With nothing there the worker's own copy is still the last.
+	const auto replaces = copied && !copied->formats().isEmpty();
 	const auto text = QGuiApplication::clipboard()->text().toUtf8();
-	if (text.isEmpty()) return;
 
-	if (text.size() > MAX_PASTE) {
-		qCWarning(logClipboard) << "Not pasting a text of over" << MAX_PASTE
-		                        << "bytes into a sandboxed worker.";
+	if (text.isEmpty() || text.size() > MAX_PASTE) {
+		if (!text.isEmpty()) {
+			qCWarning(logClipboard) << "Not pasting a text of over" << MAX_PASTE
+			                        << "bytes into a sandboxed worker.";
+		}
+
+		// What was copied before that is not what the user means to paste.
+		this->offering = this->offering || (replaces && this->source);
+		if (replaces) this->setSource(nullptr);
+		this->withdraw();
 		return;
 	}
 
 	this->setSource(nullptr);
-	this->userText = text;
+	this->offering = true;
 	this->paste++;
+	this->userTexts.insert(this->paste, text);
 
 	for (auto* device: this->resourceMap()) {
 		auto* offer = new DataOffer(this, device->client(), device->version(), this->paste);
@@ -315,6 +334,7 @@ void Clipboard::offerUserText() {
 	}
 
 	QTimer::singleShot(PASTE_LIFETIME, this, [this, paste = this->paste] {
+		this->userTexts.remove(paste);
 		if (paste == this->paste) this->withdraw();
 	});
 
@@ -322,19 +342,21 @@ void Clipboard::offerUserText() {
 }
 
 void Clipboard::withdraw() {
-	if (this->userText.isEmpty()) return;
-	this->userText.clear();
+	if (!this->offering) return;
+	this->offering = false;
 	for (auto* device: this->resourceMap()) this->send_selection(device->handle, nullptr);
 	Compositor::instance()->scheduleFlush();
 }
 
 void Clipboard::give(quint32 paste, int fd) {
-	if (paste != this->paste || this->userText.isEmpty() || this->writers >= MAX_WRITERS) {
-		close(fd);
+	const auto text = this->userTexts.value(paste);
+
+	if (text.isEmpty() || this->writers >= MAX_WRITERS) {
+		closeSent(fd);
 		return;
 	}
 
-	auto* writer = new PipeWriter(fd, this->userText, this);
+	auto* writer = new PipeWriter(fd, text, this);
 
 	if (writer->write()) {
 		delete writer;
