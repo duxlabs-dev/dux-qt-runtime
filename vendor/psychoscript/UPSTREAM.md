@@ -325,6 +325,8 @@ Changes in this copy are listed here.
   copies its text.
 - `HostCtx::keep_scope_values` lets a host say that what it answered for a name of a scope holds until other host code
   runs.
+  `HostCtx::keep_scope_objects` says the same of a write, after which only the objects that were read still count.
+- The short loop reads and writes properties of host objects itself.
 - Patterns of characters and classes in a row are matched in ASCII text by `src/builtins/regexp_simple.rs`. `replace`
   hands its callback the arguments without an array for each match, and pieces of one character are the shared
   strings. These don't count against `max_strings`, so two cases of `tests/engine_caps.rs` use two characters.

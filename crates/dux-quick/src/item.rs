@@ -1753,6 +1753,10 @@ impl ItemState {
 }
 
 impl dux_engine::Native for ItemState {
+    fn ignores_declared(&self) -> bool {
+        true
+    }
+
     fn renew(&mut self) -> bool {
         let mut anchors = self.anchors.take().or_else(|| self.spare.anchors.take());
         if let Some(a) = &mut anchors {

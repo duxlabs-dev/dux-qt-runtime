@@ -1830,6 +1830,14 @@ impl Obj {
         }
     }
 
+    /// What a property that nothing was written to reads as, if that needs nothing else.
+    pub(crate) fn untouched(&self, slot: Slot) -> Option<&Value> {
+        let brief = self.0.ty.brief(slot);
+        let is_simple = matches!(brief.kind, Kept::Real | Kept::Int | Kept::Bool | Kept::String);
+        let is_plain = is_simple && self.is_plain(slot) && self.0.value(slot).is_none();
+        if is_plain && (brief.declared() || !brief.has(flag::CONSTANT)) { self.0.ty.shared_default(slot) } else { None }
+    }
+
     pub(crate) fn ready_number(&self, slot: Slot) -> Option<f64> {
         let Value::Number(n) = self.ready_value(slot)? else { return None };
         Some(n)
@@ -2071,11 +2079,6 @@ impl Obj {
         let r = look(&all);
         self.0.extra.set(Some(all));
         r
-    }
-
-    #[inline]
-    fn has_extras(&self) -> bool {
-        self.extras(|e| !e.is_empty())
     }
 
     fn add_extra(&self, extra: Extra) {
@@ -2547,31 +2550,46 @@ impl Obj {
         Some(changed)
     }
 
-    fn unobserved(&self) -> bool {
-        self.0.members.get().is_none_or(|m| m.bindings.borrow().is_empty() && m.listeners.borrow().is_empty())
+    /// Whether a write is no more than another value: nobody hears of it, and no binding ends with it.
+    fn is_unheard(&self, slot: Slot) -> bool {
+        let brief = self.0.ty.brief(slot);
+        !self.is_destroyed()
+            && !brief.has(flag::READONLY | flag::ALIAS | flag::ALWAYS | flag::VALUED)
+            && self.0.members.get().is_none_or(|m| !m.bound.has(slot) && !m.changes.has(slot.min(Members::BEYOND)))
+            && self.takes_as_is(brief)
+            && self.0.natives.get().is_some_and(|natives| {
+                let ignored = || brief.declared() && !self.0.ty.tells && natives.iter().all(|n| n.ignores_declared());
+                natives.is_empty() || ignored()
+            })
     }
 
     /// A numeric loop can preflight an assignment without performing even a same-value write.
     pub(crate) fn silent_number(&self, slot: Slot) -> bool {
-        !self.is_destroyed()
-            && !self.0.ty.brief(slot).has(flag::READONLY | flag::ALIAS | flag::ALWAYS | flag::VALUED)
-            && self.unobserved()
-            && !self.has_extras()
-            && self.0.natives.get().is_some_and(|n| n.is_empty())
-            && self.coerce_number(slot, 0.).is_some()
-            && self.untracked_number(slot).is_some()
+        self.is_unheard(slot) && self.coerce_number(slot, 0.).is_some() && self.untracked_number(slot).is_some()
     }
 
     /// A JS assignment may stay inside the VM only when it cannot call back.
-    pub(crate) fn assign_unobserved_number(&self, slot: Slot, n: f64) -> bool {
-        if self.is_destroyed()
-            || self.0.ty.brief(slot).has(flag::READONLY | flag::ALIAS)
-            || !self.unobserved()
-            || self.has_extras()
-        {
-            return false;
+    /// Gives the value back if it may.
+    pub(crate) fn assign_unheard(&self, slot: Slot, value: Value) -> Result<(), Value> {
+        let is_simple = |v: &Value| matches!(v, Value::Number(_) | Value::Bool(_) | Value::String(_));
+        if !is_simple(&value) || !self.is_unheard(slot) {
+            return Err(value);
         }
-        self.coerce_number(slot, n).and_then(|n| self.replace_number(slot, n)).is_some()
+        let brief = self.0.ty.brief(slot);
+        let value = brief.takes(value)?;
+        let old = match self.0.value_mut(slot) {
+            Some(mut held) if is_simple(&held) => {
+                if held.same(&value) {
+                    keep_rest(&mut held, &value, brief.declared());
+                    return Ok(());
+                }
+                std::mem::replace(&mut *held, value)
+            }
+            _ => return Err(value),
+        };
+        self.invalidate_shared(slot);
+        drop(old);
+        Ok(())
     }
 
     /// Stores a value of the property's type, for an object that is there.
@@ -3446,6 +3464,11 @@ impl Obj {
     /// Whether a binding depends on a property. True already while [`crate::Native::read`] answers its first read.
     pub fn is_read(&self, slot: Slot) -> bool {
         self.observed(SigId::changed(slot), false)
+    }
+
+    /// Whether anything at all would be told of a signal.
+    pub(crate) fn hears(&self, signal: SigId) -> bool {
+        self.0.members.get().is_some_and(|m| m.signal_index(&m.listeners.borrow(), signal).is_ok())
     }
 
     fn observed(&self, signal: SigId, handlers: bool) -> bool {

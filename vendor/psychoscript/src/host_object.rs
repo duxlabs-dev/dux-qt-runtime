@@ -572,7 +572,10 @@ impl Vm {
             return self.host_set_index(obj, i, v);
         }
         let k = self.pin_key(key);
-        if self.with_class(obj, |c, ctx| c.set(ctx, obj.handle, k, Val::of(v)))? {
+        let round = self.scope_values.round();
+        let is_set = self.with_class(obj, |c, ctx| c.set(ctx, obj.handle, k, Val::of(v)))?;
+        self.scope_values.resume(round);
+        if is_set {
             Ok(())
         } else {
             Err(self.type_error("Host property is not writable"))
@@ -624,6 +627,7 @@ pub(crate) fn call_host_object(vm: &mut Vm, this: Value, args: &[Value], id: Id)
         unreachable!()
     };
     let class = vm.class(obj.class);
+    let round = vm.scope_values.round();
     let outer = crate::suspend::enter_call(vm);
     let span = vm.host_span();
     let mut ctx = HostCtx::new(vm, span);
@@ -633,6 +637,7 @@ pub(crate) fn call_host_object(vm: &mut Vm, this: Value, args: &[Value], id: Id)
         .map_err(|e| e.v);
     let (vm, span) = ctx.into_parts();
     vm.end_host_span(span);
+    vm.scope_values.resume(round);
     crate::suspend::leave_call(vm, outer);
     r
 }

@@ -71,6 +71,8 @@ fn members_are_read_again_after_a_change() {
         "byGetter",
         "watched",
         "own",
+        "unheard",
+        "unheard",
     ];
     let expected: Vec<&str> = include_str!("data/Members.out").lines().collect();
     assert_eq!(names.len(), expected.len());

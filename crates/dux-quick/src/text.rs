@@ -922,6 +922,10 @@ impl TextState {
 }
 
 impl Native for TextState {
+    fn ignores_declared(&self) -> bool {
+        true
+    }
+
     dux_engine::renew!();
 
     fn begin(&self, o: &Obj) {

@@ -61,13 +61,18 @@ pub trait ScopeHost: 'static {
     }
 }
 
+/// The scope, unit and slot of a name.
+type Name = (u64, u32, u32);
+
 /// The last names read from the host that it let the VM keep, until host code runs again.
 pub(crate) struct ScopeValues {
     /// The reads kept, each where its name's hash puts it, and the round it was made in.
-    kept: [(u64, (u64, u32, u32), Slot); Self::ROOM],
+    kept: [(u64, Name, Slot, u64); Self::ROOM],
     calls: [Target; 16],
     /// The same for what was read of the host's objects.
     members: [Known; Self::ROOM],
+    /// Counts the writes after which only the objects among them count.
+    writes: u64,
     round: u64,
     last: u64,
     keep: Keep,
@@ -92,6 +97,7 @@ struct Known {
     handle: u64,
     key: Atom,
     value: Slot,
+    writes: u64,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -101,12 +107,13 @@ pub(crate) enum Keep {
     Earlier,
     All,
     Target,
+    Objects,
 }
 
 impl Default for ScopeValues {
     fn default() -> Self {
         Self {
-            kept: [(0, (0, 0, 0), Slot::UNDEF); Self::ROOM],
+            kept: [(0, (0, 0, 0), Slot::UNDEF, 0); Self::ROOM],
             calls: [Target::default(); 16],
             members: [Known {
                 round: 0,
@@ -114,7 +121,9 @@ impl Default for ScopeValues {
                 handle: 0,
                 key: 0,
                 value: Slot::UNDEF,
+                writes: 0,
             }; Self::ROOM],
+            writes: 0,
             round: 1,
             last: 1,
             keep: Keep::Nothing,
@@ -134,15 +143,20 @@ impl ScopeValues {
     }
 
     #[inline(always)]
-    fn place((scope, unit, slot): (u64, u32, u32)) -> usize {
+    fn place((scope, unit, slot): Name) -> usize {
         (scope as usize ^ (unit as usize).wrapping_mul(7) ^ slot as usize) % Self::ROOM
     }
 
     #[inline(always)]
     pub fn get(&self, unit: u32, scope: u64, slot: u32) -> Option<Slot> {
         let name = (scope, unit, slot);
-        let (round, kept, v) = self.kept[Self::place(name)];
-        (round == self.round && kept == name).then_some(v)
+        let (round, kept, v, writes) = self.kept[Self::place(name)];
+        (round == self.round && kept == name && self.holds(v, writes)).then_some(v)
+    }
+
+    #[inline(always)]
+    fn holds(&self, v: Slot, writes: u64) -> bool {
+        writes == self.writes || v.obj().is_some()
     }
 
     #[inline(always)]
@@ -156,6 +170,7 @@ impl ScopeValues {
         let keep = std::mem::take(&mut self.keep);
         if keep != Keep::Nothing {
             self.round = round;
+            self.writes += u64::from(keep == Keep::Objects);
         }
         keep
     }
@@ -170,7 +185,8 @@ impl ScopeValues {
         let known = &self.members[Self::member_place(object, key)];
         (known.round == self.round
             && known.key == key
-            && (known.class, known.handle) == (object.class, object.handle))
+            && (known.class, known.handle) == (object.class, object.handle)
+            && self.holds(known.value, known.writes))
             .then_some(known.value)
     }
 
@@ -185,6 +201,7 @@ impl ScopeValues {
                 handle: object.handle,
                 key,
                 value,
+                writes: self.writes,
             };
         }
     }
@@ -207,10 +224,10 @@ impl ScopeValues {
     }
 
     /// After a read that began in `round`.
-    fn read(&mut self, round: u64, name: (u64, u32, u32), v: &Value) {
+    fn read(&mut self, round: u64, name: Name, v: &Value) {
         let keep = self.resume(round);
         if keep == Keep::All {
-            self.kept[Self::place(name)] = (round, name, Slot::pack(*v));
+            self.kept[Self::place(name)] = (round, name, Slot::pack(*v), self.writes);
         }
     }
 }
@@ -458,6 +475,12 @@ impl<'a> HostCtx<'a> {
     /// change it. As for `keep_scope_values`, reentry takes this back.
     pub fn keep_call_target(&mut self) {
         self.vm_mut().scope_values.keep = Keep::Target;
+    }
+
+    /// Tells from inside of [`HostClass::set`](crate::HostClass::set) that it did no more than store a value that is no
+    /// object: the objects the VM read before are still the same.
+    pub fn keep_scope_objects(&mut self) {
+        self.vm_mut().scope_values.keep = Keep::Objects;
     }
 
     pub fn set_scope_host(&mut self, host: impl ScopeHost) -> Result<(), Val<'a>> {

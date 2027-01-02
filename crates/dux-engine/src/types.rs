@@ -404,6 +404,10 @@ pub trait Native: Any {
     }
     /// A slot of this object changed, inherited and derived ones included. Runs before the change is announced.
     fn changed(&self, obj: &Obj, slot: Slot, old: &Value) {}
+    /// Whether what a document declares is nothing to it: it only looks at properties of its own class and those below.
+    fn ignores_declared(&self) -> bool {
+        false
+    }
     /// Generated together with the filter by [`crate::filter_slots!`].
     fn filters(slot: Slot) -> bool
     where

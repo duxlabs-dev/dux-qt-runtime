@@ -230,6 +230,10 @@ pub(super) fn content_data(o: &Obj, content: Slot) -> Value {
     o.obj(content).map(|c| c.get(item::item::DATA)).unwrap_or_default()
 }
 impl Native for Base {
+    fn ignores_declared(&self) -> bool {
+        true
+    }
+
     fn begin(&self, o: &Obj) {
         self.scene.set_owner(o);
         self.scene.set_color(o.get(COLOR).as_color().unwrap());
@@ -509,6 +513,10 @@ fn title(o: &Obj) -> String {
     qt_api::window_title(o.engine(), &o.string(floating::TITLE))
 }
 impl Native for Floating {
+    fn ignores_declared(&self) -> bool {
+        true
+    }
+
     fn changed(&self, o: &Obj, s: Slot, _: &Value) {
         if s == floating::PARENT {
             self.follow_parent(o);

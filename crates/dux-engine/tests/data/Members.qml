@@ -114,4 +114,37 @@ QtObject {
         (() => { for (const v of [1, 2, 25, 26]) { root.n = v; r.push(root.watch, root.seen > 0); other.n++; r.push(root.watch) } })();
         return r.join();
     }
+    // Nobody hears of these before `unheard` listens.
+    property int plain: 1
+    property string word
+    property var free: 0
+    property real half
+    property alias plainToo: root.plain
+    signal quiet
+    function unheard() {
+        const r = [], o = root, heard = () => r.push("heard", o.plain, plain), told = () => o.plain += 10;
+        const all = () => r.push(plain, o.plain, o.plainToo, word, o.word, free === o.free, free === o ? "self" : free, half, o.half);
+        (() => {
+            for (let i = 0; i < 4; i++) {
+                all();
+                o.plain++;
+                o.word += i;
+                o.free = [i, "f", o, null][i];
+                o.half -= 0.5;
+                o.quiet();
+                all();
+                o.plain += 1.7;
+                o.plainToo += 5;
+                o.quiet();
+                all();
+                if (i === 1) { o.plainChanged.connect(heard); o.quiet.connect(told); }
+                if (i === 2) { o.plain = Qt.binding(() => o.n * 3); o.n++; all(); o.plain = 4; o.n++; all(); }
+                try { o.plain = "x"; } catch (e) { r.push(e.message); }
+                try { o.half = undefined; } catch (e) { r.push(e.message); }
+            }
+        })();
+        o.plainChanged.disconnect(heard);
+        o.quiet.disconnect(told);
+        return r.join();
+    }
 }

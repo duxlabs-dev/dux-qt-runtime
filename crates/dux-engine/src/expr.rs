@@ -1062,12 +1062,14 @@ fn execute(
                     return None;
                 }
                 run.begun = true;
-                let engine = o.engine();
-                engine.js().enter(&scope.ctx, func, at - 1, false);
-                let result = engine.js().assign(o, slot, stack.last()?.clone().settled());
-                engine.js().leave();
-                if let Err(e) = result {
-                    return Some(Err(e));
+                if let Err(v) = o.assign_unheard(slot, stack.last()?.clone().settled()) {
+                    let engine = o.engine();
+                    engine.js().enter(&scope.ctx, func, at - 1, false);
+                    let result = engine.js().assign(o, slot, v);
+                    engine.js().leave();
+                    if let Err(e) = result {
+                        return Some(Err(e));
+                    }
                 }
                 if let Op::Set(_) = op {
                     // The value takes the place of the object.

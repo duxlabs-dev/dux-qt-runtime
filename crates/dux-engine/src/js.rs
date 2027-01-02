@@ -992,12 +992,16 @@ impl Js {
     fn ready<'a>(&self, ctx: &mut HostCtx<'a>, o: &Obj, slot: Slot) -> Option<Val<'a>> {
         let x = {
             use Value::{Bool, Js, Null, Number, Object, String};
-            let v = o.stored_ref(slot)?;
-            if !matches!(&*v, Number(_) | Bool(_) | Null | Js(_) | String(_) | Object(_)) {
+            let held = o.stored_ref(slot);
+            let v = match held.as_deref() {
+                Some(v) => v,
+                None => o.untouched(slot)?,
+            };
+            if !matches!(v, Number(_) | Bool(_) | Null | Js(_) | String(_) | Object(_)) {
                 return None;
             }
             ctx.keep_scope_values(true);
-            match &*v {
+            match v {
                 Value::Number(n) => Val::num(*n),
                 Value::Bool(b) => Val::bool(*b),
                 Value::Null => Val::null(),
@@ -1005,12 +1009,12 @@ impl Js {
                 // Both make something, and a collection that this starts may end an object of the same row.
                 Value::String(s) => {
                     let s = s.clone();
-                    drop(v);
+                    drop(held);
                     self.string(ctx, &s)
                 }
                 Value::Object(x) => {
                     let x = x.clone();
-                    drop(v);
+                    drop(held);
                     self.wrap_object(ctx, &x)
                 }
                 _ => return None,
@@ -2858,13 +2862,16 @@ impl HostClass for Bridge {
             Kind::Object => {
                 let Some(o) = Self::object(&js, handle) else { return Ok(true) };
                 let member = js.member(&o, name);
-                if let Some(Member::Prop(slot)) = member
-                    && let Some(n) = value.as_f64()
-                    && o.assign_unobserved_number(slot, n)
-                {
-                    return Ok(true);
+                let mut v = js.from_js(ctx, value);
+                if let Some(Member::Prop(slot)) = member {
+                    v = match o.assign_unheard(slot, v) {
+                        Ok(()) => {
+                            ctx.keep_scope_objects();
+                            return Ok(true);
+                        }
+                        Err(v) => v,
+                    };
                 }
-                let v = js.from_js(ctx, value);
                 let r = ctx.with_reentry(|| match member {
                     Some(Member::Prop(slot)) => js.assign(&o, slot, v),
                     Some(_) => Err(Error::new(format!("TypeError: Cannot assign to read-only property \"{name}\""))),
@@ -3277,6 +3284,7 @@ impl HostClass for Bridge {
         let js = self.js(ctx)?;
         // `call` knows what is left to run of one that ended.
         let Some(Method { obj: Some(o), member: Member::Method(i), free, .. }) = js.0.functions.get(handle) else {
+            ctx.keep_scope_values(false);
             return Ok(None);
         };
         let MethodInfo::Qml { func, doc, .. } = o.ty().methods[i as usize] else { return Ok(None) };
@@ -3348,6 +3356,15 @@ impl HostClass for Bridge {
                     (0..args.len()).map(|i| js.passed_from_js(ctx, args.get(i))).collect();
                 return js.run(ctx, o.engine(), &scope, func, this, &these).0;
             }
+        }
+        // Without arguments to convert, a signal that nobody hears does nothing.
+        if let Member::Signal(i) = m
+            && args.is_empty()
+            && o.ty().signals[i as usize].params.is_empty()
+            && !o.hears(SigId::signal(i as usize))
+        {
+            ctx.keep_scope_values(false);
+            return Ok(Val::undefined());
         }
         // A deferred JS call must retain the original wrappers. Converting a sequence
         // to a native array here would detach it from its property before dispatch.
@@ -3440,7 +3457,7 @@ pub(crate) fn emit(o: &Obj, s: SigId, args: &[Value]) -> Result<Value, Error> {
                 Some(ty) => crate::signature::told(o.engine(), i, ty, v),
                 None => v.clone(),
             })
-            .collect::<Vec<_>>();
+            .collect::<smallvec::SmallVec<[Value; 4]>>();
         o.emit(s, &args);
     } else {
         o.emit(s, args);
