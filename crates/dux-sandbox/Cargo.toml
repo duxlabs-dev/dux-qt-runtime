@@ -1,0 +1,28 @@
+[package]
+name = "dux-sandbox"
+description = "Runs untrusted QML in a confined process: how it is started and confined, what it may ask for, and the Wayland server that takes its windows. Without QML or drawing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# What workers start as. The library has its own copy of it, from build.rs; this one is for clippy.
+[[bin]]
+name = "dux-qt-worker"
+path = "program/main.rs"
+test = false
+
+[[test]]
+name = "confine"
+harness = false
+
+[target.'cfg(target_os = "linux")'.dependencies]
+kbvm = { workspace = true }
+libc = "0.2"
+rune-wayland = { workspace = true }
+rustix = { version = "1", features = ["event", "fs", "net", "pipe", "process", "system", "thread", "time"] }
+serde_json = "1"
+
+[lints]
+workspace = true

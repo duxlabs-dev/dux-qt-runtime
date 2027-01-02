@@ -880,6 +880,8 @@ impl ItemState {
             && let Some(s) = p.base_state::<ItemState>()
         {
             s.invalidate(&p, true, Some((o, self)));
+        } else if let Some(changed) = self.observers.get().and_then(|observers| observers.root.get()) {
+            changed();
         }
     }
 
@@ -1136,6 +1138,14 @@ fn kept(mut list: DisplayList) -> Rc<DisplayList> {
     cmds.append(&mut list.cmds);
     give_back(list.cmds);
     Rc::new(DisplayList { cmds })
+}
+
+/// The item at the top of a scene, which can be moved and see-through like any other.
+pub(crate) fn root(o: &Obj, list: &mut DisplayList) {
+    match placed(o) {
+        Some((at, 1.)) if at == Affine::IDENTITY.into() => list.cmds.push(Cmd::List(tree(o))),
+        _ => child(o, list),
+    }
 }
 
 fn child(c: &Obj, list: &mut DisplayList) {

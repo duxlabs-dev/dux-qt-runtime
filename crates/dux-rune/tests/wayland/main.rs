@@ -26,6 +26,8 @@ mod captures;
 #[cfg(target_os = "linux")]
 mod client;
 #[cfg(target_os = "linux")]
+mod clients;
+#[cfg(target_os = "linux")]
 mod desk;
 #[cfg(target_os = "linux")]
 mod desktops;
@@ -74,6 +76,7 @@ fn main() {
         panels::CASES,
         desktops::CASES,
         captures::CASES,
+        clients::CASES,
         hyprland::CASES,
         others::CASES,
         zoomed::CASES,
@@ -128,7 +131,8 @@ fn main() {
         c.env(server::MODIFIERS, &modifiers).env("XCOMPOSEFILE", runtime.join("Compose"));
         // Nothing here reaches the desktop it runs on: nobody listens there, unless the case does.
         c.env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}/bus", runtime.display()))
-            .env("PATH", format!("{}:{path}", runtime.display()));
+            .env("PATH", format!("{}:{path}", runtime.display()))
+            .env_remove("XDG_ACTIVATION_TOKEN");
         match name.starts_with(zoomed::PREFIX) {
             true => c.env("QT_SCALE_FACTOR", "1.5"),
             false => c.env_remove("QT_SCALE_FACTOR"),

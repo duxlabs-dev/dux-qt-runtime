@@ -1,5 +1,6 @@
 // Ported from dux-qt-runtime (LGPL-3.0-only).
 use super::*;
+use crate::sandbox::worker::{self, Asked, Wanted};
 use child::{Child, Event};
 use std::borrow::Cow;
 use std::process::{Command, ExitStatus, Stdio};
@@ -252,7 +253,7 @@ class! {
         methods {
             "exec" => exec;
             "signal" => signal;
-            "write" => |o, a| tell(o, |c| c.write(arg(a, 0).text().as_bytes()));
+            "write" => |o, a| Ok(tell(o, |c| c.write(arg(a, 0).text().as_bytes())));
             "startDetached" => start_detached;
         }
     }
@@ -264,17 +265,58 @@ struct Process {
     wanted: Cell<bool>,
     /// The config is in use.
     is_live: Cell<bool>,
-    child: RefCell<Option<Rc<Child>>>,
+    child: RefCell<Option<Rc<Program>>>,
     dir: RefCell<Rc<str>>,
     out: [Output; 2],
     unread: RefCell<Unread>,
     /// There is something to take from the child.
     has_more: Cell<bool>,
-    /// It has ended so, and is to say so once all it wrote was read.
-    ended: Cell<Option<Option<ExitStatus>>>,
+    /// It has ended with this exit code, or crashed with this signal, and is to say so once all it wrote was read.
+    ended: Cell<Option<(i32, bool)>>,
     is_reading: Cell<bool>,
     /// A later turn goes on with it.
     goes_on: Cell<bool>,
+}
+pub(crate) enum Program {
+    Here(Child),
+    /// The shell runs it, outside of the sandbox this process is in.
+    Asked(Asked),
+}
+impl Program {
+    #[cfg(target_os = "linux")]
+    pub fn asked(&self) -> Option<&Asked> {
+        if let Self::Asked(asked) = self { Some(asked) } else { None }
+    }
+    fn id(&self) -> Option<i32> {
+        match self {
+            Self::Here(child) => Some(child.id()),
+            Self::Asked(asked) => asked.id(),
+        }
+    }
+    fn signal(&self, number: i32) {
+        match self {
+            Self::Here(child) => child.signal(number),
+            Self::Asked(asked) => asked.signal(number),
+        }
+    }
+    fn write(&self, data: &[u8]) {
+        match self {
+            Self::Here(child) => child.write(data),
+            Self::Asked(asked) => asked.write(data),
+        }
+    }
+    fn end_input(&self) {
+        match self {
+            Self::Here(child) => child.end_input(),
+            Self::Asked(asked) => asked.end_input(),
+        }
+    }
+    fn take(&self) -> [Vec<u8>; 2] {
+        match self {
+            Self::Here(child) => child.take(),
+            Self::Asked(asked) => asked.take(),
+        }
+    }
 }
 /// What was taken from the child: first all of its output, then all of its errors.
 #[derive(Default)]
@@ -301,14 +343,24 @@ fn signal(o: &Obj, a: &[Value]) -> Result<Value, Error> {
         }
         return Ok(Value::Undefined);
     }
-    tell(o, |c| c.signal(number))
-}
-fn tell(o: &Obj, f: impl FnOnce(&Child)) -> Result<Value, Error> {
-    let child = o.state::<Process>().and_then(|p| p.child.borrow().clone());
-    if let Some(c) = child {
-        f(&c);
-    }
+    tell(o, |c| {
+        c.signal(number);
+        if number == STOP
+            && let Program::Here(child) = c
+        {
+            worker::stopped(o.engine(), child.id())
+        }
+    });
     Ok(Value::Undefined)
+}
+fn program_of(o: &Obj) -> Option<Rc<Program>> {
+    o.state::<Process>()?.child.borrow().clone()
+}
+fn tell(o: &Obj, f: impl FnOnce(&Program)) -> Value {
+    if let Some(program) = program_of(o) {
+        f(&program);
+    }
+    Value::Undefined
 }
 fn context(o: &Obj, v: Value) -> Vec<(Slot, Value)> {
     if let Value::Js(r) = &v
@@ -374,12 +426,26 @@ fn working_directory(o: &Obj) -> String {
     global.map_or_else(|_| config(o).working_directory.clone(), |g| g.string(global::DIR).to_string())
 }
 
+/// The file that `root://` stands for.
+fn in_shell(o: &Obj, name: &str) -> Option<std::path::PathBuf> {
+    let path = name.strip_prefix("root://")?;
+    Some(std::path::Path::new(&config(o).shell_dir).join(path.trim_start_matches('/')))
+}
+/// The command, if this is a worker whose shell runs it.
+pub fn relayed(o: &Obj, args: &[Value]) -> Option<Vec<String>> {
+    let first = args.first()?.text();
+    let first = in_shell(o, &first)
+        .map_or_else(|| crate::file::local(&first).to_string(), |path| path.to_string_lossy().into_owned());
+    let command: Vec<_> = [first].into_iter().chain(args.iter().skip(1).map(|v| v.text().to_string())).collect();
+    worker::relays(o.engine(), &command).then_some(command)
+}
+
 pub fn command(o: &Obj, args: &[Value], dir: &str, clear: bool, env: Value) -> Result<Command, Error> {
     let Some(first) = args.first() else { return Err(Error::new(NO_COMMAND)) };
     let c = config(o);
     let first = first.text();
-    let mut cmd = match first.strip_prefix("root://") {
-        Some(path) => Command::new(std::path::Path::new(&c.shell_dir).join(path.trim_start_matches('/'))),
+    let mut cmd = match in_shell(o, &first) {
+        Some(path) => Command::new(path),
         #[cfg(unix)]
         None => program(crate::file::local(&first), &c.env),
         #[cfg(not(unix))]
@@ -400,6 +466,7 @@ pub fn command(o: &Obj, args: &[Value], dir: &str, clear: bool, env: Value) -> R
             }
         }
     }
+    worker::mark(o.engine(), o.state::<Process>().map(|_| o), &mut cmd);
     let path = std::path::Path::new(&working_directory(o)).join(dir);
     if !path.as_os_str().is_empty() {
         cmd.current_dir(path);
@@ -464,7 +531,12 @@ pub fn exec_detached(o: &Obj, a: &[Value]) -> Result<Value, Error> {
         return Ok(Value::Undefined);
     }
     let dir = field(DIR);
-    let mut cmd = command(o, &command_line, dir.as_str().map_or("", AsRef::as_ref), field(CLEAR).truthy(), field(ENV))?;
+    let (dir, clear, environment) = (dir.as_str().map_or("", AsRef::as_ref), field(CLEAR).truthy(), field(ENV));
+    if let Some(command) = relayed(o, &command_line) {
+        worker::start_detached(o.engine(), Wanted { command, dir, clear, environment });
+        return Ok(Value::Undefined);
+    }
+    let mut cmd = command(o, &command_line, dir, clear, environment)?;
     detach(&mut cmd);
     if unbind.is_some_and(|v| !v.truthy()) {
         cmd.stdout(Stdio::inherit()).stderr(Stdio::inherit());
@@ -488,7 +560,12 @@ fn start_detached(o: &Obj, _: &[Value]) -> Result<Value, Error> {
         return Ok(Value::Undefined);
     }
     let dir = o.state::<Process>().map(|p| p.dir.borrow().clone()).unwrap_or_default();
-    let mut cmd = command(o, &args, &dir, o.flag(CLEAR), o.get(ENV))?;
+    let (clear, environment) = (o.flag(CLEAR), o.get(ENV));
+    if let Some(command) = relayed(o, &args) {
+        worker::start_detached(o.engine(), Wanted { command, dir: &dir, clear, environment });
+        return Ok(Value::Undefined);
+    }
+    let mut cmd = command(o, &args, &dir, clear, environment)?;
     detach(&mut cmd);
     let_go(cmd);
     Ok(Value::Undefined)
@@ -515,7 +592,7 @@ impl Native for Process {
         let child = self.child.borrow().clone();
         match slot {
             RUNNING => child.is_some().into(),
-            PID => child.map_or(Value::Null, |c| c.id().into()),
+            PID => child.and_then(|c| c.id()).map_or(Value::Null, Value::from),
             _ if self.dir.borrow().is_empty() => Value::str(working_directory(o)),
             _ => self.dir.borrow().clone().into(),
         }
@@ -585,27 +662,39 @@ impl Native for Process {
 }
 const TERMINATE: i32 = 15;
 const KILL: i32 = 9;
+const STOP: i32 = if cfg!(target_os = "linux") { 19 } else { 17 };
 impl Process {
     fn start(&self, o: &Obj) {
         if !self.wanted.get() || !self.is_live.get() || self.child.borrow().is_some() {
             return;
         }
         let args = values(o, &o.get(COMMAND));
-        let Ok(mut cmd) = command(o, &args, &self.dir.borrow(), o.flag(CLEAR), o.get(ENV)) else { return };
-        self.wanted.set(false);
+        let (dir, clear, environment) = (self.dir.borrow().clone(), o.flag(CLEAR), o.get(ENV));
+        if let Some(command) = relayed(o, &args) {
+            self.begin();
+            let streams = [o.flag(STDIN), o.obj(OUT).is_some(), o.obj(ERR).is_some()];
+            let asked = worker::start(o, Wanted { command, dir: &dir, clear, environment }, streams);
+            _ = self.child.replace(asked.map(|asked| Rc::new(Program::Asked(asked))));
+            return;
+        }
+        let Ok(mut cmd) = command(o, &args, &dir, clear, environment) else { return };
         // Without a parser, what it writes is thrown away.
         let output = |slot| if o.obj(slot).is_some() { Stdio::piped() } else { Stdio::null() };
         let input = if o.flag(STDIN) { Stdio::piped() } else { Stdio::null() };
         cmd.stdout(output(OUT)).stderr(output(ERR)).stdin(input);
-        for out in &self.out {
-            out.kept.take();
-            out.is_closed.set(false);
-        }
+        self.begin();
         let to = events::target(o);
         let child = Child::start(cmd, move |event| to.post(move |o| happened(o, event)));
         match child {
-            Ok(child) => _ = self.child.replace(Some(Rc::new(child))),
+            Ok(child) => _ = self.child.replace(Some(Rc::new(Program::Here(child)))),
             Err(e) => o.warn(&e.to_string()),
+        }
+    }
+    fn begin(&self) {
+        self.wanted.set(false);
+        for out in &self.out {
+            out.kept.take();
+            out.is_closed.set(false);
         }
     }
     /// Has the parsers read what there is, for a while in this turn of the event loop and the rest in the next ones.
@@ -635,8 +724,8 @@ impl Process {
                     o.engine().after(Duration::ZERO, move || go_on(&w));
                 }
             });
-        } else if let Some(status) = self.ended.take() {
-            self.finish(o, status);
+        } else if let Some(end) = self.ended.take() {
+            self.finish(o, end);
         }
     }
     /// Takes one step: a record, or what comes before the first of a stream. False if there is nothing left.
@@ -669,7 +758,7 @@ impl Process {
         let child = self.child.borrow().clone().filter(|_| self.has_more.take());
         child.map(|c| unread.streams = c.take()).is_some()
     }
-    fn finish(&self, o: &Obj, status: Option<ExitStatus>) {
+    fn finish(&self, o: &Obj, (code, crashed): (i32, bool)) {
         self.child.take();
         for (slot, out) in [OUT, ERR].into_iter().zip(&self.out) {
             if let Some(parser) = o.obj(slot) {
@@ -680,7 +769,6 @@ impl Process {
                 return;
             }
         }
-        let (code, crashed) = outcome(status);
         o.emit(EXITED, &[code.into(), i32::from(crashed).into()]);
         for slot in [RUNNING, PID] {
             if o.is_ending() {
@@ -703,7 +791,34 @@ fn go_on(o: &dux_engine::WeakObj) {
         p.receive(&o);
     }
 }
-fn happened(o: &Obj, event: Event) {
+/// The command as Qt writes it.
+fn written(o: &Obj) -> String {
+    let command: Vec<_> = values(o, &o.get(COMMAND)).iter().map(|a| format!("{:?}", a.text())).collect();
+    format!("QList({})", command.join(", "))
+}
+#[cfg(target_os = "linux")]
+/// The one that the shell runs for it.
+pub fn asked(o: &Obj) -> Option<Rc<Program>> {
+    program_of(o).filter(|p| p.asked().is_some())
+}
+#[cfg(target_os = "linux")]
+/// The shell won't run it.
+pub fn refused(o: &Obj, why: &str) {
+    let Some(p) = o.state::<Process>().filter(|_| !o.is_ending()) else { return };
+    p.child.take();
+    o.warn(&format!("Process was not started: {why} Command: {}", written(o)));
+    o.announce(RUNNING);
+    if !o.is_ending() {
+        p.start(o)
+    }
+}
+pub fn ended(o: &Obj, code: i32, crashed: bool) {
+    let Some(p) = o.state::<Process>().filter(|_| !o.is_ending()) else { return };
+    p.has_more.set(true);
+    p.ended.set(Some((code, crashed)));
+    p.receive(o);
+}
+pub fn happened(o: &Obj, event: Event) {
     let Some(p) = o.state::<Process>().filter(|_| !o.is_ending()) else { return };
     match event {
         Event::Started => {
@@ -712,10 +827,9 @@ fn happened(o: &Obj, event: Event) {
             o.emit(STARTED, &[]);
         }
         Event::Failed => {
-            let command: Vec<_> = values(o, &o.get(COMMAND)).iter().map(|a| format!("{:?}", a.text())).collect();
             o.engine().warn(&Error::new(format!(
-                "Process failed to start, likely because the binary could not be found. Command: QList({})",
-                command.join(", ")
+                "Process failed to start, likely because the binary could not be found. Command: {}",
+                written(o)
             )));
             p.child.take();
             o.announce(RUNNING);
@@ -725,9 +839,8 @@ fn happened(o: &Obj, event: Event) {
             p.receive(o);
         }
         Event::Ended(status) => {
-            p.has_more.set(true);
-            p.ended.set(Some(status));
-            p.receive(o);
+            let (code, crashed) = outcome(status);
+            ended(o, code, crashed)
         }
     }
 }

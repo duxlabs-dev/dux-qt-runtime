@@ -21,6 +21,9 @@ const MOST: usize = 4;
 const BEHIND: u32 = 3;
 /// Positions are still told often enough with this.
 const LONGEST: Duration = Duration::from_millis(50);
+/// How long a player is stopped before it lets go of its decoder, and of the memory that one has on the GPU. To play again
+/// takes as long as the first time then.
+const CALM: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
 /// What the end of the engine waits for media threads at most.
 const PARTING: Duration = Duration::from_secs(2);
 
@@ -87,6 +90,8 @@ pub struct Tick {
 
 pub enum Command {
     Play(bool),
+    /// As a pause, but the picture where it stands won't be asked for.
+    Stop,
     Seek(i64, f64),
     Volume(f64),
     Device(String),
@@ -211,6 +216,8 @@ impl SendEvents {
         clip: Option<Arc<audio::Clip>>,
         takes: platform::Takes,
     ) -> Result<(), String> {
+        // A clip is in memory as it is, and can't be read again.
+        let sleeps = cfg!(target_os = "linux") && clip.is_none();
         let mut stream = if let Some(c) = clip {
             platform::Stream::clip(&c, target.unwrap_or_default())?
         } else {
@@ -223,7 +230,12 @@ impl SendEvents {
         });
         self.send(Event::Loaded(stream.info));
         let has_video = stream.info.video > 0;
-        let mut playing = false;
+        let (mut playing, mut asleep) = (false, false);
+        // For one that is stopped, when it lets go of its decoder.
+        let calm = || sleeps.then(|| Instant::now() + CALM);
+        let mut rests = calm();
+        // What waits is the last picture, which an output may keep once it hears of the end.
+        let mut ended = false;
         let mut rate = 1.;
         let mut last = Instant::now();
         let mut last_position = -1;
@@ -241,14 +253,42 @@ impl SendEvents {
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(_) => None,
                 }
+            } else if let Some(at) = rests {
+                match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                    Ok(c) => Some(c),
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(_) => {
+                        #[cfg(target_os = "linux")]
+                        stream.sleep();
+                        // The first picture comes again.
+                        if !ended {
+                            self.forget()
+                        }
+                        (asleep, shown, rests) = (true, false, None);
+                        continue;
+                    }
+                }
             } else if let Ok(c) = rx.recv() {
                 Some(c)
             } else {
                 break;
             };
             pause = if still.is_some() { POLL } else { round };
+            #[cfg(target_os = "linux")]
+            if asleep && matches!(command, Some(Command::Play(_) | Command::Plain(..))) {
+                stream.wake()?;
+                (asleep, rests) = (false, calm())
+            }
             match command {
+                Some(Command::Stop) => {
+                    (playing, ended) = (false, false);
+                    if !asleep {
+                        stream.play(false)?;
+                        rests = rests.or_else(calm)
+                    }
+                }
                 Some(Command::Play(on)) => {
+                    (rests, ended) = (None, false);
                     // Once it is open its first picture is there, before it gets going.
                     if cfg!(target_os = "linux")
                         && has_video
@@ -269,6 +309,7 @@ impl SendEvents {
                 }
                 Some(Command::Seek(ms, speed)) => {
                     if speed > 0. {
+                        ended = false;
                         self.forget();
                         stream.seek(ms, speed)
                     }
@@ -276,7 +317,7 @@ impl SendEvents {
                         stream.play(speed > 0.)?
                     }
                     rate = speed;
-                    if !(playing && rate > 0.) {
+                    if !(playing && rate > 0.) && !asleep {
                         still = look(ms)
                     }
                 }
@@ -312,7 +353,7 @@ impl SendEvents {
                         self.send(Event::Again(tick.again))
                     }
                     if tick.end {
-                        playing = false;
+                        (playing, ended, rests) = (false, true, calm());
                         self.send(Event::End);
                     } else if tick.position != last_position && last.elapsed() >= Duration::from_millis(50) {
                         last = Instant::now();
@@ -463,6 +504,67 @@ mod tests {
         std::thread::sleep(Duration::from_millis(130));
         let t = player.tick().unwrap();
         assert!(!t.end && t.pixels.is_some());
+    }
+    #[test]
+    #[cfg(target_os = "linux")]
+    #[ignore = "requires GStreamer with the WebM and VP8 plugins"]
+    fn a_stopped_one_lets_go_of_its_decoder() {
+        let path = std::env::temp_dir().join(format!("dux-stopped-{}.webm", std::process::id()));
+        std::fs::copy(crate::fixture("red.webm"), &path).unwrap();
+        let url = url::Url::from_file_path(&path).unwrap();
+        let (sent, woken) = mpsc::channel();
+        let output = SendEvents {
+            id: 1,
+            queue: Arc::default(),
+            wake: Arc::new(move || _ = sent.send(())),
+            waiting: Arc::default(),
+        };
+        let (tx, rx) = mpsc::channel();
+        let of = output.clone();
+        let thread = std::thread::spawn(move || of.run(rx, url.as_str(), None, None, platform::Takes::default()));
+        let reads = || {
+            let files = std::fs::read_dir("/proc/self/fd").unwrap().flatten();
+            files.filter(|f| std::fs::read_link(f.path()).is_ok_and(|f| f == path)).count() > 0
+        };
+        let pictures = || output.waiting.lock().unwrap().pictures.len();
+        let until = |what: &str, done: &dyn Fn() -> bool| {
+            let start = Instant::now();
+            while !done() {
+                assert!(start.elapsed() < Duration::from_secs(5), "{what}");
+                _ = woken.recv_timeout(Duration::from_millis(20));
+            }
+        };
+        let ended = || output.queue.lock().unwrap().iter().any(|(_, e)| matches!(e, Event::End));
+        let send = |c| tx.send(c).unwrap();
+        for stops in [true, false] {
+            send(Command::Play(true));
+            until("it plays", &|| pictures() > 1 && reads());
+            if stops {
+                // Paused it keeps its picture.
+                send(Command::Play(false));
+                std::thread::sleep(CALM + Duration::from_millis(300));
+                assert!(reads());
+                send(Command::Stop);
+                send(Command::Seek(0, 1.));
+            } else {
+                until("it ends", &ended);
+            }
+            // What is told meanwhile doesn't keep it awake.
+            until("it sleeps", &|| {
+                send(Command::Volume(0.3));
+                // An output may still want the last one.
+                !reads() && (pictures() > 0) != stops
+            });
+            drop(output.waiting.lock().unwrap().next(true));
+            send(Command::Volume(0.5));
+            send(Command::Stop);
+            send(Command::Seek(0, 1.));
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(!reads() && pictures() == 0, "it isn't woken for that");
+        }
+        drop(tx);
+        thread.join().unwrap().unwrap();
+        std::fs::remove_file(path).unwrap();
     }
     #[test]
     #[ignore = "requires an audio server"]

@@ -123,6 +123,10 @@ impl Pointer {
 pub fn to_local(o: &Obj, p: Point) -> Point {
     item::to_scene(o).inverse().map_or(p, |m| m.map(p))
 }
+/// The item at the top of the scene, which can be moved like any other, and where the point is in it.
+pub(crate) fn top(s: &Scene, p: Point) -> (&Obj, Point) {
+    (s.content(), to_local(s.content(), p))
+}
 
 #[derive(Clone, Debug)]
 pub struct Wheel {
@@ -197,6 +201,8 @@ pub struct State {
     /// It was, before a popup took the pointer, and nobody has told of it since.
     asleep: Cell<bool>,
     stale: Cell<bool>,
+    /// The window shows again, and got nothing since.
+    pub(crate) came_back: Cell<bool>,
     cursor: Cell<CursorShape>,
     /// The last press, for double clicks. `None` after one.
     clicked: Cell<Option<(u32, u64, Point)>>,
@@ -508,6 +514,29 @@ impl Scene {
         }
     }
 
+    /// Of what was down when the window went, nobody may have said that it was let go: an item that still had the mouse
+    /// would get the next press wherever that is.
+    fn forget_presses(&self) {
+        let state = &self.0.pointer;
+        if self.pressed(0).is_some() {
+            deliver(self, &InputEvent::PointerCancel);
+        }
+        state.delayed.take();
+        let gone = |e: Pointer| Finger {
+            id: e.id,
+            phase: TouchPhase::Cancel,
+            pos: e.scene,
+            pressure: 0.0,
+            time_ms: e.time_ms,
+        };
+        let down: Vec<Finger> = self.fingers(|_| true).into_iter().map(gone).collect();
+        let was_touched = !down.is_empty();
+        state.waiting.replace(down);
+        if was_touched {
+            touch(self);
+        }
+    }
+
     /// Where the mouse is, while it is over the surface.
     pub fn pointer(&self) -> Option<Point> {
         self.0.pointer.inside.get().then(|| self.step(0, |_| ()).scene)
@@ -515,6 +544,10 @@ impl Scene {
 
     /// Presses a point again for the items under it but `not`, which held the press back.
     pub fn replay_press(&self, id: u64, not: &Obj) {
+        // It was in the window before that went.
+        if self.0.pointer.came_back.get() {
+            return;
+        }
         let frame = self.next_frame();
         let Some((e, now)) = self.point(id, |p| {
             let now = p.e.scene;
@@ -565,6 +598,10 @@ fn usable(o: &Obj) -> bool {
 
 pub(crate) fn deliver(s: &Scene, e: &InputEvent) -> bool {
     let state = &s.0.pointer;
+    // Not as it came back: a handler of that could hide it in the middle of being shown.
+    if state.came_back.replace(false) {
+        s.forget_presses();
+    }
     match e {
         InputEvent::PointerMove { pos, modifiers, time_ms } => {
             state.inside.set(true);
@@ -629,7 +666,8 @@ pub(crate) fn deliver(s: &Scene, e: &InputEvent) -> bool {
                 modifiers: modifiers.0,
                 time_ms: *time_ms,
             };
-            wheel(s.content(), *pos, &w)
+            let (top, at) = top(s, *pos);
+            wheel(top, at, &w)
         }
         InputEvent::Touch { id, phase, pos, pressure, time_ms } => {
             let id = *id + 1;
@@ -643,7 +681,8 @@ pub(crate) fn deliver(s: &Scene, e: &InputEvent) -> bool {
         InputEvent::TouchFrame => touch_frame(s),
         InputEvent::Pinch { phase, pos, scale, rotation, .. } => {
             let p = Pinch { phase: *phase, scene: *pos, scale: *scale, rotation: *rotation };
-            pinch(s.content(), *pos, &p)
+            let (top, at) = top(s, *pos);
+            pinch(top, at, &p)
         }
         InputEvent::Key(_) | InputEvent::Ime(_) | InputEvent::Drop(_) => false,
     }
@@ -674,7 +713,7 @@ fn press_mouse(s: &Scene, e: &Pointer, double: bool) -> bool {
         return input(&o).is_some_and(|i| if double { i.double_press(&o, e) } else { i.press(&o, e) });
     }
     if double {
-        for o in under(s.content(), e.scene) {
+        for o in under(s, e.scene) {
             if is_shut(&o) {
                 return true;
             }
@@ -706,7 +745,7 @@ fn press(s: &Scene, all: &[Pointer], filtered: &[Obj]) -> bool {
         .iter()
         .map(|e| Falling { e, taken: false, caught: false, hidden: false, filtered: filtered.to_vec() })
         .collect();
-    for (o, over) in under_all(s.content(), all) {
+    for (o, over) in under_all(s, all) {
         for n in over {
             let f = &mut falling[n];
             if !f.caught && usable(&o) {
@@ -1045,7 +1084,7 @@ fn clipped(o: &Obj, p: Point) -> bool {
 }
 
 /// The items under a point that take presses, the topmost first.
-pub(crate) fn under(top: &Obj, p: Point) -> Vec<Obj> {
+pub(crate) fn under(s: &Scene, p: Point) -> Vec<Obj> {
     fn find(o: &Obj, p: Point, out: &mut Vec<Obj>) {
         if !usable(o) || clipped(o, p) {
             return;
@@ -1064,17 +1103,17 @@ pub(crate) fn under(top: &Obj, p: Point) -> Vec<Obj> {
         }
         add(out);
     }
-    let mut out = Vec::new();
-    find(top, p, &mut out);
+    let (mut out, (top, at)) = (Vec::new(), top(s, p));
+    find(top, at, &mut out);
     out
 }
 
 /// The items under several points with the points over each. Those of the first point go first where the order is open.
-fn under_all(top: &Obj, points: &[Pointer]) -> Vec<(Obj, Vec<usize>)> {
+fn under_all(s: &Scene, points: &[Pointer]) -> Vec<(Obj, Vec<usize>)> {
     let mut out: Vec<(Obj, Vec<usize>)> = Vec::new();
     for (n, e) in points.iter().enumerate() {
         let mut from = out.len();
-        for o in under(top, e.scene).into_iter().rev() {
+        for o in under(s, e.scene).into_iter().rev() {
             match out.iter().position(|(x, _)| *x == o) {
                 Some(at) => {
                     out[at].1.push(n);
@@ -1149,7 +1188,8 @@ fn hover(s: &Scene, e: &Pointer) -> bool {
         }
     }
     let mut search = Search { before: &before, around, now: Vec::new(), told: Vec::new(), blocked: false };
-    search.visit(s.content(), e.scene);
+    let (top, at) = top(s, e.scene);
+    search.visit(top, at);
     let Search { now, told, .. } = search;
     now.iter().for_each(mark);
     // The list is right for anyone who hides something on the way.
@@ -1257,7 +1297,8 @@ impl Search<'_> {
 }
 
 fn update_cursor(s: &Scene, p: Point) {
-    let shape = find_cursor(s.content(), p).unwrap_or_default();
+    let (top, at) = top(s, p);
+    let shape = find_cursor(top, at).unwrap_or_default();
     if s.0.pointer.cursor.replace(shape) != shape {
         s.client().set_cursor(shape);
     }

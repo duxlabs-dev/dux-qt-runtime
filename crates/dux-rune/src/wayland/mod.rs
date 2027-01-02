@@ -7,6 +7,7 @@ use crate::atspi;
 mod activation;
 mod blur;
 mod capture;
+mod client;
 mod data;
 mod desktop;
 pub(crate) mod export;
@@ -28,6 +29,7 @@ mod slow;
 mod text_input;
 mod toplevels;
 mod units;
+mod unused;
 mod video;
 mod wake;
 mod window;
@@ -80,11 +82,14 @@ pub struct RunePlatform {
     windows: RefCell<Rc<[Rc<WlWindow>]>>,
     pace: Pace,
     next_id: Cell<u64>,
+    /// How many there were, on all seats.
+    presses: Cell<u64>,
     later: RefCell<VecDeque<Later>>,
     watched: dux_scene::Watched,
     exit: Cell<Option<i32>>,
     clipboards: [Rc<Selection>; 2],
     desk: Desk,
+    clients: client::Clients,
     tokens: activation::Tokens,
     services: services::Services,
     connection: Cell<Option<rune_wayland::Connection>>,
@@ -94,6 +99,7 @@ pub struct RunePlatform {
     presented: Cell<bool>,
     /// What windows can be drawn into with, on the GPU there was after so many were lost.
     modes: RefCell<(u64, Arc<OnceLock<window::Modes>>)>,
+    unused: unused::Unused,
     state_changed: Cell<bool>,
     poll_keyboard: Cell<bool>,
     map_keyboard: Cell<bool>,
@@ -127,11 +133,13 @@ impl RunePlatform {
             windows: RefCell::new(Rc::new([])),
             pace: Pace::default(),
             next_id: Cell::new(1),
+            presses: Cell::new(0),
             later: RefCell::default(),
             watched: Default::default(),
             exit: Cell::new(None),
             clipboards: [ClipboardKind::Clipboard, ClipboardKind::Selection].map(|k| Selection::new(me.clone(), k)),
             desk: Desk::default(),
+            clients: Default::default(),
             tokens: Default::default(),
             services: Default::default(),
             connection: Cell::new(connection),
@@ -141,13 +149,16 @@ impl RunePlatform {
             videos: RefCell::default(),
             said: RefCell::default(),
             modes: RefCell::default(),
+            unused: Default::default(),
             state_changed: Cell::default(),
             poll_keyboard: Cell::default(),
             map_keyboard: Cell::default(),
         });
         // Start the portal threads before the driver can hold the loader lock.
-        me.dark();
-        me.draw.warm_up();
+        if !crate::small::is_small() {
+            me.dark();
+            me.draw.warm_up();
+        }
         me
     }
 
@@ -304,6 +315,9 @@ impl RunePlatform {
             && let Some(seat) = self.seat.take()
         {
             seat.let_go(self);
+            if seat.keyboard.state().is_some() {
+                self.app_event(AppEvent::KeyboardChanged);
+            }
             seat.release();
         }
         let gone = {
@@ -324,6 +338,11 @@ impl RunePlatform {
 
     fn app_event(&self, event: AppEvent) {
         self.later(Later::App(event));
+    }
+
+    /// The app is still to hear this.
+    fn will_tell(&self, event: &AppEvent) -> bool {
+        self.later.borrow().iter().any(|next| matches!(next, Later::App(e) if e == event))
     }
 
     fn later(&self, what: Later) {
@@ -351,6 +370,19 @@ impl RunePlatform {
 impl Platform for RunePlatform {
     fn video_surface(&self) -> Option<Rc<dyn dux_scene::VideoSurface>> {
         Some(Rc::new(video::Video::new(self.me.clone())))
+    }
+
+    fn client_buffers(&self) -> Option<Rc<dyn dux_scene::ClientBuffers>> {
+        Some(Rc::new(client::Buffers(self.me.clone())))
+    }
+
+    fn keyboard(&self) -> Option<dux_scene::KeyboardState> {
+        self.seat()?.keyboard.state()
+    }
+
+    fn last_press(&self) -> Option<u64> {
+        let seat = self.seat()?;
+        seat.keyboard.late_press().unwrap_or_else(|| seat.last_press.get().map(|press| press.number))
     }
 
     fn graphics_api(&self) -> dux_scene::GraphicsApi {
@@ -700,6 +732,7 @@ impl Loop {
                 // Windows that are still let go of their images.
                 let opens = opens.filter(|until| *until > now);
                 let rests = opens.or_else(|| self.platform.windows().iter().filter_map(|w| w.rest(now)).min());
+                let rests = rests.into_iter().chain(self.platform.rest_the_gpu(now));
                 self.wait(retry.into_iter().chain(rests).min()).map_err(|e| e.to_string())?;
                 polled = true;
             }
@@ -747,6 +780,7 @@ impl Loop {
     /// Gives each window its turn that has something to do. One can give another something to do.
     fn draw(&mut self) -> bool {
         let mut any = false;
+        self.platform.clients.settle(&self.platform);
         while self.turns() {
             any = true;
         }

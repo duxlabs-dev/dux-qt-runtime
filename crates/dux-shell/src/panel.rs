@@ -52,7 +52,7 @@ class! {
     }
 }
 class! {
-    ATTACHED "WlrLayershellAttached", mod attached {
+    pub(super) ATTACHED "WlrLayershellAttached", mod attached {
         qt: "qs::wayland::layershell::WlrLayershell";
         state: |_| Rc::new(Options);
         props {
@@ -78,7 +78,7 @@ class! {
     }
 }
 class! {
-    ANCHORS "PanelAnchors", mod anchors {
+    pub(super) ANCHORS "PanelAnchors", mod anchors {
         props {
             LEFT "left": Ty::Bool;
             RIGHT "right": Ty::Bool;

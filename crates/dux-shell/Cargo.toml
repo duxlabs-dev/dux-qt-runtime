@@ -32,5 +32,8 @@ kbvm.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["event", "fs", "net", "process"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+dux-sandbox = { workspace = true }
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 rune-dbus.workspace = true

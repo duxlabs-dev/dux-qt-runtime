@@ -59,7 +59,7 @@ struct Popup {
     anchor: Cell<PopupAnchor>,
     /// Before the screen's edge took anything of it.
     wanted: Cell<Size>,
-    grab: bool,
+    grab: Cell<bool>,
 }
 
 pub(crate) struct MacWindow {
@@ -140,14 +140,14 @@ impl MacWindow {
         possible(spec)?;
         let popup = match &spec.role {
             WindowRole::Toplevel { .. } => None,
-            WindowRole::Popup { parent, anchor, grab } => {
+            WindowRole::Popup { parent, anchor, grab, .. } => {
                 let platform = platform.upgrade().ok_or("the platform is gone")?;
                 let parent = platform.window(parent.id()).ok_or("the popup's parent is closed")?;
                 Some(Popup {
                     parent: Rc::downgrade(&parent),
                     anchor: Cell::new(*anchor),
                     wanted: Cell::new(spec.size),
-                    grab: *grab,
+                    grab: Cell::new(*grab),
                 })
             }
             WindowRole::Layer(_) | WindowRole::Lock { .. } => None,
@@ -463,7 +463,7 @@ impl MacWindow {
         self.pace();
         if let Some(p) = self.platform.upgrade() {
             p.watch_pointer();
-            if self.popup.as_ref().is_some_and(|p| p.grab)
+            if self.popup.as_ref().is_some_and(|p| p.grab.get())
                 && let Some(me) = p.window(self.id)
             {
                 p.grab(&me);
@@ -1056,6 +1056,12 @@ impl Window for MacWindow {
             p.anchor.set(anchor);
             p.wanted.set(size);
             self.place();
+        }
+    }
+
+    fn set_popup_grab(&self, grab: bool, _: Option<u64>) {
+        if let Some(p) = &self.popup {
+            p.grab.set(grab)
         }
     }
 

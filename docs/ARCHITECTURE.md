@@ -8,8 +8,9 @@ config loader, instance IPC and event loop. The entry point for hosts is
 
 ```
 dux-qt-runtime   rlib, cdylib and binary: C API, command line, launch, reload, instance IPC
- ├─ dux-shell      Quickshell, Quickshell.Io, .Widgets, .Wayland and the service modules, as QML types
- │   └─ dux-services   the services themselves, without QML: D-Bus, PipeWire, PAM, compositor IPC
+ ├─ dux-shell      Quickshell, Quickshell.Io, .Widgets, .Wayland, .Sandbox and the service modules, as QML types
+ │   ├─ dux-services   the services themselves, without QML: D-Bus, PipeWire, PAM, compositor IPC
+ │   └─ dux-sandbox    sandboxed workers, without QML: bubblewrap, messages, a private Wayland server (Linux)
  ├─ dux-test       QtTest: TestCase, SignalSpy and what `dux-qt-runtime test` prints
  ├─ dux-controls   QtQuick.Templates, .Controls, .Layouts and Qt.labs.platform
  ├─ dux-qt-labs    QtCore and the other Qt.labs modules

@@ -155,6 +155,33 @@ pub fn reload_with_roots<'a>(
     extra: impl IntoIterator<Item = (&'a Obj, Option<&'a Obj>)>,
 ) {
     let e = new_root.engine();
+    if generation(e).complete.get() {
+        return;
+    }
+    hand_over(new_root, old_root, extra);
+    if old_root.is_none() {
+        post_reload(e)
+    } else {
+        let weak = e.downgrade();
+        let old = old_root.map(Obj::downgrade);
+        e.later(move || {
+            if old.and_then(|w| w.upgrade()).is_none()
+                && let Some(e) = weak.upgrade()
+            {
+                post_reload(&e)
+            }
+        })
+    }
+}
+
+/// The first half of `reload_with_roots`. The caller ends the config before, also one that nothing is kept of, and then
+/// calls `post_reload`.
+pub fn hand_over<'a>(
+    new_root: &Obj,
+    old_root: Option<&Obj>,
+    extra: impl IntoIterator<Item = (&'a Obj, Option<&'a Obj>)>,
+) {
+    let e = new_root.engine();
     let g = generation(e);
     if g.complete.get() {
         return;
@@ -179,19 +206,6 @@ pub fn reload_with_roots<'a>(
         if let Some(o) = w.upgrade() {
             take_over(&o, None)
         }
-    }
-    if old_root.is_none() {
-        post_reload(e)
-    } else {
-        let weak = e.downgrade();
-        let old = old_root.map(Obj::downgrade);
-        e.later(move || {
-            if old.and_then(|w| w.upgrade()).is_none()
-                && let Some(e) = weak.upgrade()
-            {
-                post_reload(&e)
-            }
-        })
     }
 }
 /// Called after the old generation is destroyed, before its replacement handles external events.

@@ -271,6 +271,8 @@ pub struct Stream {
     ahead: u32,
     laps: Arc<Laps>,
     last: i64,
+    /// Where it goes on once it is awake again. `None` while it is.
+    asleep: Option<i64>,
     way: Arc<Way>,
     pub info: Info,
 }
@@ -325,6 +327,7 @@ impl Stream {
             ahead: 0,
             laps: Arc::default(),
             last: 0,
+            asleep: None,
             way: Arc::default(),
             info: Info::default(),
         })
@@ -488,6 +491,17 @@ impl Stream {
         (self.api.gst_element_set_state)(&self.root, NULL);
         accept(self.api, sink, &self.takes.caps(kind))?;
         self.kind = kind;
+        self.start(at)?;
+        if playing {
+            self.play(true)?;
+        }
+        Ok(at)
+    }
+
+    /// Has a pipeline that forgot everything stand where it was, as it was.
+    fn start(&mut self, at: i64) -> Result<(), String> {
+        self.goes_on = false;
+        *held(&self.laps) = Default::default();
         self.preroll()?;
         for (k, i) in self.tracks.get().into_iter().enumerate() {
             if let Some(i) = i {
@@ -499,10 +513,20 @@ impl Stream {
             // Else it says for a moment that it stands at the start.
             self.preroll()?;
         }
-        if playing {
-            self.play(true)?;
-        }
-        Ok(at)
+        Ok(())
+    }
+
+    /// Lets go of the decoder with all its pictures. What is asked for before `wake` is kept until then.
+    pub fn sleep(&mut self) {
+        self.asleep = Some(self.position());
+        (self.api.gst_element_set_state)(&self.root, NULL);
+        let old = held(&self.way.kept).take();
+        drop(old);
+    }
+
+    /// With the picture where it stands, if it was asleep.
+    pub fn wake(&mut self) -> Result<(), String> {
+        self.asleep.take().map_or(Ok(()), |at| self.start(at))
     }
 
     fn position(&self) -> i64 {
@@ -520,6 +544,10 @@ impl Stream {
             return;
         }
         self.rate = rate;
+        if let Some(at) = &mut self.asleep {
+            *at = ms;
+            return;
+        }
         // What was told before is about what this throws away.
         while (self.api.gst_bus_pop_filtered)(&self.bus, SEGMENT_DONE).is_some() {}
         self.is_read.set(false);
@@ -538,7 +566,13 @@ impl Stream {
     pub fn loops(&mut self, more: i32) {
         self.more = more;
         // Later there would be a gap. Then the first end has one, instead.
-        if more != 0 && !self.goes_on && self.sink.is_some() && self.paused.get() && self.position() == 0 {
+        if more != 0
+            && !self.goes_on
+            && self.asleep.is_none()
+            && self.sink.is_some()
+            && self.paused.get()
+            && self.position() == 0
+        {
             self.seek(0, self.rate)
         }
     }
@@ -562,6 +596,9 @@ impl Stream {
         let mut tracks = self.tracks.get();
         tracks[k] = Some(i);
         self.tracks.set(tracks);
+        if self.asleep.is_some() {
+            return;
+        }
         let key = [c"current-audio", c"current-video", c"current-text"][k];
         self.root.set(self.api, key, Property::Int(i));
     }
@@ -1475,6 +1512,43 @@ mod tests {
             assert_eq!((s.kind, s.paused.get()), (next, true));
             assert_eq!(s.tick().unwrap().pixels.map(|p| p.kind()), comes.then_some(next));
         }
+    }
+
+    /// With nothing of the pipeline left but what it was told.
+    #[test]
+    #[ignore = "requires GStreamer with the WebM and VP8 plugins"]
+    fn one_that_slept_goes_on_as_it_was_told() {
+        let _alone = alone();
+        let url = url::Url::from_file_path(crate::fixture("red.webm")).unwrap();
+        let mut s = Stream::open(url.as_str(), None, Takes::default()).unwrap();
+        let sleeps = |s: &mut Stream| {
+            s.sleep();
+            let mut state = 0;
+            (s.api.gst_element_get_state)(&s.root, Some(&mut state), None, 0);
+            assert_eq!(state, NULL);
+        };
+        plays(&mut s);
+        sleeps(&mut s);
+        s.seek(0, 1.);
+        s.loops(1);
+        s.track(0, 0);
+        s.wake().unwrap();
+        assert!(s.paused.get() && s.tick().unwrap().pixels.is_some(), "its first picture");
+        let (pictures, again, ms) = plays(&mut s);
+        assert!((pictures, again) == (10, 1) && (900..1200).contains(&ms), "{pictures} {again} {ms}");
+        // Where it stood, if nobody says another time. That is its end here.
+        s.loops(0);
+        s.seek(300, 2.);
+        s.preroll().unwrap();
+        sleeps(&mut s);
+        s.wake().unwrap();
+        assert_eq!(s.tick().unwrap().position, 300);
+        let (_, again, ms) = plays(&mut s);
+        assert!(again == 0 && ms < 250, "{again} {ms}");
+        sleeps(&mut s);
+        s.wake().unwrap();
+        assert!(s.tick().unwrap().position >= 400);
+        s.wake().unwrap();
     }
 
     /// For the tests with FFmpeg's decoders, one of which counts the threads of the process.

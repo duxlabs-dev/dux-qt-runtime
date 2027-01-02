@@ -434,6 +434,10 @@ impl Doc {
             } else {
                 imports.push(entry);
             }
+            if let ImportKind::Module(uri) = &i.kind {
+                let stand_ins = engine.stand_ins(uri).into_iter();
+                imports.extend(stand_ins.map(|d| Imported { alias: i.alias.map(Atom::new), what: What::Dir(d) }));
+            }
         }
         let mut ids = Vec::new();
         let components = unit.components().ok_or_else(|| unreadable().at(&url, Pos::default()))?;

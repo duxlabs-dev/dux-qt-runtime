@@ -1,5 +1,8 @@
 //! Textures: decoded pixels, and display lists drawn ahead of the frame.
 
+#[cfg(target_os = "linux")]
+mod clients;
+
 use std::collections::{BTreeSet, HashMap};
 use std::rc::{Rc, Weak};
 
@@ -10,6 +13,9 @@ use rune_media_surface::{
     NativeSurface,
     native_surface::{ImportedSurface, SurfaceImporter},
 };
+
+#[cfg(target_os = "linux")]
+pub(crate) use clients::{ClientNews, ClientPicture, ClientPixels, Like};
 
 use super::damage::{Held, Marks, Region, mix};
 use super::planes::Planes;
@@ -73,6 +79,19 @@ impl Source {
     }
 }
 
+/// What was asked for while a texture was drawn.
+#[derive(Default)]
+struct Within {
+    /// The external textures, and how they were.
+    asked: Vec<(u64, Option<(u64, u64)>)>,
+    /// Those of other processes of which something is left to see.
+    shows: Vec<u64>,
+    /// Neither says anything of the texture any more: it stays as it is.
+    frozen: bool,
+    /// What defines it, if that is to stay as it is.
+    stays: Option<Weak<DisplayList>>,
+}
+
 /// What a texture's size goes by: the bits of the paint's scale, or 0 with a size of its own. Windows on several screens
 /// and pictures of what is in them would otherwise take one from each other, and draw it anew each time.
 type Density = u64;
@@ -90,11 +109,19 @@ struct Drawn {
     of: Option<Weak<DisplayList>>,
     /// Counts up with each use as a target.
     order: u64,
+    within: Within,
 }
 
 impl Drawn {
     fn is_spare(&self) -> bool {
         self.of.as_ref().is_some_and(|l| l.strong_count() == 0)
+    }
+
+    /// Whether it shows what nothing could draw again, as its external textures went on without it.
+    fn is_all_there_is(&self) -> bool {
+        !self.expired
+            && !self.within.asked.is_empty()
+            && self.within.stays.as_ref().is_some_and(|l| l.strong_count() > 0)
     }
 }
 
@@ -146,6 +173,7 @@ pub enum ExternalFrame {
     /// Of the painter's own device, 2D and with colours to filter.
     Texture(gpu::Texture),
     /// Buffers of another process or a decoder, drawn where they are. What is pushed into it later needs no new frame here.
+    /// It is emptied once no texture has it any more.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     Surface(NativeSurface),
 }
@@ -188,11 +216,19 @@ pub(crate) struct Images {
     whole: HashMap<u64, Whole>,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     shared: HashMap<u64, Shared>,
-    /// While anything is shared.
+    /// While anything is shared, and then until the GPU is done with it: without this nobody would hear of that.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     importer: Option<SurfaceImporter>,
+    #[cfg(target_os = "linux")]
+    clients: clients::Clients,
     /// The external textures the paint asked for, there or not.
     pub external_used: BTreeSet<u64>,
+    /// Those that what is drawn now goes by.
+    asked: Vec<u64>,
+    /// Those of other processes that are in what was bound since this was taken.
+    pub sees: Vec<u64>,
+    /// Those of other processes of which the paint leaves something to see.
+    pub shown: Vec<u64>,
     pyramids: Vec<Pyramid>,
     scratch: Vec<Scratch>,
     samplers: Vec<(Sampling, gpu::Sampler)>,
@@ -223,7 +259,12 @@ impl Images {
             shared: HashMap::new(),
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             importer: None,
+            #[cfg(target_os = "linux")]
+            clients: Default::default(),
             external_used: BTreeSet::new(),
+            asked: Vec::new(),
+            sees: Vec::new(),
+            shown: Vec::new(),
             pyramids: Vec::new(),
             scratch: Vec::new(),
             samplers: vec![(Sampling::default(), sampler)],
@@ -250,11 +291,18 @@ impl Images {
         };
         self.left = self.pixels.extract_if(|_, (of, i)| is_left(of, i)).map(|(_, (_, i))| i).collect();
         self.pixels.retain(|_, (of, i)| of.is_alive() && (i.only || i.used + KEEP > clock));
-        self.drawn.retain(|_, d| d.image.used + if d.is_spare() { SPARE } else { KEEP } > clock);
+        self.drawn.retain(|_, d| d.image.used + if d.is_spare() { SPARE } else { KEEP } > clock || d.is_all_there_is());
         self.whole.retain(|_, w| w.image.used + KEEP > clock);
         self.pyramids.retain(|p| p.used + KEEP > clock);
         self.scratch.retain(|s| s.used + KEEP > clock);
         self.external_used.clear();
+    }
+
+    /// Before each attempt at a paint.
+    pub fn begin(&mut self) {
+        self.asked.clear();
+        self.sees.clear();
+        self.shown.clear();
     }
 
     #[cfg(test)]
@@ -269,7 +317,7 @@ impl Images {
             i.only = of.let_go();
         }
         self.pixels.retain(|_, (of, i)| i.used == clock || (i.only && of.is_alive()));
-        self.drawn.retain(|_, d| d.image.used == clock && d.held.is_some());
+        self.drawn.retain(|_, d| d.image.used == clock && d.held.is_some() || d.is_all_there_is());
         self.whole.retain(|_, w| w.image.used == clock);
         self.pyramids.retain(|p| p.used == clock);
         self.scratch.clear();
@@ -362,16 +410,26 @@ impl Images {
             TextureSource::Texture(id) => {
                 let of = [self.scale.to_bits(), 0].map(|density| (*id, density));
                 let key = of.into_iter().find(|k| self.drawn.contains_key(k));
-                key.and_then(|k| self.drawn.get_mut(&k)).map(|d| &mut d.image)
+                key.and_then(|k| self.drawn.get_mut(&k)).map(|d| {
+                    if !d.within.frozen {
+                        self.sees.extend(&d.within.shows);
+                        for (id, _) in &d.within.asked {
+                            note(&mut self.asked, *id);
+                        }
+                    }
+                    &mut d.image
+                })
             }
             TextureSource::External(id) => {
-                let first = self.external_used.insert(*id);
-                #[cfg(any(target_os = "linux", target_os = "macos"))]
-                if first {
-                    self.import(g, *id)?;
+                note(&mut self.asked, *id);
+                self.take_up(g, *id)?;
+                #[cfg(target_os = "linux")]
+                if self.clients.knows(*id) {
+                    if !self.external.contains_key(id) {
+                        return Ok(None);
+                    }
+                    self.sees.push(*id);
                 }
-                #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-                let _ = first;
                 Some(self.external.get_mut(id).ok_or_else(|| format!("no external texture {id}"))?)
             }
         };
@@ -379,6 +437,24 @@ impl Images {
             i.used = clock;
             i
         }))
+    }
+
+    /// Has the newest frame of an external texture drawn from here on. The first time in a paint counts.
+    fn take_up(&mut self, g: &Gpu, id: u64) -> Result<(), String> {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if self.external_used.insert(id) {
+            #[cfg(target_os = "linux")]
+            self.take_client(g, id);
+            self.import(g, id).inspect_err(|_| _ = self.external.remove(&id))?;
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let _ = (g, self.external_used.insert(id));
+        Ok(())
+    }
+
+    /// Equal for an external texture that looks the same.
+    fn external_look(&self, id: u64) -> Option<(u64, u64)> {
+        self.external.get(&id).map(|i| (i.uid, i.version))
     }
 
     /// For `quad.wgsl`.
@@ -457,7 +533,11 @@ impl Images {
     fn import(&mut self, g: &Gpu, id: u64) -> Result<(), String> {
         let Some(shared) = self.shared.get_mut(&id) else { return Ok(()) };
         let importer = self.importer.get_or_insert_with(|| SurfaceImporter::new(&g.device));
-        let Some(frame) = importer.import(&g.queue, &shared.surface)? else { return Ok(()) };
+        let Some(frame) = importer.import(&g.queue, &shared.surface)? else {
+            // What was there isn't handed over with the next submission.
+            self.external.remove(&id);
+            return Ok(());
+        };
         let old = shared.now.replace(frame.clone());
         if old.is_none_or(|old| old.frame_id() != frame.frame_id()) || !self.external.contains_key(&id) {
             let t = frame.texture().clone();
@@ -472,7 +552,7 @@ impl Images {
 
     /// Holds a paint to be submitted. One that draws from buffers of others is submitted right away, between what hands
     /// them over to our GPU and back.
-    pub fn submit(&self, g: &Gpu, encoder: gpu::CommandEncoder) {
+    pub fn submit(&mut self, g: &Gpu, encoder: gpu::CommandEncoder) {
         g.wrote.set(false);
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(importer) = self.importer.as_ref().filter(|i| i.has_pending_submit()) {
@@ -481,6 +561,79 @@ impl Images {
             return;
         }
         g.held.borrow_mut().push(encoder.finish());
+        // One whose first frame was refused.
+        #[cfg(target_os = "linux")]
+        self.retire_importer(g);
+    }
+
+    /// Lets go of what an external texture draws. Shared memory goes back once the GPU is done with it.
+    fn forget_external(&mut self, g: &Gpu, id: u64) {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if let Some(Shared { surface, .. }) = self.shared.remove(&id) {
+            self.whole.remove(&id);
+            self.evict(g, &surface);
+            self.retire_importer(g);
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let _ = g;
+        self.external.remove(&id);
+    }
+
+    /// Has the importer forget a surface that nothing shows any more, which it would do by itself only once others were
+    /// drawn a few times. Those keep what the next submission has to hand over for them.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn evict(&mut self, g: &Gpu, surface: &NativeSurface) {
+        if self.shared.values().any(|s| s.surface.id() == surface.id()) {
+            return;
+        }
+        // A held frame may draw it, and its owner can write to it after this.
+        g.send();
+        surface.clear();
+        if let Some(importer) = &mut self.importer {
+            _ = importer.import(&g.queue, surface);
+        }
+    }
+
+    #[cfg(all(test, target_os = "linux"))]
+    pub fn hands_over(&self) -> bool {
+        self.importer.as_ref().is_some_and(SurfaceImporter::has_pending_submit)
+    }
+
+    /// Between two paints, has the importer forget memory whose owner is gone. What is shown is imported again.
+    #[cfg(target_os = "linux")]
+    pub fn forget_gone(&mut self, g: &Gpu) {
+        if let Some(importer) = self.importer.as_mut().filter(|i| !i.has_pending_submit()) {
+            g.send();
+            importer.clear();
+        }
+    }
+
+    /// With nothing shared any more, has the importer go once the GPU has read the last frame: the memory of some of
+    /// them is only there for it.
+    #[cfg(target_os = "linux")]
+    fn retire_importer(&mut self, g: &Gpu) {
+        if self.shared.is_empty() {
+            self.end_importer(g);
+        }
+    }
+
+    /// Nobody waits for its threads, nor for the GPU.
+    #[cfg(target_os = "linux")]
+    pub fn end_importer(&mut self, g: &Gpu) {
+        if let Some(importer) = self.importer.take() {
+            g.send();
+            crate::gpu::drop_when_done(&g.device, importer);
+        }
+    }
+
+    /// With nothing shared any more, has the importer end its threads once the GPU has read the last frame.
+    #[cfg(target_os = "macos")]
+    fn retire_importer(&mut self, _: &Gpu) {
+        if self.shared.is_empty()
+            && let Some(importer) = &mut self.importer
+        {
+            importer.trim_unused();
+        }
     }
 
     /// Whether something has to be submitted even if nothing is drawn.
@@ -496,22 +649,22 @@ impl Images {
     pub fn set_external(&mut self, g: &Gpu, id: u64, frame: Option<ExternalFrame>) -> Result<(), String> {
         g.send();
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        if self.shared.remove(&id).is_some() {
-            self.external.remove(&id);
-            self.whole.remove(&id);
-            if self.shared.is_empty() {
-                self.importer = None;
-            }
+        if self.shared.contains_key(&id) && !matches!(frame, Some(ExternalFrame::Surface(_))) {
+            self.forget_external(g, id);
         }
         let image = match frame {
             None => {
-                self.external.remove(&id);
+                self.forget_external(g, id);
                 return Ok(());
             }
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             Some(ExternalFrame::Surface(surface)) => {
+                let old = self.shared.insert(id, Shared { surface, now: None });
                 self.external.remove(&id);
-                self.shared.insert(id, Shared { surface, now: None });
+                self.whole.remove(&id);
+                if let Some(old) = old {
+                    self.evict(g, &old.surface);
+                }
                 return Ok(());
             }
             Some(ExternalFrame::Pixels(p)) => {
@@ -620,13 +773,57 @@ impl Images {
         (id, now)
     }
 
-    /// Whether the texture holds this content already.
-    pub fn fresh(&mut self, id: (TextureId, Density), size: (u32, u32), revision: u64, mipmap: bool) -> bool {
+    /// Whether the texture holds this content already. External textures in it can have gone on without the list.
+    pub fn fresh(&mut self, g: &Gpu, id: (TextureId, Density), size: (u32, u32), def: &TextureDef) -> bool {
         let clock = self.clock;
-        self.drawn.get_mut(&id).is_some_and(|d| {
-            d.image.used = clock;
-            !d.expired && d.image.size == size && d.revision == revision && d.mipmap == mipmap
-        })
+        let Some(d) = self.drawn.get_mut(&id) else { return false };
+        d.image.used = clock;
+        if d.expired || d.image.size != size || d.revision != contents(def) || d.mipmap != def.mipmap {
+            return false;
+        }
+        d.within.stays = stays(def);
+        d.within.frozen = d.within.stays.is_some();
+        if d.within.frozen || d.within.asked.is_empty() {
+            return true;
+        }
+        let asked = std::mem::take(&mut d.within.asked);
+        let fresh = asked.iter().all(|(e, look)| self.take_up(g, *e).is_ok() && self.external_look(*e) == *look);
+        if let Some(d) = self.drawn.get_mut(&id) {
+            d.within.asked = asked;
+        }
+        fresh
+    }
+
+    /// Whether there is a texture that stays as it is, with what nothing could draw again. Windows of other scales have the
+    /// same, which is the last that was drawn.
+    pub fn stays(&mut self, def: &TextureDef) -> bool {
+        let Some(list) = stays(def) else { return false };
+        let has = |d: &Drawn| !d.expired && !d.within.asked.is_empty() && d.revision == contents(def);
+        let key = (def.id, if def.size.is_some() { 0 } else { self.scale.to_bits() });
+        if !self.drawn.get(&key).is_some_and(|d| has(d) && d.within.frozen) {
+            let all = self.drawn.iter().filter(|((id, _), d)| *id == def.id && has(d));
+            let last = all.max_by_key(|(_, d)| (d.drawn, d.order)).map(|(key, _)| *key);
+            let Some(d) = last.and_then(|last| self.drawn.remove(&last)) else { return false };
+            self.drawn.retain(|(id, _), _| *id != def.id);
+            self.drawn.insert(key, d);
+        }
+        let Some(d) = self.drawn.get_mut(&key) else { return false };
+        d.image.used = self.clock;
+        (d.within.frozen, d.within.stays) = (true, Some(list));
+        true
+    }
+
+    /// The external textures that were asked for since the last call, or `before` again.
+    pub fn take_asked(&mut self, before: Vec<u64>) -> Vec<u64> {
+        std::mem::replace(&mut self.asked, before)
+    }
+
+    /// What was asked for while a texture was drawn, and what of it is left to see.
+    pub fn note_within(&mut self, id: (TextureId, Density), def: &TextureDef, asked: Vec<u64>, shows: Vec<u64>) {
+        let asked = asked.into_iter().map(|e| (e, self.external_look(e))).collect();
+        if let Some(d) = self.drawn.get_mut(&id) {
+            d.within = Within { asked, shows, frozen: false, stays: stays(def) };
+        }
     }
 
     /// The passes of this paint won't be submitted: what they drew must be drawn again.
@@ -662,7 +859,7 @@ impl Images {
         def: &TextureDef,
         marks: &mut Marks,
     ) -> Option<(Vec<gpu::TextureView>, Region)> {
-        let (revision, mipmap) = (def.revision, def.mipmap);
+        let (revision, mipmap) = (contents(def), def.mipmap);
         let of = (revision == TextureDef::ONCE).then(|| Rc::downgrade(&def.list));
         self.targets += 1;
         let order = self.targets;
@@ -713,8 +910,8 @@ impl Images {
             }
             let mut held = Held::default();
             held.update(marks);
-            let (drawn, held) = (self.clock, Some(held));
-            self.drawn.insert(id, Drawn { image, revision, expired: false, mipmap, drawn, held, of, order });
+            let (drawn, held, within) = (self.clock, Some(held), Within::default());
+            self.drawn.insert(id, Drawn { image, revision, expired: false, mipmap, drawn, held, of, order, within });
         }
         let image = &self.drawn[&id].image;
         let view = |level| {
@@ -749,6 +946,22 @@ impl Images {
             self.samplers.len() - 1
         })
     }
+}
+
+fn note(all: &mut Vec<u64>, id: u64) {
+    if !all.contains(&id) {
+        all.push(id);
+    }
+}
+
+/// The list of a texture that is to stay as it is.
+fn stays(def: &TextureDef) -> Option<Weak<DisplayList>> {
+    (def.revision & TextureDef::FROZEN != 0).then(|| Rc::downgrade(&def.list))
+}
+
+/// Its revision, but for whether it goes along with what is in it.
+fn contents(def: &TextureDef) -> u64 {
+    def.revision & !TextureDef::FROZEN
 }
 
 fn check(g: &Gpu, px: &Pixels) -> Result<(), String> {
@@ -846,6 +1059,19 @@ pub(crate) fn write_region(
     bytes: u32,
     data: &[u8],
 ) {
+    write_rows(g, texture, level, (x, y), (w, h), w * bytes, data);
+}
+
+/// As [`write_region`], from rows that begin `apart` bytes after another.
+pub(crate) fn write_rows(
+    g: &Gpu,
+    texture: &gpu::Texture,
+    level: u32,
+    (x, y): (u32, u32),
+    (w, h): (u32, u32),
+    apart: u32,
+    data: &[u8],
+) {
     if w == 0 || h == 0 {
         return;
     }
@@ -858,7 +1084,7 @@ pub(crate) fn write_region(
             aspect: gpu::TextureAspect::All,
         },
         data,
-        gpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * bytes), rows_per_image: Some(h) },
+        gpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(apart), rows_per_image: Some(h) },
         gpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
     );
 }

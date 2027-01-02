@@ -3,9 +3,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::os::fd::OwnedFd;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dux_scene::{ImeEvent, InputEvent, KeyEvent, Modifiers};
+use dux_scene::{AppEvent, ImeEvent, InputEvent, KeyEvent, KeyboardState, Modifiers};
 use kbvm::lookup::LookupTable;
 use kbvm::xkb::compose::{ComposeTable, FeedResult, State as Composing};
 use kbvm::xkb::{Context, diagnostic::Diagnostic};
@@ -17,20 +18,21 @@ use rune_wayland::protocol::{
 use rune_wayland::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 
 use super::link::State;
+use super::seat::By;
 use super::window::Of;
 use super::{RunePlatform, keys};
 
 /// Until the compositor says otherwise.
-const DELAY: Duration = Duration::from_millis(400);
-const RATE: u32 = 25;
+const DELAY: i32 = 400;
+const RATE: i32 = 25;
 /// As Qt numbers it.
 const ESCAPE: u32 = 0x0100_0000;
 /// For a compositor that leaves the keyboard with a panel that gave it back.
 const HOLD: Duration = Duration::from_millis(500);
 
 enum Layout {
-    /// As the compositor sent it. Many programs never see a key, so it is read when the first comes.
-    Unread(Vec<u8>),
+    /// Many programs never see a key, so it is read when the first comes.
+    Unread,
     Read(LookupTable),
 }
 
@@ -97,6 +99,8 @@ impl Compose {
 pub(crate) struct Keyboard {
     wl: RefCell<Option<WlKeyboard>>,
     layout: RefCell<Option<Layout>>,
+    /// The layout as the compositor sent it.
+    keymap: RefCell<Option<Arc<[u8]>>>,
     held: Cell<Components>,
     pub focus: Cell<Option<Of>>,
     /// A new keyboard is in no window until the compositor says so, which isn't a loss of focus.
@@ -107,19 +111,27 @@ pub(crate) struct Keyboard {
     entering: Cell<Option<Of>>,
     /// It was unplugged right after it left.
     lost: Cell<bool>,
-    /// `None` for no repeat.
-    pace: Cell<Option<(Duration, Duration)>>,
+    /// Keys a second, and milliseconds before the first.
+    pace: Cell<(i32, i32)>,
     repeat: RefCell<Option<Repeat>>,
     compose: RefCell<Compose>,
     /// Keys whose press the runtime never saw.
     eaten: RefCell<BTreeSet<u32>>,
     held_back: RefCell<HeldBack>,
+    /// What it was for the key that is told late now.
+    back_then: RefCell<Option<Then>>,
+}
+
+/// How things were when a key came that is told later.
+struct Then {
+    keyboard: Option<KeyboardState>,
+    press: Option<u64>,
 }
 
 /// Typed into a panel that gave the keyboard back. Opening it again clears its field, so these come after.
 #[derive(Default)]
 struct HeldBack {
-    events: Vec<(Of, InputEvent)>,
+    events: Vec<(Of, InputEvent, Then)>,
     until: Option<Instant>,
     /// Escape went to a panel, which may put off closing.
     escaped: bool,
@@ -142,7 +154,30 @@ impl Keyboard {
         self.repeat.take();
         self.held.set(Components::default());
         self.eaten.borrow_mut().clear();
-        self.pace.set(Some((DELAY, Duration::from_secs(1) / RATE)));
+        self.pace.set((RATE, DELAY));
+    }
+
+    /// As the compositor told of it. While a key is handled, as it was for that one.
+    pub fn state(&self) -> Option<KeyboardState> {
+        if let Some(then) = &*self.back_then.borrow() {
+            return then.keyboard.clone();
+        }
+        let keymap = self.keymap.borrow().clone().filter(|_| self.is_there())?;
+        let held = self.held.get();
+        let modifiers = [held.mods_pressed.0, held.mods_latched.0, held.mods_locked.0, held.group_locked.0];
+        Some(KeyboardState { keymap, modifiers, repeat: self.pace.get() })
+    }
+
+    /// The press that was the last for the key that is told late now.
+    pub fn late_press(&self) -> Option<Option<u64>> {
+        self.back_then.borrow().as_ref().map(|then| then.press)
+    }
+
+    /// The time until a held key is typed again, and from then on.
+    fn paces(&self) -> Option<(Duration, Duration)> {
+        let (rate, delay) = self.pace.get();
+        let every = Duration::from_secs(1).checked_div(u32::try_from(rate).ok()?)?;
+        Some((Duration::from_millis(delay.max(0) as u64), every))
     }
 
     pub fn is_there(&self) -> bool {
@@ -169,7 +204,7 @@ impl Keyboard {
     }
 
     pub fn repeat(&self, platform: &RunePlatform, now: Instant) -> bool {
-        let Some((_, every)) = self.pace.get() else { return false };
+        let Some((_, every)) = self.paces() else { return false };
         let event = {
             let mut repeat = self.repeat.borrow_mut();
             let Some(r) = repeat.as_mut().filter(|r| r.at <= now) else { return false };
@@ -198,7 +233,11 @@ impl Keyboard {
             && let Some(of) = w.life()
         {
             back.until.get_or_insert_with(|| Instant::now() + HOLD);
-            back.events.push((of, event));
+            back.events.push((
+                of,
+                event,
+                Then { keyboard: self.state(), press: dux_scene::Platform::last_press(platform) },
+            ));
             return;
         }
         back.escaped |= escape && w.takes_keyboard();
@@ -215,24 +254,29 @@ impl Keyboard {
         let waits = {
             let mut back = self.held_back.borrow_mut();
             back.escaped &= !settled;
-            let Some((of, _)) = back.events.last() else { return false };
+            let Some((of, ..)) = back.events.last() else { return false };
             let stays = !self.leaving.get() && self.focus.get() == Some(*of);
             stays && platform.alive(of).is_some_and(|w| w.gave_keyboard_back())
         };
         if (waits || !settled) && !self.held_too_long(Instant::now()) {
             return false;
         }
-        for (of, event) in self.held_back.take().events {
+        for (of, event, then) in self.held_back.take().events {
             if let Some(w) = platform.alive(&of) {
+                self.back_then.replace(Some(then));
                 w.handler.input(event);
             }
+        }
+        // Who followed the keys so far knows it as it was for the last of them, which can be a modifier on its way up.
+        if self.back_then.take().is_some_and(|last| last.keyboard != self.state()) {
+            platform.app_event(AppEvent::KeyboardChanged);
         }
         true
     }
 
     fn look_up(&self, platform: &RunePlatform, code: u32) -> Option<Found> {
         let mut layout = self.layout.borrow_mut();
-        if let Some(Layout::Unread(text)) = &*layout {
+        if let (Some(Layout::Unread), Some(text)) = (&*layout, &*self.keymap.borrow()) {
             match read(text) {
                 Ok(table) => *layout = Some(Layout::Read(table)),
                 Err(e) => {
@@ -286,7 +330,7 @@ impl Keyboard {
         };
         if pressed
             && found.repeats
-            && let Some((delay, _)) = self.pace.get()
+            && let Some((delay, _)) = self.paces()
         {
             *self.repeat.borrow_mut() = Some(Repeat { code, at: Instant::now() + delay, event: event.clone() });
         }
@@ -396,11 +440,14 @@ impl Dispatch<WlKeyboard, ()> for State {
         let platform = &state.platform;
         let Some(seat) = platform.seat() else { return };
         let k = &seat.keyboard;
+        let tells = matches!(event, E::Keymap { .. } | E::Modifiers { .. } | E::RepeatInfo { .. });
+        let before = tells.then(|| k.state());
         match event {
             E::Keymap { format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1), fd, size } => {
                 match receive(&fd, size) {
                     Ok(text) => {
-                        *k.layout.borrow_mut() = Some(Layout::Unread(text));
+                        *k.layout.borrow_mut() = Some(Layout::Unread);
+                        *k.keymap.borrow_mut() = Some(text.into());
                         k.compose.borrow_mut().reset();
                     }
                     Err(e) => platform.complain(&format!("no keyboard layout: {e}")),
@@ -408,6 +455,7 @@ impl Dispatch<WlKeyboard, ()> for State {
             }
             E::Keymap { .. } => {
                 k.layout.take();
+                k.keymap.take();
             }
             E::Enter { surface, .. } => {
                 if k.enter(Of::surface(&surface)) {
@@ -429,6 +477,11 @@ impl Dispatch<WlKeyboard, ()> for State {
             }
             E::Key { serial, time, key, state: WEnum::Value(now) } => {
                 seat.note_input(serial, k.entering.get().or(k.focus.get()));
+                match now {
+                    KeyState::Pressed => seat.note_press(platform, serial, By::Key(key)),
+                    KeyState::Released => seat.note_key_release(serial, key),
+                    _ => {}
+                }
                 k.arrive();
                 if let Some(w) = platform.typed_into().filter(|w| !w.is_active()) {
                     platform.focus_windows(Some(&w));
@@ -436,15 +489,15 @@ impl Dispatch<WlKeyboard, ()> for State {
                 k.key(platform, key, now == KeyState::Pressed, time.into());
             }
             E::RepeatInfo { rate, delay } => {
-                let on = rate > 0;
-                k.pace.set(on.then(|| {
-                    (Duration::from_millis(delay.max(0) as u64), Duration::from_secs(1) / rate.unsigned_abs())
-                }));
-                if !on {
+                k.pace.set((rate.max(0), delay.max(0)));
+                if rate <= 0 {
                     k.repeat.take();
                 }
             }
             _ => {}
+        }
+        if before.is_some_and(|before| before != k.state()) {
+            platform.app_event(AppEvent::KeyboardChanged);
         }
     }
 }

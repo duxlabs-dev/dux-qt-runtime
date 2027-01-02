@@ -38,6 +38,23 @@ const ANGLE: f64 = 12.0;
 const LEFT: u32 = 0x110;
 const RIGHT: u32 = 0x111;
 
+#[derive(Clone, Copy)]
+pub struct Press {
+    /// In this process.
+    pub number: u64,
+    /// Of a key that is up again it is that of the last release. GNOME takes no other by then.
+    pub serial: u32,
+    by: By,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum By {
+    Pointer,
+    Key(u32),
+    /// It is up again.
+    Typed,
+}
+
 pub(crate) struct Seat {
     pub id: u32,
     pub wl: WlSeat,
@@ -48,6 +65,8 @@ pub(crate) struct Seat {
     pub activation_serial: Cell<Option<u32>>,
     /// Of the last button or touch, which moves, resizes and drags go on from.
     pub press: Cell<Option<u32>>,
+    /// Of a key, a button or a finger.
+    pub last_press: Cell<Option<Press>>,
     pub pointer: Pointer,
     pub keyboard: Keyboard,
     pub text: TextInput,
@@ -120,6 +139,7 @@ impl Seat {
             input: Cell::new(None),
             activation_serial: Cell::new(None),
             press: Cell::new(None),
+            last_press: Cell::new(None),
             pointer: Pointer::default(),
             keyboard: Keyboard::default(),
             text: TextInput::new(link, &wl),
@@ -135,6 +155,18 @@ impl Seat {
         self.serial.set(Some(serial));
         self.input.set(of);
         self.activation_serial.set(Some(serial));
+    }
+
+    pub fn note_press(&self, platform: &RunePlatform, serial: u32, by: By) {
+        let number = platform.presses.get() + 1;
+        platform.presses.set(number);
+        self.last_press.set(Some(Press { number, serial, by }));
+    }
+
+    pub fn note_key_release(&self, serial: u32, key: u32) {
+        if let Some(press) = self.last_press.get().filter(|press| [By::Key(key), By::Typed].contains(&press.by)) {
+            self.last_press.set(Some(Press { serial, by: By::Typed, ..press }));
+        }
     }
 
     /// The input that another application is started by, and its window. Before any, the pointer's arrival will do.
@@ -235,7 +267,11 @@ impl Seat {
             }));
         }
         if has.contains(Capability::Keyboard) != self.keyboard.is_there() {
+            let before = self.keyboard.state();
             self.keyboard.set(has.contains(Capability::Keyboard).then(|| self.wl.get_keyboard(qh, ())));
+            if before != self.keyboard.state() {
+                platform.app_event(dux_scene::AppEvent::KeyboardChanged);
+            }
         }
         if has.contains(Capability::Touch) != self.touch.borrow().is_some() {
             self.cancel_touches(platform);
@@ -475,6 +511,9 @@ impl Dispatch<WlPointer, ()> for State {
             }
             return;
         }
+        if let E::Button { serial, state: WEnum::Value(ButtonState::Pressed), .. } = &event {
+            seat.note_press(platform, *serial, By::Pointer);
+        }
         let over = || p.over.get().and_then(|of| platform.alive(&of));
         // The compositor knows the menu by the next move, and says when the mouse is on it.
         if over().is_none() || p.held.get() == 0 && matches!(event, E::Motion { .. }) {
@@ -605,6 +644,7 @@ impl Dispatch<WlTouch, ()> for State {
         match event {
             E::Down { serial, time, surface, id, x, y } => {
                 seat.note_input(serial, Of::surface(&surface));
+                seat.note_press(platform, serial, By::Pointer);
                 seat.press.set(Some(serial));
                 let Some(of) = Of::surface(&surface) else { return };
                 let Some(w) = platform.alive(&of) else { return };

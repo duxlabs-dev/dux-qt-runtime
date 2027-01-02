@@ -44,6 +44,10 @@ pub trait Source {
     fn module(&self, _uri: &str) -> Option<String> {
         None
     }
+    /// Folders of documents whose types take the place of those with the same names in a native module.
+    fn stand_ins(&self, _uri: &str) -> Vec<String> {
+        Vec::new()
+    }
     /// Whether a document, and all that it uses, is known to be free of mistakes, so that it needs no check.
     fn trusts(&self, _url: &str) -> bool {
         false
@@ -561,6 +565,10 @@ impl Engine {
 
     pub fn module_dir(&self, uri: &str) -> Option<Rc<Dir>> {
         self.dir(&self.0.source.module(uri)?)
+    }
+
+    pub(crate) fn stand_ins(&self, uri: &str) -> Vec<Rc<Dir>> {
+        self.0.source.stand_ins(uri).iter().filter_map(|folder| self.dir(folder)).collect()
     }
 
     /// The native class a type's name stands for in any module: for attached properties reached from JavaScript.
@@ -1269,7 +1277,8 @@ impl Engine {
         }
     }
 
-    pub(crate) fn console_log(&self, category: &str, level: builtin::Level, text: &str) {
+    /// Logs under a category, if what takes the log knows of those.
+    pub fn console_log(&self, category: &str, level: builtin::Level, text: &str) {
         if let Some(log) = self.provided::<crate::console::Logger>() {
             (log.0)(category, level, text)
         } else if self.0.log.borrow().is_some() {

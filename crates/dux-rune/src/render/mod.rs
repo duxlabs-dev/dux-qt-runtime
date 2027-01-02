@@ -50,6 +50,8 @@ use flatten::{Flatten, Op, Scene, Target};
 use glyphs::Glyphs;
 pub use images::ExternalFrame;
 use images::Images;
+#[cfg(target_os = "linux")]
+pub(crate) use images::{ClientNews, ClientPicture, ClientPixels, Like};
 #[cfg(feature = "native")]
 use later::Shape;
 #[cfg(feature = "native")]
@@ -129,6 +131,13 @@ pub(crate) struct Painter {
     viewport: (u32, u32),
 }
 
+#[cfg(target_os = "linux")]
+impl Drop for Painter {
+    fn drop(&mut self) {
+        self.parts.images.end_importer(&self.gpu);
+    }
+}
+
 /// What takes long to make and any thread can.
 pub(crate) struct Warm {
     gpu: Gpu,
@@ -201,6 +210,41 @@ impl Painter {
         self.parts.images.set_external(&self.gpu, id, frame)
     }
 
+    /// What another process drew, with its number, in place of what it drew before.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn set_client(&mut self, id: u64, picture: Option<(u64, ClientPicture)>) -> Result<(), String> {
+        self.parts.images.set_client(&self.gpu, id, picture)
+    }
+
+    /// Lets go of what of other processes isn't `seen` and has a picture waiting in its place. Not within a paint.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn forget_unseen(&mut self, seen: impl Fn(u64) -> bool) {
+        self.parts.images.forget_unseen(&self.gpu, seen);
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn drop_client(&mut self, id: u64) {
+        self.parts.images.drop_client(&self.gpu, id);
+    }
+
+    /// Whether the next submission hands shared memory over to the GPU and back.
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn hands_over(&self) -> bool {
+        self.parts.images.hands_over()
+    }
+
+    /// Of memory that other processes shared and that its owner let go of, nothing stays. Not within a paint.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn forget_gone(&mut self) {
+        self.parts.images.forget_gone(&self.gpu);
+    }
+
+    /// What the paints since the last call did with such pictures.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn client_news(&mut self) -> Vec<ClientNews> {
+        self.parts.images.client_news()
+    }
+
     #[cfg(any(target_os = "linux", test))]
     pub(crate) fn set_planes(&mut self, id: u64, textures: [&gpu::Texture; 2], planes: planes::Planes) {
         self.parts.images.set_planes(id, textures, planes);
@@ -209,6 +253,17 @@ impl Painter {
     /// The external textures the last paint asked for, there or not.
     pub fn external_used(&self) -> &std::collections::BTreeSet<u64> {
         &self.parts.images.external_used
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn has_pictures_to_lose(&self) -> bool {
+        self.parts.images.has_pictures_to_lose()
+    }
+
+    /// Those of other processes of which the last paint leaves something to see.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn external_shown(&self) -> &[u64] {
+        &self.parts.images.shown
     }
 
     /// Draws `frame` into `view` and submits it. `then` records what comes after. Gives what could not be drawn.
@@ -243,6 +298,7 @@ impl Painter {
         for attempt in 0.. {
             self.scene.reset();
             self.parts.shaders.reset();
+            self.parts.images.begin();
             let mut f = Flatten::new(g, &mut self.scene, &mut self.parts, &self.text, scale, self.looks);
             f.frame(&frame.list, Affine::scale(scale, scale), size, frame.clear);
             let (masks, glyphs) = (self.parts.masks.full, self.text.fringes().full);
@@ -456,6 +512,8 @@ impl Painter {
                     }
                     // Opened when the pass was closed.
                     Op::Kept(_) => {}
+                    // Taken out once it was clear what covers it.
+                    Op::Shows(_) => {}
                 }
             }
         }
@@ -480,8 +538,10 @@ impl Painter {
         self.text.restless() || self.scene.lacks
     }
 
-    /// Makes nothing ahead any more.
+    /// Makes nothing ahead any more, and has the threads that wait for the GPU end.
     pub fn cool_down(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.parts.images.end_importer(&self.gpu);
         self.parts.quads.later.stop();
         self.parts.shaders.programs.stop();
     }

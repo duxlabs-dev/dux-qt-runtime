@@ -3,7 +3,8 @@
 Run these commands from the repository root with rustup and a system linker
 installed. Graphical configs need a Vulkan driver and either Wayland or X11.
 For X11, install libxcb and libxkbcommon-x11. Layer surfaces and session
-locks require Wayland.
+locks require Wayland. [Sandboxed workers](SANDBOX.md), which DMS runs
+plugins in, need bubblewrap 0.9 or later.
 
 ## CLI
 

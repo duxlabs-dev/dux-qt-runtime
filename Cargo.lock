@@ -897,6 +897,7 @@ dependencies = [
  "dux-qt-labs",
  "dux-quick",
  "dux-rune",
+ "dux-sandbox",
  "dux-scene",
  "dux-services",
  "dux-shell",
@@ -1001,6 +1002,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dux-sandbox"
+version = "0.4.93"
+dependencies = [
+ "kbvm",
+ "libc",
+ "rune-wayland",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
 name = "dux-scene"
 version = "0.4.93"
 dependencies = [
@@ -1036,6 +1048,7 @@ dependencies = [
  "dux-engine",
  "dux-qml",
  "dux-quick",
+ "dux-sandbox",
  "dux-scene",
  "dux-services",
  "image",

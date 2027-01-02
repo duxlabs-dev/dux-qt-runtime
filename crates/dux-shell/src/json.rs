@@ -135,6 +135,20 @@ impl<'a> Json<'a> {
         all.binary_search_by(|(k, _)| (**k).cmp(name)).ok().map(|at| &all[at].1)
     }
 }
+/// What goes to another process and back is a tree of its own.
+impl From<Json<'_>> for serde_json::Value {
+    fn from(v: Json) -> Self {
+        match v {
+            Json::Null => Self::Null,
+            Json::Bool(v) => v.into(),
+            Json::Number(n) if n.fract() == 0. && n.abs() < 9e15 => (n as i64).into(),
+            Json::Number(n) => n.into(),
+            Json::Text(v) => v.into_owned().into(),
+            Json::Array(all) => all.into_iter().map(Self::from).collect(),
+            Json::Object(all) => Self::Object(all.into_iter().map(|(k, v)| (k.into_owned(), v.into())).collect()),
+        }
+    }
+}
 struct Reader;
 impl<'a> Visitor<'a> for Reader {
     type Value = Json<'a>;
@@ -241,23 +255,32 @@ fn quoted(text: &str) -> String {
     serde_json::Value::from(text).to_string()
 }
 pub fn encode(o: &Obj, v: Value, depth: u32) -> Json<'static> {
+    encode_if(o, v, depth, &|_| true)
+}
+/// Leaves out the members of objects that are undefined or functions, as Qt does where it takes a `QJsonValue`.
+pub fn encode_set(o: &Obj, v: Value) -> serde_json::Value {
+    encode_if(o, v, 0, &|v| !matches!(v, Value::Undefined) && !o.engine().js().is_function(v)).into()
+}
+fn encode_if(o: &Obj, v: Value, depth: u32, is_kept: &dyn Fn(&Value) -> bool) -> Json<'static> {
     if depth > 64 {
         return Json::Null;
     }
-    let enc = |v| encode(o, v, depth + 1);
+    let enc = |v| encode_if(o, v, depth + 1, is_kept);
     match v {
         Value::Bool(b) => Json::Bool(b),
         Value::Number(n) => Json::Number(n),
         Value::Date(ms) => dux_engine::iso(ms).map_or(Json::Null, |(date, _)| Json::Text(date.into())),
         Value::Null | Value::Undefined => Json::Null,
         Value::Object(c) => {
-            Json::object(c.ty().declared().map(|s| (c.ty().props[s].name.str().into(), enc(c.get(s)))).collect())
+            let all = c.ty().declared().map(|s| (c.ty().props[s].name.str().into(), c.get(s)));
+            Json::object(all.filter(|(_, v)| is_kept(v)).map(|(k, v)| (k, enc(v))).collect())
         }
         Value::Js(ref r) if !o.engine().js().is_array(r) => {
             if let Some(ms) = o.engine().js().date(r) {
                 return enc(Value::Date(ms));
             }
-            Json::object(o.engine().js().entries(r).into_iter().map(|(k, v)| (k.to_string().into(), enc(v))).collect())
+            let entries = o.engine().js().entries(r).into_iter().filter(|(_, v)| is_kept(v));
+            Json::object(entries.map(|(k, v)| (k.to_string().into(), enc(v))).collect())
         }
         Value::Array(_) | Value::Js(_) | Value::List(_) => Json::Array(values(o, &v).into_iter().map(enc).collect()),
         _ => Json::Text(v.text().to_string().into()),
@@ -271,6 +294,19 @@ pub fn decode(o: &Obj, v: &Json) -> Value {
         Json::Number(n) => (*n).into(),
         Json::Array(a) => o.engine().js().array(&a.iter().map(|v| decode(o, v)).collect::<Vec<_>>()),
         Json::Object(m) => o.engine().js().object(&m.iter().map(|(k, v)| (&**k, decode(o, v))).collect::<Vec<_>>()),
+    }
+}
+pub fn decode_sent(o: &Obj, v: &serde_json::Value) -> Value {
+    use serde_json::Value as Sent;
+    match v {
+        Sent::Null => Value::Null,
+        Sent::Bool(b) => (*b).into(),
+        Sent::String(s) => Value::str(s),
+        Sent::Number(n) => n.as_f64().unwrap_or_default().into(),
+        Sent::Array(a) => o.engine().js().array(&a.iter().map(|v| decode_sent(o, v)).collect::<Vec<_>>()),
+        Sent::Object(m) => {
+            o.engine().js().object(&m.iter().map(|(k, v)| (&**k, decode_sent(o, v))).collect::<Vec<_>>())
+        }
     }
 }
 pub fn load(o: &Obj, data: &[u8]) {

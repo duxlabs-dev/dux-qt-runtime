@@ -29,6 +29,7 @@ pub mod native;
 mod preprocess;
 mod qmltest;
 mod rest;
+mod sandboxed;
 mod watch;
 
 use dux_services::cli::{Outcome, Program};
@@ -36,8 +37,11 @@ use dux_services::debuginfo::BuildInfo;
 
 /// The CLI and the instrumented build of this crate use the same entry point.
 pub fn main() {
-    let arguments: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
-    std::process::exit(run(&arguments));
+    std::process::exit(run(&own_arguments()));
+}
+
+fn own_arguments() -> Vec<String> {
+    std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect()
 }
 
 /// Does what a command line says, on the main thread. The first argument is the name of the program.
@@ -70,6 +74,11 @@ fn launch(app: App, arguments: &[String]) -> i32 {
     #[cfg(feature = "multimedia")]
     if dux_multimedia::helped() {
         return 0;
+    }
+    // The one above is a program this one runs, which also has to have the same arguments.
+    #[cfg(target_os = "linux")]
+    if sandboxed::is_meant(arguments) {
+        return sandboxed::run(app, arguments);
     }
     if arguments.get(1).is_some_and(|s| s == "--check") {
         return check();

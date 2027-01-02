@@ -63,6 +63,10 @@ pub(crate) struct Captures {
 }
 
 impl Captures {
+    pub(super) fn forget_exporter(&self) {
+        self.exporter.take();
+    }
+
     fn get(&self, id: u64) -> Option<Rc<Shots>> {
         self.all.borrow().get(&id).cloned()
     }

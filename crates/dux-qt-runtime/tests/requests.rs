@@ -166,6 +166,38 @@ ShellRoot {
     assert_eq!(fs::read_to_string(config.0.path().join("saved")).unwrap(), "save 39");
 }
 
+/// Both could write the same folders. It doesn't matter here whether the worker can start.
+#[test]
+fn a_reload_ends_the_old_config_before_a_plugin_starts() {
+    let config = Config::new(
+        r#"import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Sandbox
+
+ShellRoot {
+    Component.onDestruction: console.log("old one gone")
+    Sandbox {
+        entry: "/nowhere/shell.qml"; running: true
+        onRunningChanged: if (running) console.log("plugin starts")
+        onErrorChanged: if (error) console.log("plugin starts")
+    }
+    IpcHandler { target: "test"; function reload(hard: bool): void { Quickshell.reload(hard) } }
+}"#,
+    );
+    let mut running = config.start(&[]);
+    let mut lines = BufReader::new(running.stdout.take().unwrap()).lines().map_while(Result::ok);
+    let mut loaded = || lines.by_ref().take_while(|l| !l.contains("Configuration Loaded")).collect::<Vec<_>>();
+    assert!(loaded().iter().any(|l| l.contains("plugin starts")));
+    for hard in ["false", "true"] {
+        assert!(config.start(&["ipc", "call", "test", "reload", hard]).wait().unwrap().success());
+        let told = loaded();
+        // The last, as the plugin before can have failed in the meantime.
+        let at = |text| told.iter().rposition(|l| l.contains(text)).unwrap_or_else(|| panic!("no {text}: {told:?}"));
+        assert!(at("old one gone") < at("plugin starts"), "hard: {hard}, {told:#?}");
+    }
+}
+
 #[test]
 fn a_test_waits_for_a_frame_of_a_quickshell_window() {
     let config = Config::new(

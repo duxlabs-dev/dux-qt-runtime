@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io::Read;
 use std::rc::Rc;
 use std::time::Duration;
@@ -34,6 +34,7 @@ pub const CASES: &[Case] = &[
     ("a_seat_that_goes_lets_go_of_the_window", a_seat_that_goes_lets_go_of_the_window),
     ("input_methods_compose", input_methods_compose),
     ("copies_and_pastes", copies_and_pastes),
+    ("pastes_without_waiting_for_the_other_program", pastes_without_waiting_for_the_other_program),
     ("takes_a_drop", takes_a_drop),
     ("starts_a_drag", starts_a_drag),
     ("a_finger_starts_a_drag", a_finger_starts_a_drag),
@@ -712,6 +713,8 @@ fn copies_and_pastes(name: &str) {
     let v = Kept::default();
     let reader = Rc::new(RefCell::new(None));
     let read_it = reader.clone();
+    let news = Rc::new(Cell::new(None));
+    let at_key = news.clone();
     let changed = |t: &Test| t.apps.borrow().contains(&AppEvent::ClipboardChanged);
     run(
         name,
@@ -754,22 +757,105 @@ fn copies_and_pastes(name: &str) {
                 assert_eq!(got, ("mine".into(), "<b>".into()));
                 true
             }),
-            act(&v, "another program copies", |t, _| {
+            act(&v, "another program copies, and a key follows at once", move |t, v| {
                 t.apps.borrow_mut().clear();
-                let s = t.server.get();
+                let c = t.platform.clipboard(ClipboardKind::Clipboard);
+                assert!(!c.is_news());
+                let news = at_key.clone();
+                v.on_press.replace(Some(Box::new(move |_| news.set(Some((c.is_news(), c.text()))))));
+                let mut s = t.server.get();
                 s.devices.selection.as_ref().unwrap().0.cancelled();
                 let offer = s.offer(&["TEXT", "text/plain;charset=utf-8", "image/png"]);
                 s.devices.data.as_ref().unwrap().selection(Some(&offer));
+                s.key(3, 30, true);
+                s.key(4, 30, false);
+            }),
+            hears(&v, "the key, which knows of it", 2, move |_| {
+                assert_eq!(news.take(), Some((true, "the text/plain;charset=utf-8".into())));
             }),
             until(&v, "we hear of it", move |t, _| changed(t)),
             act(&v, "paste", |t, _| {
                 let c = t.platform.clipboard(ClipboardKind::Clipboard);
+                assert!(!c.is_news());
                 assert_eq!(c.formats(), ["TEXT", "text/plain", "image/png"]);
                 assert_eq!(c.text(), "the text/plain;charset=utf-8");
                 assert_eq!(c.data("image/png").unwrap(), b"the image/png");
                 assert!(c.data("text/html").is_none());
                 assert_eq!(t.platform.clipboard(ClipboardKind::Selection).text(), "marked");
             }),
+        ],
+    );
+}
+
+fn pastes_without_waiting_for_the_other_program(name: &str) {
+    use std::sync::mpsc::RecvTimeoutError;
+    use std::time::{Duration, Instant};
+    let v = Kept::default();
+    let (to, got) = std::sync::mpsc::channel();
+    let changed = |t: &Test| t.apps.borrow().contains(&AppEvent::ClipboardChanged);
+    let long = Duration::from_secs(60);
+    // A step that was done is gone with all it has.
+    let held = Rc::new(RefCell::new(Vec::new()));
+    let keeps = held.clone();
+    run(
+        name,
+        Options::default(),
+        vec![
+            open(&v, "one"),
+            shown(&v),
+            act(&v, "another program copies", |t, _| {
+                let mut s = t.server.get();
+                s.focus("one");
+                let offer = s.offer(&["text/plain", "stalls"]);
+                s.devices.data.as_ref().unwrap().selection(Some(&offer));
+            }),
+            until(&v, "we hear of it", move |t, _| changed(t)),
+            act(&v, "paste", move |t, _| {
+                let begun = Instant::now();
+                let holds = [
+                    ("text/plain", 14, long),
+                    ("text/plain", 13, long),
+                    ("stalls", 14, Duration::from_millis(50)),
+                    ("image/png", 14, long),
+                ]
+                .map(|(mime, most, within)| {
+                    let (to, wake) = (to.clone(), t.platform.waker());
+                    let c = t.platform.clipboard(ClipboardKind::Clipboard);
+                    let done = move |data| {
+                        _ = to.send((mime, most, data));
+                        wake();
+                    };
+                    c.read(mime, most, within, Box::new(done))
+                });
+                assert!(begun.elapsed() < long);
+                held.borrow_mut().extend(holds);
+                // Nobody wants this one any more, so it ends without a word.
+                let (to, off) = std::sync::mpsc::channel();
+                let c = t.platform.clipboard(ClipboardKind::Clipboard);
+                drop(c.read("stalls", 99, long, Box::new(move |data| _ = to.send(data))));
+                assert_eq!(off.recv_timeout(long / 6), Err(RecvTimeoutError::Disconnected));
+            }),
+            {
+                let all = RefCell::new(Vec::new());
+                until(&v, "all is read", move |_, _| {
+                    all.borrow_mut().extend(got.try_iter());
+                    if all.borrow().len() < keeps.borrow().len() {
+                        return false;
+                    }
+                    let mut all = all.take();
+                    all.sort();
+                    assert_eq!(
+                        all,
+                        [
+                            ("image/png", 14, None),
+                            ("stalls", 14, None),
+                            ("text/plain", 13, None),
+                            ("text/plain", 14, Some(b"the text/plain".to_vec())),
+                        ]
+                    );
+                    true
+                })
+            },
         ],
     );
 }

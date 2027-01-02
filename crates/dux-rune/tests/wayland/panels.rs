@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -45,6 +46,7 @@ pub const CASES: &[Case] = &[
     ("a_growing_panel_never_stretches", a_growing_panel_never_stretches),
     ("popups_open_and_move", popups_open_and_move),
     ("popups_grab_and_are_dismissed", popups_grab_and_are_dismissed),
+    ("a_menu_grabs_with_the_press_it_was_asked_for_with", a_menu_grabs_with_the_press_it_was_asked_for_with),
     ("a_press_on_another_window_closes_a_menu", a_press_on_another_window_closes_a_menu),
     ("a_press_on_what_a_menu_covers_is_for_the_menu", a_press_on_what_a_menu_covers_is_for_the_menu),
     ("a_press_before_a_menu_shows_is_for_the_menu", a_press_before_a_menu_shows_is_for_the_menu),
@@ -86,7 +88,7 @@ pub fn panel(v: &Kept, spec: impl Fn() -> LayerSpec + 'static) -> Step {
 pub fn popup(v: &Kept, of: &Kept, grab: bool) -> Step {
     let (v, of) = (v.clone(), of.clone());
     step("open a popup", move |t| {
-        let role = WindowRole::Popup { parent: of.get().window(), anchor: ANCHOR, grab };
+        let role = WindowRole::Popup { parent: of.get().window(), anchor: ANCHOR, grab, press: None };
         v.set(t.open(WindowSpec { role, size: Size::new(120.0, 80.0), ..Test::spec("") }))
     })
 }
@@ -549,17 +551,21 @@ fn windows_are_at_the_corner_of_their_output(name: &str) {
 fn popups_grab_and_are_dismissed(name: &str) {
     let (v, p, q) = (Kept::default(), Kept::default(), Kept::default());
     let below = v.clone();
+    let typed: Rc<Cell<u32>> = Rc::default();
+    let last = typed.clone();
     run(
         name,
         Options::default(),
         vec![
             open(&v, "one"),
             shown(&v),
-            act(&v, "press for a menu", |t, _| {
+            act(&v, "press for a menu, with Shift", |t, _| {
                 let mut s = t.server.get();
                 s.focus("one");
                 s.point("one", 5.0, 5.0);
+                s.key(1, SHIFT, true);
                 s.button(1, LEFT, true);
+                s.key(1, SHIFT, false);
             }),
             until(&v, "the press arrives", |_, v| v.pressed()),
             popup(&p, &v, true),
@@ -571,12 +577,12 @@ fn popups_grab_and_are_dismissed(name: &str) {
             until(&p, "it has the focus, and so does its parent", move |_, p| {
                 p.heard(&WindowEvent::ActiveChanged(true)) && !below.get().heard(&WindowEvent::ActiveChanged(false))
             }),
-            act(&p, "type", |t, _| {
-                p_key(t);
-            }),
+            act(&p, "type", move |t, _| typed.set(p_key(t))),
             until(&p, "the menu hears it", |_, p| p.inputs.borrow().iter().any(|e| matches!(e, InputEvent::Key(..)))),
             popup(&q, &p, true),
-            is("popup1", "a menu of it shows", |s| s.frames > 0 && s.grabs.len() == 1),
+            is("popup1", "a menu of it shows, with the grab of the key that is up again", move |s| {
+                s.frames > 0 && s.grabs == [("popup", last.get(), 0)]
+            }),
             act(&q, "a press elsewhere", |t, _| {
                 t.server.get().named("popup1").unwrap().popup.as_ref().unwrap().wl.popup_done()
             }),
@@ -586,6 +592,111 @@ fn popups_grab_and_are_dismissed(name: &str) {
             until(&p, "both are gone", |t, p| {
                 p.heard(&WindowEvent::Hidden) && t.server.get().surfaces.values().all(|s| s.popup.is_none())
             }),
+        ],
+    );
+}
+
+fn closed(name: &'static str) -> Step {
+    step("it is gone", move |t| t.server.get().named(name).is_none())
+}
+
+/// Opens one for what was the last press when `noted` was set.
+fn popup_for(v: &Kept, of: &Kept, noted: &Rc<Cell<Option<u64>>>) -> Step {
+    let (v, of, noted) = (v.clone(), of.clone(), noted.clone());
+    step("open a popup for a press", move |t| {
+        let press = noted.get();
+        assert!(press.is_some());
+        let role = WindowRole::Popup { parent: of.get().window(), anchor: ANCHOR, grab: true, press };
+        v.set(t.open(WindowSpec { role, size: Size::new(120.0, 80.0), ..Test::spec("") }))
+    })
+}
+
+fn a_menu_grabs_with_the_press_it_was_asked_for_with(name: &str) {
+    let (v, p, q, r) = (Kept::default(), Kept::default(), Kept::default(), Kept::default());
+    let noted: Rc<Cell<Option<u64>>> = Rc::default();
+    let (first, second, again) = (noted.clone(), noted.clone(), noted.clone());
+    let typed: Rc<Cell<u32>> = Rc::default();
+    let release = typed.clone();
+    let held: Rc<Cell<u32>> = Rc::default();
+    let down = held.clone();
+    let keys = |v: &View| v.inputs.borrow().iter().filter(|e| matches!(e, InputEvent::Key(..))).count();
+    run(
+        name,
+        Options::default(),
+        vec![
+            open(&v, "one"),
+            shown(&v),
+            act(&v, "click for a menu", |t, _| {
+                assert_eq!(t.platform.last_press(), None);
+                let mut s = t.server.get();
+                s.focus("one");
+                s.point("one", 5.0, 5.0);
+                s.button(1, LEFT, true);
+                s.button(2, LEFT, false);
+            }),
+            until(&v, "the click arrives", |_, v| v.released()),
+            act(&v, "note it", move |t, _| first.set(t.platform.last_press())),
+            popup_for(&p, &v, &noted),
+            is("popup0", "it shows", |s| s.frames > 0),
+            act(&p, "with the grab of the press, not of the release", |t, _| {
+                let s = t.server.get();
+                assert_eq!(s.named("popup0").unwrap().grabs, [("popup", s.serial_of_press(), 0)]);
+            }),
+            popup_for(&q, &v, &noted),
+            is("popup1", "another beside it shows, without a second grab", |s| {
+                assert!(s.grabs.is_empty());
+                s.frames > 0
+            }),
+            act(&p, "close both", |_, p| p.window().hide()),
+            act(&q, "close both", |_, q| q.window().hide()),
+            closed("popup0"),
+            act(&v, "press a key with Shift", move |t, v| {
+                v.inputs.take();
+                typed.set(type_keys(t, &[(SHIFT, true), (P, true), (P, false), (SHIFT, false)]));
+            }),
+            until(&v, "it arrives", move |_, v| keys(v) == 4),
+            popup_for(&r, &v, &noted),
+            is("popup0", "one for the click before shows, without a grab", |s| {
+                assert!(s.grabs.is_empty());
+                s.frames > 0
+            }),
+            act(&r, "close it", move |t, r| {
+                r.window().hide();
+                assert_ne!(t.platform.last_press(), second.get());
+                again.set(t.platform.last_press());
+            }),
+            closed("popup0"),
+            act(&r, "show it again for the key", move |_, r| {
+                r.window().set_popup_grab(true, noted.get());
+                r.window().show()
+            }),
+            is("popup0", "it grabs with the last release, as the key is up again", move |s| {
+                s.frames > 0 && s.grabs == [("popup", release.get(), 0)]
+            }),
+            act(&r, "close it", |_, r| r.window().hide()),
+            closed("popup0"),
+            act(&r, "show it for nothing", |_, r| {
+                r.window().set_popup_grab(false, None);
+                r.window().show()
+            }),
+            is("popup0", "it doesn't grab", |s| {
+                assert!(s.grabs.is_empty());
+                s.frames > 0
+            }),
+            act(&r, "close it", |_, r| r.window().hide()),
+            closed("popup0"),
+            act(&v, "hold the key, without Shift by now", move |t, v| {
+                v.inputs.take();
+                type_keys(t, &[(SHIFT, true)]);
+                held.set(type_keys(t, &[(P, true)]));
+                type_keys(t, &[(SHIFT, false)]);
+            }),
+            until(&v, "it arrives", move |_, v| keys(v) == 3),
+            act(&r, "show it for that", |t, r| {
+                r.window().set_popup_grab(true, t.platform.last_press());
+                r.window().show()
+            }),
+            is("popup0", "it grabs with the press", move |s| s.frames > 0 && s.grabs == [("popup", down.get(), 0)]),
         ],
     );
 }
@@ -720,7 +831,7 @@ fn a_press_before_a_menu_shows_is_for_the_menu(name: &str) {
             until(&v, "the click arrives", |_, v| v.released()),
             act(&v, "open it and press at once", move |t, v| {
                 v.inputs.take();
-                let role = WindowRole::Popup { parent: v.window(), anchor: ANCHOR, grab: true };
+                let role = WindowRole::Popup { parent: v.window(), anchor: ANCHOR, grab: true, press: None };
                 menu.set(t.open(WindowSpec { role, size: Size::new(120.0, 80.0), ..Test::spec("") }));
                 t.server.get().button(3, LEFT, true);
             }),
@@ -779,10 +890,19 @@ fn the_mouse_is_over_what_a_popup_uncovers(name: &str) {
     );
 }
 
-fn p_key(t: &Test) {
+const SHIFT: u32 = 42;
+const P: u32 = 30;
+
+/// Returns the last serial.
+fn type_keys(t: &Test, keys: &[(u32, bool)]) -> u32 {
     let mut s = t.server.get();
-    s.key(10, 30, true);
-    s.key(11, 30, false);
+    keys.iter().for_each(|(key, down)| s.key(10, *key, *down));
+    s.serial
+}
+
+/// Returns the serial of its release.
+fn p_key(t: &Test) -> u32 {
+    type_keys(t, &[(P, true), (P, false)])
 }
 
 fn popups_go_with_their_parent(name: &str) {
@@ -1277,6 +1397,8 @@ fn keys_before_leave_stay_with_the_panel(name: &str) {
 
 fn keys_follow_a_panel_reopened_after_escape(name: &str) {
     let v = Kept::default();
+    let presses: Rc<RefCell<BTreeSet<Option<u64>>>> = Rc::default();
+    let noted = presses.clone();
     let exclusive = || LayerSpec { keyboard: 1, ..bar() };
     run(
         name,
@@ -1284,7 +1406,13 @@ fn keys_follow_a_panel_reopened_after_escape(name: &str) {
         vec![
             panel(&v, exclusive),
             is("bar", "mapped", |s| s.frames > 0),
-            act(&v, "type through Escape", |t, v| type_through_escape(t, v, &[46, 30])),
+            act(&v, "type through Escape", move |t, v| {
+                let (platform, noted) = (t.platform.clone(), noted.clone());
+                v.on_key.replace(Some(Box::new(move || {
+                    noted.borrow_mut().insert(platform.last_press());
+                })));
+                type_through_escape(t, v, &[46, 30]);
+            }),
             until(&v, "Escape closed the panel", |_, v| !v.inputs.borrow().is_empty()),
             turns(3),
             act(&v, "reopen before the keyboard leaves", move |t, v| {
@@ -1295,6 +1423,7 @@ fn keys_follow_a_panel_reopened_after_escape(name: &str) {
                 server.key(4, 46, false);
             }),
             until(&v, "letters reach the reopened panel in order", |_, v| typed(v) == "cac"),
+            act(&v, "each was told with its own press", move |_, _| assert_eq!(presses.borrow().len(), 4)),
         ],
     );
 }

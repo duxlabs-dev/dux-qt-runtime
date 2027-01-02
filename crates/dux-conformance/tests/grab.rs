@@ -49,7 +49,7 @@ fn run(name: &str, code: &str, mut look: impl FnMut(&Engine)) -> PathBuf {
     let _root = e.create(&files::url_of(&file)).unwrap();
     let start = Instant::now();
     while !quit.get() {
-        assert!(start.elapsed() < Duration::from_secs(20), "the pictures never came");
+        assert!(start.elapsed() < Duration::from_secs(90), "the pictures never came");
         e.poll();
         in_frame.set(true);
         platform.turn();

@@ -65,6 +65,11 @@ impl Ahead {
     pub fn set(&self, programs: Arc<Programs>) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(programs);
     }
+
+    #[cfg(target_os = "linux")]
+    pub fn clear(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
 }
 
 impl ShaderMaker for Ahead {

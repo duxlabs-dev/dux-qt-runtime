@@ -176,6 +176,10 @@ impl Window for EarlyWindow {
         self.tell(move |w| w.reposition_popup(anchor, size));
     }
 
+    fn set_popup_grab(&self, grab: bool, press: Option<u64>) {
+        self.tell(move |w| w.set_popup_grab(grab, press));
+    }
+
     fn set_ime(&self, state: Option<ImeState>) {
         self.tell(move |w| w.set_ime(state));
     }

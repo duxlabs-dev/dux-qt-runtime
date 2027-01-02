@@ -67,7 +67,7 @@ struct Popup {
     anchor: Cell<PopupAnchor>,
     /// Before the screen's edge took anything of it.
     wanted: Cell<Size>,
-    grab: bool,
+    grab: Cell<bool>,
 }
 
 /// A window that keeps to the edges of the screen's free area, above the others and without the keyboard.
@@ -151,13 +151,13 @@ impl Win {
         let p = platform.upgrade().ok_or("the platform is gone")?;
         let (popup, owner) = match &spec.role {
             WindowRole::Toplevel { parent } => (None, parent.as_ref().and_then(|w| p.window(w.id()))),
-            WindowRole::Popup { parent, anchor, grab } => {
+            WindowRole::Popup { parent, anchor, grab, .. } => {
                 let parent = p.window(parent.id()).ok_or("the popup's parent is closed")?;
                 let popup = Popup {
                     parent: Rc::downgrade(&parent),
                     anchor: Cell::new(*anchor),
                     wanted: Cell::new(spec.size),
-                    grab: *grab,
+                    grab: Cell::new(*grab),
                 };
                 (Some(popup), Some(parent))
             }
@@ -586,7 +586,7 @@ impl Win {
         }
         self.pace();
         if let Some(p) = self.platform.upgrade()
-            && self.popup.as_ref().is_some_and(|p| p.grab)
+            && self.popup.as_ref().is_some_and(|p| p.grab.get())
             && let Some(me) = p.window(self.id)
         {
             p.grab(&me);
@@ -1206,6 +1206,12 @@ impl Window for Win {
             p.anchor.set(anchor);
             p.wanted.set(size);
             self.place();
+        }
+    }
+
+    fn set_popup_grab(&self, grab: bool, _: Option<u64>) {
+        if let Some(p) = &self.popup {
+            p.grab.set(grab)
         }
     }
 

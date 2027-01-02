@@ -335,6 +335,7 @@ impl Window for Headless {
         self.place();
     }
     fn reposition_popup(&self, _: PopupAnchor, _: Size) {}
+    fn set_popup_grab(&self, _: bool, _: Option<u64>) {}
     fn set_ime(&self, _: Option<ImeState>) {}
     fn set_accessibility(&self, tree: Rc<AccessTree>) {
         self.access.replace(Some(tree));

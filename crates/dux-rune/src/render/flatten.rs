@@ -15,9 +15,10 @@ use dux_scene::{
 };
 use rune_gpu as gpu;
 use rune_paint::{Instance, KIND_GLYPH, KIND_IMAGE, KIND_RECT, KIND_SHADOW};
+use smallvec::SmallVec;
 
-use super::batch::{Area, Batches, Drawn, Step, push, shrink, size, union};
-use super::cover::{WORTH, holds, meeting, uncover};
+use super::batch::{Area, Batches, Drawn, Step, meet, push, shrink, size, union};
+use super::cover::{WORTH, around, holds, meeting, uncover, videos};
 use super::damage::{Mark, Marks, Region, hash, mix};
 use super::images::{Bind, Images, View};
 use super::later::Shape;
@@ -83,6 +84,8 @@ pub(crate) enum Op {
     Parked(Parked),
     /// What a list came to before, until it is known whether that is seen.
     Kept(Replay),
+    /// The textures of other processes in what was drawn into the area just before, until it is known what covers that.
+    Shows(Vec<u64>),
 }
 
 impl Op {
@@ -112,7 +115,9 @@ impl Op {
             Op::Fills { range, .. } | Op::Rune { range, .. } | Op::Quads { range, .. } | Op::Glyphs { range, .. } => {
                 range.clone()
             }
-            Op::Shader { .. } | Op::Effect { .. } | Op::Down { .. } | Op::Kept(_) | Op::Parked(_) => 0..0,
+            Op::Shader { .. } | Op::Effect { .. } | Op::Down { .. } | Op::Kept(_) | Op::Parked(_) | Op::Shows(_) => {
+                0..0
+            }
         }
     }
 
@@ -185,6 +190,8 @@ pub(crate) struct Scene {
     pub(super) batches: Batches,
     /// The frame itself: its steps, size and colour, until it is known how much of it to draw.
     frame: Option<(Vec<Step>, (u32, u32), [f32; 4])>,
+    /// Some steps are [`Op::Shows`].
+    shows: bool,
     /// Of the frame, for what draws the next one.
     pub marks: Marks,
     /// Of a text, until it is known what draws them.
@@ -209,6 +216,9 @@ pub(crate) struct Scene {
 /// The opacity from which on a border hides the fill below it. Rune draws the one over the other, and Qt a ring beside
 /// the fill.
 const BESIDE: f32 = 1e-6;
+
+/// The most pieces that what covers a picture of another process may leave of it.
+const PIECES: usize = 16;
 
 /// Of what doesn't tell its bounds.
 const ANYWHERE: [f32; 4] = [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY];
@@ -276,6 +286,7 @@ impl Scene {
         }
         self.problems.clear();
         self.lacks = false;
+        self.shows = false;
         self.saves.clear();
         self.clip_stack.clear();
     }
@@ -348,6 +359,53 @@ impl Scene {
         {
             push(all, Step { op, area });
         }
+    }
+
+    /// Takes the [`Op::Shows`] out of `steps`, and gives the textures of which nothing opaque covers all.
+    fn seen(&self, steps: &mut Vec<Step>) -> Vec<u64> {
+        if !self.shows {
+            return Vec::new();
+        }
+        let mut all: Vec<(Vec<u64>, SmallVec<[Area; PIECES]>)> = Vec::new();
+        steps.retain_mut(|s| {
+            if let Op::Shows(of) = &mut s.op {
+                all.push((std::mem::take(of), SmallVec::from_iter([s.area])));
+                return false;
+            }
+            if all.is_empty() {
+                return true;
+            }
+            let mut cover = |hole: Area| {
+                for (_, left) in all.iter_mut().filter(|(_, left)| left.iter().any(|a| meet(a, &hole))) {
+                    let pieces = left.iter().flat_map(|a| {
+                        let (cut, whole) =
+                            if meet(a, &hole) { (Some(around(*a, hole)), None) } else { (None, Some(*a)) };
+                        cut.into_iter().flatten().chain(whole)
+                    });
+                    let pieces: SmallVec<_> = pieces.collect();
+                    // In more than this it may as well be seen.
+                    if pieces.len() <= PIECES {
+                        *left = pieces;
+                    }
+                }
+            };
+            match &s.op {
+                Op::Fills { range, opaque: true } => {
+                    self.flat.fills[range.start as usize..range.end as usize].iter().for_each(|f| cover(f.area()));
+                }
+                Op::Parked(p) => p.covers().for_each(cover),
+                Op::Kept(r) => r.covers(&mut cover),
+                op => {
+                    let hidden = videos(op).into_iter().flat_map(|r| &self.flat.quads[r]).filter_map(Quad::hides);
+                    hidden.for_each(cover);
+                }
+            }
+            true
+        });
+        let mut seen: Vec<_> = all.into_iter().filter(|(_, left)| !left.is_empty()).flat_map(|(of, _)| of).collect();
+        seen.sort_unstable();
+        seen.dedup();
+        seen
     }
 
     fn close(&mut self, mut steps: Vec<Step>, target: Target, size: (u32, u32), mut clear: [f32; 4], region: &Region) {
@@ -474,7 +532,8 @@ impl<'a> Flatten<'a> {
     }
 
     pub fn frame(&mut self, list: &Rc<DisplayList>, base: Affine, size: (u32, u32), clear: Color) {
-        let (steps, mut marks) = self.aside(list, base, size);
+        let (steps, mut marks, shown) = self.aside(list, base, size);
+        self.images.shown = shown;
         std::mem::swap(&mut self.scene.marks, &mut marks);
         self.drop_marks(marks);
         self.scene.frame = Some((steps, size, premultiply(clear, 1.0)));
@@ -485,8 +544,8 @@ impl<'a> Flatten<'a> {
         self.scene.spare_marks.push(marks);
     }
 
-    /// What `list` draws into a target of its own.
-    fn aside(&mut self, list: &Rc<DisplayList>, base: Affine, size: (u32, u32)) -> (Vec<Step>, Marks) {
+    /// What `list` draws into a target of its own, and the textures of other processes that are left to see in it.
+    fn aside(&mut self, list: &Rc<DisplayList>, base: Affine, size: (u32, u32)) -> (Vec<Step>, Marks, Vec<u64>) {
         let outer = (
             std::mem::replace(&mut self.steps, self.scene.spare.pop().unwrap_or_default()),
             std::mem::replace(&mut self.marks, self.scene.spare_marks.pop().unwrap_or_default()),
@@ -503,7 +562,9 @@ impl<'a> Flatten<'a> {
         self.clip = ClipState { rect: whole, node: 0, round: None, inner: whole, key: 0 };
         self.cached(list);
         (self.m, self.opacity, self.clip, self.size, self.trace) = (outer.2, outer.3, outer.4, outer.5, outer.6);
-        (std::mem::replace(&mut self.steps, outer.0), std::mem::replace(&mut self.marks, outer.1))
+        let mut steps = std::mem::replace(&mut self.steps, outer.0);
+        let shows = self.scene.seen(&mut steps);
+        (steps, std::mem::replace(&mut self.marks, outer.1), shows)
     }
 
     /// Has the draws of the current mark told apart by `v` too.
@@ -611,7 +672,20 @@ impl<'a> Flatten<'a> {
         } else {
             self.draw(cmd)
         }
+        if !self.images.sees.is_empty() {
+            let area = drawn_box(cmd).map_or(self.clip.rect, |r| self.reach(self.m.map_rect(r)));
+            self.note_seen(area);
+        }
         self.clip = clip;
+    }
+
+    /// Notes that what was just drawn into `area` has textures of other processes in it.
+    fn note_seen(&mut self, area: Area) {
+        let of = std::mem::take(&mut self.images.sees);
+        if !of.is_empty() && size(area) > 0.0 {
+            self.scene.shows = true;
+            self.steps.push(Step { op: Op::Shows(of), area });
+        }
     }
 
     fn draw(&mut self, cmd: &Cmd) {
@@ -687,6 +761,9 @@ impl<'a> Flatten<'a> {
 
     pub(super) fn texture(&mut self, def: &TextureDef) {
         self.loose = true;
+        if self.images.stays(def) {
+            return;
+        }
         let r = def.source_rect;
         let id = self.images.defined(def.id, def.size.is_some());
         let max = self.gpu.max_texture();
@@ -703,13 +780,15 @@ impl<'a> Flatten<'a> {
             self.images.forget(id);
             return;
         }
-        if self.images.fresh(id, size, def.revision, def.mipmap) {
+        if self.images.fresh(self.gpu, id, size, def) {
             return;
         }
         // Ahead of the texture itself: what `list` defines for its own use.
         let base =
             Affine::scale(f64::from(size.0) / r.w, f64::from(size.1) / r.h).then_inner(Affine::translate(-r.x, -r.y));
-        let (mut steps, mut marks) = self.aside(&def.list, base, size);
+        let around = self.images.take_asked(Vec::new());
+        let (mut steps, mut marks, shows) = self.aside(&def.list, base, size);
+        let asked = self.images.take_asked(around);
         if steps.is_empty() {
             if !self.masks.full && !self.text.fringes().full {
                 self.images.forget(id);
@@ -719,6 +798,7 @@ impl<'a> Flatten<'a> {
             return;
         }
         let target = self.images.target(self.gpu, id, size, def, &mut marks);
+        self.images.note_within(id, def, asked, shows);
         self.drop_marks(marks);
         let views = match target {
             Some((views, region)) => {
@@ -772,7 +852,7 @@ impl<'a> Flatten<'a> {
         let (view, bind, whole) = self.images.scratch(self.gpu, self.pipeline, size);
         // Whole pixels away, so that all lands on the pixels it would without the detour.
         let base = Affine::translate(f64::from(-x0), f64::from(-y0)).then_inner(self.m);
-        let (steps, marks) = self.aside(l, base, size);
+        let (steps, marks, shows) = self.aside(l, base, size);
         let look = marks.content();
         self.drop_marks(marks);
         self.scene.close(steps, Target::Texture(view), size, [0.0; 4], &Region::whole(size));
@@ -789,6 +869,8 @@ impl<'a> Flatten<'a> {
             f.note(look);
             f.place_quad(q, Affine::IDENTITY, Some(bind));
         });
+        self.images.sees = shows;
+        self.note_seen([x0, y0, x1, y1]);
     }
 
     pub(super) fn bound_clip(&mut self, bound: Area) {
@@ -1100,7 +1182,9 @@ impl<'a> Flatten<'a> {
         let list = Rc::new(DisplayList {
             cmds: vec![Cmd::Save { transform: Affine::IDENTITY, opacity: self.opacity }, cmd.clone(), Cmd::Restore],
         });
-        let (steps, marks) = self.aside(&list, Affine([scale, 0., 0., scale, -rect.x * scale, -rect.y * scale]), size);
+        let (steps, marks, shows) =
+            self.aside(&list, Affine([scale, 0., 0., scale, -rect.x * scale, -rect.y * scale]), size);
+        self.images.sees = shows;
         self.note(marks.content());
         self.drop_marks(marks);
         self.scene.close(steps, Target::Texture(target), size, [0.; 4], &Region::whole(size));

@@ -93,7 +93,7 @@ impl App for Test {
 fn popup(parent: Rc<dyn Window>) -> WindowRole {
     let rect = Rect::new(10.0, 10.0, 40.0, 20.0);
     let anchor = PopupAnchor { rect, edges: 8 | 2, gravity: 8 | 4, adjustment: 1 | 2 };
-    WindowRole::Popup { parent, anchor, grab: true }
+    WindowRole::Popup { parent, anchor, grab: true, press: None }
 }
 
 fn spec(title: &str, role: WindowRole) -> WindowSpec {

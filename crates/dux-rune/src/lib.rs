@@ -34,6 +34,8 @@ mod scroll;
 mod services;
 mod share;
 mod shelves;
+#[cfg(target_os = "linux")]
+mod small;
 pub mod text;
 #[cfg(any(target_os = "macos", windows, all(target_os = "linux", feature = "x11")))]
 mod wake;
@@ -50,6 +52,8 @@ pub use elsewhere::RunePlatform;
 pub use mac::RunePlatform;
 pub use offscreen::Offscreen;
 pub use render::Cost;
+#[cfg(target_os = "linux")]
+pub use small::stay_small;
 #[cfg(target_os = "linux")]
 pub use wayland::RunePlatform;
 

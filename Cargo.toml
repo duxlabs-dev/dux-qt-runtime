@@ -59,6 +59,7 @@ dux-engine = { path = "crates/dux-engine" }
 dux-services = { path = "crates/dux-services" }
 dux-shell = { path = "crates/dux-shell" }
 dux-rune = { path = "crates/dux-rune" }
+dux-sandbox = { path = "crates/dux-sandbox" }
 dux-native = { path = "crates/dux-native" }
 
 # Rune, by its lowest usable crates: the `rune` facade would bring its element tree and runtime along.

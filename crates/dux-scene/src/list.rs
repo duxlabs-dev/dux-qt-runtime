@@ -245,6 +245,9 @@ pub struct TextureDef {
 impl TextureDef {
     /// The revision of a texture that is defined just once. A backend may reuse it as soon as `list` is gone.
     pub const ONCE: u64 = 0;
+    /// Set in the revision of a texture that stays as it was drawn, even if an [`TextureSource::External`] in it goes on.
+    /// Without it that is drawn again, with the same revision. The rest of the number tells contents apart.
+    pub const FROZEN: u64 = 1 << 63;
 }
 
 #[derive(Clone, Debug)]

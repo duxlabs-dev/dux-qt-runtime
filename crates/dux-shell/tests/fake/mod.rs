@@ -22,12 +22,23 @@ pub fn config(platform: &Rc<Fake>, env: dux_services::env::Env, body: &str) -> O
 }
 
 pub fn with_config(platform: &Rc<Fake>, options: dux_shell::ShellConfig, body: &str) -> Obj {
+    prepared(platform, options, body, |_| {})
+}
+
+/// `prepare` is called before the document is made.
+pub fn prepared(
+    platform: &Rc<Fake>,
+    options: dux_shell::ShellConfig,
+    body: &str,
+    prepare: impl FnOnce(&Engine),
+) -> Obj {
     let engine = Engine::new(Files(format!("import QtQuick\nimport Quickshell\n{body}")));
     engine.provide(Rc::new(dux_quick::host::Host::new(platform.clone())));
     let platform = Some(platform.clone() as Rc<dyn Platform>);
     engine.provide(Rc::new(dux_shell::ShellConfig { platform, ..options }));
     dux_quick::register(&engine);
     dux_shell::register(&engine);
+    prepare(&engine);
     engine.create("file:///shell.qml").unwrap()
 }
 
@@ -43,9 +54,17 @@ pub struct Fake {
     token: Option<String>,
     desk: Option<Rc<Desk>>,
     pub screens: RefCell<Vec<u64>>,
+    /// As a compositor without the layer shell.
+    pub has_no_layers: Cell<bool>,
     pub windows: RefCell<Vec<Rc<Glass>>>,
     pub text: RefCell<Rc<dyn TextEngine>>,
     pub board: Rc<Board>,
+    /// In place of the board.
+    pub clipboard: RefCell<Option<Rc<dyn Clipboard>>>,
+    pub pictures: RefCell<Option<Rc<dyn ClientBuffers>>>,
+    pub keys: RefCell<Option<KeyboardState>>,
+    /// The number of the last press in any window.
+    pub press: Cell<Option<u64>>,
     later: Rc<RefCell<Vec<Turn>>>,
     #[cfg(unix)]
     pub watched: Watched,
@@ -58,9 +77,14 @@ impl Fake {
             token,
             desk,
             screens,
+            has_no_layers: Cell::default(),
             windows: RefCell::default(),
             text: RefCell::new(Rc::new(NoText)),
             board: Rc::default(),
+            clipboard: RefCell::default(),
+            pictures: RefCell::default(),
+            keys: RefCell::default(),
+            press: Cell::default(),
             later: Rc::default(),
             #[cfg(unix)]
             watched: Default::default(),
@@ -87,8 +111,12 @@ pub struct Glass {
     pub framed: Cell<bool>,
     pub keyboard: Cell<u32>,
     pub scale: Cell<f64>,
+    pub region: RefCell<Option<Vec<Rect>>>,
+    pub layer: RefCell<Option<LayerSpec>>,
     /// `show`, `hide`, and the screens it was sent to.
     pub asked: RefCell<Vec<String>>,
+    /// Of a popup, when it last showed.
+    pub grab: Cell<(bool, Option<u64>)>,
     later: Weak<RefCell<Vec<Turn>>>,
 }
 impl std::fmt::Debug for Glass {
@@ -146,13 +174,19 @@ impl Window for Glass {
     fn set_decorations(&self, on: bool) {
         self.framed.set(on)
     }
-    fn set_input_region(&self, _: Option<Vec<Rect>>) {}
+    fn set_input_region(&self, region: Option<Vec<Rect>>) {
+        self.region.replace(region);
+    }
     fn set_opaque_region(&self, _: Option<Vec<Rect>>) {}
     fn set_blur_region(&self, _: Option<Vec<Rect>>) {}
     fn set_layer(&self, layer: &LayerSpec) {
-        self.keyboard.set(layer.keyboard)
+        self.keyboard.set(layer.keyboard);
+        self.layer.replace(Some(layer.clone()));
     }
     fn reposition_popup(&self, _: PopupAnchor, _: Size) {}
+    fn set_popup_grab(&self, grab: bool, press: Option<u64>) {
+        self.grab.set((grab, press))
+    }
     fn set_ime(&self, _: Option<ImeState>) {}
     fn set_accessibility(&self, _: Rc<AccessTree>) {}
     fn start_drag(&self, _: DragSpec) {}
@@ -197,35 +231,53 @@ impl Platform for Fake {
         panic!()
     }
     fn waker(&self) -> Waker {
-        panic!()
+        Arc::new(|| {})
+    }
+    fn client_buffers(&self) -> Option<Rc<dyn ClientBuffers>> {
+        self.pictures.borrow().clone()
+    }
+    fn keyboard(&self) -> Option<KeyboardState> {
+        self.keys.borrow().clone()
+    }
+    fn last_press(&self) -> Option<u64> {
+        self.press.get()
     }
     #[cfg(unix)]
     fn watched(&self) -> Option<&Watched> {
         Some(&self.watched)
     }
     fn open(&self, spec: WindowSpec, handler: Rc<dyn WindowHandler>) -> Result<Rc<dyn Window>, String> {
+        if self.has_no_layers.get() && matches!(spec.role, WindowRole::Layer(_)) {
+            return Err("no layer shell".into());
+        }
         let mut windows = self.windows.borrow_mut();
         let id = windows.len() as u64 + 1;
         let window = Rc::new(Glass {
             id,
             asked: RefCell::default(),
+            grab: Cell::default(),
             framed: Cell::new(spec.decorations),
             keyboard: Cell::new(match &spec.role {
                 WindowRole::Layer(s) => s.keyboard,
                 _ => 0,
             }),
-            spec,
             handler,
             closed: Cell::new(false),
             titles: RefCell::default(),
+            spec: spec.clone(),
             scale: Cell::new(1.),
+            region: RefCell::default(),
+            layer: RefCell::new(match &spec.role {
+                WindowRole::Layer(s) => Some(s.clone()),
+                _ => None,
+            }),
             later: Rc::downgrade(&self.later),
         });
         windows.push(window.clone());
         Ok(window)
     }
     fn clipboard(&self, _: ClipboardKind) -> Rc<dyn Clipboard> {
-        self.board.clone()
+        self.clipboard.borrow().clone().unwrap_or_else(|| self.board.clone())
     }
     fn dark_mode(&self) -> Option<bool> {
         None

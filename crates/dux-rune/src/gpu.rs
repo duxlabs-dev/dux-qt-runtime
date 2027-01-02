@@ -1,6 +1,8 @@
 //! The one GPU device of the process.
 
 use std::cell::{Cell, RefCell};
+#[cfg(target_os = "linux")]
+use std::sync::Condvar;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -26,6 +28,15 @@ pub(crate) struct Gpu {
     lost: Arc<OnceLock<String>>,
 }
 
+/// What a GPU was opened on. Takes none of its memory.
+pub(crate) struct Card(gpu::Instance, gpu::Adapter);
+
+impl Card {
+    pub fn open(self) -> Result<Gpu, String> {
+        Gpu::on(self.0, self.1)
+    }
+}
+
 impl Gpu {
     pub fn new() -> Result<Self, String> {
         rune_wgsl_gpu::install();
@@ -41,13 +52,23 @@ impl Gpu {
     /// Another device in place of one that was lost. With a second instance NVIDIA's driver crashes where a window still
     /// has a surface of the first.
     pub fn again(&self) -> Result<Self, String> {
-        Self::on(self.instance.clone(), self.adapter.clone())
+        self.card().open()
+    }
+
+    pub fn card(&self) -> Card {
+        Card(self.instance.clone(), self.adapter.clone())
     }
 
     fn on(instance: gpu::Instance, adapter: gpu::Adapter) -> Result<Self, String> {
         // Of what this GPU has, only frames of other processes have to be asked for.
         let required_features = adapter.features() & gpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF;
-        let wanted = gpu::DeviceDescriptor { required_features, ..Default::default() };
+        #[cfg_attr(not(target_os = "linux"), expect(unused_mut))]
+        let mut wanted = gpu::DeviceDescriptor { required_features, ..Default::default() };
+        // What little a plugin draws leaves most of a block of the usual size empty, and there are four of them.
+        #[cfg(target_os = "linux")]
+        if crate::small::is_small() {
+            wanted.memory_hints = gpu::MemoryHints::MemoryUsage;
+        }
         let (device, queue) = block_on(adapter.request_device(&wanted)).map_err(|e| format!("no GPU device: {e}"))?;
         let lost = Arc::new(OnceLock::new());
         let why = lost.clone();
@@ -95,6 +116,106 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(60);
 pub(crate) fn finish(device: &gpu::Device, within: Duration) -> Result<(), String> {
     let all = gpu::PollType::Wait { submission_index: None, timeout: Some(within) };
     device.poll(all).map(drop).map_err(|e| format!("the GPU doesn't finish: {e}"))
+}
+
+/// What waits for a GPU, and whether there is a thread that waits for it.
+#[cfg(target_os = "linux")]
+struct Leaving {
+    all: Vec<(gpu::Device, Box<dyn Send>)>,
+    runs: bool,
+}
+#[cfg(target_os = "linux")]
+static LEAVING: Mutex<Leaving> = Mutex::new(Leaving { all: Vec::new(), runs: false });
+/// That thread ends.
+#[cfg(target_os = "linux")]
+static ALL_LEFT: Condvar = Condvar::new();
+
+#[cfg(target_os = "linux")]
+impl Leaving {
+    fn lock() -> std::sync::MutexGuard<'static, Self> {
+        LEAVING.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Without a thread all waits for the next that is to leave, or for [`wait_for_leaving`].
+    fn run(&mut self) {
+        if !self.runs && !self.all.is_empty() {
+            self.runs = std::thread::Builder::new().name("gpu-done".into()).spawn(Self::let_go).is_ok();
+        }
+    }
+
+    fn let_go() {
+        loop {
+            let mut leaving = Self::lock();
+            let now = std::mem::take(&mut leaving.all);
+            leaving.runs = !now.is_empty();
+            drop(leaving);
+            if now.is_empty() {
+                return ALL_LEFT.notify_all();
+            }
+            for (device, what) in now {
+                // However long it takes: until then it may read from that.
+                _ = device.poll(gpu::PollType::Wait { submission_index: None, timeout: None });
+                drop(what);
+            }
+        }
+    }
+}
+
+/// Drops `what` once the GPU is done with all it was given so far, or is lost. One thread does that for all, for as long
+/// as there are any.
+#[cfg(target_os = "linux")]
+pub(crate) fn drop_when_done(device: &gpu::Device, what: impl Send + 'static) {
+    let mut leaving = Leaving::lock();
+    leaving.all.push((device.clone(), Box::new(what)));
+    leaving.run();
+}
+
+/// Waits for all that [`drop_when_done`] was given. Only for where the process ends.
+#[cfg(target_os = "linux")]
+pub(crate) fn wait_for_leaving() {
+    let mut leaving = Leaving::lock();
+    leaving.run();
+    let waits = |leaving: &mut Leaving| leaving.runs;
+    let (leaving, _) =
+        ALL_LEFT.wait_timeout_while(leaving, Duration::from_secs(2), waits).unwrap_or_else(PoisonError::into_inner);
+    if leaving.runs || !leaving.all.is_empty() {
+        eprintln!("dux-rune: the GPU doesn't finish, and the process ends without it");
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_goes_while_the_gpu_may_read_it() {
+        struct Goes(gpu::Device, std::sync::mpsc::Sender<bool>);
+        impl Drop for Goes {
+            fn drop(&mut self) {
+                let all = self.0.poll(gpu::PollType::Poll);
+                _ = self.1.send(all.is_ok_and(|s| s.is_queue_empty()));
+            }
+        }
+        let _turn = turn();
+        let g = Gpu::new().unwrap();
+        let usage = gpu::BufferUsages::COPY_SRC | gpu::BufferUsages::COPY_DST;
+        let size = 16 << 20;
+        let make =
+            || g.device.create_buffer(&gpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false });
+        let (a, b) = (make(), make());
+        let (tell, told) = std::sync::mpsc::channel();
+        for _ in 0..3 {
+            let mut work = g.device.create_command_encoder(&Default::default());
+            for _ in 0..100 {
+                work.copy_buffer_to_buffer(&a, 0, &b, 0, size);
+                work.copy_buffer_to_buffer(&b, 0, &a, 0, size);
+            }
+            g.queue.submit([work.finish()]);
+            drop_when_done(&g.device, Goes(g.device.clone(), tell.clone()));
+        }
+        drop(tell);
+        assert_eq!(told.iter().last(), Some(true));
+    }
 }
 
 #[cfg(test)]

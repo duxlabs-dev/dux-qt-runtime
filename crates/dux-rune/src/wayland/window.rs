@@ -37,6 +37,7 @@ use rune_wayland::{Connection, Dispatch, Proxy, QueueHandle};
 
 use super::activation;
 use super::blur::{self, Blur};
+use super::client::Shows;
 use super::desktop::Heard;
 use super::frame::{self, Look, Part};
 use super::leaving;
@@ -44,6 +45,7 @@ use super::link::{Link, State};
 use super::lock::Lock;
 use super::pace::{Grid, was_moving};
 use super::role::{self, Place, Role};
+use super::seat::Seat;
 use super::units;
 use super::{Later, RunePlatform};
 use crate::atspi::Access;
@@ -125,7 +127,7 @@ impl Wish {
 
 enum Kind {
     Toplevel { parent: Option<u64> },
-    Popup { parent: Weak<WlWindow>, anchor: Cell<PopupAnchor>, grab: bool },
+    Popup { parent: Weak<WlWindow>, anchor: Cell<PopupAnchor>, grab: Cell<(bool, Option<u64>)> },
     Layer(RefCell<LayerSpec>),
     Lock { screen: u64 },
 }
@@ -149,6 +151,8 @@ struct Drawn {
     target: Option<crate::gpu::Drawn>,
     size: Size,
     scale: f64,
+    /// What of other processes can be seen in it.
+    shows: Shows,
 }
 
 /// What became of a frame.
@@ -507,8 +511,9 @@ impl WlWindow {
             WindowRole::Layer(layer) => Kind::Layer(RefCell::new(layer)),
             _ if link.wm.is_none() => return Err("the compositor has no xdg_wm_base".into()),
             WindowRole::Toplevel { parent } => Kind::Toplevel { parent: parent.map(|p| p.id()) },
-            WindowRole::Popup { parent, anchor, grab } => {
+            WindowRole::Popup { parent, anchor, grab, press } => {
                 let parent = platform.window(parent.id()).ok_or("the popup's parent is closed")?;
+                let grab = Cell::new((grab, press));
                 Kind::Popup { parent: Rc::downgrade(&parent), anchor: Cell::new(anchor), grab }
             }
         };
@@ -811,13 +816,18 @@ impl WlWindow {
                 let output = platform.output(Some(*screen)).ok_or("its screen is gone")?;
                 return Ok(lock.surface(link, surface, &output, of));
             }
-            Kind::Popup { parent, .. } => {
+            Kind::Popup { parent, grab, .. } => {
                 let parent = parent.upgrade().ok_or("its parent is gone")?;
                 let place = self.place().ok_or("its parent is gone")?;
                 self.placed.set(Some(place));
                 self.offset.set(place.corner());
                 let seat = platform.seat();
-                let grab = seat.as_ref().filter(|_| self.may_grab()).and_then(|s| Some((&s.wl, s.serial.get()?)));
+                let serial = |s: &Seat| match grab.get().1 {
+                    None => s.last_press.get().map(|last| last.serial).or(s.serial.get()),
+                    Some(_) if self.disturbs_a_grab(platform) => None,
+                    Some(press) => s.last_press.get().filter(|last| last.number == press).map(|last| last.serial),
+                };
+                let grab = seat.as_ref().filter(|_| self.may_grab()).and_then(|s| Some((&s.wl, serial(s)?)));
                 self.grabbed.set(grab.is_some());
                 let made = parent.with(|p, _| role::make_popup(link, surface, &p.role, &place, grab, of));
                 return made.flatten().ok_or("its parent doesn't show".into());
@@ -1472,7 +1482,7 @@ impl WlWindow {
         }
         // An obscured window must not keep a timer running: it goes on once the compositor has answered.
         live.paced_locally = live.paced_locally.min(LOCAL_TICKS);
-        live.drawn = Some(Drawn { target: None, size: logical, scale });
+        live.drawn = Some(Drawn { target: None, size: logical, scale, shows: Shows::new() });
     }
 
     fn paint(&self, frame: &Frame) {
@@ -1512,8 +1522,9 @@ impl WlWindow {
         if opens {
             let max = platform.draw.with(|painter| painter.gpu.max_texture()).unwrap_or(u32::MAX);
             live.drop_unshown();
-            if self.open_on_one_buffer(&platform, &link, live, frame, self.buffer_size(logical, max)) {
-                live.drawn = Some(Drawn { target: None, size: logical, scale });
+            if let Some(shows) = self.open_on_one_buffer(&platform, &link, live, frame, self.buffer_size(logical, max))
+            {
+                live.drawn = Some(Drawn { target: None, size: logical, scale, shows });
                 self.changed.set(Some(Instant::now()));
                 return;
             }
@@ -1538,8 +1549,14 @@ impl WlWindow {
             painter.prepare(frame, self.scale(), size);
             painter.compare(&mut live.kept, size, frame.clear);
             self.external.borrow_mut().clone_from(painter.external_used());
+            let shows = platform.clients.drawn(&platform, painter);
             if live.kept.is_shown() {
-                self.unchanged(live, logical, scale);
+                if shows.is_empty() {
+                    self.unchanged(live, logical, scale);
+                } else {
+                    // The compositor says when the next is worth drawing, as it does for what looks different.
+                    live.drawn = Some(Drawn { target: None, size: logical, scale, shows });
+                }
                 return Ok(Painted::Done(painter.draw_held(None, |_| {})));
             }
             live.still.spoil();
@@ -1590,7 +1607,7 @@ impl WlWindow {
                 }
             }
             let target = Some(crate::gpu::Drawn::new(target, painter.gpu.clone()));
-            live.drawn = Some(Drawn { target, size: logical, scale });
+            live.drawn = Some(Drawn { target, size: logical, scale, shows });
             self.changed.set(Some(Instant::now()));
             if painter.restless() {
                 self.repaint.set(true);
@@ -1619,7 +1636,7 @@ impl WlWindow {
         }
         let delivered = self.with(|live, _| {
             let pending = std::mem::take(&mut live.pending) || live.placement.is_some();
-            let Some(Drawn { target, size, scale }) = live.drawn.take() else {
+            let Some(Drawn { target, size, scale, shows }) = live.drawn.take() else {
                 if pending {
                     live.commit();
                 }
@@ -1655,7 +1672,9 @@ impl WlWindow {
                     t.present();
                     if live.canvas.lacks_last() {
                         live.canvas.wear();
-                        return Some(false);
+                        // It would look as if the next one was there already.
+                        live.kept.forget_images();
+                        return Some(Err(()));
                     }
                     self.stirred(live, &link);
                 }
@@ -1675,20 +1694,25 @@ impl WlWindow {
                     }
                 }
             }
-            Some(true)
+            Some(Ok(shows))
         });
-        match delivered {
-            Some(Some(true)) => {}
-            Some(Some(false)) => return self.try_later(),
+        let shows = match delivered {
+            Some(Some(Ok(shows))) => shows,
+            Some(Some(Err(()))) => return self.try_later(),
             _ => return,
-        }
+        };
         self.waiting.set(Some(Instant::now()));
         self.owed.set(self.owed.get() + 1);
+        if let Some(p) = self.platform.upgrade() {
+            p.clients.presented(&p, &shows);
+        }
         if !self.mapped.replace(true) {
             self.later(WindowEvent::Shown);
             if let Some(p) = self.platform.upgrade() {
                 p.presented.set(true);
-                p.sentinel.listen(&p.wake.waker());
+                if !crate::small::is_small() {
+                    p.sentinel.listen(&p.wake.waker());
+                }
             }
         }
     }
@@ -1713,6 +1737,11 @@ impl WlWindow {
         if self.external.borrow().contains(&id) {
             self.repaint.set(true);
         }
+    }
+
+    /// Whether the external texture is in what it shows.
+    pub fn shows_external(&self, id: u64) -> bool {
+        self.live.borrow().is_some() && self.external.borrow().contains(&id)
     }
 
     fn set_density(&self, density: f64) {
@@ -2027,6 +2056,12 @@ impl Window for WlWindow {
         self.set_size(size);
     }
 
+    fn set_popup_grab(&self, on: bool, press: Option<u64>) {
+        if let Kind::Popup { grab, .. } = &self.kind {
+            grab.set((on, press))
+        }
+    }
+
     fn set_ime(&self, state: Option<ImeState>) {
         *self.ime.borrow_mut() = state;
     }
@@ -2217,8 +2252,13 @@ impl WlWindow {
 
     /// A grab only goes on from the window's or from another grab.
     fn may_grab(&self) -> bool {
-        let Kind::Popup { parent, grab: true, .. } = &self.kind else { return false };
-        parent.upgrade().is_some_and(|p| p.grabs() || !matches!(p.kind, Kind::Popup { .. }))
+        let Kind::Popup { parent, grab, .. } = &self.kind else { return false };
+        grab.get().0 && parent.upgrade().is_some_and(|p| p.grabs() || !matches!(p.kind, Kind::Popup { .. }))
+    }
+
+    /// Compositors end the connection over a second grab that didn't open from the first.
+    fn disturbs_a_grab(&self, platform: &RunePlatform) -> bool {
+        platform.windows().iter().any(|w| w.grabs() && !self.is_in(w))
     }
 
     fn place(&self) -> Option<Place> {

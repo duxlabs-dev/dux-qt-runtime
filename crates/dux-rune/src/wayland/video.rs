@@ -14,7 +14,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use super::desktop::fresh;
 use super::export::Exporter;
 use super::{RunePlatform, Wake};
-use crate::render::memory::{Filled, Memory, Shown, extent, texture};
+use crate::render::memory::{Filled, Mark, Memory, Shown, extent, texture};
 use crate::render::planes::{Depth, Planes, planes_of};
 
 /// A decoder's buffers take turns, and one that is known isn't imported anew. No codec needs more of them.
@@ -36,8 +36,10 @@ struct Pictures {
     buffers: Vec<(Key, [gpu::Texture; 2])>,
     /// What is drawn.
     copy: Option<[gpu::Texture; 2]>,
-    /// For those that came from ordinary memory, and what is drawn of them.
-    memory: Option<Arc<Memory>>,
+    /// For those that come from ordinary memory, and what is drawn of them. The decoder has it, and keeps it when the GPU is
+    /// let go of because nothing draws.
+    memory: std::sync::Weak<Memory>,
+    mark: Mark,
     shown: Shown,
 }
 
@@ -68,6 +70,11 @@ fn is_written(file: &OwnedFd) -> bool {
 }
 
 impl Pictures {
+    /// All but the memory for the next ones.
+    fn forget(&mut self) {
+        (self.buffers, self.copy, self.shown) = Default::default();
+    }
+
     /// Copies the picture. Gives what to draw, and what makes RGB of it.
     fn take(
         &mut self,
@@ -143,7 +150,11 @@ impl Video {
     fn pictures(&self, p: &RunePlatform) -> RefMut<'_, Pictures> {
         let (lost, mut pictures) = (p.draw.times_lost(), self.pictures.borrow_mut());
         if self.on.replace(Some(lost)) != Some(lost) {
-            *pictures = Pictures::default();
+            if pictures.memory.upgrade().is_some_and(|m| !m.has_gpu()) {
+                pictures.forget();
+            } else {
+                *pictures = Pictures::default();
+            }
         }
         pictures
     }
@@ -168,7 +179,7 @@ impl Video {
             Err(other) => {
                 let picture = other.downcast::<Filled>().map_err(|_| "it isn't a picture")?;
                 (pictures.buffers, pictures.copy) = Default::default();
-                if !pictures.memory.as_ref().is_some_and(|m| m.is_of(&picture)) {
+                if !pictures.mark.is_on(&picture) {
                     return Err("it was for another GPU".into());
                 }
                 pictures.shown.put(on, *picture)?
@@ -194,6 +205,11 @@ impl VideoSurface for Video {
         shown.is_ok()
     }
 
+    fn clear(&self) {
+        self.pictures.borrow_mut().forget();
+        self.take_away()
+    }
+
     fn layouts(&self) -> Vec<u64> {
         self.layouts_of(Depth::Eight)
     }
@@ -206,19 +222,28 @@ impl VideoSurface for Video {
         let p = self.platform.upgrade()?;
         let device = p.draw.with(|painter| painter.gpu.device.clone()).ok()?;
         let mut pictures = self.pictures(&p);
-        let make = || {
-            let memory = Arc::new(Memory::new(&device));
-            p.videos.borrow_mut().push(Arc::downgrade(&memory));
-            memory
-        };
-        Some(pictures.memory.get_or_insert_with(make).clone())
+        if let Some(memory) = pictures.memory.upgrade() {
+            return Some(memory);
+        }
+        let memory = Arc::new(Memory::new(&device));
+        (pictures.memory, pictures.mark) = (Arc::downgrade(&memory), memory.mark());
+        p.videos.borrow_mut().push(pictures.memory.clone());
+        Some(memory)
     }
 }
 
 impl Drop for Video {
     fn drop(&mut self) {
-        if self.on.get().is_some()
-            && let Some(p) = self.platform.upgrade()
+        self.take_away()
+    }
+}
+
+impl Video {
+    /// Has nothing drawn for it, if its GPU is still there.
+    fn take_away(&self) {
+        if let Some(p) = self.platform.upgrade()
+            && p.draw.has_gpu()
+            && self.on.get() == Some(p.draw.times_lost())
             && let Err(e) = p.set_external(self.id, None)
         {
             p.complain(&e);

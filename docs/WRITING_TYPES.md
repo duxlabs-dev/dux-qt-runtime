@@ -78,6 +78,9 @@ Counter {
 }
 ```
 
+A `Sandbox` starts your program again for each worker, with arguments that the
+runtime knows. Call `run` before you look at the arguments or start threads.
+
 For a built-in type, put the declaration in the crate that owns its module and
 call its registration from that crate's `register` function.
 

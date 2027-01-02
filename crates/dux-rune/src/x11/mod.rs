@@ -5,6 +5,7 @@ pub(super) use drops::{Drops, Local};
 use rune_transfer::clipboard::{self, ClipboardOffer, native::PrimaryBoard};
 use rune_window::platform::x11::MonitorHandleExtX11;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 #[derive(Default)]
 pub(super) struct System {
@@ -50,7 +51,7 @@ impl RunePlatform {
                         wake()
                     })
                 });
-                Rc::new(Board)
+                Rc::new(Board(self.system.changed.clone()))
             }
             ClipboardKind::Selection => self.system.primary.clone(),
         }
@@ -122,13 +123,26 @@ fn offer(items: Vec<(String, Vec<u8>)>) -> ClipboardOffer {
     })
 }
 
-struct Board;
+/// Rune sets this when it changes, until the app is told.
+struct Board(Arc<AtomicBool>);
 impl Clipboard for Board {
+    fn is_news(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
     fn formats(&self) -> Vec<String> {
         clipboard::clipboard_available_formats()
     }
     fn data(&self, mime: &str) -> Option<Vec<u8>> {
         clipboard::clipboard_read_format(mime)
+    }
+    fn read(&self, mime: &str, most: usize, _: Duration, done: dux_scene::ClipboardRead) -> dux_scene::Hold {
+        // Rune has a time limit of its own.
+        let mime = mime.to_owned();
+        let work = move || done(clipboard::clipboard_read_format(&mime).filter(|data| data.len() <= most));
+        if let Err(e) = std::thread::Builder::new().name("paste".into()).stack_size(256 << 10).spawn(work) {
+            eprintln!("dux-rune: clipboard: {e}")
+        }
+        Box::new(())
     }
     fn set(&self, items: Vec<(String, Vec<u8>)>) {
         if let Err(e) = clipboard::clipboard_write_formats(offer(items)) {

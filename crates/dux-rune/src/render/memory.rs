@@ -3,7 +3,7 @@
 
 use std::any::Any;
 use std::slice::ChunksMut;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use dux_scene::{Planar, PlanarFormat, PlanarPlane, VideoMemory};
 use rune_gpu as gpu;
@@ -15,11 +15,48 @@ const SPARE: usize = 3;
 
 /// The buffers for the pictures of one video.
 pub(crate) struct Memory {
-    device: gpu::Device,
     /// Whether textures can have two bytes a channel.
     deep: bool,
+    /// Of a texture's side, in pixels.
+    most: u32,
+    pool: Arc<Pool>,
+}
+
+#[derive(Default)]
+struct Pool(Mutex<Spares>);
+
+#[derive(Default)]
+struct Spares {
+    /// `None` between two GPUs: pictures are in the processor's memory then, and the next that is shown brings the new one.
+    device: Option<gpu::Device>,
     /// Mapped, and of the size of the latest picture.
-    free: Arc<Mutex<Vec<gpu::Buffer>>>,
+    free: Vec<gpu::Buffer>,
+    /// How many GPUs it has let go of.
+    gone: u32,
+}
+
+impl Pool {
+    fn lock(&self) -> MutexGuard<'_, Spares> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes back a buffer that was made after so many GPUs were `gone`.
+    fn give_back(&self, buffer: gpu::Buffer, gone: u32) {
+        let mut spares = self.lock();
+        if spares.gone == gone && spares.free.len() < SPARE {
+            spares.free.push(buffer);
+        }
+    }
+}
+
+/// Of a [`Memory`], which can be gone by the time its last picture is shown.
+#[derive(Default)]
+pub(crate) struct Mark(Weak<Pool>);
+
+impl Mark {
+    pub fn is_on(&self, picture: &Filled) -> bool {
+        std::ptr::eq(self.0.as_ptr(), Arc::as_ptr(&picture.pool))
+    }
 }
 
 /// Where the planes of a picture are in a buffer, as the GPU wants them.
@@ -52,29 +89,26 @@ impl Layout {
 
 /// A picture on its way to the screen.
 pub(crate) struct Filled {
-    /// `None` once it is with the GPU, and if that had no room for it.
-    buffer: Option<gpu::Buffer>,
+    bytes: Bytes,
     layout: Layout,
     planes: Planes,
-    free: Arc<Mutex<Vec<gpu::Buffer>>>,
+    pool: Arc<Pool>,
 }
 
-fn lock(free: &Mutex<Vec<gpu::Buffer>>) -> MutexGuard<'_, Vec<gpu::Buffer>> {
-    free.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn give_back(free: &Mutex<Vec<gpu::Buffer>>, buffer: gpu::Buffer) {
-    let mut free = lock(free);
-    if free.len() < SPARE {
-        free.push(buffer);
-    }
+enum Bytes {
+    /// Mapped, and made after so many GPUs were gone.
+    Buffer(gpu::Buffer, u32),
+    /// Of one that came while there was no GPU.
+    Own(Vec<u8>),
+    /// It is with the GPU, or that had no room for it.
+    Nothing,
 }
 
 impl Drop for Filled {
     /// It was never shown, and its buffer is still mapped.
     fn drop(&mut self) {
-        if let Some(buffer) = self.buffer.take() {
-            give_back(&self.free, buffer);
+        if let Bytes::Buffer(buffer, gone) = std::mem::replace(&mut self.bytes, Bytes::Nothing) {
+            self.pool.give_back(buffer, gone);
         }
     }
 }
@@ -82,46 +116,72 @@ impl Drop for Filled {
 impl Memory {
     pub fn new(device: &gpu::Device) -> Self {
         let deep = device.features().contains(gpu::Features::TEXTURE_FORMAT_16BIT_NORM);
-        Self { device: device.clone(), deep, free: Arc::default() }
+        let pool = Pool(Mutex::new(Spares { device: Some(device.clone()), ..Default::default() }));
+        Self { deep, most: device.limits().max_texture_dimension_2d, pool: Arc::new(pool) }
     }
 
-    pub fn is_of(&self, picture: &Filled) -> bool {
-        Arc::ptr_eq(&self.free, &picture.free)
+    /// What tells its pictures from others'.
+    pub fn mark(&self) -> Mark {
+        Mark(Arc::downgrade(&self.pool))
     }
 
     /// Lets go of what waits for the next pictures.
     pub fn rest(&self) {
-        lock(&self.free).clear();
+        let free = std::mem::take(&mut self.pool.lock().free);
+        drop(free);
     }
 
-    fn buffer(&self, len: u64) -> gpu::Buffer {
-        let mut free = lock(&self.free);
-        free.retain(|b| b.size() == len);
-        free.pop().unwrap_or_else(|| {
-            self.device.create_buffer(&gpu::BufferDescriptor {
+    /// Lets go of the GPU as well, until a picture is shown with the next.
+    pub fn let_go(&self) {
+        let mut spares = self.pool.lock();
+        let gone = spares.gone + 1;
+        let old = std::mem::replace(&mut *spares, Spares { gone, ..Default::default() });
+        drop(spares);
+        drop(old);
+    }
+
+    pub fn has_gpu(&self) -> bool {
+        self.pool.lock().device.is_some()
+    }
+
+    /// With how many GPUs were gone before. `None` without a GPU.
+    fn buffer(&self, len: u64) -> Option<(gpu::Buffer, u32)> {
+        let mut spares = self.pool.lock();
+        spares.free.retain(|b| b.size() == len);
+        let buffer = spares.free.pop();
+        let device = spares.device.as_ref()?;
+        let buffer = buffer.unwrap_or_else(|| {
+            device.create_buffer(&gpu::BufferDescriptor {
                 label: Some("video"),
                 size: len,
                 usage: gpu::BufferUsages::MAP_WRITE | gpu::BufferUsages::COPY_SRC,
                 mapped_at_creation: true,
             })
-        })
+        });
+        Some((buffer, spares.gone))
     }
 
     pub fn take(&self, p: &Planar) -> Result<Filled, String> {
         let (w, h) = p.size;
-        if w == 0 || h == 0 || w.max(h) > self.device.limits().max_texture_dimension_2d {
+        if w == 0 || h == 0 || w.max(h) > self.most {
             return Err(format!("no pictures of {w} by {h}"));
         }
         let ten = matches!(p.format, PlanarFormat::I010 | PlanarFormat::P010);
         let depth = if ten && self.deep { Depth::Ten } else { Depth::Eight };
         let layout = Layout::new(p.size, depth);
         let rows = Rows::new(p)?;
-        let buffer = self.buffer(layout.len() as u64);
-        // A GPU that is gone has none. Only the thread that shows pictures can tell, and knows of the next: it refuses
-        // this one, and is asked for the memory of that.
-        let is_there = buffer.get_mapped_range_mut(..).map(|mut to| rows.copy(&layout, &mut to)).is_ok();
+        let bytes = if let Some((buffer, gone)) = self.buffer(layout.len() as u64) {
+            // A GPU that is gone has none. Only the thread that shows pictures can tell, and knows of the next: it
+            // refuses this one, and is asked for the memory of that.
+            let is_there = buffer.get_mapped_range_mut(..).map(|mut to| rows.copy(&layout, &mut to)).is_ok();
+            if is_there { Bytes::Buffer(buffer, gone) } else { Bytes::Nothing }
+        } else {
+            let mut own = vec![0; layout.len()];
+            rows.copy(&layout, &mut own);
+            Bytes::Own(own)
+        };
         let planes = Planes { hdr: p.hdr, ..planes_of(depth, p.full_range, p.matrix) };
-        Ok(Filled { buffer: is_there.then_some(buffer), layout, planes, free: self.free.clone() })
+        Ok(Filled { bytes, layout, planes, pool: self.pool.clone() })
     }
 }
 
@@ -220,36 +280,56 @@ fn words<const N: usize>(to: &mut [u8], from: &[u8], f: impl Fn(&[u8; 2]) -> [u8
 pub(crate) struct Shown(Option<(Layout, [gpu::Texture; 2])>);
 
 impl Shown {
-    /// Has the GPU copy the picture. Gives what to draw, and what makes RGB of it.
+    /// Has the GPU copy the picture, and the next ones come to its memory. Gives what to draw, and what makes RGB of it.
     pub fn put(
         &mut self,
         (device, queue): (&gpu::Device, &gpu::Queue),
         mut picture: Filled,
     ) -> Result<([gpu::Texture; 2], Planes), String> {
+        const NO_ROOM: &str = "the GPU has no memory for a picture";
         let l = picture.layout;
-        let buffer = picture.buffer.take().ok_or("the GPU has no memory for a picture")?;
+        let bytes = std::mem::replace(&mut picture.bytes, Bytes::Nothing);
+        let gone = {
+            let mut spares = picture.pool.lock();
+            spares.device.get_or_insert_with(|| device.clone());
+            spares.gone
+        };
+        let (mut read, mut own) = (None, Vec::new());
+        match bytes {
+            Bytes::Buffer(buffer, of) if of == gone => read = Some(buffer),
+            // From before the last GPU was let go of.
+            Bytes::Buffer(buffer, _) => own = buffer.get_mapped_range(..).map_err(|_| NO_ROOM)?.to_vec(),
+            Bytes::Own(bytes) => own = bytes,
+            Bytes::Nothing => return Err(NO_ROOM.into()),
+        }
         let formats = l.depth.formats();
         let sizes = [l.size, l.half()];
         let textures = match self.0.take() {
             Some((of, textures)) if of == l => textures,
             _ => [0, 1].map(|i| texture(device, sizes[i], formats[i])),
         };
-        buffer.unmap();
-        let mut encoder = device.create_command_encoder(&Default::default());
-        for (i, offset) in [0, l.colour_at() as u64].into_iter().enumerate() {
-            let layout =
-                gpu::TexelCopyBufferLayout { offset, bytes_per_row: Some(l.stride), rows_per_image: Some(sizes[i].1) };
-            let from = gpu::TexelCopyBufferInfo { buffer: &buffer, layout };
-            encoder.copy_buffer_to_texture(from, textures[i].as_image_copy(), extent(sizes[i]));
-        }
-        queue.submit([encoder.finish()]);
-        // Once the GPU has read it.
-        let (free, again) = (picture.free.clone(), buffer.clone());
-        buffer.map_async(gpu::MapMode::Write, .., move |mapped| {
-            if mapped.is_ok() {
-                give_back(&free, again);
-            }
+        let parts = [0, l.colour_at() as u64].into_iter().enumerate().map(|(i, offset)| {
+            let rows_per_image = Some(sizes[i].1);
+            let layout = gpu::TexelCopyBufferLayout { offset, bytes_per_row: Some(l.stride), rows_per_image };
+            (textures[i].as_image_copy(), layout, extent(sizes[i]))
         });
+        if let Some(buffer) = read {
+            buffer.unmap();
+            let mut encoder = device.create_command_encoder(&Default::default());
+            for (to, layout, size) in parts {
+                encoder.copy_buffer_to_texture(gpu::TexelCopyBufferInfo { buffer: &buffer, layout }, to, size);
+            }
+            queue.submit([encoder.finish()]);
+            // Once the GPU has read it.
+            let (pool, again) = (picture.pool.clone(), buffer.clone());
+            buffer.map_async(gpu::MapMode::Write, .., move |mapped| {
+                if mapped.is_ok() {
+                    pool.give_back(again, gone);
+                }
+            });
+        } else {
+            parts.for_each(|(to, layout, size)| queue.write_texture(to, &own, layout, size));
+        }
         self.0 = Some((l, textures.clone()));
         Ok((textures, picture.planes))
     }
@@ -379,7 +459,18 @@ mod tests {
                         *to = PlanarPlane { bytes, stride: *stride };
                     }
                     let picture = Planar { size: SIZE, format, planes: parts, matrix, full_range, hdr: None };
+                    // Some come while there is no GPU, and some as it goes.
+                    let has_none = || {
+                        memory.let_go();
+                        assert!(!memory.has_gpu());
+                    };
+                    if n % 4 == 1 {
+                        has_none();
+                    }
                     let filled = memory.take(&picture).unwrap();
+                    if n % 4 == 2 {
+                        has_none();
+                    }
                     let (textures, colours) = shown.put((&device, &queue), filled).unwrap();
                     off.with(|p| p.set_planes(7, textures.each_ref(), colours)).unwrap();
                     let got = draw(&off);
@@ -470,13 +561,23 @@ mod tests {
         for _ in 0..5 {
             shown.put((&device, &queue), memory.take(&picture).unwrap()).unwrap();
             finish(&device, PATIENCE).unwrap();
-            assert_eq!(lock(&memory.free).len(), 1);
+            assert_eq!(memory.pool.lock().free.len(), 1);
         }
         // One that is never shown, too.
         drop(memory.take(&picture).unwrap());
-        assert_eq!(lock(&memory.free).len(), 1);
+        assert_eq!(memory.pool.lock().free.len(), 1);
+        // One of a GPU that is gone isn't for the next.
+        let old = memory.take(&picture).unwrap();
+        memory.let_go();
+        drop(old);
+        assert!(memory.pool.lock().free.is_empty());
+        for _ in 0..2 {
+            shown.put((&device, &queue), memory.take(&picture).unwrap()).unwrap();
+            finish(&device, PATIENCE).unwrap();
+        }
+        assert_eq!(memory.pool.lock().free.len(), 1);
         memory.rest();
-        assert!(lock(&memory.free).is_empty());
+        assert!(memory.pool.lock().free.is_empty());
 
         let short = PlanarPlane { bytes: &made[1].0[1..], ..uv };
         assert!(memory.take(&Planar { planes: [y, short, uv], ..picture }).is_err());
@@ -496,17 +597,17 @@ mod tests {
         let before = memory.take(&picture).unwrap();
         off.lose_gpu();
         for picture in [memory.take(&picture).unwrap(), before] {
-            assert!(memory.is_of(&picture));
+            assert!(memory.mark().is_on(&picture));
             _ = Shown::default().put((&device, &queue), picture);
         }
         // The next GPU has nothing to do with them.
         let next = off.with(|p| Memory::new(&p.gpu.device)).unwrap();
-        assert!(!next.is_of(&memory.take(&picture).unwrap()));
-        assert!(next.take(&picture).unwrap().buffer.is_some());
+        assert!(!next.mark().is_on(&memory.take(&picture).unwrap()));
+        assert!(matches!(next.take(&picture).unwrap().bytes, Bytes::Buffer(..)));
         // One for which there was no memory.
         let mut empty = next.take(&picture).unwrap();
-        empty.buffer = None;
-        assert!(next.is_of(&empty) && Shown::default().put((&device, &queue), empty).is_err());
+        empty.bytes = Bytes::Nothing;
+        assert!(next.mark().is_on(&empty) && Shown::default().put((&device, &queue), empty).is_err());
     }
 
     /// `cargo test --release -p dux-rune --lib what_4k_costs -- --ignored --nocapture`

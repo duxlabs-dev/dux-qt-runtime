@@ -8,7 +8,7 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use dux_engine::{Class, Ending, Engine, Obj, Value, WeakObj, class};
-use dux_scene::{AccessTree, CursorShape, Frame, ImeState, InputEvent, KeyEvent, Point, Size, Window};
+use dux_scene::{AccessTree, CursorShape, Frame, ImeState, InputEvent, KeyEvent, Point, Size, TouchPhase, Window};
 
 use crate::item::{self, Change, ITEM, item as i};
 use crate::{access, clock, focus, keys, pointer, reach};
@@ -116,6 +116,7 @@ pub(crate) struct Inner {
     dirty: Cell<bool>,
     pub(crate) incomplete: Cell<bool>,
     retiring: RefCell<Vec<WeakObj>>,
+    after_frames: RefCell<Vec<(WeakObj, fn(&Obj))>>,
     fallback: Cell<Option<u64>>,
     watchers: RefCell<Vec<(u64, Watch)>>,
     pub focus: focus::Focus,
@@ -405,6 +406,14 @@ pub fn around(o: &Obj) -> Option<Scene> {
     std::iter::successors(o.parent(), Obj::parent).find_map(|p| shown_in(&p))
 }
 
+#[derive(Default)]
+struct Presses(Cell<u64>);
+
+/// How often a key, a button or a finger was pressed in any window of the engine.
+pub fn presses(e: &Engine) -> u64 {
+    e.provided::<Presses>().map_or(0, |count| count.0.get())
+}
+
 /// The scene that has the keyboard.
 pub fn with_keyboard(e: &Engine) -> Option<Scene> {
     all(e).into_iter().find(|s| s.0.keyboard.get())
@@ -558,6 +567,7 @@ impl Scene {
             dirty: Cell::new(true),
             incomplete: Cell::default(),
             retiring: RefCell::default(),
+            after_frames: RefCell::default(),
             fallback: Cell::default(),
             watchers: RefCell::default(),
             focus: focus::Focus::default(),
@@ -807,11 +817,15 @@ impl Scene {
     }
 
     pub fn set_visibility(&self, v: u32) {
-        if self.0.visibility.replace(v) == v {
+        let before = self.0.visibility.replace(v);
+        if before == v {
             return;
         }
         if v != 0 {
             self.mark();
+            if before == 0 {
+                self.0.pointer.came_back.set(true);
+            }
         } else {
             self.forget_pointer();
         }
@@ -897,11 +911,40 @@ impl Scene {
         access::update(self);
     }
 
+    /// Calls `f` after each frame the item's scene draws, as long as the item is in this one.
+    pub fn after_frames(&self, item: &Obj, f: fn(&Obj)) {
+        let mut all = self.0.after_frames.borrow_mut();
+        all.retain(|(o, _)| !o.is(item) && o.upgrade().is_some());
+        all.push((item.downgrade(), f));
+    }
+
+    /// The end of [`Self::after_frames`].
+    pub fn forget_frames(&self, item: &Obj) {
+        self.0.after_frames.borrow_mut().retain(|(o, _)| !o.is(item));
+    }
+
+    fn tell_after_frame(&self) {
+        let here = self.downgrade();
+        self.engine().later(move || {
+            let Some(s) = here.upgrade() else { return };
+            s.0.after_frames.borrow_mut().retain(|(o, _)| o.upgrade().is_some_and(|o| of(&o).as_ref() == Some(&s)));
+            let all = s.0.after_frames.borrow().clone();
+            for (o, f) in all {
+                if let Some(o) = o.upgrade().filter(|o| !o.is_ending()) {
+                    f(&o);
+                }
+            }
+        });
+    }
+
     /// The second half.
     pub fn take(&self) -> Option<Frame> {
         let frame = self.0.dirty.replace(false).then(|| self.record()).flatten();
         if self.0.fallback.get().is_some() {
             self.after_frame();
+        }
+        if frame.is_some() && !self.0.after_frames.borrow().is_empty() {
+            self.tell_after_frame();
         }
         frame
     }
@@ -923,7 +966,7 @@ impl Scene {
         let mut list = dux_scene::DisplayList::default();
         // Hidden items are left out by their parents: the content item has none.
         if self.0.content.flag(i::VISIBLE) {
-            list.cmds.push(dux_scene::Cmd::List(item::tree(&self.0.content)));
+            item::root(&self.0.content, &mut list);
         }
         Frame { list: Rc::new(list), size: self.size(), clear: self.0.color.get() }
     }
@@ -932,6 +975,15 @@ impl Scene {
 
     /// Whether anything used the event.
     pub fn input(&self, e: &InputEvent) -> bool {
+        let presses = match e {
+            InputEvent::PointerPress { .. } | InputEvent::Touch { phase: TouchPhase::Begin, .. } => true,
+            InputEvent::Key(k) => k.pressed && !k.repeat,
+            _ => false,
+        };
+        if presses {
+            let count = self.engine().provided_or(Presses::default);
+            count.0.set(count.0.get() + 1);
+        }
         if let Some(filter) = self.engine().provided::<InputFilter>()
             && (filter.0)(self, e)
         {
@@ -1096,6 +1148,38 @@ mod tests {
             s.set_size(Size::new(200., 100.));
             assert_eq!(s.frame(Instant::now()).unwrap().clear.a, 0., "{extra}");
         }
+    }
+
+    #[test]
+    fn a_window_draws_its_content_item_as_opaque_as_that_is() {
+        let w = crate::fixture::create("import QtQuick\nWindow { visible: true; Rectangle { width: 9; height: 9 } }");
+        let s = crate::window::scene_of(&w).unwrap();
+        s.set_size(Size::new(200., 100.));
+        s.frame(Instant::now()).unwrap();
+        s.content().set(i::OPACITY, 0.);
+        assert_eq!(rects(&s.frame(Instant::now()).unwrap().list), 0);
+        s.content().set(i::OPACITY, 0.5);
+        let f = s.frame(Instant::now()).unwrap();
+        assert!(matches!(f.list.cmds[..], [Cmd::Child { opacity: 0.5, .. }]));
+    }
+
+    #[test]
+    fn what_is_under_a_point_goes_with_the_content_item() {
+        let w = crate::fixture::create(
+            "import QtQuick
+            Window { visible: true; property int clicks: 0; MouseArea { width: 9; height: 9; onClicked: clicks++ } }",
+        );
+        let s = crate::window::scene_of(&w).unwrap();
+        s.set_size(Size::new(200., 100.));
+        s.content().set(i::X, 50.);
+        let click = |x| {
+            let (pos, button, modifiers, time_ms) =
+                (Point::new(x, 5.), dux_scene::Button::LEFT, dux_scene::Modifiers(0), 1);
+            s.input(&InputEvent::PointerPress { pos, button, modifiers, time_ms });
+            s.input(&InputEvent::PointerRelease { pos, button, modifiers, time_ms });
+            w.get_named("clicks").unwrap().number()
+        };
+        assert_eq!([5., 55.].map(click), [0., 1.]);
     }
 
     #[test]

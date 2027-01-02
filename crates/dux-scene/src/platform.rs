@@ -10,7 +10,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::{CursorShape, Frame, InputEvent, Insets, Modifiers, Pixels, Point, Rect, Size, TextEngine};
 
@@ -56,6 +56,8 @@ pub enum AppEvent {
     /// Something of [`Platform::style_hints`] is different.
     HintsChanged,
     ClipboardChanged,
+    /// Something of [`Platform::keyboard`] is different.
+    KeyboardChanged,
     /// The user reopened the app: a click on its Dock icon.
     Reopen,
     OpenUrls(Vec<String>),
@@ -201,6 +203,18 @@ pub trait Platform {
     fn video_surface(&self) -> Option<Rc<dyn VideoSurface>> {
         None
     }
+    /// Draws what other processes drew. `None` where it can't.
+    fn client_buffers(&self) -> Option<Rc<dyn crate::ClientBuffers>> {
+        None
+    }
+    /// `None` without a keyboard, or where the platform doesn't tell.
+    fn keyboard(&self) -> Option<crate::KeyboardState> {
+        None
+    }
+    /// Stands for the last press of a key or a button that the system gave this program. Never the same for two.
+    fn last_press(&self) -> Option<u64> {
+        None
+    }
     /// What only a desktop's shell needs. `None` where there is no compositor to ask.
     fn desktop(&self) -> Option<Rc<dyn crate::Desktop>> {
         None
@@ -221,6 +235,8 @@ pub trait VideoSurface {
     ///
     /// On Linux it is a [`Dmabuf`], or what [`VideoMemory::fill`] gave.
     fn show(&self, picture: Box<dyn Any>) -> bool;
+    /// Nothing shows the picture any more, until the next comes.
+    fn clear(&self) {}
     /// The modifiers of a [`Dmabuf`] in NV12 that can be drawn, for the decoder to choose from. Waits for the GPU to be ready.
     /// Empty where pictures can only come as [`Pixels`].
     #[cfg(target_os = "linux")]
@@ -425,6 +441,9 @@ pub enum WindowRole {
         anchor: PopupAnchor,
         /// Takes the keyboard while its parent stays active. A press outside is swallowed and asks it to close.
         grab: bool,
+        /// What [`Platform::last_press`] was when the user asked for it. Without it, or if it isn't the last any more, there is
+        /// no grab. `None` for the last there is.
+        press: Option<u64>,
     },
     /// A panel at a screen's edge: `wlr-layer-shell` on Wayland, a window kept at the edge on Windows. macOS has none.
     Layer(LayerSpec),
@@ -495,6 +514,8 @@ pub trait Window: std::fmt::Debug {
     fn set_blur_region(&self, region: Option<Vec<Rect>>);
     fn set_layer(&self, spec: &LayerSpec);
     fn reposition_popup(&self, anchor: PopupAnchor, size: Size);
+    /// For a popup that is hidden: the `grab` and the `press` of [`WindowRole::Popup`] with which it shows next.
+    fn set_popup_grab(&self, grab: bool, press: Option<u64>);
     /// Turns text input on with the caret's box, or off.
     fn set_ime(&self, caret: Option<ImeState>);
     /// A change of what [`WindowHandler::accessibility`] gave.
@@ -579,7 +600,23 @@ pub trait Clipboard {
     fn formats(&self) -> Vec<String>;
     fn data(&self, mime: &str) -> Option<Vec<u8>>;
     fn set(&self, items: Vec<(String, Vec<u8>)>);
+
+    /// It has changed, and the app's `ClipboardChanged` is still to come. Input can overtake that.
+    fn is_news(&self) -> bool {
+        false
+    }
+
+    /// Reads without waiting for the program that has it. `done` gets all there is of `mime`, or `None` if that is more than
+    /// `most` bytes or not there `within` this time from now, however slowly it comes. On any thread, and maybe before this
+    /// returns. Dropping what this returns calls it off, though `done` can be on its way by then.
+    fn read(&self, mime: &str, most: usize, within: Duration, done: ClipboardRead) -> crate::Hold {
+        _ = within;
+        done(self.data(mime).filter(|data| data.len() <= most));
+        Box::new(())
+    }
 }
+
+pub type ClipboardRead = Box<dyn FnOnce(Option<Vec<u8>>) + Send>;
 
 #[derive(Clone, Debug)]
 pub struct DragSpec {

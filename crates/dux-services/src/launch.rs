@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use crate::env::Env;
 use crate::instance::{InstanceInfo, instance_id};
 use crate::log;
-use crate::log::{DEFAULT, Level, Logger};
+use crate::log::{Category, DEFAULT, Level, Logger};
 use crate::paths::{DirOverrides, ShellPaths, path_id};
 use crate::qt::path::{absolute, to_string};
 use crate::qt::text::{quote, to_int};
@@ -241,18 +241,20 @@ pub struct Launch {
 impl Launch {
     /// Reads the config and creates the instance's directories. Nothing if it can't run, which the logger is told.
     pub fn prepare(config_path: &str, launch_time: DateTime, env: &Env, logger: &Logger) -> Option<Self> {
-        Self::prepare_with_source(config_path, launch_time, env, logger, |_| {})
+        Self::prepare_with_source(config_path, launch_time, env, logger, (&DEFAULT, Level::Info), |_| {})
     }
 
-    /// Lets the host start work from the root document before setting up the instance.
+    /// Lets the host start work from the root document before setting up the instance, and choose how it is logged that
+    /// it does.
     pub fn prepare_with_source(
         config_path: &str,
         launch_time: DateTime,
         env: &Env,
         logger: &Logger,
+        (category, level): (&Category, Level),
         read: impl FnOnce(&str),
     ) -> Option<Self> {
-        log!(logger, DEFAULT, Info, "Launching config: {}", quote(config_path));
+        logger.log(category, level, format!("Launching config: {}", quote(config_path)));
         let Ok(text) = std::fs::read(config_path) else {
             log!(logger, DEFAULT, Critical, "Could not open config file {}", quote(config_path));
             return None;
@@ -268,7 +270,7 @@ impl Launch {
         if pragmas.app_id.is_empty() {
             "org.quickshell".clone_into(&mut pragmas.app_id);
         }
-        log!(logger, DEFAULT, Info, "Shell ID: {} Path ID {path_id}", quote(&pragmas.shell_id));
+        logger.log(category, level, format!("Shell ID: {} Path ID {path_id}", quote(&pragmas.shell_id)));
 
         let pid = std::process::id();
         let instance = InstanceInfo {
