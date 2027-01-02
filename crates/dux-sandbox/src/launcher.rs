@@ -299,6 +299,11 @@ impl Mounts {
         self.0.iter().any(|mount| path.starts_with(&mount.path))
     }
 
+    /// Whether the host's file is there because a folder above it is.
+    fn has_inside(&self, path: &Path) -> bool {
+        self.covers(path) && self.0.iter().all(|mount| mount.path != path)
+    }
+
     /// Skips what an earlier read only mount already shows.
     fn read(&mut self, path: impl Into<PathBuf>) {
         let path = path.into();
@@ -755,33 +760,34 @@ fn plan_on(
             && !request.write_paths.iter().any(|path| mount.path.starts_with(path))
     });
 
-    // Bubblewrap mounts on no link and by way of none. One in a directory that is shown leads to where it does on the host,
-    // so that is where its target goes.
-    let inside = |others: &[PathBuf], path: &Path| others.iter().any(|other| other != path && path.starts_with(other));
-    let place = |path: &Path| {
-        let Some(real) = path.canonicalize().ok().filter(|real| real != path) else { return Some(path.to_owned()) };
-        // Writable with the directory it is in.
-        if inside(&request.write_paths, path) && inside(&request.write_paths, &real) {
-            return None;
-        }
-        let is_shown = mounts.covers(path)
-            || [&links, &request.read_paths, &request.write_paths].into_iter().any(|others| inside(others, path))
-            || (mounted.is_none() && path != entry_dir && path.starts_with(entry_dir));
-        Some(if is_shown { real } else { path.to_owned() })
-    };
-    // Deeper paths later, so a grant inside another is not hidden by it.
-    let mut granted = Vec::new();
-    if mounted.is_none()
-        && writable_now.refusal(entry_dir, entry_dir).is_none()
-        && let Some(path) = place(entry_dir).filter(|path| !mounts.covers(path))
-    {
-        granted.push(Shown { path, writable: false });
+    let mut wanted = Vec::new();
+    if mounted.is_none() && writable_now.refusal(entry_dir, entry_dir).is_none() {
+        wanted.push(Shown { path: entry_dir.into(), writable: false });
     }
     // A readable path that isn't there is left out.
     let read_paths = request.read_paths.iter().filter(|path| path.exists() && !links.contains(path));
-    granted.extend(read_paths.filter_map(|path| place(path)).map(|path| Shown { path, writable: false }));
-    let write_paths: Vec<_> = request.write_paths.iter().filter_map(|path| place(path)).collect();
-    granted.extend(write_paths.iter().cloned().map(|path| Shown { path, writable: true }));
+    let read_paths = read_paths.filter(|path| !request.write_paths.contains(path));
+    wanted.extend(read_paths.map(|path| Shown { path: path.clone(), writable: false }));
+    wanted.extend(request.write_paths.iter().map(|path| Shown { path: path.clone(), writable: true }));
+    let mut granted = placed(wanted, &mut mounts, &links);
+    // What is read only and in a folder that the worker writes is that there too, also if the folder has another name.
+    for writes in granted.clone().into_iter().filter(|mount| mount.writable) {
+        let Ok(real) = writes.path.canonicalize() else { continue };
+        for mount in granted.clone().into_iter().filter(|mount| !mount.writable) {
+            let inner = mount.path.canonicalize().ok();
+            let inner = inner.as_ref().and_then(|inner| inner.strip_prefix(&real).ok());
+            let Some(inner) = inner.filter(|inner| !inner.as_os_str().is_empty()) else { continue };
+            let path = writes.path.join(inner);
+            if granted.iter().all(|other| other.path != path) {
+                granted.push(Shown { path, writable: false });
+            }
+        }
+    }
+    // Where a link of the user's leads to can be in a folder that the worker writes.
+    if let Some(reason) = granted.iter().find_map(|mount| writable_now.refusal(&mount.path, &mount.path)) {
+        return Err(reason);
+    }
+    // Deeper paths later, so a grant inside another is not hidden by it.
     granted.sort_by_key(|mount| mount.path.as_os_str().len());
     mounts.0.extend(granted);
 
@@ -791,7 +797,8 @@ fn plan_on(
     }
     // With all of `/etc` shown, the host's own link is in the place of ours. The worker gets the copy where that leads.
     if let Some(file) = name_servers
-        && let Some(place) = leads_out(Path::new(NAME_SERVERS), |path| mounts.covers(path))
+        && let Some(place) = lands(Path::new(NAME_SERVERS), |path| mounts.has_inside(path))
+        && !mounts.covers(&place)
         && place != Path::new(NAME_SERVERS)
     {
         all.add([&"--symlink", &file, &place]);
@@ -834,7 +841,8 @@ fn plan_on(
     all.add([&"--remount-ro", &"/"]);
 
     // A right to a directory reaches what is mounted beneath it.
-    let shared: Vec<_> = write_paths.iter().chain(request.home.as_ref().map(|_| &home)).collect();
+    let granted = mounts.0.iter().filter(|mount| mount.writable).map(|mount| &mount.path);
+    let shared: Vec<_> = granted.chain(request.home.as_ref().map(|_| &home)).collect();
     let holds_shared = |path: &PathBuf| shared.iter().any(|other| other.starts_with(path));
     plan.fifo_paths = writable.iter().filter(|path| !holds_shared(path)).cloned().collect();
 
@@ -905,29 +913,57 @@ fn plan_on(
     Ok(plan)
 }
 
-/// Where `link` leads to in the sandbox, which has only the links that are shown, if nothing is shown there.
-fn leads_out(link: &Path, is_shown: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+/// Where a path leads to in the sandbox, where only some of the host's links are links. `None` if that has no end.
+fn lands(path: &Path, is_there: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     let parts = |path: &Path| path.components().rev().map(|part| part.as_os_str().to_owned()).collect::<Vec<_>>();
-    let (mut rest, mut path, mut links) = (parts(link), PathBuf::new(), 0);
+    let (mut rest, mut place, mut links) = (parts(path), PathBuf::new(), 0);
     while let Some(part) = rest.pop() {
         if part == ".." {
-            path.pop();
+            place.pop();
             continue;
         }
         // Starts over with a root.
-        path.push(part);
-        if is_shown(&path)
-            && let Ok(to) = fs::read_link(&path)
+        place.push(part);
+        if is_there(&place)
+            && let Ok(to) = fs::read_link(&place)
         {
             links += 1;
             if links > 40 {
                 return None;
             }
-            path.pop();
+            place.pop();
             rest.append(&mut parts(&to));
         }
     }
-    (!is_shown(&path)).then_some(path)
+    Some(place)
+}
+
+/// Where each of `wanted` is to be mounted, as bubblewrap mounts on no link and by way of none: a link in a folder that is
+/// shown is there as it is on the host, so what it leads to goes where it leads. A folder that is shown is a folder, also
+/// if it is a link on the host. Leaves out of `mounts` what is in one of them anyway.
+fn placed(mut wanted: Vec<Shown>, mounts: &mut Mounts, links: &[PathBuf]) -> Vec<Shown> {
+    // The outer ones first, as the others can be in them.
+    wanted.sort_by_key(|mount| mount.path.as_os_str().len());
+    let mut all = Mounts::default();
+    // Again with all the others known, as one can also lead into a deeper one.
+    for _ in 0..8 {
+        let before: Vec<_> = all.0.iter().map(|mount| mount.path.clone()).collect();
+        for (at, Shown { path, writable }) in wanted.iter().enumerate() {
+            let mut others = Mounts(mounts.0.clone());
+            others.0.extend(all.0.iter().enumerate().filter(|(other, _)| *other != at).map(|(_, mount)| mount.clone()));
+            let is_there = |path: &Path| links.iter().any(|link| link == path) || others.has_inside(path);
+            let path = lands(path, is_there).unwrap_or_else(|| path.clone());
+            all.0.splice(at..(at + 1).min(all.0.len()), [Shown { path, writable: *writable }]);
+        }
+        mounts.0.retain(|mount| !all.covers(&mount.path));
+        if all.0.iter().map(|mount| &mount.path).eq(&before) {
+            break;
+        }
+    }
+    // By another way it can be one that the worker writes, which is never executable.
+    let writable: Vec<_> = all.0.iter().filter(|mount| mount.writable).map(|mount| mount.path.clone()).collect();
+    all.0.retain(|mount| mount.writable || !writable.contains(&mount.path));
+    all.0
 }
 
 /// Where else a worker looks for libraries, as far as it can't put one there: they are loaded before it confines itself.
@@ -1084,6 +1120,32 @@ mod tests {
     }
 
     #[test]
+    fn a_link_into_the_home_of_a_worker_leads_to_nothing_it_made() {
+        let setting = Setting::new("kept");
+        let Ok(home) = home().canonicalize() else { return };
+        // In the user's real home, as the worker's own is seen there. Nothing of it is changed but this.
+        let given = home.join(format!(".dux-launcher-{}", std::process::id()));
+        fs::create_dir_all(given.join("real/data")).unwrap();
+        fs::create_dir(given.join("shown")).unwrap();
+        symlink("../real/data", given.join("shown/data")).unwrap();
+        let plan = || {
+            setting.plan(|request| {
+                request.home = Some(setting.inner.clone());
+                request.read_paths = vec![given.join("shown")];
+                request.write_paths = vec![given.join("shown/data")];
+            })
+        };
+        let first = plan().map(|plan| plan.write_paths.contains(&given.join("real/data")));
+        let own = setting.inner.join(given.file_name().unwrap());
+        fs::create_dir_all(own.join("real")).unwrap();
+        symlink("/usr", own.join("real/data")).unwrap();
+        let second = plan();
+        fs::remove_dir_all(&given).unwrap();
+        assert_eq!(first, Ok(true));
+        assert!(second.unwrap_err().contains("is a link"));
+    }
+
+    #[test]
     fn what_follows_the_system_can_be_asked_for_too() {
         let setting = Setting::new("follows");
         let plan = setting.plan(|request| {
@@ -1104,7 +1166,10 @@ mod tests {
         fs::write(run.join("servers"), "").unwrap();
         symlink("../run", etc.join("run")).unwrap();
         symlink("run/servers", etc.join("resolv.conf")).unwrap();
-        let out = |shown: &Path| leads_out(&etc.join("resolv.conf"), |path| path.starts_with(shown));
+        let out = |shown: &Path| {
+            let place = lands(&etc.join("resolv.conf"), |path| path != shown && path.starts_with(shown));
+            place.filter(|place| !place.starts_with(shown))
+        };
         assert_eq!(out(&etc), Some(run.join("servers")));
         assert_eq!(out(&run), Some(etc.join("resolv.conf")));
         assert_eq!(out(&base), None);
@@ -1123,17 +1188,38 @@ mod tests {
         fs::create_dir(&config).unwrap();
         symlink(&real, config.join("shell")).unwrap();
         let entry = config.join("shell/worker");
+        // What is read only and what the worker can write, of the folders here.
         let places = |read: &[&Path], write: &[&Path]| {
             let plan = setting.plan(|request| {
                 request.entry = entry.join("shell.qml");
                 request.read_paths = read.iter().map(PathBuf::from).collect();
                 request.write_paths = write.iter().map(PathBuf::from).collect();
             });
-            let all = plan.unwrap().read_paths;
-            (all.contains(&entry), all.contains(&real.join("worker")))
+            let plan = plan.unwrap();
+            [plan.read_paths, plan.write_paths].map(|all| {
+                all.into_iter().filter_map(|path| path.strip_prefix(base).ok().map(PathBuf::from)).collect::<Vec<_>>()
+            })
         };
-        assert_eq!(places(&[], &[]), (true, false));
-        assert_eq!(places(&[&config], &[]), (false, true));
+        let paths = |all: &[&str]| all.iter().map(PathBuf::from).collect::<Vec<_>>();
+        let (shell, data) = (config.join("shell"), real.join("worker/data"));
+        fs::create_dir(&data).unwrap();
+        assert_eq!(places(&[], &[]), [paths(&["config/shell/worker"]), paths(&[])]);
+        assert_eq!(places(&[&config], &[]), [paths(&["config", "real/worker"]), paths(&[])]);
+        // A link that is shown itself is a folder there. The code stays read only in it.
+        assert_eq!(places(&[], &[&shell]), [paths(&["config/shell/worker"]), paths(&["config/shell"])]);
+        assert_eq!(
+            places(&[], &[&real]),
+            [paths(&["real/worker", "config/shell/worker"]), paths(&["real"])],
+            "the code can be written by another name"
+        );
+        let inside = shell.join("worker/data");
+        let expected = [paths(&["config/shell", "config/shell/worker"]), paths(&["config/shell/worker/data"])];
+        assert_eq!(places(&[&shell], &[&inside]), expected);
+        let expected = [paths(&["config", "real/worker"]), paths(&["real/worker/data"])];
+        assert_eq!(places(&[&config], &[&inside]), expected);
+        // Given in any order, and by way of each other.
+        let expected = [paths(&["real", "config", "real/worker"]), paths(&["real/worker/data"])];
+        assert_eq!(places(&[&inside, &real, &config], &[&data]), expected);
         // The system's folders are shown without being asked for.
         let vi = Path::new("/usr/bin/sh");
         let to = vi.canonicalize().unwrap();

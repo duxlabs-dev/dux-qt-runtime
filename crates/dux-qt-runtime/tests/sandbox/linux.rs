@@ -35,9 +35,10 @@ pub fn main() -> i32 {
     if arguments.get(1).is_some_and(|argument| argument == library::ARGUMENT) {
         return library::run(&arguments[2..]);
     }
-    let tests: [(&str, fn()); 13] = [
+    let tests: [(&str, fn()); 14] = [
         ("a_worker_and_the_shell_exchange_messages_and_calls", exchange),
         ("a_plugin_reaches_only_what_it_was_given", confined),
+        ("a_plugin_behind_links_writes_only_where_it_may", linked),
         ("a_plugin_on_the_network_asks_the_name_servers_of_the_host", network),
         ("a_plugin_runs_programs_of_the_shell_only_through_it", programs),
         ("a_window_of_a_plugin_is_shown_by_the_shell", window),
@@ -280,6 +281,39 @@ echo done
         ["pair", "own files", "given", "wrote where it may", "made a pipe of its own", "done"]
     );
     assert_eq!(fs::read_to_string(plugin.at("shared/new")).unwrap(), "written\n");
+}
+
+/// As with a folder of settings that is kept elsewhere.
+fn linked() {
+    let script = r#"
+base=$(dirname "$(dirname "$(dirname "$(dirname "$0")")")")
+for at in config/shell/worker store/worker; do
+    echo x 2>/dev/null > "$base/$at/run.sh" && echo "changed itself in $at"
+done
+for at in config/shell/worker config/shell store; do
+    echo x 2>/dev/null > "$base/$at/data/new" && echo "wrote in $at"
+done
+echo done
+"#;
+    let cases = [
+        (&["config"][..], "config/shell/worker/data", "wrote in config/shell/worker"),
+        (&["config/shell"], "config/shell/worker/data", "wrote in config/shell/worker"),
+        (&[], "config/shell", "wrote in config/shell"),
+        (&[], "store", "wrote in store"),
+    ];
+    for (read, write, expected) in cases {
+        let mut plugin = Plugin::running(script, |at, request| {
+            fs::create_dir_all(at.join("store/data")).unwrap();
+            fs::create_dir(at.join("config")).unwrap();
+            fs::rename(at.join("plugin"), at.join("store/worker")).unwrap();
+            fs::create_dir(at.join("store/worker/data")).unwrap();
+            std::os::unix::fs::symlink("../store", at.join("config/shell")).unwrap();
+            request.entry = at.join("config/shell/worker/shell.qml");
+            request.read_paths = read.iter().map(|path| at.join(path)).collect();
+            request.write_paths = vec![at.join(write)];
+        });
+        assert_eq!(plugin.printed(), [expected, "done"], "with {read:?} and {write}");
+    }
 }
 
 /// Its files are replaced when the network or the time zone changes, so the worker has copies that follow them.
