@@ -100,6 +100,7 @@ fn state(o: &Obj) -> &State {
 static CHILDREN: Late = Late {
     count: Some(|o| state(o).len()),
     at: |o, i| state(o).rows.borrow().get(i).map(|r| r.object.clone()),
+    ready: None,
     all: |o| state(o).rows.borrow().iter().map(|r| r.object.clone()).collect(),
 };
 

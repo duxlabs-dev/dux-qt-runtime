@@ -2289,15 +2289,42 @@ impl Obj {
         self.get(slot).as_object()
     }
 
+    /// The list a property holds, if no code has to run for it.
+    #[inline]
+    pub fn ready_list(&self, slot: Slot) -> Option<crate::ObjList> {
+        self.is_plainly(slot).ok()?;
+        match self.0.value(slot).as_deref() {
+            Some(Value::List(l)) => return l.is_settled().then(|| l.clone()),
+            Some(_) => return None,
+            None => {}
+        }
+        // The first look makes it.
+        if let Value::List(l) = self.get(slot) { l.is_settled().then_some(l) } else { None }
+    }
+
+    /// Whether the object has no other native state than that of its base class.
+    pub fn has_only_base(&self) -> bool {
+        !self.0.ty.tells && self.0.natives.get().is_some_and(|all| all.len() == 1)
+    }
+
     /// How many a list property has.
     pub fn count(&self, slot: Slot) -> usize {
-        let ready = |v: &Value| if let Value::List(l) = v { l.ready_len() } else { None };
-        if self.is_plainly(slot).is_ok()
-            && let Some(n) = self.read_stored(slot, ready)
-        {
-            return n;
-        }
-        if let Value::List(l) = self.get(slot) { l.len() } else { 0 }
+        let counted = self.ready_count(slot);
+        counted.unwrap_or_else(|| if let Value::List(l) = self.get(slot) { l.len() } else { 0 })
+    }
+
+    /// The same if no code has to run for it.
+    #[inline]
+    pub fn ready_count(&self, slot: Slot) -> Option<usize> {
+        self.is_plainly(slot).ok()?;
+        self.read_stored(slot, |v| if let Value::List(l) = v { l.ready_len() } else { None })
+    }
+
+    /// The last one a list property has, if no code has to run for it.
+    #[inline]
+    pub fn ready_last(&self, slot: Slot) -> Option<Option<Self>> {
+        self.is_plainly(slot).ok()?;
+        self.read_stored(slot, |v| if let Value::List(l) = v { l.ready_last() } else { None })
     }
 
     #[inline]
@@ -2317,6 +2344,16 @@ impl Obj {
     /// Writes for native code: like a C++ setter, it leaves a binding in place and passes by any `Behavior`.
     pub fn set(&self, slot: Slot, value: impl Into<Value>) {
         self.store(slot, value.into(), false);
+    }
+
+    /// The same for an object in a property of a class.
+    pub fn set_object(&self, slot: Slot, value: Option<&Self>) {
+        let is_plain = self.0.deferred.get() == 0 && !self.is_destroyed() && !self.0.ty.brief(slot).has(flag::ALIAS);
+        if !is_plain {
+            self.store(slot, Value::object(value.cloned()), false);
+        } else if self.0.ty.filters(slot) == 0 || !self.take_object(slot, value) {
+            self.put_whole(slot, Value::object(value.cloned()));
+        }
     }
 
     /// Writes several slots before anyone hears of the first.
@@ -2738,6 +2775,20 @@ impl Obj {
 
     /// The end of every way to store something: the slot changes, and who listens hears of it.
     pub(crate) fn put(&self, slot: Slot, value: Value) {
+        if self.0.ty.filters(slot) != 0 {
+            let is_taken = match &value {
+                Value::Object(o) => self.take_object(slot, Some(o)),
+                Value::Null => self.take_object(slot, None),
+                _ => false,
+            };
+            if is_taken {
+                return;
+            }
+        }
+        self.put_whole(slot, value);
+    }
+
+    fn put_whole(&self, slot: Slot, value: Value) {
         let value = if self.0.ty.filters(slot) == 0 && !cfg!(debug_assertions) {
             value
         } else {
@@ -2751,6 +2802,13 @@ impl Obj {
         if let Some(old) = old {
             self.changed(slot, &old);
         }
+    }
+
+    #[inline(never)]
+    fn take_object(&self, slot: Slot, value: Option<&Self>) -> bool {
+        self.is_complete()
+            && self.has_only_base()
+            && self.0.natives.get().is_some_and(|all| all[0].take_object(self, slot, value))
     }
 
     /// Stores what the native classes make of `value`. Gives the old value when it changed.
@@ -3008,6 +3066,38 @@ impl Obj {
         if !self.is_destroyed() {
             self.replace_slot(slot, value.into(), true);
         }
+    }
+
+    /// The same, where there mostly is a value already.
+    pub fn swap_quiet(&self, slot: Slot, value: Value) {
+        if !self.is_destroyed()
+            && let Some(value) = self.swap(slot, value)
+        {
+            self.replace_slot(slot, value, true);
+        }
+    }
+
+    /// Puts a value where there is one of a class's property already. Gives it back if more has to be done for it.
+    #[inline]
+    fn swap(&self, slot: Slot, value: Value) -> Option<Value> {
+        let is_plain = match &value {
+            Value::Object(o) => !o.is_script_owned(),
+            Value::Null | Value::Bool(_) => true,
+            _ => false,
+        };
+        if !is_plain || self.0.ty.brief(slot).declared() {
+            return Some(value);
+        }
+        let Some(mut held) = self.0.value_mut(slot) else { return Some(value) };
+        let pin = |e: &Extra| matches!(e, Extra::Pin { slot: s, .. } if *s == slot as u32);
+        if matches!(*held, Value::Object(_)) && self.extras(|all| all.iter().any(pin)) {
+            return Some(value);
+        }
+        let old = std::mem::replace(&mut *held, value);
+        drop(held);
+        self.invalidate_shared(slot);
+        drop(old);
+        None
     }
 
     /// The same where nobody would hear of it but the only native state there is, which does itself what comes with the
@@ -3590,6 +3680,12 @@ impl Obj {
     #[inline]
     pub fn may_be_heard(&self, slot: Slot) -> bool {
         self.0.members.get().is_some_and(|m| m.changes.has(slot.min(Members::BEYOND)))
+    }
+
+    /// The same for any of these.
+    #[inline]
+    pub fn may_hear_any(&self, slots: &[Slot]) -> bool {
+        self.0.members.get().is_some_and(|m| slots.iter().any(|&s| m.changes.has(s.min(Members::BEYOND))))
     }
 
     /// The same for the signals that aren't about a change.

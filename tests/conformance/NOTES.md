@@ -322,6 +322,8 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
   again, so a binding that looks for the last row finds the wrong one, or none. Neither tells of rows that the model moves.
 - An item that is given a hidden parent, or that a handler hides or moves on meanwhile, is counted right by bindings on
   both parents' `visibleChildren`. Qt can keep counting it in the old one or twice in the new one.
+- The new parent's `visibleChildren` is told of before the item's `parentChanged`, in Qt after it
+  ([items_moved](quick/items_moved.qml)).
 
 ## Layouts
 

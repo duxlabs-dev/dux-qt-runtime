@@ -4,7 +4,7 @@ use smallvec::SmallVec;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
-use dux_engine::{Ends, Error, Late, Obj, ObjList, SigId, Slot, Value, WeakObj, builtin, class, lists_changed};
+use dux_engine::{Ends, Error, Late, Obj, ObjList, Ready, SigId, Slot, Value, WeakObj, builtin, class, lists_changed};
 use dux_scene::{Affine, Clip, Cmd, DisplayList, Point, Rect};
 
 use crate::anchor_lines::{self, ANCHORS, Edge};
@@ -579,6 +579,13 @@ static DATA: Late = Late {
         let before = o.count(item::RESOURCES);
         if i < before { list(item::RESOURCES)?.get(i) } else { list(item::CHILDREN)?.get(i - before) }
     },
+    ready: Some(Ready {
+        count: |o| Some(o.ready_count(item::RESOURCES)? + o.ready_count(item::CHILDREN)?),
+        last: |o| match o.ready_last(item::CHILDREN)? {
+            None => o.ready_last(item::RESOURCES),
+            last => Some(last),
+        },
+    }),
     all: |o| {
         let mut all = o.objects(item::RESOURCES);
         all.extend(children(o));
@@ -589,6 +596,7 @@ static DATA: Late = Late {
 static VISIBLE: Late = Late {
     count: None,
     at: |o, i| visible_children(o, i + 1).into_iter().nth(i),
+    ready: None,
     all: |o| visible_children(o, usize::MAX),
 };
 
@@ -1371,7 +1379,7 @@ fn child_at(o: &Obj, a: &[Value]) -> R {
 
 /// Gives an item another visual parent, or whatever has one for it another owner.
 pub fn set_parent_item(o: &Obj, parent: Option<&Obj>) {
-    o.set(state(o).belongs.get().map_or(item::PARENT, Slot::from), Value::object(parent.cloned()));
+    o.set_object(state(o).belongs.get().map_or(item::PARENT, Slot::from), parent);
 }
 
 /// Items of this kind are shown elsewhere than where they belong. `slot` holds their owner, which is what QML and
@@ -1422,6 +1430,18 @@ pub fn put_last(p: &Obj, last: &[Obj]) {
     }
 }
 
+/// The state of an item if nobody would hear of it when its children are others.
+fn has_quiet_children(p: &Obj) -> Option<&ItemState> {
+    let s = p.base_state::<ItemState>()?;
+    let is_quiet = s.observers.get().is_none()
+        && s.watchers.borrow().is_empty()
+        && p.is_complete()
+        && !p.is_ending()
+        && p.has_only_base()
+        && !p.may_hear_any(&[item::CHILDREN, item::VISIBLE_CHILDREN, item::CHILDREN_RECT]);
+    is_quiet.then_some(s)
+}
+
 fn edit_children(p: &Obj, f: impl FnOnce(&ObjList)) {
     if let Value::List(l) = p.get(item::CHILDREN) {
         f(&l);
@@ -1453,10 +1473,12 @@ pub fn take_child(o: &Obj, given: &Obj) -> bool {
     is_child
 }
 
-/// The same for `data`.
+/// The same for `data`, where one that is a child already stays where it is.
 pub fn add_data(o: &Obj, given: &Obj) {
     if is_laid_out(given) {
-        add_child(o, given);
+        if parent_item(given).as_ref() != Some(o) {
+            set_parent_item(given, Some(o));
+        }
     } else if !is_resource(o, given) {
         // A class may do more with it, as `Shape` with its paths.
         dux_engine::create::append(o, item::DATA, given);
@@ -1782,6 +1804,83 @@ impl ItemState {
         self.implicit.set(false);
     }
 
+    /// Moves an item to another parent if it has no children and nothing but its parents would notice. Else this is for
+    /// the filter and [`Native::changed`](dux_engine::Native::changed), which this has to come to the same as.
+    fn move_quietly(&self, o: &Obj, to: Option<&Obj>) -> bool {
+        let from = self.parent();
+        if from.as_ref() == to {
+            return to.is_some() && self.joined.get();
+        }
+        let (old, new) = (from.as_ref().map(has_quiet_children), to.map(has_quiet_children));
+        let is_plain = !matches!(old, Some(None))
+            && !matches!(new, Some(None))
+            && o.is_complete()
+            && !o.is_ending()
+            && self.watchers.borrow().is_empty()
+            && !o.may_hear_named()
+            && !o.may_hear_any(&[item::PARENT, item::VISIBLE, item::ENABLED])
+            && self.inherited.get() == 0
+            && self.unpolished.get() == 0
+            && self.belongs.get().is_none()
+            && !self.leaving.get()
+            && !self.showing.get()
+            && self.joined.get() == from.is_some()
+            && to != Some(o)
+            && !o.has_list(item::CHILDREN)
+            && !crate::attached::hears(o);
+        if !is_plain {
+            return false;
+        }
+        let list = |p: Option<&Obj>| p.map(|p| p.ready_list(item::CHILDREN));
+        let (old_list, new_list) = (list(from.as_ref()), list(to));
+        if matches!(old_list, Some(None)) || matches!(new_list, Some(None)) {
+            return false;
+        }
+        let old = old.flatten().zip(old_list.flatten());
+        let new = new.flatten().zip(new_list.flatten());
+        o.swap_quiet(item::PARENT, Value::object(to.cloned()));
+        self.visual_parent.replace(to.map(Obj::downgrade).unwrap_or_default());
+        if o.is_script_owned() {
+            self.stay(o);
+        }
+        self.notified.set(0);
+        if let (Some(p), Some((s, all))) = (&from, old) {
+            all.remove(o);
+            reach::reordered(p, s);
+            s.invalidate(p, false, None);
+        }
+        let is_same_scene = match &new {
+            Some((s, _)) => self.scene.borrow().same(&s.scene.borrow()),
+            None => self.scene.borrow().same(&Default::default()),
+        };
+        if !is_same_scene {
+            scene::reparented(o, from.as_ref());
+        }
+        if let (Some(p), Some((s, all))) = (to, &new) {
+            if from.is_some() {
+                hide_with_row(o, p);
+            }
+            all.push(o.clone());
+            reach::reordered(p, s);
+            s.invalidate(p, false, None);
+        }
+        self.joined.set(to.is_some());
+        let shown = |p: Option<&Obj>| p.map_or_else(|| lets_show(o, self), |p| p.stored_flag(item::VISIBLE));
+        let on = self.visible.get() && shown(to);
+        if on != o.stored_flag(item::VISIBLE) {
+            o.swap_quiet(item::VISIBLE, on.into());
+            lists_changed();
+            if let (Some(p), Some((s, _))) = (to, &new) {
+                reach::moved_in(p, s, o);
+                s.invalidate(p, false, None);
+            }
+        }
+        settle_enabled(o, self);
+        crate::attached::reparented(o, from);
+        crate::animator::attached(o.engine());
+        true
+    }
+
     fn moved(&self, o: &Obj, old: Rect, slot: Slot) {
         let axis =
             if matches!(slot, item::X | item::WIDTH) { anchor_lines::HORIZONTAL } else { anchor_lines::VERTICAL };
@@ -1906,6 +2005,10 @@ impl dux_engine::Native for ItemState {
                 }
             }
         }
+    }
+
+    fn take_object(&self, o: &Obj, slot: Slot, value: Option<&Obj>) -> bool {
+        slot == item::PARENT && value.is_none_or(|p| !p.is_destroyed() && is_item(p)) && self.move_quietly(o, value)
     }
 
     fn changed(&self, o: &Obj, slot: Slot, old: &Value) {

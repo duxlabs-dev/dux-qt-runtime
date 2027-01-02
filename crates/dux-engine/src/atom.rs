@@ -41,7 +41,7 @@ known! {
     WORD_SPACING "wordSpacing", HINTING "hintingPreference", KERNING "kerning", PREFER_SHAPING "preferShaping",
     FEATURES "features", AXES "variableAxes", CONTEXT_MERGING "contextFontMerging",
     TYPOGRAPHIC_LINE "preferTypoLineMetrics", STRETCH "stretch", SCALAR "scalar", TYPE "type",
-    AMPLITUDE "amplitude", OVERSHOOT "overshoot", PERIOD "period", BEZIER "bezierCurve", LENGTH "length",
+    AMPLITUDE "amplitude", OVERSHOOT "overshoot", PERIOD "period", BEZIER "bezierCurve", LENGTH "length", POP "pop",
     OBJECT_NAME "objectName", PARENT "parent", INDEX "index", MODEL "model", MODEL_DATA "modelData",
     HAS_MODEL_CHILDREN "hasModelChildren",
     TO_STRING "toString", TO_JSON "toJSON", VALUE_OF "valueOf", DESTROY "destroy", DEFAULT "default", COMPONENT "Component", NAME "name",

@@ -1,0 +1,119 @@
+p a b parent | a true true |  true true | p,,,,,, |  | 
+p a b on | b true true |  true true | ,p,,,,, |  | 
+p a b same | b true true |  true true | ,p,,,,, |  | 
+p a b none | null false true |  true true | ,,,,,, |  | 
+p a b none again | null false true |  true true | ,,,,,, |  | 
+p a b children | a true true |  true true | p,,,,,, |  | 
+p a b data | b true true |  true true | ,p,,,,, |  | 
+p a b pop | null false true |  true true | ,,,,,, |  | 
+W file:///conformance/quick/items_moved.qml:29:5: QML Item: List didn't append all objects
+p a b held | b true true |  true true | ,ps,,,,, |  | 
+p a b held pop | null false true |  true true | ,,,,,, |  | 
+p a b list | a true true |  true true | sp,,,,,, |  | 
+p a b length | null false true |  true true | ,,,,,, |  | 
+p from to parent | from true true |  true true | ,,,,p,, | from.children(p) | from(p)
+p from to on | to true true |  true true | ,,,,,p, | from.children() to.children(p) | from() to(p)
+p from to same | to true true |  true true | ,,,,,p, |  | 
+p from to none | null false true |  true true | ,,,,,, | to.children() | to()
+p from to none again | null false true |  true true | ,,,,,, |  | 
+p from to children | from true true |  true true | ,,,,p,, | from.children(p) | from(p)
+p from to data | to true true |  true true | ,,,,,p, | from.children() to.children(p) | from() to(p)
+p from to pop | null false true |  true true | ,,,,,, | to.children() | to()
+W file:///conformance/quick/items_moved.qml:33:5: QML Told: List didn't append all objects
+p from to held | to true true |  true true | ,,,,,ps, | to.children(p) to.children(ps) | to(p) to(ps)
+p from to held pop | null false true |  true true | ,,,,,, | to.children(p) to.children() | to(p) to()
+p from to length | null false true |  true true | ,,,,,, |  | 
+p hidden disabled parent | hidden false true |  true true | ,,p,,,, |  | 
+p hidden disabled on | disabled true false |  true true | ,,,p,,, |  | 
+p hidden disabled same | disabled true false |  true true | ,,,p,,, |  | 
+p hidden disabled none | null false true |  true true | ,,,,,, |  | 
+p hidden disabled none again | null false true |  true true | ,,,,,, |  | 
+p hidden disabled children | hidden false true |  true true | ,,p,,,, |  | 
+p hidden disabled data | disabled true false |  true true | ,,,p,,, |  | 
+p hidden disabled pop | null false true |  true true | ,,,,,, |  | 
+W file:///conformance/quick/items_moved.qml:31:5: QML Item: List didn't append all objects
+p hidden disabled held | disabled true false |  true true | ,,,ps,,, |  | 
+p hidden disabled held pop | null false true |  true true | ,,,,,, |  | 
+p hidden disabled list | hidden false true |  true true | ,,sp,,,, |  | 
+p hidden disabled length | null false true |  true true | ,,,,,, |  | 
+t a b parent | null false true | a true true | t,,,,,, | t.parent:a() | 
+t a b on | null false true | b true true | ,t,,,,, | t.parent:b() | 
+t a b same | null false true | b true true | ,t,,,,, |  | 
+t a b none | null false true | null false true | ,,,,,, | t.visible:false() t.parent:null() | 
+t a b none again | null false true | null false true | ,,,,,, |  | 
+t a b children | null false true | a true true | t,,,,,, | t.visible:true() t.parent:a() | 
+t a b data | null false true | b true true | ,t,,,,, | t.parent:b() | 
+t a b pop | null false true | null false true | ,,,,,, | t.visible:false() t.parent:null() | 
+W file:///conformance/quick/items_moved.qml:29:5: QML Item: List didn't append all objects
+t a b held | null false true | b true true | ,ts,,,,, | t.visible:true() t.parent:b() | 
+t a b held pop | null false true | null false true | ,,,,,, | t.visible:false() t.parent:null() | 
+t a b list | null false true | a true true | st,,,,,, | t.visible:true() t.parent:a() | 
+t a b length | null false true | null false true | ,,,,,, | t.visible:false() t.parent:null() | 
+t from to parent | null false true | from true true | ,,,,t,, | from.children(t) t.visible:true() t.parent:from() | from(t)
+t from to on | null false true | to true true | ,,,,,t, | from.children() to.children(t) t.parent:to() | from() to(t)
+t from to same | null false true | to true true | ,,,,,t, |  | 
+t from to none | null false true | null false true | ,,,,,, | to.children() t.visible:false() t.parent:null() | to()
+t from to none again | null false true | null false true | ,,,,,, |  | 
+t from to children | null false true | from true true | ,,,,t,, | from.children(t) t.visible:true() t.parent:from() | from(t)
+t from to data | null false true | to true true | ,,,,,t, | from.children() to.children(t) t.parent:to() | from() to(t)
+t from to pop | null false true | null false true | ,,,,,, | to.children() t.visible:false() t.parent:null() | to()
+W file:///conformance/quick/items_moved.qml:33:5: QML Told: List didn't append all objects
+t from to held | null false true | to true true | ,,,,,ts, | to.children(t) t.visible:true() t.parent:to() to.children(ts) | to(t) to(ts)
+t from to held pop | null false true | null false true | ,,,,,, | to.children(t) to.children() t.visible:false() t.parent:null() | to(t) to()
+t from to length | null false true | null false true | ,,,,,, |  | 
+t hidden disabled parent | null false true | hidden false true | ,,t,,,, | t.parent:hidden() | 
+t hidden disabled on | null false true | disabled true false | ,,,t,,, | t.visible:true() t.enabled:false() t.parent:disabled() | 
+t hidden disabled same | null false true | disabled true false | ,,,t,,, |  | 
+t hidden disabled none | null false true | null false true | ,,,,,, | t.visible:false() t.enabled:true() t.parent:null() | 
+t hidden disabled none again | null false true | null false true | ,,,,,, |  | 
+t hidden disabled children | null false true | hidden false true | ,,t,,,, | t.parent:hidden() | 
+t hidden disabled data | null false true | disabled true false | ,,,t,,, | t.visible:true() t.enabled:false() t.parent:disabled() | 
+t hidden disabled pop | null false true | null false true | ,,,,,, | t.visible:false() t.enabled:true() t.parent:null() | 
+W file:///conformance/quick/items_moved.qml:31:5: QML Item: List didn't append all objects
+t hidden disabled held | null false true | disabled true false | ,,,ts,,, | t.visible:true() t.enabled:false() t.parent:disabled() | 
+t hidden disabled held pop | null false true | null false true | ,,,,,, | t.visible:false() t.enabled:true() t.parent:null() | 
+t hidden disabled list | null false true | hidden false true | ,,st,,,, | t.parent:hidden() | 
+t hidden disabled length | null false true | null false true | ,,,,,, | t.parent:null() | 
+hidden itself | b true true | null false true | ,p,,,,, |  | 
+disabled itself | a true true | null false true | p,,,,,, |  | 
+box | a true true | null false true | sp,,,,,, | 0 5 25 0 | 
+counted | hidden false true | null false true | s,,p,,,, | 1 true 0 false | 
+t parent:to other | hidden false true | other true true | s,,p,,,,t | from.children(t) t.visible:true() t.parent:from() from.children() to.children(t) t.parent:to() to.children() t.parent:other() | 
+t parent:to undefined | hidden false true | other true true | s,,p,,,,t | from.children(t) t.parent:from() from.children() to.children(t) t.parent:to() to.children() t.visible:false() t.parent:null() t.visible:true() t.parent:other() | 
+t visible:false other | hidden false true | other true true | s,,p,,,,t | from.children(t) t.parent:from() from.children() t.visible:false() t.visible:true() t.parent:other() t.parent:other() | 
+t visible:false undefined | hidden false true | other true true | s,,p,,,,t | from.children(t) t.parent:from() from.children() t.visible:false() t.parent:null() t.parent:null() t.visible:true() t.parent:other() | 
+focus | hidden false true | other true true | s,,p,,,,t | true to.children(f) false true to.children() false false | to(f) to()
+another focus | hidden false true | other true true | s,,p,,,,t | false t.parent:scope() true false false t.parent:other() true false | 
+mirrored | hidden false true | other true true | s,,p,,,,t | moved | 
+ending | hidden false true | other true true | s,k1,p,,,k2,t | k1.parent:a() k1.parent:b() from.children(k2) k2.parent:from() from.children() to.children(k2) k2.parent:to() k3.parent:b() k3.visible:false() k3.parent:null() | from(k2) from() to(k2)
+gone k1 b
+gone k2 to
+gone k3 undefined
+p a b parent | a true true | other true true | sp,,,,,,t |  | 
+p a b on | b true true | other true true | s,p,,,,,t |  | 
+p a b same | b true true | other true true | s,p,,,,,t |  | 
+p a b none | null false true | other true true | s,,,,,,t |  | 
+p a b none again | null false true | other true true | s,,,,,,t |  | 
+p a b children | a true true | other true true | sp,,,,,,t |  | 
+p a b data | b true true | other true true | s,p,,,,,t |  | 
+p a b pop | null false true | other true true | s,,,,,,t |  | 
+W file:///conformance/quick/items_moved.qml:29:5: QML Item: List didn't append all objects
+p a b held | b true true | other true true | ,ps,,,,,t |  | 
+p a b held pop | null false true | other true true | ,,,,,,t |  | 
+p a b list | a true true | other true true | sp,,,,,,t |  | 
+p a b length | null false true | other true true | ,,,,,,t |  | 
+t from to parent | null false true | from true true | ,,,,t,, | from.children(t) t.parent:from() | from(t)
+t from to on | null false true | to true true | ,,,,,t, | from.children() to.children(t) t.parent:to() | from() to(t)
+t from to same | null false true | to true true | ,,,,,t, |  | 
+t from to none | null false true | null false true | ,,,,,, | to.children() t.visible:false() t.parent:null() | to()
+t from to none again | null false true | null false true | ,,,,,, |  | 
+t from to children | null false true | from true true | ,,,,t,, | from.children(t) t.visible:true() t.parent:from() | from(t)
+t from to data | null false true | to true true | ,,,,,t, | from.children() to.children(t) t.parent:to() | from() to(t)
+t from to pop | null false true | null false true | ,,,,,, | to.children() t.visible:false() t.parent:null() | to()
+W file:///conformance/quick/items_moved.qml:33:5: QML Told: List didn't append all objects
+t from to held | null false true | to true true | ,,,,,ts, | to.children(t) t.visible:true() t.parent:to() to.children(ts) | to(t) to(ts)
+t from to held pop | null false true | null false true | ,,,,,, | to.children(t) to.children() t.visible:false() t.parent:null() | to(t) to()
+t from to length | null false true | null false true | ,,,,,, |  | 
+gone t undefined
+gone to 
+gone from 

@@ -3617,13 +3617,13 @@ impl HostClass for Bridge {
             Kind::List => {
                 let Some(l) = js.0.lists.get(handle) else { return Ok(Val::undefined()) };
                 let ends = ends_of(&l);
-                if name.str() == "pop" {
+                if name == known::POP {
                     return pop_listed(&js, ctx, &l, ends);
                 }
                 let all: smallvec::SmallVec<[_; 2]> = (0..args.len()).map(|i| args.get(i)).collect();
                 let fit = fitting(&js, ctx, &l, &ends, true, &all)?;
                 let (before, whole) = (list_len(ctx, &l), fit.len() == all.len());
-                let now = ctx.with_reentry(|| {
+                ctx.with_reentry(|| {
                     for (_, o) in fit {
                         let Some(o) = o.or_else(|| takes_null(&l).map(|o| Obj::nothing(o.engine()))) else { continue };
                         match &ends {
@@ -3640,8 +3640,8 @@ impl HostClass for Bridge {
                     if let Some((owner, _)) = &ends {
                         renew(&l, owner);
                     }
-                    l.len()
                 });
+                let now = list_len(ctx, &l);
                 if let Some((o, _)) = ends
                     && whole
                     && now < before + all.len()
@@ -3913,7 +3913,9 @@ fn fitting<'a>(
     new: &[Val<'a>],
 ) -> Js2<'a, smallvec::SmallVec<[(Val<'a>, Option<Obj>); 1]>> {
     if let Some((o, ends)) = ends {
-        ctx.with_reentry(|| renew(l, o));
+        if !l.is_of_owner() {
+            ctx.with_reentry(|| renew(l, o));
+        }
         let nothing = at_end && new.is_empty() && list_len(ctx, l) == 0;
         if !nothing && !(at_end && matches!(ends, Ends::Open { .. })) {
             return Err(ctx.type_error(&refusal(o, l, ends)));
@@ -3924,7 +3926,9 @@ fn fitting<'a>(
     for v in new {
         match js.from_js(ctx, *v) {
             Value::Object(i) => {
-                if owner.as_ref().is_none_or(|o| ctx.with_reentry(|| fits(o, l.slot(), &i, at_end))) {
+                let is_fit =
+                    |o: &Obj| is_accepted(o, l.slot(), &i) || ctx.with_reentry(|| fits(o, l.slot(), &i, at_end));
+                if owner.as_ref().is_none_or(is_fit) {
                     fit.push((*v, Some(i)));
                 }
             }
@@ -3945,11 +3949,14 @@ fn fitting<'a>(
 
 /// An array's own asks three times how long the list is, and cutting it goes through all that is in it.
 fn pop_listed<'a>(js: &Js, ctx: &mut HostCtx<'a>, l: &ObjList, ends: Option<(Obj, &'static Ends)>) -> Js2<'a, Val<'a>> {
-    let last = ctx.with_reentry(|| {
-        if let Some((o, _)) = &ends {
-            renew(l, o);
-        }
-        l.get(l.len().checked_sub(1)?)
+    let ready = if ends.is_none() || l.is_of_owner() { l.ready_last() } else { None };
+    let last = ready.unwrap_or_else(|| {
+        ctx.with_reentry(|| {
+            if let Some((o, _)) = &ends {
+                renew(l, o);
+            }
+            l.get(l.len().checked_sub(1)?)
+        })
     });
     let Some(last) = last else { return Ok(Val::undefined()) };
     // Before it goes, as that may end it.
@@ -3974,7 +3981,7 @@ fn quietly<R>(f: impl FnOnce() -> R) -> (R, bool) {
 }
 
 fn list_len(ctx: &mut HostCtx<'_>, l: &ObjList) -> usize {
-    if l.is_late() { ctx.with_reentry(|| l.len()) } else { l.len() }
+    l.ready_len().unwrap_or_else(|| ctx.with_reentry(|| l.len()))
 }
 
 /// A list that is put together when it is read shows what became of it.
@@ -3994,12 +4001,17 @@ fn takes_null(l: &ObjList) -> Option<Obj> {
     l.owner().filter(|o| matches!(o.ty().props[l.slot()].ty, PropTy::ListOf(_)))
 }
 
+fn is_accepted(owner: &Obj, slot: Slot, o: &Obj) -> bool {
+    let info = owner.ty().props.get(slot);
+    o.is_destroyed() || info.is_none_or(|p| crate::object::accepts_item(&p.ty, o))
+}
+
 /// Whether an object may be in a list property, and tells of one that may not.
 fn fits(owner: &Obj, slot: Slot, o: &Obj, at_end: bool) -> bool {
-    let other = |p: &&crate::types::PropInfo| !o.is_destroyed() && !crate::object::accepts_item(&p.ty, o);
-    let Some(info) = owner.ty().props.get(slot).filter(other) else {
+    if is_accepted(owner, slot, o) {
         return true;
-    };
+    }
+    let info = &owner.ty().props[slot];
     let of = crate::coerce::item_name(owner.engine(), &info.ty);
     let how = if at_end { ("append", "to") } else { ("insert", "into") };
     owner.engine().warn(&Error::new(format!("Cannot {} {o} {} a QML list of {of}*", how.0, how.1)));

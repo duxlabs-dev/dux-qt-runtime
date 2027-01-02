@@ -189,6 +189,11 @@ pub(crate) fn alignment(o: &Obj, value: f64) -> f64 {
     if matches!(value, 1. | 2.) && mirrored(o) { 3. - value } else { value }
 }
 
+/// Whether code may run when the item gets a parent that mirrors.
+pub(crate) fn hears(o: &Obj) -> bool {
+    MIRRORS.get() && o.attached_if(&MIRROR).is_some()
+}
+
 fn refresh(o: &Obj) {
     refresh_tree(o, true);
 }
@@ -196,7 +201,7 @@ fn refresh(o: &Obj) {
 pub(crate) fn reparented(o: &Obj, old: Option<Obj>) {
     // Moving a popup between two unmirrored parents leaves every descendant's
     // direction unchanged. Keep their layouts and display lists intact.
-    if from_parent(old) == inherited(o) {
+    if !MIRRORS.get() || from_parent(old) == inherited(o) {
         return;
     }
     // Bindings such as anchors.fill: parent still refer to the former parent

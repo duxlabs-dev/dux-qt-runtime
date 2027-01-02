@@ -147,6 +147,10 @@ impl PartialEq for Scene {
 }
 
 impl WeakScene {
+    pub(crate) fn same(&self, o: &Self) -> bool {
+        self.0.ptr_eq(&o.0)
+    }
+
     pub fn upgrade(&self) -> Option<Scene> {
         self.0.upgrade().map(Scene)
     }

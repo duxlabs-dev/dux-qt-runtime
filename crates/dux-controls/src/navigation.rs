@@ -342,6 +342,7 @@ fn item_at(o: &Obj, a: &[Value]) -> Option<Obj> {
 pub(crate) static CHILDREN: Late = Late {
     count: Some(|o| with_items(o, <[Obj]>::len)),
     at: |o, i| with_items(o, |all| all.get(i).cloned()),
+    ready: None,
     all: items,
 };
 pub(crate) fn advance(o: &Obj, d: i32) {

@@ -435,6 +435,11 @@ pub trait Native: Any {
     fn take_text(&self, obj: &Obj, slot: Slot, text: &str) -> bool {
         false
     }
+    /// A property that this class filters gets another object, or none, and this is the only native state of `obj`.
+    /// `true` if it stored that itself with all that the filter and [`Native::changed`] would do.
+    fn take_object(&self, obj: &Obj, slot: Slot, value: Option<&Obj>) -> bool {
+        false
+    }
     /// Keep a plain field write until something asks for the group object.
     /// On promotion the group's adopted hook copies any values across.
     fn init_field(&self, obj: &Obj, slot: Slot, field: Atom, value: &Value) -> bool {

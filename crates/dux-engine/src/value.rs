@@ -474,7 +474,14 @@ pub struct Late {
     /// `None` if all must be looked through for it, and for an item those before it.
     pub count: Option<fn(&Obj) -> usize>,
     pub at: fn(&Obj, usize) -> Option<Obj>,
+    pub ready: Option<Ready>,
     pub all: fn(&Obj) -> Vec<Obj>,
+}
+
+/// The same answers where no code has to run for them, else `None`.
+pub struct Ready {
+    pub count: fn(&Obj) -> Option<usize>,
+    pub last: fn(&Obj) -> Option<Option<Obj>>,
 }
 
 /// An [`ObjList::kept`] that stays right.
@@ -694,9 +701,23 @@ impl ObjList {
         self.0.items.borrow().len()
     }
 
-    /// The same where nothing has to be asked or made for it.
+    /// Whether it holds all that is in it.
+    pub(crate) fn is_settled(&self) -> bool {
+        self.0.kept.get() == ALWAYS
+    }
+
+    /// How many there are where no code has to run for it.
     pub(crate) fn ready_len(&self) -> Option<usize> {
-        (self.0.kept.get() == ALWAYS).then(|| self.0.items.borrow().len())
+        if self.is_kept() { Some(self.0.items.borrow().len()) } else { (self.ready()?.count)(&self.owner()?) }
+    }
+
+    /// The same for the last one.
+    pub(crate) fn ready_last(&self) -> Option<Option<Obj>> {
+        if self.is_kept() { Some(self.0.items.borrow().last().cloned()) } else { (self.ready()?.last)(&self.owner()?) }
+    }
+
+    fn ready(&self) -> Option<&'static Ready> {
+        self.0.late.get()?.ready.as_ref()
     }
 
     pub fn is_empty(&self) -> bool {
