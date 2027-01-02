@@ -6,7 +6,8 @@ pub const REGIONS: usize = 256;
 pub const REGION_RECTS: usize = 2048;
 pub const FRAME_CALLBACKS: usize = 32;
 pub const BUFFER_AXIS: i32 = 8192;
-pub const BUFFER_PIXELS: i64 = 16 << 20;
+/// As many as an 8K screen has.
+pub const BUFFER_PIXELS: i64 = 32 << 20;
 /// Copies of surface contents the shell holds for one worker.
 pub const SESSION_BYTES: i64 = 256 << 20;
 pub const TITLE: usize = 256;

@@ -35,6 +35,8 @@ const CHUNK: usize = 48 << 10;
 const MAX_REST: usize = 1 << 20;
 /// What a program doesn't read of a worker's input before it is stopped.
 const MAX_BACKLOG: usize = 8 << 20;
+/// The same for all programs of a worker.
+const MAX_BACKLOGS: usize = 32 << 20;
 /// The worker is told to wait with more from here on.
 const HOLD_BACKLOG: usize = 1 << 20;
 /// For a program that is asked to end, as a recorder that has to finish its file.
@@ -190,8 +192,10 @@ impl Processes {
 
     /// Says at once if it is more than the program keeps up with.
     pub fn write(&mut self, call: u64, bytes: &[u8], events: &mut Vec<ProcessEvent>) {
+        let waiting: usize =
+            self.running.iter().filter_map(|program| Some(program.input.as_ref()?.waiting.len())).sum();
         if let Some(program) = self.of(call) {
-            program.write(bytes, events);
+            program.write(bytes, MAX_BACKLOGS.saturating_sub(waiting), events);
         }
     }
 
@@ -455,10 +459,11 @@ impl Program {
         }
     }
 
-    fn write(&mut self, bytes: &[u8], events: &mut Vec<ProcessEvent>) {
+    /// `left` is how much more may wait for all programs of the worker.
+    fn write(&mut self, bytes: &[u8], left: usize, events: &mut Vec<ProcessEvent>) {
         let Some(input) = self.input.as_mut().filter(|input| !input.ends) else { return };
         // What the program doesn't read is kept here, in the shell.
-        if self.finished.is_none() && input.waiting.len() + bytes.len() > MAX_BACKLOG {
+        if self.finished.is_none() && bytes.len() > left.min(MAX_BACKLOG.saturating_sub(input.waiting.len())) {
             self.input = None;
             return self.signal(Signal::KILL.as_raw());
         }
@@ -820,6 +825,18 @@ mod tests {
         }
         shell.processes.stop(3);
         shell.finish(3);
+    }
+
+    #[test]
+    fn programs_that_do_not_read_their_input_share_a_limit() {
+        let mut shell = Shell::new();
+        let piece = vec![b'x'; 1 << 20];
+        for call in 0..10 {
+            shell.shell(call, "exec sleep 30");
+            (0..4).for_each(|_| shell.write(call, &piece));
+        }
+        assert!(shell.finish(9).2.crashed);
+        assert!(!shell.finished.contains_key(&0));
     }
 
     #[test]
