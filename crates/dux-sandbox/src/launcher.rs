@@ -21,15 +21,13 @@ use rustix::process::{Pid, PidfdFlags, pidfd_open};
 use super::{LaunchRequest, MAX_TASKS, Mount, SYSTEM_DIRS, WORKER_ARGUMENT};
 use crate::follow::Copy;
 use crate::program::{
-    HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, RUNTIME_FILE, Runtime, WORKER_PROGRAM,
-    runtime,
+    HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, RUNTIME_DIR, RUNTIME_FILE, Runtime,
+    WORKER_PROGRAM, runtime,
 };
 use crate::spawn::{CONTROL, PROGRAM, WAYLAND};
 
 const NAME_SERVERS: &str = "/etc/resolv.conf";
 const ZONE: &str = "/etc/localtime";
-/// The worker's own runtime directory.
-const RUNTIME_DIR: &str = "/run/sandbox";
 /// What a worker can put in memory through files, in bytes.
 const TMP_SIZE: &str = "67108864";
 const RUNTIME_SIZE: &str = "16777216";
@@ -567,6 +565,10 @@ fn plan_on(
     if let Some(home) = request.home.as_ref().filter(|home| !is_clean(home) || !home.is_dir()) {
         return Err(format!("home is not an existing directory: {}", home.display()));
     }
+    // It would be in the place of all that the sandbox has of its own.
+    if request.read_paths.iter().any(|path| path == "/") {
+        return Err("not all of the file system can be readable: /".into());
+    }
     if let Some(path) = request.write_paths.iter().find(|path| *path == "/" || !path.is_dir()) {
         return Err(format!("writable path is not an existing directory: {}", path.display()));
     }
@@ -595,23 +597,11 @@ fn plan_on(
         return Err(reason);
     }
 
-    // Bubblewrap mounts on no link. One in a directory that is shown leads to where it does on the host, so that is where
-    // its target goes.
     let entry_dir = request.entry.parent().unwrap_or(Path::new("/"));
-    let placed = |paths: &[PathBuf]| -> Vec<PathBuf> {
-        let place = |path: &PathBuf| {
-            let inside = |others: &[PathBuf], place: &Path| others.iter().any(|o| o != path && place.starts_with(o));
-            let Some(real) = path.canonicalize().ok().filter(|real| real != path) else { return Some(path.clone()) };
-            // Writable with the directory it is in.
-            if inside(&request.write_paths, path) && inside(&request.write_paths, &real) {
-                return None;
-            }
-            let shown = inside(&request.read_paths, path) || (mounted.is_none() && path.starts_with(entry_dir));
-            Some(if shown && !inside(&request.write_paths, path) { real } else { path.clone() })
-        };
-        paths.iter().filter_map(place).collect()
-    };
-    let (read_paths, write_paths) = (placed(&request.read_paths), placed(&request.write_paths));
+    // By the paths that were given and by where they lead.
+    let mut own = request.write_paths.clone();
+    own.extend(request.write_paths.iter().chain(&request.home).filter_map(|path| path.canonicalize().ok()));
+    let is_its_own = |path: &Path| own.iter().chain(&request.home).any(|own| path.starts_with(own));
 
     let mut plan = Plan::default();
     let mut all = Arguments::default();
@@ -699,11 +689,9 @@ fn plan_on(
     }
     // Shows a copy that is kept as the file is, if there is one that the worker can't change. Gives where it is seen.
     let mut follow = |copy: Option<Copy>| {
-        let copy = copy.filter(|Copy { dir, .. }| {
-            let is_its_own = write_paths.iter().chain(&request.home).any(|path| dir.starts_with(path));
-            is_clean(dir) && !is_its_own && writable_now.refusal(dir, dir).is_none()
-        })?;
-        let dir = Path::new("/run").join(copy.dir.file_name()?);
+        let copy = copy
+            .filter(|Copy { dir, .. }| is_clean(dir) && !is_its_own(dir) && writable_now.refusal(dir, dir).is_none())?;
+        let dir = Path::new("/").join(copy.dir.file_name()?);
         let file = dir.join(copy.from.file_name()?);
         all.add([&"--ro-bind", &copy.dir, &dir, &"--symlink", &file, &copy.from]);
         plan.read_paths.push(dir);
@@ -731,8 +719,8 @@ fn plan_on(
         }
     }
     // A runtime of the system's stays where it is, as it can need libraries that are beside it.
-    let is_the_systems = mounts.covers(&host.runtime.path)
-        && !write_paths.iter().chain([&home]).any(|path| host.runtime.path.starts_with(path));
+    let is_the_systems =
+        mounts.covers(&host.runtime.path) && !is_its_own(&host.runtime.path) && !host.runtime.path.starts_with(&home);
 
     let mut writable: Vec<PathBuf> = ["/tmp", "/dev/shm", RUNTIME_DIR].map(PathBuf::from).to_vec();
     writable.push(home.clone());
@@ -764,17 +752,35 @@ fn plan_on(
     // already, and must not become executable.
     mounts.0.retain(|mount| {
         writable_now.refusal(&mount.path, &mount.path).is_none()
-            && !write_paths.iter().any(|path| mount.path.starts_with(path))
+            && !request.write_paths.iter().any(|path| mount.path.starts_with(path))
     });
 
+    // Bubblewrap mounts on no link and by way of none. One in a directory that is shown leads to where it does on the host,
+    // so that is where its target goes.
+    let inside = |others: &[PathBuf], path: &Path| others.iter().any(|other| other != path && path.starts_with(other));
+    let place = |path: &Path| {
+        let Some(real) = path.canonicalize().ok().filter(|real| real != path) else { return Some(path.to_owned()) };
+        // Writable with the directory it is in.
+        if inside(&request.write_paths, path) && inside(&request.write_paths, &real) {
+            return None;
+        }
+        let is_shown = mounts.covers(path)
+            || [&links, &request.read_paths, &request.write_paths].into_iter().any(|others| inside(others, path))
+            || (mounted.is_none() && path != entry_dir && path.starts_with(entry_dir));
+        Some(if is_shown { real } else { path.to_owned() })
+    };
     // Deeper paths later, so a grant inside another is not hidden by it.
     let mut granted = Vec::new();
-    if mounted.is_none() && !mounts.covers(entry_dir) && writable_now.refusal(entry_dir, entry_dir).is_none() {
-        granted.push(Shown { path: entry_dir.into(), writable: false });
+    if mounted.is_none()
+        && writable_now.refusal(entry_dir, entry_dir).is_none()
+        && let Some(path) = place(entry_dir).filter(|path| !mounts.covers(path))
+    {
+        granted.push(Shown { path, writable: false });
     }
     // A readable path that isn't there is left out.
-    let read_paths = read_paths.into_iter().filter(|path| path.exists() && !links.contains(path));
-    granted.extend(read_paths.map(|path| Shown { path, writable: false }));
+    let read_paths = request.read_paths.iter().filter(|path| path.exists() && !links.contains(path));
+    granted.extend(read_paths.filter_map(|path| place(path)).map(|path| Shown { path, writable: false }));
+    let write_paths: Vec<_> = request.write_paths.iter().filter_map(|path| place(path)).collect();
     granted.extend(write_paths.iter().cloned().map(|path| Shown { path, writable: true }));
     granted.sort_by_key(|mount| mount.path.as_os_str().len());
     mounts.0.extend(granted);
@@ -899,18 +905,29 @@ fn plan_on(
     Ok(plan)
 }
 
-/// The first place on the way from `link` to what it leads to that isn't shown.
+/// Where `link` leads to in the sandbox, which has only the links that are shown, if nothing is shown there.
 fn leads_out(link: &Path, is_shown: impl Fn(&Path) -> bool) -> Option<PathBuf> {
-    let mut path = link.to_owned();
-    for _ in 0..8 {
-        let dir = path.parent()?.canonicalize().ok()?;
-        path = dir.join(path.file_name()?);
-        if !is_shown(&path) {
-            return Some(path);
+    let parts = |path: &Path| path.components().rev().map(|part| part.as_os_str().to_owned()).collect::<Vec<_>>();
+    let (mut rest, mut path, mut links) = (parts(link), PathBuf::new(), 0);
+    while let Some(part) = rest.pop() {
+        if part == ".." {
+            path.pop();
+            continue;
         }
-        path = dir.join(fs::read_link(&path).ok()?);
+        // Starts over with a root.
+        path.push(part);
+        if is_shown(&path)
+            && let Ok(to) = fs::read_link(&path)
+        {
+            links += 1;
+            if links > 40 {
+                return None;
+            }
+            path.pop();
+            rest.append(&mut parts(&to));
+        }
     }
-    None
+    (!is_shown(&path)).then_some(path)
 }
 
 /// Where else a worker looks for libraries, as far as it can't put one there: they are loaded before it confines itself.
@@ -1091,6 +1108,38 @@ mod tests {
         assert_eq!(out(&etc), Some(run.join("servers")));
         assert_eq!(out(&run), Some(etc.join("resolv.conf")));
         assert_eq!(out(&base), None);
+        // What makes the folder may start later.
+        fs::remove_dir_all(&run).unwrap();
+        assert_eq!(out(&etc), Some(run.join("servers")));
+    }
+
+    #[test]
+    fn what_a_link_in_a_shown_folder_leads_to_goes_where_it_is() {
+        let setting = Setting::new("shown");
+        let base = &setting.base;
+        let (config, real) = (base.join("config"), base.join("real"));
+        fs::create_dir_all(real.join("worker")).unwrap();
+        fs::write(real.join("worker/shell.qml"), "").unwrap();
+        fs::create_dir(&config).unwrap();
+        symlink(&real, config.join("shell")).unwrap();
+        let entry = config.join("shell/worker");
+        let places = |read: &[&Path], write: &[&Path]| {
+            let plan = setting.plan(|request| {
+                request.entry = entry.join("shell.qml");
+                request.read_paths = read.iter().map(PathBuf::from).collect();
+                request.write_paths = write.iter().map(PathBuf::from).collect();
+            });
+            let all = plan.unwrap().read_paths;
+            (all.contains(&entry), all.contains(&real.join("worker")))
+        };
+        assert_eq!(places(&[], &[]), (true, false));
+        assert_eq!(places(&[&config], &[]), (false, true));
+        // The system's folders are shown without being asked for.
+        let vi = Path::new("/usr/bin/sh");
+        let to = vi.canonicalize().unwrap();
+        let plan = setting.plan(|request| request.read_paths = vec![vi.into()]).unwrap();
+        assert!(plan.read_paths.contains(&to) && (to == vi || !plan.read_paths.contains(&vi.into())));
+        assert!(setting.plan(|request| request.read_paths = vec!["/".into()]).is_err());
     }
 
     #[test]

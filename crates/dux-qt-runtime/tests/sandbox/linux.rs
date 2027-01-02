@@ -291,7 +291,7 @@ fn network() {
     let zone = String::from_utf8(zone).unwrap();
     let expected: Vec<_> = servers.lines().filter(|line| !line.is_empty()).chain([zone.trim(), "done"]).collect();
     // Also where the host's own are in the place of theirs.
-    for paths in [&[][..], &["/etc"], &["/etc/resolv.conf", "/etc/localtime"]] {
+    for paths in [&[][..], &["/etc"], &["/run"], &["/etc", "/run"], &["/etc", "/etc/resolv.conf", "/etc/localtime"]] {
         let mut plugin = Plugin::running(script, |_, request| {
             request.network = true;
             request.read_paths.extend(paths.iter().map(PathBuf::from));

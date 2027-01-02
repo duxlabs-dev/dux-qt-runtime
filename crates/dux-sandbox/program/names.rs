@@ -19,9 +19,9 @@ pub const HOST_PROGRAMS_ONLY: &str = "/dux-programs/.only";
 pub const HOST_PROGRAMS_RUN: &str = "/dux-programs/.run";
 pub const HOST_PROGRAMS_OWN: &str = "/dux-programs/.own";
 
-/// The worker's own runtime directory, and what the relay has in it.
-pub const RUNTIME_DIR: &str = "/run/sandbox";
-pub const RELAY_DIR: &str = "/run/sandbox/programs";
+/// The worker's own runtime directory, and what the relay has in it. Not in `/run`, which the shell can show it.
+pub const RUNTIME_DIR: &str = "/dux-runtime";
+pub const RELAY_DIR: &str = "/dux-runtime/programs";
 /// In the one above.
 pub const RELAY_PIPE: &str = "calls";
 /// Each call has a directory with this prefix and six more letters.
