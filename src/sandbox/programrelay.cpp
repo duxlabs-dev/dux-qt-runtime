@@ -42,11 +42,6 @@ constexpr qint64 MAX_REQUEST = 256LL * 1024;
 // on with the shell's program.
 constexpr qsizetype PAUSE_UNSENT = static_cast<qsizetype>(1024) * 1024;
 constexpr qsizetype MAX_UNSENT = static_cast<qsizetype>(8) * 1024 * 1024;
-// Input for the shell in one window of this many milliseconds. About a third of what it takes,
-// which leaves the rest to the plugin's own messages.
-constexpr int INPUT_WINDOW = 100;
-constexpr qsizetype WINDOW_BYTES = static_cast<qsizetype>(400) * 1024;
-constexpr int WINDOW_MESSAGES = 100;
 
 QByteArray frame(char type, const QByteArray& data) {
 	const auto size = static_cast<uint32_t>(data.size());
@@ -84,10 +79,6 @@ ProgramRelay::ProgramRelay(ProcessRelay* relay, QObject* parent): QObject(parent
 
 	this->notifier = new QSocketNotifier(fd, QSocketNotifier::Read, this);
 	QObject::connect(this->notifier, &QSocketNotifier::activated, this, &ProgramRelay::onRequests);
-
-	this->inputWindow.setSingleShot(true);
-	this->inputWindow.setInterval(INPUT_WINDOW);
-	QObject::connect(&this->inputWindow, &QTimer::timeout, this, &ProgramRelay::updateInputs);
 }
 
 ProgramRelay::~ProgramRelay() {
@@ -204,27 +195,6 @@ void ProgramRelay::open(const QByteArray& name) {
 	call->start(callers, context);
 }
 
-void ProgramRelay::countInput(qsizetype bytes) {
-	if (!this->inputWindow.isActive()) {
-		this->windowBytes = 0;
-		this->windowMessages = 0;
-		this->inputWindow.start();
-	}
-
-	this->windowBytes += bytes;
-	this->windowMessages++;
-	if (!this->takesInput()) this->updateInputs();
-}
-
-bool ProgramRelay::takesInput() const {
-	return !this->inputWindow.isActive()
-	    || (this->windowBytes < WINDOW_BYTES && this->windowMessages < WINDOW_MESSAGES);
-}
-
-void ProgramRelay::updateInputs() {
-	for (auto* call: std::as_const(this->calls)) call->updateInput();
-}
-
 ProgramCall::ProgramCall(ProgramRelay* parent, QByteArray name, qint32 pid, int input, int output)
     : QObject(parent)
     , owner(parent)
@@ -286,9 +256,7 @@ void ProgramCall::signal(qint32 signal) {
 }
 
 void ProgramCall::updateInput() {
-	this->inputNotifier.setEnabled(
-	    this->handle != 0 && this->started && this->inputWanted && this->owner->takesInput()
-	);
+	this->inputNotifier.setEnabled(this->handle != 0 && this->started && this->inputWanted);
 }
 
 void ProgramCall::relayOutput(bool isStderr, const QByteArray& data) {
@@ -382,10 +350,7 @@ void ProgramCall::onInput() {
 
 	this->received.remove(0, at);
 
-	if (!text.isEmpty()) {
-		this->owner->relay->write(this->handle, text);
-		this->owner->countInput(text.size());
-	}
+	if (!text.isEmpty()) this->owner->relay->write(this->handle, text);
 
 	if (ended) this->owner->relay->closeInput(this->handle);
 }

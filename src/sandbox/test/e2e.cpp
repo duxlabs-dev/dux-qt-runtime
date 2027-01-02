@@ -80,6 +80,12 @@ using qs::sandbox::LaunchPlan;
 using qs::sandbox::LaunchRequest;
 using qs::sandbox::Sandbox;
 
+namespace {
+bool isAlive(qint64 pid) {
+	return kill(static_cast<pid_t>(pid), 0) == 0; // NOLINT(misc-include-cleaner)
+}
+} // namespace
+
 QColor TestSandbox::pixel(int x, int y) const {
 	auto image = this->window->grabWindow();
 	auto scale = this->window->effectiveDevicePixelRatio();
@@ -460,6 +466,28 @@ void TestSandbox::pasteOnlyOnKey() {
 	QTRY_COMPARE_WITH_TIMEOUT(seen(), "", 10000);
 }
 
+void TestSandbox::pasteAfterImage() {
+	auto* fields = this->window->findChild<QObject*>("fields");
+	auto events = Recorder();
+	QCOMPARE(startWorker(fields, events), "");
+	QTRY_VERIFY(this->window->findChild<QObject*>("fieldsSurface")->property("mapped").toBool());
+	auto* clipboard = QGuiApplication::clipboard();
+	const auto clear = qScopeGuard([&] { clipboard->clear(); });
+
+	// An image the user copied after the worker's text is not that text.
+	ask(fields, events, "copyOnClick", {{"text", "from before"}}, "ready");
+	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 130 + 50));
+	QTRY_VERIFY(fields->property("copied").toStringList().contains("from before"));
+	auto image = QImage(4, 4, QImage::Format_RGB32);
+	image.fill(Qt::red);
+	clipboard->setImage(image);
+	QTest::qWait(2100);
+	QTest::mouseClick(this->window, Qt::LeftButton, {}, QPoint(20 + 10, 130 + 30));
+	QTest::keyClick(this->window, Qt::Key_V, Qt::ControlModifier);
+	QTest::keyClick(this->window, Qt::Key_X);
+	QTRY_COMPARE(events.last("second").value("text").toString(), "x");
+}
+
 void TestSandbox::devices() {
 	const auto restart = [this](const QStringList& devices) {
 		this->sandbox->setProperty("running", false);
@@ -517,6 +545,80 @@ void TestSandbox::pendingRequestSize() {
 
 	this->sandbox->setProperty("running", false);
 	QCOMPARE(startWorker(this->sandbox, this->recorder), "");
+}
+
+// Over what one message can be, the one who waits hears of it.
+void TestSandbox::largeMessages() {
+	const auto call = [this](const QString& name, const QJsonValue& args) {
+		return ask(this->sandbox, this->recorder, "call", {{"name", name}, {"args", args}}, "called");
+	};
+
+	QVERIFY(call("large", {}).value("error").toString().contains("too long"));
+	QCOMPARE(call("echo", "x").value("result").toString(), "x");
+
+	const auto context = this->sandbox->property("context");
+	const auto restore = qScopeGuard([&] {
+		this->sandbox->setProperty("running", false);
+		this->sandbox->setProperty("context", context);
+		startWorker(this->sandbox, this->recorder);
+	});
+
+	this->sandbox->setProperty("running", false);
+	this->sandbox->setProperty("context", QJsonObject({{"text", QString(5000000, 'x')}}));
+	QVERIFY(startWorker(this->sandbox, this->recorder).contains("too large"));
+}
+
+// The answer to a request of the worker before is not for the new one.
+void TestSandbox::restartInHandler() {
+	auto* sandbox = qobject_cast<Sandbox*>(this->sandbox);
+	QVERIFY(sandbox);
+	auto restarts = 0;
+
+	{
+		const QObject handler;
+		QObject::connect(
+		    sandbox,
+		    &Sandbox::request,
+		    &handler,
+		    [&](qs::sandbox::SandboxRequest* request) {
+			    restarts++;
+			    this->sandbox->setProperty("running", false);
+			    this->sandbox->setProperty("running", true);
+			    request->reply("late");
+		    }
+		);
+
+		this->recorder.clear();
+		sendTo(this->sandbox, "call", {{"name", "keep"}, {"args", 1}});
+		QTRY_COMPARE(restarts, 1);
+	}
+
+	QCOMPARE(startWorker(this->sandbox, this->recorder), "");
+	const auto next = QJsonObject({{"name", "echo"}, {"args", "x"}});
+	const auto answer = ask(this->sandbox, this->recorder, "call", next, "called");
+	QCOMPARE(answer.value("result").toString(), "x");
+	QCOMPARE(this->recorder.count("called"), 1);
+}
+
+// Who starts a worker again as it ends has heard the last of the one before by then.
+void TestSandbox::endBeforeStart() {
+	auto* relay = this->window->findChild<QObject*>("relay");
+	auto* sandbox = qobject_cast<Sandbox*>(relay);
+	QVERIFY(sandbox);
+	auto events = Recorder();
+	QCOMPARE(startWorker(relay, events), "");
+	QStringList heard;
+
+	const QObject listener;
+	QObject::connect(sandbox, &Sandbox::runningChanged, &listener, [&] {
+		heard.append(sandbox->isRunning() ? "running" : "stopped");
+		if (!sandbox->isRunning()) relay->setProperty("running", true);
+	});
+	QObject::connect(sandbox, &Sandbox::exited, &listener, [&] { heard.append("exited"); });
+
+	kill(static_cast<pid_t>(sandbox->processId()), SIGKILL); // NOLINT(misc-include-cleaner)
+	QTRY_COMPARE(heard, QStringList({"stopped", "exited", "running"}));
+	QTRY_VERIFY(relay->property("ready").toBool());
 }
 
 void TestSandbox::failedFork() {
@@ -1011,6 +1113,46 @@ void TestSandbox::persistentHome() {
 	QCOMPARE(restart(""), "");
 }
 
+// Nothing of the worker before still writes there when the next one starts.
+void TestSandbox::sharedHome() {
+	QVERIFY(QDir(this->hostDir.path()).mkdir("shared-home"));
+	auto* sandbox = qobject_cast<Sandbox*>(this->sandbox);
+	QVERIFY(sandbox);
+
+	const auto restore = qScopeGuard([&] {
+		this->sandbox->setProperty("running", false);
+		this->sandbox->setProperty("home", "");
+		startWorker(this->sandbox, this->recorder);
+	});
+
+	this->sandbox->setProperty("running", false);
+	this->sandbox->setProperty("home", this->hostDir.filePath("shared-home"));
+	QCOMPARE(startWorker(this->sandbox, this->recorder), "");
+
+	const auto before = sandbox->processId();
+	QFile children(QString("/proc/%1/task/%1/children").arg(before));
+	QVERIFY(children.open(QFile::ReadOnly));
+	const auto inside = children.readAll().trimmed().toLongLong();
+	QVERIFY(inside > 1 && isAlive(inside));
+
+	auto early = false;
+	const QObject listener;
+	QObject::connect(sandbox, &Sandbox::runningChanged, &listener, [&] {
+		early = early || (sandbox->processId() != 0 && (isAlive(before) || isAlive(inside)));
+	});
+
+	this->sandbox->setProperty("running", false);
+	this->sandbox->setProperty("running", true);
+	QVERIFY(this->sandbox->property("running").toBool());
+	QCOMPARE(sandbox->processId(), 0);
+	// Sent in the meantime, it reaches the one that starts.
+	this->recorder.clear();
+	sendTo(this->sandbox, "call", {{"name", "echo"}, {"args", "kept"}});
+	QTRY_COMPARE_WITH_TIMEOUT(this->recorder.count("called"), 1, 30000);
+	QCOMPARE(this->recorder.last("called").value("result").toString(), "kept");
+	QVERIFY(!early);
+}
+
 // RLIMIT_DATA does not count shared memory. The systemd scope does.
 void TestSandbox::memoryLimit() {
 	if (!this->sandbox->property("limitsEnforced").toBool())
@@ -1031,10 +1173,6 @@ runProcess(QObject* relay, Recorder& events, const QJsonArray& command, QJsonObj
 	extra.insert("tag", "run");
 	extra.insert("command", command);
 	return ask(relay, events, "run", extra, "exited");
-}
-
-bool isAlive(qint64 pid) {
-	return kill(static_cast<pid_t>(pid), 0) == 0; // NOLINT(misc-include-cleaner)
 }
 } // namespace
 
@@ -1138,6 +1276,28 @@ void TestSandbox::hostProcesses() {
 	QTRY_VERIFY(QFile::exists(done));
 }
 
+// More than the shell takes in one message, or in messages in one second.
+void TestSandbox::largeInput() {
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	QCOMPARE(startWorker(relay, events), "");
+	const auto count = shell("wc -c");
+
+	auto extra = QJsonObject({{"input", "0123456789"}, {"pieces", 10000}});
+	auto result = runProcess(relay, events, count, extra);
+	QCOMPARE(result.value("stdout").toString().trimmed(), "100000");
+
+	extra = QJsonObject({{"input", QString(50000, 'x')}, {"pieces", 100}});
+	result = runProcess(relay, events, count, extra);
+	QCOMPARE(result.value("stdout").toString().trimmed(), "5000000");
+
+	// One that reads none of it runs on.
+	result = runProcess(relay, events, shell("exec <&-; sleep 0.5; echo done"), extra);
+	QCOMPARE(result.value("stdout").toString(), "done\n");
+	QVERIFY(relay->property("running").toBool());
+}
+
 // What a worker has yet to read stays with the program, which waits.
 void TestSandbox::slowWorker() {
 	auto* relay = this->window->findChild<QObject*>("relay");
@@ -1181,6 +1341,33 @@ void TestSandbox::heldProcesses() {
 	// The same for one that is not held back.
 	sendTo(relay, "run", {{"tag", "run"}, {"command", shell("exec sleep 30")}});
 	QVERIFY(ask(relay, events, "stop", {{"tag", "run"}}, "exited").value("crashed").toBool());
+}
+
+// A terminal that shows the shell's log does nothing a worker tells it to, and no worker fills
+// the log.
+void TestSandbox::workerOutput() {
+	static QStringList logged;
+	static QtMessageHandler before = nullptr;
+	auto* relay = this->window->findChild<QObject*>("relay");
+	QVERIFY(relay);
+	auto events = Recorder();
+	QCOMPARE(startWorker(relay, events), "");
+
+	logged.clear();
+	before = qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& text) {
+		logged.append(text);
+	});
+	const auto restore = qScopeGuard([] { qInstallMessageHandler(before); });
+
+	ask(relay, events, "print", {{"text", "\x1b[31mred"}, {"times", 1}}, "printed");
+	QTRY_VERIFY(logged.join('\n').contains("\\x1b[31mred"));
+	QVERIFY(!logged.join('\n').contains('\x1b'));
+
+	const auto line = QString(100, 'x');
+	ask(relay, events, "print", {{"text", line}, {"times", 20000}}, "printed");
+	QTRY_COMPARE(logged.filter("output dropped").size(), 1);
+	QVERIFY(logged.filter(line).size() < 6000);
+	QVERIFY(relay->property("running").toBool());
 }
 
 void TestSandbox::ipcTargets() {
@@ -1254,6 +1441,11 @@ void TestSandbox::ipcTargets() {
 	QCOMPARE(firstCalls, 1);
 	QCOMPARE(secondCalls, 0);
 
+	// The next in line has it once the first is gone.
+	IpcRemoteTargets::remove(&first);
+	IpcRemoteTargets::call("shared", "any", {});
+	QCOMPARE(secondCalls, 1);
+
 	relay->setProperty("running", false);
 	QVERIFY(IpcRemoteTargets::find("relayed") == nullptr);
 }
@@ -1307,6 +1499,17 @@ void TestSandbox::trackedProcesses() {
 	QTRY_VERIFY(relay->property("ready").toBool());
 	relay->setProperty("running", false);
 	QVERIFY(!relay->property("ready").toBool());
+
+	// One that is stopped as soon as the first of them is there.
+	QCOMPARE(startWorker(relay, events), "");
+	const auto stop = QObject::connect(sandbox, &Sandbox::trackedProgramsChanged, this, [&] {
+		if (sandbox->trackedPrograms() == 1) relay->setProperty("running", false);
+	});
+	detach("tracked");
+	QTRY_VERIFY(!relay->property("running").toBool());
+	QObject::disconnect(stop);
+	QCOMPARE(relay->property("trackedPrograms").toInt(), 0);
+	QTRY_COMPARE(alive(), 0);
 }
 
 // Only the programs in hostPrograms are the shell's to run.
@@ -1372,7 +1575,7 @@ void TestSandbox::hostProgramsInScripts() {
 	QCOMPARE(script("command -v not-installed || echo none"), "none\n");
 
 	// Its own files stay its own: what it names is what the shell has there.
-	QVERIFY(script("echo mine > /tmp/own.txt; cat /tmp/own.txt 2>&1").contains("No such file"));
+	QVERIFY(script("own=$(mktemp); echo mine > $own; cat $own 2>&1").contains("No such file"));
 
 	// Without the script's environment, its terminal session or an input.
 	QCOMPARE(script("env -i PATH=\"$PATH\" setsid -w cat " + secret + " <&-"), "host secret");

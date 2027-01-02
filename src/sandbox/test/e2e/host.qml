@@ -36,6 +36,8 @@ Window {
 				answer.start();
 			} else if (request.name === "keep") {
 				request.hold();
+			} else if (request.name === "large") {
+				request.reply("x".repeat(5000000));
 			} else if (request.name === "denied") {
 				request.fail("not allowed");
 			}

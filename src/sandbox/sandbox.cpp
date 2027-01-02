@@ -1,13 +1,19 @@
 #include "sandbox.hpp"
+#include <algorithm>
 #include <array>
+#include <cerrno>
 #include <csignal> // NOLINT
 #include <cstdio>
+#include <memory>
+#include <optional>
 #include <utility>
 
 #include <fcntl.h>
 #include <qalgorithms.h>
 #include <qbytearray.h>
 #include <qcontainerfwd.h>
+#include <qdir.h>
+#include <qfile.h>
 #include <qfileinfo.h>
 #include <qguiapplication.h>
 #include <qjsonarray.h>
@@ -24,6 +30,7 @@
 #include <qqmlcomponent.h>
 #include <qqmlinfo.h>
 #include <qregularexpression.h>
+#include <qsocketnotifier.h>
 #include <qstring.h>
 #include <qtimer.h>
 #include <qtmetamacros.h>
@@ -31,6 +38,7 @@
 #include <qvariant.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include "../core/logcat.hpp"
@@ -65,7 +73,18 @@ constexpr qsizetype MAX_LOG_LINE = 2048;
 // What a worker may send the shell, and have it log, before it is taken to be flooding.
 constexpr qsizetype MAX_BYTES_PER_SECOND = static_cast<qsizetype>(16) * 1024 * 1024;
 constexpr int MAX_MESSAGES_PER_SECOND = 4000;
-constexpr qsizetype MAX_LOG_BYTES_PER_SECOND = static_cast<qsizetype>(64) * 1024;
+// What it prints is read no faster than this, and waits in its pipe.
+constexpr qsizetype MAX_OUTPUT_PER_SECOND = static_cast<qsizetype>(4) * 1024 * 1024;
+// What a worker can have logged at once, and how much of that it gets back. Each line takes this
+// much more of it than its text.
+constexpr qsizetype LOG_ROOM = static_cast<qsizetype>(1024) * 1024;
+constexpr qsizetype LOG_BACK_PER_SECOND = 512;
+constexpr qsizetype LOG_LINE = 128;
+// It is logged again once there is this much room.
+constexpr qsizetype LOG_ENOUGH = static_cast<qsizetype>(64) * 1024;
+// What all programs of a worker together leave unread of their input.
+constexpr qint64 MAX_UNREAD_INPUT = 32LL * 1024 * 1024;
+constexpr qsizetype MAX_EARLY_MESSAGES = 256;
 
 QJsonArray toJson(const QList<QString>& list) {
 	QJsonArray array;
@@ -78,6 +97,83 @@ QList<QString> toStrings(const QJsonArray& array) {
 	for (const auto& entry: array) list.append(entry.toString());
 	return list;
 }
+
+// What a worker says, without the characters that a terminal acts on: they could change what the
+// shell printed, or set the clipboard.
+QString printable(const QString& text) {
+	QString shown;
+
+	for (const auto c: text) {
+		if (c.category() != QChar::Other_Control || c == QChar(u'\t')) shown += c;
+		else shown += QStringLiteral("\\x%1").arg(static_cast<uint>(c.unicode()), 2, 16, QChar(u'0'));
+	}
+
+	return shown;
+}
+
+// If one of them is the other, or in it.
+bool overlap(const QString& a, const QString& b) {
+	const auto within = [](const QString& path, const QString& directory) {
+		return path == directory || directory == "/" || path.startsWith(directory + '/');
+	};
+
+	return within(a, b) || within(b, a);
+}
+
+// The first process in the sandbox. The system ends it a moment after bubblewrap, and it is only
+// gone once all others in there are.
+int openFirstProcess(qint64 bwrap) {
+	QFile file(QStringLiteral("/proc/%1/task/%1/children").arg(bwrap));
+	if (!file.open(QFile::ReadOnly)) return -1;
+	const auto children = file.readAll();
+	const auto pid = children.left(children.indexOf(' ')).toInt();
+	return pid < 1 ? -1 : static_cast<int>(syscall(SYS_pidfd_open, pid, 0)); // NOLINT
+}
+
+// A worker that was stopped, until nothing of it runs any more. It deletes itself then.
+class EndingWorker: public QObject {
+public:
+	// Kills it.
+	EndingWorker(QProcess* process, QList<QString> writes): writes(std::move(writes)) {
+		EndingWorker::all().append(this);
+
+		if (const auto fd = openFirstProcess(process->processId()); fd != -1) {
+			this->running++;
+			auto* notifier = new QSocketNotifier(fd, QSocketNotifier::Read, this);
+
+			QObject::connect(notifier, &QSocketNotifier::activated, this, [this, notifier, fd] {
+				notifier->setEnabled(false);
+				::close(fd);
+				this->ended();
+			});
+		}
+
+		QObject::connect(process, &QProcess::finished, this, [this] { this->ended(); });
+		process->kill();
+	}
+
+	~EndingWorker() override { EndingWorker::all().removeOne(this); }
+	Q_DISABLE_COPY_MOVE(EndingWorker);
+
+	static QList<EndingWorker*>& all() {
+		static QList<EndingWorker*> workers;
+		return workers;
+	}
+
+	[[nodiscard]] bool canWriteTo(const QList<QString>& paths) const {
+		return std::ranges::any_of(this->writes, [&](const QString& written) {
+			return std::ranges::any_of(paths, [&](const auto& path) { return overlap(written, path); });
+		});
+	}
+
+private:
+	void ended() {
+		if (--this->running == 0) this->deleteLater();
+	}
+
+	int running = 1;
+	QList<QString> writes;
+};
 
 // In the child, between fork and exec.
 bool provideProgram() {
@@ -124,8 +220,8 @@ void SandboxRequest::spawn(const QVariantMap& options) {
 	else this->mHeld = true;
 }
 
-void SandboxRequest::passInput(HostProcess* process) {
-	if (!this->input.isEmpty()) process->write(this->input);
+void SandboxRequest::passInput(HostProcess* process, qint64 room) {
+	if (!this->input.isEmpty()) process->write(this->input, room);
 	if (this->inputEnded) process->closeInput();
 	this->input.clear();
 }
@@ -139,14 +235,21 @@ void SandboxRequest::finish(bool ok, const QJsonValue& result, const QString& er
 	this->deleteLater();
 }
 
-Sandbox::Sandbox(QObject* parent): QObject(parent) {}
+Sandbox::Sandbox(QObject* parent): PostReloadHook(parent) {
+	this->outputPause.setSingleShot(true);
 
-Sandbox::~Sandbox() { this->stop(); }
-
-void Sandbox::componentComplete() {
-	this->completed = true;
-	if (this->targetRunning) this->start();
+	QObject::connect(&this->outputPause, &QTimer::timeout, this, [this] {
+		if (this->outputFd != -1) this->outputNotifier->setEnabled(true);
+	});
 }
+
+Sandbox::~Sandbox() {
+	// Nothing starts it again.
+	this->isPostReload = false;
+	this->stop();
+}
+
+void Sandbox::onPostReload() { this->start(); }
 
 bool Sandbox::isAvailable() { return Launcher::unavailableReason().isEmpty(); }
 bool Sandbox::limitsEnforced() { return Launcher::limitsEnforced(); }
@@ -283,11 +386,13 @@ void Sandbox::sendContext() {
 }
 
 void Sandbox::setRunning(bool running) {
-	this->targetRunning = running;
-	if (!this->completed) return;
+	if (!running) {
+		this->stop();
+		return;
+	}
 
-	if (running) this->start();
-	else this->stop();
+	this->targetRunning = true;
+	this->start();
 }
 
 void Sandbox::setError(const QString& error) {
@@ -296,8 +401,61 @@ void Sandbox::setError(const QString& error) {
 	emit this->errorChanged();
 }
 
+// By their place and by where that leads, as either can be in the way of the other.
+QList<QString> Sandbox::writtenPaths() const {
+	QList<QString> paths;
+
+	for (const auto& path: this->mWritePaths + QList({this->mHome})) {
+		if (path.isEmpty()) continue;
+		paths.append(QDir::cleanPath(path));
+		const auto target = QFileInfo(path).canonicalFilePath();
+		if (!target.isEmpty() && target != paths.last()) paths.append(target);
+	}
+
+	return paths;
+}
+
+QList<QString> Sandbox::givenPaths() const {
+	auto paths = this->writtenPaths();
+	auto read = this->mReadPaths + QList({this->mEntry});
+	for (const auto& mount: this->mMounts) read.append(mount.toMap().value("source").toString());
+
+	for (const auto& path: read) {
+		if (path.isEmpty()) continue;
+		paths.append(QDir::cleanPath(path));
+		const auto target = QFileInfo(path).canonicalFilePath();
+		if (!target.isEmpty() && target != paths.last()) paths.append(target);
+	}
+
+	return paths;
+}
+
+// What is checked of these paths has to hold until the worker sees them, and two workers are not
+// to write to the same home.
+bool Sandbox::waitsForOthers() {
+	if (EndingWorker::all().isEmpty()) return false;
+	const auto paths = this->givenPaths();
+
+	for (auto* ending: std::as_const(EndingWorker::all())) {
+		if (!ending->canWriteTo(paths)) continue;
+		QObject::connect(ending, &QObject::destroyed, this, &Sandbox::start, Qt::UniqueConnection);
+		return true;
+	}
+
+	return false;
+}
+
 void Sandbox::start() {
-	if (this->process) return;
+	if (this->process || this->stopping || !this->targetRunning || !this->isPostReload) return;
+
+	if (this->waitsForOthers()) {
+		if (this->waiting) return;
+		this->waiting = true;
+		emit this->runningChanged();
+		return;
+	}
+
+	this->waiting = false;
 
 	QList<LaunchMount> mounts;
 
@@ -349,8 +507,10 @@ void Sandbox::start() {
 	const auto failStart = [&, this](const QString& reason) {
 		qmlWarning(this) << "Could not start the sandboxed worker: " << reason;
 		this->targetRunning = false;
+		this->early.clear();
 		this->setError(reason);
-		emit this->runningChanged();
+		// Unless who heard of the error has it running by now.
+		if (!this->isRunning()) emit this->runningChanged();
 	};
 
 	if (!Launcher::plan(request, plan, error)) {
@@ -395,6 +555,20 @@ void Sandbox::start() {
 		return;
 	}
 
+	std::array<int, 2> output = {-1, -1};
+
+	if (pipe2(output.data(), O_CLOEXEC) == -1) {
+		for (const auto fd: {control.at(0), control.at(1), wayland.at(1), proxy.at(0), proxy.at(1)}) {
+			if (fd != -1) close(fd);
+		}
+
+		session->deleteLater();
+		failStart(QStringLiteral("could not create the pipe for its output"));
+		return;
+	}
+
+	fcntl(output.at(0), F_SETFL, O_NONBLOCK); // NOLINT(*-vararg)
+
 	session->setDefaultScale(qGuiApp->devicePixelRatio());
 	session->setGpu(!renderNode.isEmpty());
 	session->setLayerSurfaces(layerSurfaces);
@@ -410,6 +584,7 @@ void Sandbox::start() {
 	process->setProgram(plan.program);
 	process->setArguments(plan.arguments);
 	process->setProcessChannelMode(QProcess::MergedChannels);
+	process->setStandardOutputFile(QStringLiteral("/proc/self/fd/%1").arg(output.at(1)));
 	process->setStandardInputFile(QProcess::nullDevice());
 
 	// The worker's ends land on fixed numbers; everything else this process has open is closed.
@@ -435,7 +610,13 @@ void Sandbox::start() {
 
 	QObject::connect(process, &QProcess::finished, this, &Sandbox::onProcessFinished);
 	QObject::connect(process, &QProcess::errorOccurred, this, &Sandbox::onProcessError);
-	QObject::connect(process, &QProcess::readyRead, this, &Sandbox::onProcessOutput);
+
+	this->outputFd = output.at(0);
+	this->outputNotifier = new QSocketNotifier(output.at(0), QSocketNotifier::Read, this);
+	QObject::connect(this->outputNotifier, &QSocketNotifier::activated, this, &Sandbox::onOutput);
+	this->logUsed = 0;
+	this->logFull = false;
+	this->logAge.start();
 
 	this->process = process;
 	this->mSession = session;
@@ -443,6 +624,7 @@ void Sandbox::start() {
 	this->channel->setReceiveLimit(MAX_BYTES_PER_SECOND, MAX_MESSAGES_PER_SECOND);
 	this->startedHostProcesses = this->mHostProcesses;
 	this->startedHostPrograms = this->mHostPrograms;
+	this->startedWrites = this->writtenPaths();
 	this->setError(QString());
 
 	QObject::connect(this->channel, &Channel::message, this, &Sandbox::onMessage);
@@ -463,6 +645,7 @@ void Sandbox::start() {
 
 	close(control.at(1));
 	close(wayland.at(1));
+	close(output.at(1));
 	if (proxied) close(proxy.at(1));
 
 	// start() reports a failed fork before it returns, and everything is stopped by now.
@@ -477,7 +660,7 @@ void Sandbox::start() {
 	}
 #endif
 
-	this->channel->send({
+	const auto sent = this->channel->send({
 	    {"t", "config"},
 	    {"entry", this->mEntry},
 	    {"readPaths", toJson(plan.readPaths)},
@@ -495,12 +678,25 @@ void Sandbox::start() {
 	    {"context", this->mContext},
 	});
 
+	if (!sent) {
+		this->stop(QStringLiteral("its context is too large to be sent"));
+		return;
+	}
+
+	for (const auto& message: std::exchange(this->early, {})) this->channel->send(message);
+
 	emit this->sessionChanged();
 	emit this->runningChanged();
 }
 
-void Sandbox::stop(const QString& error) {
-	if (!this->process) return;
+void Sandbox::stop(const QString& error, std::optional<int> exitCode) {
+	this->targetRunning = false;
+	this->early.clear();
+
+	if (!this->process) {
+		if (std::exchange(this->waiting, false)) emit this->runningChanged();
+		return;
+	}
 
 	auto* process = this->process;
 	this->process = nullptr;
@@ -511,12 +707,16 @@ void Sandbox::stop(const QString& error) {
 		// Killing bubblewrap takes the worker's pid namespace, and everything in it, with it.
 		QObject::connect(process, &QProcess::finished, process, &QObject::deleteLater);
 		process->setParent(nullptr);
-		process->kill();
+		new EndingWorker(process, this->startedWrites);
 	} else {
 		process->deleteLater();
 	}
 
-	for (auto* request: std::as_const(this->requests)) request->deleteLater();
+	for (auto* request: std::as_const(this->requests)) {
+		request->abandon();
+		request->deleteLater();
+	}
+
 	this->requests.clear();
 
 #ifdef QS_SANDBOX_PROXY
@@ -532,6 +732,7 @@ void Sandbox::stop(const QString& error) {
 	const auto hadTracked = !this->detachedProcesses.isEmpty();
 	qDeleteAll(this->detachedProcesses);
 	this->detachedProcesses.clear();
+	this->lentFiles.clear();
 
 	// Both may be in the middle of delivering the event that led here.
 	QObject::disconnect(this->channel, nullptr, this, nullptr);
@@ -539,7 +740,7 @@ void Sandbox::stop(const QString& error) {
 	this->channel->deleteLater();
 	this->channel = nullptr;
 	this->contextQueued = false;
-	this->outputBuffer.clear();
+	this->closeOutput();
 
 	this->root.close();
 	this->rootTaken = false;
@@ -551,9 +752,10 @@ void Sandbox::stop(const QString& error) {
 
 	const auto wasReady = std::exchange(this->mReady, false);
 	const auto wasGpuActive = std::exchange(this->mGpuActive, false);
-	this->targetRunning = false;
 
-	// From here on something may start it again.
+	// From here on something may want it to run again, which waits until all have heard of this end.
+	this->stopping = true;
+
 	if (!error.isEmpty()) {
 		qmlWarning(this) << "Sandboxed worker stopped: " << error;
 		this->setError(error);
@@ -564,10 +766,20 @@ void Sandbox::stop(const QString& error) {
 	if (wasReady) emit this->readyChanged();
 	if (wasGpuActive) emit this->gpuActiveChanged();
 	emit this->runningChanged();
+	if (exitCode) emit this->exited(*exitCode);
+	this->stopping = false;
+	this->start();
 }
 
 void Sandbox::onProcessFinished(int exitCode, QProcess::ExitStatus status) {
-	this->onProcessOutput();
+	const auto* process = this->process;
+	while (this->readOutput()) {}
+	if (!this->outputBuffer.isEmpty()) this->logLine(this->outputBuffer);
+
+	// What it said last, such as why it could not start.
+	this->channel->receiveRest();
+	// Who heard of that may have stopped it.
+	if (this->process != process) return;
 
 	QString error;
 	if (status == QProcess::CrashExit) error = QStringLiteral("the worker crashed");
@@ -576,14 +788,12 @@ void Sandbox::onProcessFinished(int exitCode, QProcess::ExitStatus status) {
 	// A worker that reported why it could not start has the better message.
 	if (!this->mError.isEmpty()) error = this->mError;
 
-	this->stop(error);
-	emit this->exited(exitCode);
+	this->stop(error, exitCode);
 }
 
 void Sandbox::onProcessError(QProcess::ProcessError error) {
 	if (error != QProcess::FailedToStart) return;
-	this->stop(QStringLiteral("bubblewrap failed to start"));
-	emit this->exited(-1);
+	this->stop(QStringLiteral("bubblewrap failed to start"), -1);
 }
 
 // A lost connection usually means the process is on its way out, and its exit status and
@@ -592,9 +802,7 @@ void Sandbox::stopSoon(const QString& error) {
 	if (!this->process) return;
 
 	QTimer::singleShot(500, this, [this, error, process = this->process] {
-		if (this->process != process) return;
-		this->stop(error);
-		emit this->exited(-1);
+		if (this->process == process) this->stop(error, -1);
 	});
 }
 
@@ -613,42 +821,89 @@ QString Sandbox::logLabel() const {
 	return name.isEmpty() ? QFileInfo(this->mEntry).fileName() : name;
 }
 
-void Sandbox::onProcessOutput() {
-	if (!this->process) return;
-	const auto output = this->process->readAll();
+void Sandbox::closeOutput() {
+	if (this->outputFd == -1) return;
+	this->outputPause.stop();
+	this->outputNotifier->setEnabled(false);
+	this->outputNotifier->deleteLater();
+	this->outputNotifier = nullptr;
+	::close(this->outputFd);
+	this->outputFd = -1;
+	this->outputBuffer.clear();
+}
 
-	if (!this->logWindow.isValid() || this->logWindow.elapsed() >= 1000) {
-		if (this->logBytes > MAX_LOG_BYTES_PER_SECOND) {
-			qCInfo(logWorker).noquote() << this->logLabel() + ": output dropped";
-		}
+void Sandbox::onOutput() { this->readOutput(); }
 
-		this->logWindow.start();
-		this->logBytes = 0;
+bool Sandbox::readOutput() {
+	if (this->outputFd == -1) return false;
+	std::array<char, 65536> chunk {};
+	const auto count = ::read(this->outputFd, chunk.data(), chunk.size());
+	if (count == -1 && errno == EINTR) return true;
+
+	if (count <= 0) {
+		if (count == 0) this->outputNotifier->setEnabled(false);
+		return false;
 	}
 
-	this->logBytes += output.size();
-	if (this->logBytes > MAX_LOG_BYTES_PER_SECOND) return;
-
-	this->outputBuffer.append(output);
-
-	while (true) {
-		auto end = this->outputBuffer.indexOf('\n');
-
-		if (end == -1) {
-			if (this->outputBuffer.size() < MAX_LOG_LINE) break;
-			end = MAX_LOG_LINE;
-		}
-
-		const auto line = this->outputBuffer.left(qMin(end, MAX_LOG_LINE));
-		this->outputBuffer.remove(0, end + 1);
-		qCInfo(logWorker).noquote() << this->logLabel() + ":" << QString::fromUtf8(line);
+	if (!this->outputWindow.isValid() || this->outputWindow.elapsed() >= 1000) {
+		this->outputWindow.start();
+		this->outputBytes = 0;
 	}
+
+	this->outputBytes += count;
+
+	if (this->outputBytes > MAX_OUTPUT_PER_SECOND) {
+		this->outputNotifier->setEnabled(false);
+		this->outputPause.start(static_cast<int>(qMax(1, 1000 - this->outputWindow.elapsed())));
+	}
+
+	if (const auto seconds = this->logAge.elapsed() / 1000; seconds > 0) {
+		this->logAge.start();
+		this->logUsed = qMax<qsizetype>(0, this->logUsed - seconds * LOG_BACK_PER_SECOND);
+	}
+
+	this->logFull = this->logFull && this->logUsed > LOG_ROOM - LOG_ENOUGH;
+	if (this->logFull) return true;
+	this->outputBuffer.append(chunk.data(), count);
+	qsizetype from = 0;
+
+	while (!this->logFull) {
+		const auto end = this->outputBuffer.indexOf('\n', from);
+		const auto length = (end == -1 ? this->outputBuffer.size() : end) - from;
+		if (end == -1 && length < MAX_LOG_LINE) break;
+		this->logLine(this->outputBuffer.sliced(from, qMin(length, MAX_LOG_LINE)));
+		// The rest of a long one is left out.
+		from += end == -1 ? MAX_LOG_LINE : length + 1;
+	}
+
+	if (this->logFull) this->outputBuffer.clear();
+	else this->outputBuffer.remove(0, from);
+	return true;
+}
+
+void Sandbox::logLine(const QByteArray& line) {
+	if (this->logFull) return;
+	auto text = printable(QString::fromUtf8(line));
+	this->logUsed += text.size() + LOG_LINE;
+	this->logFull = this->logUsed > LOG_ROOM;
+	if (this->logFull) text = QStringLiteral("output dropped, as it prints too much");
+	qCInfo(logWorker).noquote() << this->logLabel() + ":" << text;
 }
 
 qsizetype Sandbox::pendingBytes() const {
 	qsizetype bytes = 0;
 	for (const auto* request: this->requests) bytes += request->size();
 	return bytes;
+}
+
+qint64 Sandbox::inputRoom(const HostProcess* process) const {
+	auto room = MAX_UNREAD_INPUT;
+
+	for (const auto* other: this->processes) {
+		if (other != process) room -= other->backlog();
+	}
+
+	return room;
 }
 
 QString Sandbox::refusal(const QString& name, const QJsonValue& args) const {
@@ -697,8 +952,7 @@ void Sandbox::onMessage(const QJsonObject& message) {
 		const auto name = message.value("name").toString();
 
 		if (id < 0 || name.isEmpty() || name.size() > MAX_NAME_LENGTH || this->requests.contains(id)) {
-			this->stop(QStringLiteral("the worker sent a malformed call"));
-			emit this->exited(-1);
+			this->stop(QStringLiteral("the worker sent a malformed call"), -1);
 			return;
 		}
 
@@ -738,7 +992,10 @@ void Sandbox::onMessage(const QJsonObject& message) {
 		}
 
 		if (type == "proc.in") {
-			process->write(QByteArray::fromBase64(message.value("data").toString().toLatin1()));
+			process->write(
+			    QByteArray::fromBase64(message.value("data").toString().toLatin1()),
+			    this->inputRoom(process)
+			);
 		} else if (type == "proc.eof") {
 			process->closeInput();
 		} else if (type == "proc.pause") {
@@ -782,7 +1039,10 @@ void Sandbox::onMessage(const QJsonObject& message) {
 	}
 
 	if (type == "error") {
-		this->setError(message.value("message").toString().left(MAX_LOG_LINE));
+		auto lines = message.value("message").toString().left(MAX_LOG_LINE).trimmed().split('\n');
+		for (auto& line: lines) line = printable(line);
+		// Set in, or they would pass for messages of the shell.
+		this->setError(lines.join("\n  "));
 		return;
 	}
 }
@@ -809,7 +1069,18 @@ Sandbox::spawn(qint64 id, const QJsonValue& asked, const QVariantMap& options, b
 	const auto tracked = options.value("tracked").toBool();
 	detached = options.value("detached").toBool();
 
-	if (const auto files = options.value("files").toList(); !files.isEmpty()) {
+	const auto files = options.value("files").toList();
+	this->lentFiles.removeIf([](const auto& lent) { return lent.expired(); });
+
+	// One with no ties at all is not counted, as nothing of it is kept.
+	if (const auto untied = detached && !tracked; !untied || !files.isEmpty()) {
+		if (!untied && !this->channel) return QStringLiteral("the worker stopped");
+		const auto running =
+		    this->processes.size() + this->detachedProcesses.size() + this->lentFiles.size();
+		if (running >= MAX_PROCESSES) return QStringLiteral("too many running processes");
+	}
+
+	if (!files.isEmpty()) {
 		if (!limits::filesLeft()) return QStringLiteral("the shell has too many files open");
 		QString error;
 		process.files = WorkerFiles::open(this->root, files, process.command, error);
@@ -821,13 +1092,8 @@ Sandbox::spawn(qint64 id, const QJsonValue& asked, const QVariantMap& options, b
 			return QStringLiteral("the program could not be started");
 		}
 
+		if (process.files) this->lentFiles.append(process.files);
 		return QString();
-	}
-
-	if (!this->channel) return QStringLiteral("the worker stopped");
-
-	if (this->processes.size() + this->detachedProcesses.size() >= MAX_PROCESSES) {
-		return QStringLiteral("too many running processes");
 	}
 
 	if (!limits::filesLeft()) return QStringLiteral("the shell has too many files open");
@@ -837,7 +1103,6 @@ Sandbox::spawn(qint64 id, const QJsonValue& asked, const QVariantMap& options, b
 		// channel nothing of it reaches the worker.
 		auto* host = new HostProcess(id, nullptr, this);
 		this->detachedProcesses.append(host);
-		emit this->trackedProgramsChanged();
 
 		QObject::connect(host, &HostProcess::finished, this, [this, host] {
 			this->detachedProcesses.removeOne(host);
@@ -846,6 +1111,8 @@ Sandbox::spawn(qint64 id, const QJsonValue& asked, const QVariantMap& options, b
 		});
 
 		host->start(process);
+		// Who hears of it can stop the worker, and this one with it.
+		emit this->trackedProgramsChanged();
 		return QString();
 	}
 
@@ -860,7 +1127,7 @@ Sandbox::spawn(qint64 id, const QJsonValue& asked, const QVariantMap& options, b
 	QObject::connect(host, &HostProcess::finished, this, &Sandbox::onHostProcessFinished);
 	host->start(process);
 	// Gone already if the program could not be started.
-	if (auto* request = this->requests.value(id)) request->passInput(host);
+	if (auto* request = this->requests.value(id)) request->passInput(host, this->inputRoom(host));
 	return QString();
 }
 
@@ -970,17 +1237,27 @@ void Sandbox::finishRequest(qint64 id, bool ok, const QJsonValue& result, const 
 	if (ok) reply.insert("result", result);
 	else reply.insert("error", error);
 
-	this->channel->send(reply);
+	if (this->channel->send(reply)) return;
+
+	this->channel->send({
+	    {"t", "reply"},
+	    {"id", id},
+	    {"ok", false},
+	    {"error", "the answer is too long"},
+	});
 }
 
 void Sandbox::send(const QString& name, const QJsonValue& data) {
-	if (!this->channel) return;
-
-	this->channel->send({
+	const QJsonObject message = {
 	    {"t", "message"},
 	    {"name", name},
 	    {"data", data},
-	});
+	};
+
+	if (this->channel) this->channel->send(message);
+	else if (this->targetRunning && this->early.size() < MAX_EARLY_MESSAGES) {
+		this->early.append(message);
+	}
 }
 
 } // namespace qs::sandbox

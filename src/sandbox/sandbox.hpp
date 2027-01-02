@@ -1,5 +1,8 @@
 #pragma once
 
+#include <memory>
+#include <optional>
+
 #include <qbytearray.h>
 #include <qelapsedtimer.h>
 #include <qhash.h>
@@ -12,13 +15,15 @@
 #include <qprocess.h>
 #include <qqmlcomponent.h>
 #include <qqmlintegration.h>
-#include <qqmlparserstatus.h>
+#include <qsocketnotifier.h>
 #include <qstring.h>
 #include <qtclasshelpermacros.h>
+#include <qtimer.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
 #include <qvariant.h>
 
+#include "../core/reload.hpp"
 #include "workerfiles.hpp"
 
 namespace qs::sandbox {
@@ -118,7 +123,9 @@ public:
 	// What the worker writes to a program that the shell has yet to start.
 	void addInput(const QByteArray& data) { this->input.append(data); }
 	void endInput() { this->inputEnded = true; }
-	void passInput(HostProcess* process);
+	// The worker that asked is gone, and the answer would go to the next.
+	void abandon() { this->mPending = false; }
+	void passInput(HostProcess* process, qint64 room);
 
 signals:
 	void pendingChanged();
@@ -190,12 +197,9 @@ private:
 /// > [!WARNING] A granted path is the worker's to read in full, and a writable one to fill.
 /// > Never grant a directory that holds the shell's own configuration, the record of what was
 /// > granted, or anything the shell later executes.
-class Sandbox // NOLINT(misc-multiple-inheritance)
-    : public QObject
-    , public QQmlParserStatus {
+class Sandbox: public PostReloadHook {
 	Q_OBJECT;
 	QML_ELEMENT;
-	Q_INTERFACES(QQmlParserStatus);
 	// clang-format off
 	/// Path of the QML file the worker runs, with the same rules as a shell's `shell.qml`.
 	/// Its directory is readable to the worker, unless the file comes from @@mounts.
@@ -406,8 +410,8 @@ public:
 	~Sandbox() override;
 	Q_DISABLE_COPY_MOVE(Sandbox);
 
-	void classBegin() override {}
-	void componentComplete() override;
+	// Later than the worker of the configuration before is stopped.
+	void onPostReload() override;
 
 	/// Send a message to the worker, received as @@SandboxHost.message(s).
 	Q_INVOKABLE void send(const QString& name, const QJsonValue& data = QJsonValue());
@@ -472,7 +476,8 @@ public:
 	[[nodiscard]] QJsonObject context() const { return this->mContext; }
 	void setContext(const QJsonObject& context);
 
-	[[nodiscard]] bool isRunning() const { return this->process != nullptr; }
+	// Also while it waits for the one before to be gone.
+	[[nodiscard]] bool isRunning() const { return this->process || this->waiting; }
 	[[nodiscard]] qint64 processId() const { return this->process ? this->process->processId() : 0; }
 	void setRunning(bool running);
 
@@ -546,13 +551,25 @@ private slots:
 	void onChannelClosed();
 	void onProcessFinished(int exitCode, QProcess::ExitStatus status);
 	void onProcessError(QProcess::ProcessError error);
-	void onProcessOutput();
+	void onOutput();
+	// Starts the worker if it is to run and does not yet.
+	void start();
 	void onSessionDisconnected();
 	void sendContext();
 
 private:
-	void start();
-	void stop(const QString& error = QString());
+	// With an exit code the worker has ended by itself.
+	void stop(const QString& error = QString(), std::optional<int> exitCode = std::nullopt);
+	// If one that was stopped still runs, which can write to what this one is given. Calls
+	// start() once it is gone.
+	[[nodiscard]] bool waitsForOthers();
+	// Files of the host that the worker is given, and those of them that it can write to.
+	[[nodiscard]] QList<QString> givenPaths() const;
+	[[nodiscard]] QList<QString> writtenPaths() const;
+	// Reads once. False if there was nothing to read.
+	bool readOutput();
+	void logLine(const QByteArray& line);
+	void closeOutput();
 	void stopSoon(const QString& error);
 	[[nodiscard]] QString logLabel() const;
 	[[nodiscard]] qsizetype pendingBytes() const;
@@ -562,6 +579,8 @@ private:
 	// Why a call is refused without asking the shell's handler, empty if it is not.
 	[[nodiscard]] QString refusal(const QString& name, const QJsonValue& args) const;
 	void setError(const QString& error);
+	// Bytes of input that one of its programs may leave unread, with what the others do.
+	[[nodiscard]] qint64 inputRoom(const HostProcess* process) const;
 
 	QString mEntry;
 	QList<QString> mReadPaths;
@@ -584,7 +603,10 @@ private:
 	int mMemoryLimit = 1024;
 	QJsonObject mContext;
 	bool targetRunning = false;
-	bool completed = false;
+	// For one that was stopped to be gone.
+	bool waiting = false;
+	// While all are told that the worker is gone.
+	bool stopping = false;
 	bool mReady = false;
 	bool contextQueued = false;
 	QString mError;
@@ -596,13 +618,27 @@ private:
 	QProcess* process = nullptr;
 	Channel* channel = nullptr;
 	ClientSession* mSession = nullptr;
+	// What was sent before the worker was there to send it to.
+	QList<QJsonObject> early;
+	QList<QString> startedWrites;
+
+	// A pipe the worker prints to. QProcess would read all there is into the shell's memory.
+	int outputFd = -1;
+	QSocketNotifier* outputNotifier = nullptr;
+	QTimer outputPause;
 	QByteArray outputBuffer;
-	QElapsedTimer logWindow;
-	qsizetype logBytes = 0;
+	QElapsedTimer outputWindow;
+	qsizetype outputBytes = 0;
+	// Of the room in the log, which comes back slowly.
+	QElapsedTimer logAge;
+	qsizetype logUsed = 0;
+	bool logFull = false;
 	QHash<qint64, SandboxRequest*> requests;
 	QHash<qint64, HostProcess*> processes;
 	// The ones the worker let go of when it started them.
 	QList<HostProcess*> detachedProcesses;
+	// Of programs with no ties to the worker, but with files of it.
+	QList<std::weak_ptr<WorkerFiles>> lentFiles;
 	NetProxy* proxy = nullptr;
 	// The worker's files, once it runs.
 	WorkerRoot root;

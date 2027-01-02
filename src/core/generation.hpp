@@ -40,7 +40,8 @@ public:
 	Q_DISABLE_COPY_MOVE(EngineGeneration);
 
 	// assumes root has been initialized, consumes old generation
-	void onReload(EngineGeneration* old);
+	// With `hard` nothing of the old one is taken over.
+	void onReload(EngineGeneration* old, bool hard = false);
 	void setWatchingFiles(bool watching);
 	bool setExtraWatchedFiles(const QVector<QString>& files);
 

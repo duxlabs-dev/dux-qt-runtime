@@ -21,6 +21,7 @@ ShellRoot {
 			required property string tag
 			property string input: ""
 			property bool early: false
+			property int pieces: 1
 
 			stdinEnabled: input !== ""
 			stdout: StdioCollector {
@@ -37,7 +38,8 @@ ShellRoot {
 				});
 
 				if (input !== "" && !early) {
-					write(input);
+					for (let i = 0; i < pieces; i++)
+						write(input);
 					stdinEnabled = false;
 				}
 			}
@@ -94,6 +96,7 @@ ShellRoot {
 					input: data.input ?? "",
 					environment: data.environment ?? ({}),
 					early: data.early ?? false,
+					pieces: data.pieces ?? 1,
 					running: true
 				});
 
@@ -104,6 +107,10 @@ ShellRoot {
 			} else if (name === "stall") {
 				const end = Date.now() + data.ms;
 				while (Date.now() < end) {}
+			} else if (name === "print") {
+				for (let i = 0; i < data.times; i++)
+					console.info(data.text);
+				root.report("printed", null);
 			} else if (name === "replace") {
 				root.live[data.tag].exec(data.command);
 			} else if (name === "reload") {

@@ -1,4 +1,5 @@
 #include "worker.hpp"
+#include <algorithm>
 #include <cstdlib>
 #include <utility>
 
@@ -17,12 +18,15 @@
 #include <qlist.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
+#include <qminmax.h>
+#include <qnamespace.h>
 #include <qobject.h>
 #include <qqml.h>
 #include <qqmlcontext.h>
 #include <qqmlengine.h>
 #include <qstring.h>
 #include <qtenvironmentvariables.h>
+#include <qtimer.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
 #include <sys/socket.h>
@@ -61,6 +65,15 @@ QList<QString>* HOST_PROGRAMS = nullptr; // NOLINT
 // The worker's proxy listener and its port, when the shell lets it reach named hosts.
 int PROXY_LISTEN_FD = -1; // NOLINT
 int PROXY_PORT = 0;       // NOLINT
+
+// Input for the shell's programs in one window of this many milliseconds. About a third of what the
+// shell takes before it closes the connection, which leaves the rest to the plugin's own messages.
+constexpr int INPUT_WINDOW = 100;
+constexpr qsizetype WINDOW_BYTES = static_cast<qsizetype>(400) * 1024;
+constexpr int WINDOW_MESSAGES = 100;
+constexpr qsizetype INPUT_PIECE = static_cast<qsizetype>(48) * 1024;
+// Milliseconds a worker that quits has to tell the shell what it still has to.
+constexpr int LAST_WORDS = 1000;
 
 QList<QString> stringList(const QJsonValue& value) {
 	QList<QString> list;
@@ -246,6 +259,11 @@ WorkerConnection::WorkerConnection(int fd, QJsonObject context)
     , mContext(std::move(context)) {
 	QObject::connect(this->channel, &Channel::message, this, &WorkerConnection::onMessage);
 	QObject::connect(this->channel, &Channel::closed, this, &WorkerConnection::onClosed);
+
+	this->inputWindow.setSingleShot(true);
+	this->inputWindow.setInterval(INPUT_WINDOW);
+	QObject::connect(&this->inputWindow, &QTimer::timeout, this, &WorkerConnection::sendInputs);
+
 	if (HOST_PROCESSES) {
 		qs::io::process::ProcessRelay::set(this);
 		// Not a child, so that it is gone before the relay it uses.
@@ -286,6 +304,8 @@ WorkerConnection::~WorkerConnection() {
 	qs::io::process::ProcessRelay::set(nullptr);
 	qs::io::ipc::IpcHandlerRegistry::targetsChanged = nullptr;
 	INSTANCE = nullptr;
+	QObject::disconnect(this->channel, nullptr, this, nullptr);
+	this->channel->flush(LAST_WORDS);
 }
 
 namespace {
@@ -350,6 +370,7 @@ qint64 WorkerConnection::start(
 ) {
 	const auto id = this->nextCallId();
 	this->processes.insert(id, listener);
+	if (streams.stdinWanted) this->inputs.append({.handle = id});
 
 	auto args = processArgs(context);
 	args.insert("stdout", streams.stdoutWanted);
@@ -357,12 +378,7 @@ qint64 WorkerConnection::start(
 	args.insert("stdin", streams.stdinWanted);
 	args.insert("files", qs::sandbox::callers(listener->relayOwner()));
 
-	this->send({
-	    {"t", "call"},
-	    {"id", id},
-	    {"name", "process"},
-	    {"args", args},
-	});
+	this->call(id, "process", args);
 
 	return id;
 }
@@ -382,26 +398,80 @@ void WorkerConnection::startDetached(const qs::io::process::ProcessContext& cont
 	args.insert("detached", true);
 	args.insert("files", qs::sandbox::callers(nullptr));
 
-	this->send({
-	    {"t", "call"},
-	    {"id", this->nextCallId()},
-	    {"name", "process"},
-	    {"args", args},
-	});
+	this->call(this->nextCallId(), "process", args);
 }
 
 void WorkerConnection::write(qint64 handle, const QByteArray& data) {
-	if (!this->processes.contains(handle)) return;
-
-	this->send({
-	    {"t", "proc.in"},
-	    {"id", handle},
-	    {"data", QString::fromLatin1(data.toBase64())},
-	});
+	auto* input = this->inputOf(handle);
+	if (!input || input->ended) return;
+	input->data.append(data);
+	this->sendInputs();
 }
 
 void WorkerConnection::closeInput(qint64 handle) {
-	if (this->processes.contains(handle)) this->send({{"t", "proc.eof"}, {"id", handle}});
+	if (auto* input = this->inputOf(handle)) input->ended = true;
+	this->sendInputs();
+}
+
+WorkerConnection::Input* WorkerConnection::inputOf(qint64 handle) {
+	const auto it = std::ranges::find(this->inputs, handle, &Input::handle);
+	return it == this->inputs.end() ? nullptr : &*it;
+}
+
+void WorkerConnection::removeInput(qint64 handle) {
+	this->inputs.removeIf([&](const Input& input) { return input.handle == handle; });
+}
+
+// A piece of each in turn, until this window has no more room.
+void WorkerConnection::sendPieces() {
+	for (auto sent = true; sent;) {
+		sent = false;
+
+		for (auto it = this->inputs.begin(); it != this->inputs.end(); ++it) {
+			if (!it->started || !it->wanted || it->data.isEmpty()) continue;
+
+			if (!this->inputWindow.isActive()) {
+				this->windowBytes = 0;
+				this->windowMessages = 0;
+				this->inputWindow.start();
+			}
+
+			if (this->windowBytes >= WINDOW_BYTES || this->windowMessages >= WINDOW_MESSAGES) {
+				// Its turn is first when there is.
+				std::rotate(this->inputs.begin(), it, this->inputs.end());
+				return;
+			}
+
+			const auto piece = it->data.first(qMin(INPUT_PIECE, it->data.size()));
+			it->data.remove(0, piece.size());
+			this->windowBytes += piece.size();
+			this->windowMessages++;
+			sent = true;
+
+			this->send({
+			    {"t", "proc.in"},
+			    {"id", it->handle},
+			    {"data", QString::fromLatin1(piece.toBase64())},
+			});
+		}
+	}
+}
+
+void WorkerConnection::sendInputs() {
+	this->sendPieces();
+
+	for (auto& input: this->inputs) {
+		const auto held = !input.wanted || !input.data.isEmpty();
+		if (held == input.held) continue;
+		input.held = held;
+		if (auto* listener = this->processes.value(input.handle)) listener->relayInputWanted(!held);
+	}
+
+	this->inputs.removeIf([this](const Input& input) {
+		if (!input.started || !input.ended || !input.data.isEmpty()) return false;
+		this->send({{"t", "proc.eof"}, {"id", input.handle}});
+		return true;
+	});
 }
 
 void WorkerConnection::pause(qint64 handle, bool paused) {
@@ -422,10 +492,29 @@ void WorkerConnection::forget(qint64 handle) {
 	const auto it = this->processes.find(handle);
 	if (it == this->processes.end()) return;
 	*it = nullptr;
+	this->removeInput(handle);
 	this->send({{"t", "proc.forget"}, {"id", handle}});
 }
 
 void WorkerConnection::send(const QJsonObject& message) { this->channel->send(message); }
+
+void WorkerConnection::call(qint64 id, const QString& name, const QJsonValue& args) {
+	if (this->channel->send({{"t", "call"}, {"id", id}, {"name", name}, {"args", args}})) return;
+
+	// Whoever asks may not have taken note of the id yet.
+	QMetaObject::invokeMethod(
+	    this,
+	    [this, id] {
+		    this->onMessage({
+		        {"t", "reply"},
+		        {"id", id},
+		        {"ok", false},
+		        {"error", "the call is too long"},
+		    });
+	    },
+	    Qt::QueuedConnection
+	);
+}
 
 void WorkerConnection::onMessage(const QJsonObject& message) {
 	const auto type = message.value("t").toString();
@@ -451,13 +540,17 @@ void WorkerConnection::onMessage(const QJsonObject& message) {
 			qCWarning(logWorker).noquote() << "IPC call did not fit" << target + "." + function;
 		}
 	} else if (type == "proc.started" || type == "proc.out" || type == "proc.input") {
-		auto* listener = this->processes.value(message.value("id").toInteger(-1));
+		const auto handle = message.value("id").toInteger(-1);
+		auto* listener = this->processes.value(handle);
 		if (!listener) return;
 
 		if (type == "proc.started") {
+			if (auto* input = this->inputOf(handle)) input->started = true;
+			this->sendInputs();
 			listener->relayStarted(message.value("pid").toInteger());
 		} else if (type == "proc.input") {
-			listener->relayInputWanted(message.value("wanted").toBool());
+			if (auto* input = this->inputOf(handle)) input->wanted = message.value("wanted").toBool();
+			this->sendInputs();
 		} else {
 			listener->relayOutput(
 			    message.value("stream").toInt() == 2,
@@ -470,6 +563,7 @@ void WorkerConnection::onMessage(const QJsonObject& message) {
 		if (const auto it = this->processes.find(id); it != this->processes.end()) {
 			auto* listener = *it;
 			this->processes.erase(it);
+			this->removeInput(id);
 			if (!listener) return;
 
 			const auto result = message.value("result").toObject();
@@ -535,12 +629,7 @@ void SandboxHost::call(const QString& name, const QJsonValue& args, const QJSVal
 	auto id = connection->nextCallId();
 	if (callback.isCallable()) this->callbacks.insert(id, callback);
 
-	connection->send({
-	    {"t", "call"},
-	    {"id", id},
-	    {"name", name},
-	    {"args", args},
-	});
+	connection->call(id, name, args);
 }
 
 void SandboxHost::send(const QString& name, const QJsonValue& data) {

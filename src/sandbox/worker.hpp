@@ -5,10 +5,12 @@
 #include <qjsonobject.h>
 #include <qjsonvalue.h>
 #include <qjsvalue.h>
+#include <qlist.h>
 #include <qobject.h>
 #include <qqmlintegration.h>
 #include <qstring.h>
 #include <qtclasshelpermacros.h>
+#include <qtimer.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
 
@@ -44,6 +46,8 @@ public:
 
 	[[nodiscard]] QJsonObject context() const { return this->mContext; }
 	void send(const QJsonObject& message);
+	// Sends a call, which reply() answers. It fails right after this if it is too long to send.
+	void call(qint64 id, const QString& name, const QJsonValue& args);
 	qint64 nextCallId() { return ++this->lastCallId; }
 
 	// The worker's processes run in the shell, if the shell lets them.
@@ -72,7 +76,23 @@ private slots:
 	static void onClosed();
 
 private:
+	// What a program of the shell's has yet to be sent of its input.
+	struct Input {
+		qint64 handle = 0;
+		QByteArray data;
+		bool started = false;
+		// If the program keeps up.
+		bool wanted = true;
+		bool ended = false;
+		// The listener was told to wait with more.
+		bool held = false;
+	};
+
 	explicit WorkerConnection(int fd, QJsonObject context);
+	Input* inputOf(qint64 handle);
+	void removeInput(qint64 handle);
+	void sendInputs();
+	void sendPieces();
 
 	Channel* channel;
 	ProgramRelay* programs = nullptr;
@@ -80,6 +100,11 @@ private:
 	qint64 lastCallId = 0;
 	// Call id to who hears about the process. Null once the listener is gone.
 	QHash<qint64, ProcessRelay::Listener*> processes;
+	QList<Input> inputs;
+	// Runs while what was sent since it started counts.
+	QTimer inputWindow;
+	qsizetype windowBytes = 0;
+	int windowMessages = 0;
 };
 
 ///! The shell, as seen from a sandboxed worker.

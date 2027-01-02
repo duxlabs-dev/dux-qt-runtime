@@ -184,12 +184,7 @@ void RootWrapper::reloadGraph(bool hard) {
 	}
 
 	auto isReload = this->generation != nullptr;
-	generation->onReload(hard ? nullptr : this->generation);
-
-	if (hard && this->generation) {
-		this->generation->destroy();
-	}
-
+	generation->onReload(this->generation, hard);
 	this->generation = generation;
 
 	qInfo() << "Configuration Loaded";

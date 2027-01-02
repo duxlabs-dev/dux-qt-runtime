@@ -48,7 +48,10 @@ public:
 	Q_DISABLE_COPY_MOVE(HostProcess);
 
 	void start(const Options& options);
-	void write(const QByteArray& data);
+	// Stops the process if it has more than `room` to read by now, or more than any may have.
+	void write(const QByteArray& data, qint64 room);
+	// Bytes of input it has yet to read.
+	[[nodiscard]] qint64 backlog() const;
 	void closeInput();
 	// Stops reading what the process writes while it runs.
 	void pause(bool paused);

@@ -8,8 +8,10 @@
 #include <qbytearray.h>
 #include <qcoreapplication.h>
 #include <qjsonobject.h>
+#include <qlist.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
+#include <qminmax.h>
 #include <qnamespace.h>
 #include <qobject.h>
 #include <qprocess.h>
@@ -19,6 +21,7 @@
 #include <qtimer.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
+#include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -53,7 +56,8 @@ void askToEnd(QProcess* process) {
 	QTimer::singleShot(STOP_GRACE, process, &QProcess::kill);
 }
 
-void configure(QProcess* process, const HostProcess::Options& options) {
+// With `tied` it is asked to end should the shell be gone without having done so.
+void configure(QProcess* process, const HostProcess::Options& options, bool tied) {
 	qs::io::process::setupProcessEnvironment(process, options.clearEnvironment, options.environment);
 
 	const auto& cwd = options.workingDirectory;
@@ -61,11 +65,12 @@ void configure(QProcess* process, const HostProcess::Options& options) {
 	process->setProgram(options.command.first());
 	process->setArguments(options.command.sliced(1));
 
-	if (options.files) {
-		process->setChildProcessModifier([fds = options.files->descriptors()] {
-			for (const auto fd: fds) fcntl(fd, F_SETFD, 0); // NOLINT
-		});
-	}
+	const auto fds = options.files ? options.files->descriptors() : QList<int>();
+
+	process->setChildProcessModifier([fds, tied] {
+		for (const auto fd: fds) fcntl(fd, F_SETFD, 0); // NOLINT
+		if (tied) prctl(PR_SET_PDEATHSIG, SIGTERM);     // NOLINT
+	});
 }
 } // namespace
 
@@ -148,7 +153,7 @@ void HostProcess::closeOutput(Output& output) {
 void HostProcess::start(const Options& options) {
 	this->process = new QProcess(this);
 	this->stdinWanted = options.stdinWanted;
-	configure(this->process, options);
+	configure(this->process, options, true);
 
 	// clang-format off
 	QObject::connect(this->process, &QProcess::started, this, &HostProcess::onStarted);
@@ -190,7 +195,7 @@ void HostProcess::start(const Options& options) {
 
 bool HostProcess::startDetached(const Options& options) {
 	QProcess process;
-	configure(&process, options);
+	configure(&process, options, false);
 	process.setStandardInputFile(QProcess::nullDevice());
 	process.setStandardOutputFile(QProcess::nullDevice());
 	process.setStandardErrorFile(QProcess::nullDevice());
@@ -220,12 +225,14 @@ bool HostProcess::startDetached(const Options& options) {
 	return true;
 }
 
-void HostProcess::write(const QByteArray& data) {
+qint64 HostProcess::backlog() const { return this->process ? this->process->bytesToWrite() : 0; }
+
+void HostProcess::write(const QByteArray& data, qint64 room) {
 	if (!this->process || !this->stdinWanted) return;
 	if (this->process->state() == QProcess::NotRunning) return;
 
 	// What the program does not read is kept here, in the shell.
-	if (this->process->bytesToWrite() + data.size() > MAX_BACKLOG) {
+	if (this->backlog() + data.size() > qMin(MAX_BACKLOG, room)) {
 		qCWarning(logHostProcess) << "A worker wrote more than" << this->process->program()
 		                          << "reads, which is stopped.";
 		this->process->kill();
@@ -240,8 +247,8 @@ void HostProcess::write(const QByteArray& data) {
 }
 
 void HostProcess::onInputTaken() {
-	if (!this->inputHeld || this->process->bytesToWrite() > HOLD_BACKLOG / 2 || !this->channel)
-		return;
+	if (!this->inputHeld || !this->stdinWanted || !this->channel) return;
+	if (this->process->bytesToWrite() > HOLD_BACKLOG / 2) return;
 	this->inputHeld = false;
 	this->channel->send({{"t", "proc.input"}, {"id", this->id}, {"wanted", true}});
 }
@@ -381,6 +388,14 @@ void HostProcess::onFinished(qint32 exitCode, QProcess::ExitStatus status) {
 }
 
 void HostProcess::onErrorOccurred(QProcess::ProcessError error) {
+	// It closed its input and runs on.
+	if (error == QProcess::WriteError && this->stdinWanted) {
+		this->stdinWanted = false;
+		if (this->inputHeld || !this->channel) return;
+		this->channel->send({{"t", "proc.input"}, {"id", this->id}, {"wanted", false}});
+		return;
+	}
+
 	if (error != QProcess::FailedToStart) return;
 	this->end(QStringLiteral("the program could not be started"));
 }

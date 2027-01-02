@@ -27,9 +27,13 @@ private slots:
 	void popupGrab();
 	void copyAndPaste();
 	void pasteOnlyOnKey();
+	void pasteAfterImage();
 	void devices();
 	void requests();
 	void pendingRequestSize();
+	void largeMessages();
+	void restartInHandler();
+	void endBeforeStart();
 	void failedFork();
 	void fillResize();
 	void fillTakenOver();
@@ -43,11 +47,14 @@ private slots:
 	void fontConfig();
 	static void fifoPaths();
 	void persistentHome();
+	void sharedHome();
 	void linkedWritePath();
 	void memoryLimit();
 	void hostProcesses();
+	void largeInput();
 	void slowWorker();
 	void heldProcesses();
+	void workerOutput();
 	void ipcTargets();
 	void trackedProcesses();
 	void hostPrograms();

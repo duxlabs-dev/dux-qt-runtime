@@ -7,7 +7,6 @@
 #include <qsocketnotifier.h>
 #include <qstring.h>
 #include <qtclasshelpermacros.h>
-#include <qtimer.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
 
@@ -44,15 +43,10 @@ public:
 
 private slots:
 	void onRequests();
-	void updateInputs();
 
 private:
 	void open(const QByteArray& name);
 	void signal(const QByteArray& line);
-	// Counts input that goes to the shell, which closes the connection of a worker that sends
-	// too much at once.
-	void countInput(qsizetype bytes);
-	[[nodiscard]] bool takesInput() const;
 
 	qs::io::process::ProcessRelay* relay;
 	// The directory the calls are in.
@@ -60,10 +54,6 @@ private:
 	QSocketNotifier* notifier = nullptr;
 	QByteArray buffer;
 	QList<ProgramCall*> calls;
-	// Runs while what was sent since it started counts.
-	QTimer inputWindow;
-	qsizetype windowBytes = 0;
-	int windowMessages = 0;
 
 	friend class ProgramCall;
 };

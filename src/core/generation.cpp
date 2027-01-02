@@ -201,7 +201,7 @@ void EngineGeneration::shutdown() {
 	delete this;
 }
 
-void EngineGeneration::onReload(EngineGeneration* old) {
+void EngineGeneration::onReload(EngineGeneration* old, bool hard) {
 	if (old != nullptr) {
 		// if the old generation holds the window incubation controller as the
 		// new generation acquires it then incubators will hang intermittently
@@ -214,10 +214,10 @@ void EngineGeneration::onReload(EngineGeneration* old) {
 	QObject::connect(this->engine, &QQmlEngine::exit, this, &EngineGeneration::exit);
 
 	if (auto* reloadable = qobject_cast<Reloadable*>(this->root)) {
-		reloadable->reload(old ? old->root : nullptr);
+		reloadable->reload(old && !hard ? old->root : nullptr);
 	}
 
-	this->singletonRegistry.onReload(old == nullptr ? nullptr : &old->singletonRegistry);
+	this->singletonRegistry.onReload(old && !hard ? &old->singletonRegistry : nullptr);
 	this->reloadComplete = true;
 	emit this->reloadFinished();
 
