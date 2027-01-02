@@ -1239,8 +1239,31 @@ pub fn to_scene(o: &Obj) -> Projection {
     m
 }
 
+/// Where the origin of an item is in its scene, if it and all around it are only moved.
+fn offset_in_scene(o: &Obj) -> Option<Point> {
+    let mut all = Point::default();
+    let mut at = Some(o.clone());
+    while let Some(o) = at {
+        if !o.is_complete() || o.has_list(item::TRANSFORM) || o.num(item::SCALE) != 1.0 || o.num(item::ROTATION) != 0.0
+        {
+            return None;
+        }
+        let known = state(&o).bounds.get();
+        all.x += if known.x.is_nan() { o.num(item::X) } else { known.x };
+        all.y += if known.y.is_nan() { o.num(item::Y) } else { known.y };
+        at = parent_item(&o);
+    }
+    Some(all)
+}
+
 /// From one item's coordinates to another's, or the scene's without one.
 pub fn map(from: &Obj, to: Option<&Obj>) -> Option<Projection> {
+    // Mostly nothing is turned or scaled.
+    if let Some(up) = offset_in_scene(from)
+        && let Some(down) = to.map_or(Some(Point::default()), offset_in_scene)
+    {
+        return Some(Affine::translate(up.x - down.x, up.y - down.y).into());
+    }
     let up = to_scene(from);
     Some(match to {
         Some(t) => to_scene(t).inverse()?.then_inner(up),
