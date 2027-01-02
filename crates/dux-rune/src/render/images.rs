@@ -28,9 +28,6 @@ use crate::gpu::{FORMAT, Gpu};
 pub(super) const KEEP: u64 = 240;
 /// The same for one that no list defines any more. The next of its size can have it, which is likely to look like it.
 const SPARE: u64 = 4;
-/// Rune hands no more shared frames than this over with a submission. For one more it forgets the first, which the GPU would
-/// then read while its owner draws into it.
-const CARRIED: usize = 64;
 /// Paints after which a picture is likely to have been uploaded in every way it is needed.
 const SETTLED: u64 = 3;
 
@@ -221,11 +218,6 @@ pub(crate) struct Images {
     pub sees: Vec<u64>,
     /// Those of other processes of which the paint leaves something to see.
     pub shown: Vec<u64>,
-    /// How many shared frames the next submission hands over.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    carried: usize,
-    /// The external textures that were too many.
-    left_out: Vec<u64>,
     pyramids: Vec<Pyramid>,
     scratch: Vec<Scratch>,
     samplers: Vec<(Sampling, gpu::Sampler)>,
@@ -261,9 +253,6 @@ impl Images {
             asked: Vec::new(),
             sees: Vec::new(),
             shown: Vec::new(),
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
-            carried: 0,
-            left_out: Vec::new(),
             pyramids: Vec::new(),
             scratch: Vec::new(),
             samplers: vec![(Sampling::default(), sampler)],
@@ -291,7 +280,6 @@ impl Images {
         self.pyramids.retain(|p| p.used + KEEP > clock);
         self.scratch.retain(|s| s.used + KEEP > clock);
         self.external_used.clear();
-        self.left_out.clear();
     }
 
     /// Before each attempt at a paint.
@@ -427,22 +415,11 @@ impl Images {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if self.external_used.insert(id) {
             #[cfg(target_os = "linux")]
-            let shared = self.shared.contains_key(&id) || self.clients.next_is_shared(id);
-            #[cfg(target_os = "macos")]
-            let shared = self.shared.contains_key(&id);
-            if shared && self.carried >= CARRIED {
-                self.left_out.push(id);
-            } else {
-                #[cfg(target_os = "linux")]
-                self.take_client(g, id);
-                self.import(g, id).inspect_err(|_| _ = self.external.remove(&id))?;
-            }
+            self.take_client(g, id);
+            self.import(g, id).inspect_err(|_| _ = self.external.remove(&id))?;
         }
         #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         let _ = (g, self.external_used.insert(id));
-        if self.left_out.contains(&id) {
-            return Err(format!("more than {CARRIED} windows of programs or videos at once"));
-        }
         Ok(())
     }
 
@@ -532,7 +509,6 @@ impl Images {
             self.external.remove(&id);
             return Ok(());
         };
-        self.carried += 1;
         let old = shared.now.replace(frame.clone());
         if old.is_none_or(|old| old.frame_id() != frame.frame_id()) || !self.external.contains_key(&id) {
             let t = frame.texture().clone();
@@ -545,24 +521,13 @@ impl Images {
         Ok(())
     }
 
-    /// Ends a paint, also one that hands over nothing, as for the videos of macOS, or isn't submitted.
-    pub fn end(&mut self) {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        {
-            self.carried = 0;
-        }
-    }
-
     /// Submits a paint, between what hands the buffers it draws from over to our GPU and back.
     pub fn submit(&mut self, g: &Gpu, encoder: gpu::CommandEncoder) {
         g.wrote.set(false);
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        {
-            self.end();
-            if let Some(importer) = self.importer.as_ref().filter(|i| i.has_pending_submit()) {
-                importer.submit(&g.queue, encoder);
-                return;
-            }
+        if let Some(importer) = self.importer.as_ref().filter(|i| i.has_pending_submit()) {
+            importer.submit(&g.queue, encoder);
+            return;
         }
         g.queue.submit([encoder.finish()]);
         // One whose first frame was refused.

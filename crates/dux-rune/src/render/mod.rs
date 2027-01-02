@@ -339,7 +339,6 @@ impl Painter {
             && !self.parts.images.owes(g)
         {
             // The same picture again. What the next one needs besides is uploaded with that.
-            self.parts.images.end();
             return;
         }
         let view = into.map(|i| i.0);

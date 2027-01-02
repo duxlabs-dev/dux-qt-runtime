@@ -20,7 +20,7 @@ use rune_media_surface::native_surface::linux::{
 
 use super::desktop::fresh;
 use super::{Later, RunePlatform};
-use crate::gpu::{FORMAT, drop_when_done};
+use crate::gpu::FORMAT;
 use crate::render::{ClientNews, ClientPicture, ClientPixels, Like, Painter};
 
 /// More parts of a picture than this count as all of it.
@@ -220,7 +220,7 @@ impl Place {
                 let (surface, picture) = match before.filter(goes_on) {
                     Some(surface) => (surface.clone(), ClientPicture::Again { changed: !same }),
                     None => {
-                        let surface = drawn_where_it_is(p, &ours, &lease)?;
+                        let surface = drawn_where_it_is(&ours, &lease)?;
                         (surface.clone(), ClientPicture::Gpu(surface))
                     }
                 };
@@ -245,7 +245,7 @@ impl Place {
                     ClientPicture::Pixels(ClientPixels { bytes: bytes.clone(), like, damage: None })
                 }
                 Memory::Gpu { buffer, lease, surface } => {
-                    *surface = drawn_where_it_is(p, &p.clients.ours(p, buffer, s.size, s.format)?, lease)?;
+                    *surface = drawn_where_it_is(&p.clients.ours(p, buffer, s.size, s.format)?, lease)?;
                     ClientPicture::Gpu(surface.clone())
                 }
             };
@@ -310,16 +310,10 @@ fn is_copied(surface: &NativeSurface) -> bool {
     surface.last_import_path().is_some_and(|path| path != SurfaceImportPath::Direct)
 }
 
-fn drawn_where_it_is(p: &RunePlatform, ours: &Arc<DmabufBuffer>, lease: &Arc<Lease>) -> Result<NativeSurface, String> {
+fn drawn_where_it_is(ours: &Arc<DmabufBuffer>, lease: &Arc<Lease>) -> Result<NativeSurface, String> {
     let (surface, lease) = (NativeSurface::new(), lease.clone());
-    let device = p.draw.with(|painter| painter.gpu.device.clone()).ok();
     // The lease is also dropped if it is never drawn.
-    let frame = Dmabuf::new(ours.clone()).on_read(move |read| {
-        // Rune gave up on the GPU then, which may read it still.
-        if let Some(device) = device.filter(|_| read.is_err()) {
-            drop_when_done(&device, lease);
-        }
-    });
+    let frame = Dmabuf::new(ours.clone()).on_read(move |_| drop(lease));
     surface.push_dmabuf(frame, fresh())?;
     Ok(surface)
 }

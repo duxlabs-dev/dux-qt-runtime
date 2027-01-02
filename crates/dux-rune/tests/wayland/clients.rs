@@ -27,7 +27,7 @@ pub const CASES: &[Case] = &[
     ("tells_only_what_can_be_seen", tells_only_what_can_be_seen),
     ("tells_nothing_of_what_is_covered_in_the_window", tells_nothing_of_what_is_covered_in_the_window),
     ("goes_on_in_a_layer_that_stays_the_same", goes_on_in_a_layer_that_stays_the_same),
-    ("draws_no_more_at_once_than_it_can_hand_back", draws_no_more_at_once_than_it_can_hand_back),
+    ("draws_many_at_once_and_hands_all_back", draws_many_at_once_and_hands_all_back),
     ("has_the_files_of_a_buffer_once", has_the_files_of_a_buffer_once),
     ("keeps_a_picture_for_the_next_gpu", keeps_a_picture_for_the_next_gpu),
     ("a_commit_without_a_picture_costs_none", a_commit_without_a_picture_costs_none),
@@ -564,14 +564,14 @@ fn goes_on_in_a_layer_that_stays_the_same(name: &str) {
     );
 }
 
-/// Rune forgets to hand back the first of more than 64, and the GPU then reads it while its owner draws into it.
-fn draws_no_more_at_once_than_it_can_hand_back(name: &str) {
+/// Rune once forgot to hand back the first of more than 64.
+fn draws_many_at_once_and_hands_all_back(name: &str) {
     needs_shared_memory();
     let (a, v) = (Theirs::new(), Kept::default());
     let steps = vec![
         a.open(&v, "one"),
         shown(&v),
-        a.act("one too many", |t, a| {
+        a.act("many at once", |t, a| {
             let buffers = t.platform.client_buffers().unwrap();
             let one = picture(t, RED);
             let all: Vec<_> = (0..65).map(|_| buffers.surface(a.told.sink())).collect();
@@ -584,9 +584,7 @@ fn draws_no_more_at_once_than_it_can_hand_back(name: &str) {
                 let size = Size::new(SIZE.0.into(), SIZE.1.into());
                 t.platform.render(&Frame { list: Rc::new(DisplayList { cmds }), size, clear: Color::BLACK }, 1.0)
             };
-            let why = draw(&all).expect_err("all were drawn");
-            assert!(why.contains("more than 64"), "{why}");
-            draw(&all[..64]).expect("as many as that can be drawn");
+            draw(&all).expect("all can be drawn");
         }),
         a.has_back(&[1; 65]),
     ];

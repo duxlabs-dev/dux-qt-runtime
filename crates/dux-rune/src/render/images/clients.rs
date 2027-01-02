@@ -60,11 +60,6 @@ impl Clients {
     pub fn knows(&self, id: u64) -> bool {
         self.all.contains_key(&id)
     }
-
-    /// Whether the next paint is to take one from the GPU's memory.
-    pub fn next_is_shared(&self, id: u64) -> bool {
-        self.all.get(&id).is_some_and(|c| matches!(c.next, Some((_, ClientPicture::Gpu(_)))))
-    }
 }
 
 /// What became of the pictures for a texture: the number of the one that was drawn last, and why one wasn't.
