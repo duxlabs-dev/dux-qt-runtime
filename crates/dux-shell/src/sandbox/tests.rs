@@ -947,6 +947,17 @@ fn panels_of_a_worker_stand_where_they_may_with_the_shells_mark_on_them() {
 }
 
 #[test]
+fn a_panel_that_names_no_screen_hears_which_it_is_on() {
+    let stage = Stage::new(LAYERS);
+    stage.platform.screens.borrow_mut().push(2);
+    stage.windows(panel(1, wire::Layer { screen: None, ..bar() }));
+    stage.told();
+    stage.glass()[0].tell(dux_scene::WindowEvent::ScreenChanged(Some(2)));
+    let entered = "Window(Entered { surface: Key(101), screen: Some(\"DP-2\") })";
+    assert!(stage.told().contains(&entered.to_owned()));
+}
+
+#[test]
 fn hidden_windows_get_no_input_and_open_no_popups() {
     let stage = Stage::new(LAYERS);
     stage.windows(panel(1, wire::Layer { keyboard: 1, ..bar() }));

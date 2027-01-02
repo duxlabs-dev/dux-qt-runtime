@@ -290,9 +290,7 @@ fn scene_changed(o: &Obj) {
 fn take_scale(o: &Obj) {
     let (Some((s, w)), Some(scene)) = (bound(o), scene::of(o)) else { return };
     let surface = w.surface.key;
-    if w.kind != Kind::Layer {
-        s.order_window(WindowOrder::Entered { surface, screen: session::screen_name(o, scene.screen()) });
-    }
+    s.order_window(WindowOrder::Entered { surface, screen: session::screen_name(o, scene.screen()) });
     s.order_window(WindowOrder::Scale { surface, scale: scene.scale() });
 }
 

@@ -254,7 +254,10 @@ impl Server {
         let screen = layer.current.screen.clone();
         self.tell_content(surface);
         if changes {
-            self.enter(surface, screen.as_deref());
+            // Without one the shell says where it is, maybe before this.
+            if screen.is_some() {
+                self.enter(surface, screen.as_deref());
+            }
             self.mapped(window, surface, has);
         }
         Ok(())

@@ -533,6 +533,46 @@ fn a_window_is_on_the_screen_that_was_just_plugged_in() {
 }
 
 #[test]
+fn a_layer_that_names_no_screen_is_where_the_shell_says() {
+    let Settings { screens: all, .. } = screens();
+    for told_first in [false, true] {
+        let (mut peer, shell) = Peer::with_shell(Settings { screens: vec![all[0].clone()], ..screens() });
+        let layers = peer.bind("zwlr_layer_shell_v1", 4);
+        let first = peer.bind("wl_output", 4);
+        peer.take(peer.registry, wl_registry::EVT_GLOBAL_OPCODE);
+        peer.server.as_mut().unwrap().set_screens(all.clone()).unwrap();
+        peer.sync();
+        let second = peer.bind("wl_output", 4);
+        let surface = peer.surface(&shell);
+        let create = zwlr_layer_shell_v1::REQ_GET_LAYER_SURFACE_OPCODE;
+        let layer = peer.make(layers, create, &[U(surface), U(0), U(2), S("bar")]);
+        peer.send(layer, zwlr_layer_surface_v1::REQ_SET_SIZE_OPCODE, &[U(8), U(8)]);
+        peer.commit(surface);
+        peer.sync();
+        let (window, key) = keys(&peer.windows());
+        peer.order(WindowOrder::LayerSize { window, size: (8, 8) });
+        peer.sync();
+        let serial = peer.take(layer, zwlr_layer_surface_v1::EVT_CONFIGURE_OPCODE)[0].word(0);
+        peer.send(layer, zwlr_layer_surface_v1::REQ_ACK_CONFIGURE_OPCODE, &[U(serial)]);
+
+        let entered = || WindowOrder::Entered { surface: key, screen: Some("DP-2".into()) };
+        if told_first {
+            peer.order(entered());
+        }
+        peer.draw(&shell, surface, 8, 8);
+        if !told_first {
+            peer.order(entered());
+        }
+        peer.sync();
+        let [on, off] = [wl_surface::EVT_ENTER_OPCODE, wl_surface::EVT_LEAVE_OPCODE]
+            .map(|opcode| peer.take(surface, opcode).iter().map(|heard| heard.word(0)).collect::<Vec<_>>());
+        // It is on the first until the shell knows better.
+        let expected = if told_first { (vec![second], vec![]) } else { (vec![first, second], vec![first]) };
+        assert_eq!((on, off), expected, "{told_first}");
+    }
+}
+
+#[test]
 fn slow_fingers_do_not_scroll_as_a_wheel_does() {
     let (mut peer, shell) = Peer::with_shell(settings());
     let seat = peer.bind("wl_seat", 9);
