@@ -2436,9 +2436,7 @@ impl Obj {
             // No class has a say in the list of a document.
             if matches!(info.ty, PropTy::ListOf(_)) {
                 if list.edit(|v| v[..] != items[..]) {
-                    self.hold_listed(slot, &items, || {
-                        list.edit(|v| std::mem::replace(v, items.iter().cloned().collect()))
-                    });
+                    self.hold_listed(slot, &items, || list.edit(|v| std::mem::replace(v, items.clone())));
                     self.list_changed(slot)
                 }
                 return Ok(());

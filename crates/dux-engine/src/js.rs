@@ -1958,6 +1958,29 @@ impl Js {
         if let Some(Value::Array(a)) = self.unpack(r, Ty::Array) { a } else { Rc::default() }
     }
 
+    /// The objects in an array, and none in anything else. `None` for a function.
+    pub(crate) fn objects_in(&self, r: &JsRef) -> Option<Items> {
+        self.with(|ctx| {
+            let Some(v) = r.get(ctx) else { return Some(Items::new()) };
+            match self.shape_of(ctx, v) {
+                Shape::Function => return None,
+                Shape::Array => {}
+                _ => return Some(Items::new()),
+            }
+            let len = ctx.array_len(v).unwrap_or(0);
+            let mut all = Items::with_capacity(len);
+            for i in 0..len {
+                let Ok(item) = ctx.get_index(v, i as u32) else { continue };
+                if let Some((class, h)) = ctx.as_host_object(item)
+                    && class == self.classes().object
+                {
+                    all.extend(self.0.objects.get(h).flatten())
+                }
+            }
+            Some(all)
+        })
+    }
+
     /// `v` with the fields that the object has.
     pub(crate) fn assembled(&self, r: &JsRef, v: Value) -> Value {
         self.with(|ctx| match r.get(ctx) {
