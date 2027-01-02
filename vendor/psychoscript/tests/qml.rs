@@ -149,6 +149,14 @@ fn replaced_methods() {
 }
 
 #[test]
+fn conditions_and_elements() {
+    check(
+        "const r=[],t=(n,v)=>{r.push(n);return v},V=[0,1,'',NaN,null,'x'];for(const a of V)for(const b of V){if(t('a',a)&&t('b',b))r.push(1);else r.push(0);if(t('a',a)||!t('b',b))r.push(2);if(!(t('a',a)&&b)&&!(a||t('c',b)))r.push(3);r.push((a||b)&&(b||a)?'y':'n',!(a&&b)||b?'y':'n',!!a&&!b?'y':'n')}let i=0;while(i<9&&!(i>3&&i%2===1)||i===5)i++;r.push(i);for(i=0;i<9&&(i<3||t('o',i<5));i++);r.push(i);for(let k=-7;k<8;k+=2.5)r.push(k%3===0,String(k%3));r.push(1/(-0%3),7%4,2147483648%7,-3%3===0,9%3);const o=[1,2],u=null,w=undefined;for(const f of [()=>{o[1+1]=5},()=>{o['x'+1]=i},()=>{u[i+1]=1},()=>{w['a']=1},()=>{u[{toString(){r.push('no');return 'k'}}]=1},()=>{o[i*-1]=2},()=>{'abc'[1+0]=2}])try{f();r.push('ok')}catch(e){r.push(e.name,e.message)}r.push(o.length,Object.keys(o).join());return JSON.stringify(r)",
+        r#"["a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a","b",0,"a",2,"a","y","y","y","a","b",1,"a",2,"a","y","y","n","a","b",0,"a",2,"a","y","y","y","a","b",0,"a",2,"a","y","y","y","a","b",0,"a",2,"a","y","y","y","a","b",1,"a",2,"a","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a","b",0,"a",2,"a","y","y","y","a","b",1,"a",2,"a","y","y","n","a","b",0,"a",2,"a","y","y","y","a","b",0,"a",2,"a","y","y","y","a","b",0,"a",2,"a","y","y","y","a","b",1,"a",2,"a","y","y","n",7,"o","o","o",5,false,"-1",false,"-1.5",false,"-2",false,"0.5",true,"0",false,"2.5",null,3,2,true,0,"ok","ok","TypeError","Value is null and could not be converted to an object","TypeError","Value is undefined and could not be converted to an object","TypeError","Value is null and could not be converted to an object","ok","ok",3,"0,1,2,x1,-5"]"#,
+    );
+}
+
+#[test]
 fn error_prototype_locations() {
     check(
         "\nfunction fail(){throw new TypeError('oops')}\ntry{fail()}catch(e){let d=Object.getOwnPropertyDescriptor(Error.prototype,'lineNumber');return [e.fileName,e.lineNumber,e.columnNumber>0,typeof d.get,d.enumerable,Object.hasOwn(e,'lineNumber')].join()}",

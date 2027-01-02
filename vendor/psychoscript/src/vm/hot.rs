@@ -1502,7 +1502,13 @@ impl Vm {
                     Op::ArithI(op, k) => {
                         let a = st[sp - 1];
                         if a.is_num() {
-                            st[sp - 1] = arith_num(op, a.f(), f64::from(k));
+                            let x = a.f();
+                            // `i % 3` of a whole number, without a call.
+                            if op == Arith::Mod && k > 0 && f64::from(x as i32) == x && x > 0.0 {
+                                st[sp - 1] = Slot::index((x as u32 % k as u32) as usize);
+                                continue;
+                            }
+                            st[sp - 1] = arith_num(op, x, f64::from(k));
                             continue;
                         }
                     }

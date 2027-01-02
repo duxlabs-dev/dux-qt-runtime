@@ -1858,6 +1858,44 @@ impl<'a, 's> Compiler<'a, 's> {
         };
     }
 
+    fn patch_all(&mut self, jumps: Vec<usize>) {
+        for at in jumps {
+            self.patch(at);
+        }
+    }
+
+    /// Jumps if `e` is as true as `on` says, and goes on after it otherwise: `&&`, `||` and `!` make no value to look at
+    /// again. Gives the jumps, to be patched.
+    fn test(&mut self, e: &'a Expression<'a>, on: bool) -> R<Vec<usize>> {
+        match e.without_parentheses() {
+            // Its hook is asked about each of them by itself.
+            _ if cfg!(feature = "labels") => {
+                self.expr(e)?;
+                Ok(vec![self.emit(if on { Op::JumpIfTrue(0) } else { Op::JumpIfFalse(0) })])
+            }
+            Expression::UnaryExpression(u)
+                if u.operator == UnaryOperator::LogicalNot && self.eval_const_expr(e).is_none() =>
+            {
+                self.test(&u.argument, !on)
+            }
+            Expression::LogicalExpression(l) if l.operator != LogicalOperator::Coalesce => {
+                // What the left side decides alone: a false one of `&&`, a true one of `||`.
+                let decides = l.operator == LogicalOperator::Or;
+                let left = self.test(&l.left, decides)?;
+                let right = self.test(&l.right, on)?;
+                if decides == on {
+                    return Ok(left.into_iter().chain(right).collect());
+                }
+                self.patch_all(left);
+                Ok(right)
+            }
+            _ => {
+                self.expr(e)?;
+                Ok(vec![self.emit(if on { Op::JumpIfTrue(0) } else { Op::JumpIfFalse(0) })])
+            }
+        }
+    }
+
     /// Two locals for an open iterator: the iterator, then its `next` method, read once when it opens.
     fn iter_slot(&mut self) -> R<u32> {
         let slot = self.new_local()?;
@@ -3190,6 +3228,17 @@ impl<'a, 's> Compiler<'a, 's> {
         }
     }
 
+    /// Whether `e` is what never gives an object, whatever its operands are.
+    fn is_primitive(e: &Expression) -> bool {
+        matches!(
+            e.without_parentheses(),
+            Expression::NumericLiteral(_)
+                | Expression::StringLiteral(_)
+                | Expression::TemplateLiteral(_)
+                | Expression::BinaryExpression(_)
+        )
+    }
+
     /// Whether `e` is mathematically guaranteed never to invoke user code (`valueOf`/`toString`/getters)
     /// and never to throw, so evaluating `e` before reading `arr`/`idx` in `SetElemLocalOff` is
     /// completely unobservable.
@@ -3799,17 +3848,16 @@ impl<'a, 's> Compiler<'a, 's> {
             Statement::VariableDeclaration(d) => self.var_decl(d),
             Statement::FunctionDeclaration(_) => Ok(()),
             Statement::IfStatement(s) => {
-                self.expr(&s.test)?;
-                let j = self.emit(Op::JumpIfFalse(0));
+                let not = self.test(&s.test, false)?;
                 self.stmt(&s.consequent)?;
                 match &s.alternate {
                     Some(alt) => {
                         let end = self.emit(Op::Jump(0));
-                        self.patch(j);
+                        self.patch_all(not);
                         self.stmt(alt)?;
                         self.patch(end);
                     }
-                    None => self.patch(j),
+                    None => self.patch_all(not),
                 }
                 Ok(())
             }
@@ -4257,16 +4305,13 @@ impl<'a, 's> Compiler<'a, 's> {
 
     fn while_loop(&mut self, w: &'a WhileStatement<'a>, labels: Vec<&'a str>) -> R<()> {
         let top = self.here();
-        self.expr(&w.test)?;
-        let exit = self.emit(Op::JumpIfFalse(0));
+        let exits = self.test(&w.test, false)?;
         self.push_loop(labels, None);
         self.stmt(&w.body)?;
         self.emit(Op::Jump(top));
         let breaks = self.pop_loop_continues(top);
-        self.patch(exit);
-        for b in breaks {
-            self.patch(b);
-        }
+        self.patch_all(exits);
+        self.patch_all(breaks);
         Ok(())
     }
 
@@ -4333,12 +4378,12 @@ impl<'a, 's> Compiler<'a, 's> {
             if let Some(k) = constant {
                 // Once the loop is known to run.
                 let l = self.new_local()?;
+                debug_assert_eq!(l, u32::from(lim), "the test made a local");
                 self.emit(Op::Int(k));
                 self.emit(Op::SetLocal(l));
             }
             let body_start = self.here();
             self.push_loop(labels, None);
-                debug_assert_eq!(l, u32::from(lim), "the test made a local");
             self.stmt(&f.body)?;
             let cont = self.here();
             let breaks = self.pop_loop_continues(cont);
@@ -4367,12 +4412,9 @@ impl<'a, 's> Compiler<'a, 's> {
             self.emit(Op::SetCell(*c));
         }
         let top = self.here();
-        let exit = match &f.test {
-            Some(t) => {
-                self.expr(t)?;
-                Some(self.emit(Op::JumpIfFalse(0)))
-            }
-            None => None,
+        let exits = match &f.test {
+            Some(t) => self.test(t, false)?,
+            None => Vec::new(),
         };
         self.push_loop(labels, None);
         self.stmt(&f.body)?;
@@ -4387,12 +4429,8 @@ impl<'a, 's> Compiler<'a, 's> {
             self.expr_stmt(u)?;
         }
         self.emit(Op::Jump(top));
-        if let Some(e) = exit {
-            self.patch(e);
-        }
-        for b in breaks {
-            self.patch(b);
-        }
+        self.patch_all(exits);
+        self.patch_all(breaks);
         Ok(())
     }
 
@@ -5093,11 +5131,10 @@ impl<'a, 's> Compiler<'a, 's> {
                 self.patch(j);
             }
             Expression::ConditionalExpression(c) => {
-                self.expr(&c.test)?;
-                let j = self.emit(Op::JumpIfFalse(0));
+                let not = self.test(&c.test, false)?;
                 self.expr(&c.consequent)?;
                 let end = self.emit(Op::Jump(0));
-                self.patch(j);
+                self.patch_all(not);
                 self.expr(&c.alternate)?;
                 self.patch(end);
             }
@@ -5941,7 +5978,10 @@ impl<'a, 's> Compiler<'a, 's> {
                 Some(UnwrappedTarget::Member(MemberExpression::ComputedMemberExpression(m))) => {
                     self.expr(&m.object)?;
                     self.expr(&m.expression)?;
-                    self.emit_member(Op::WriteKey, &m.object, Some(&m.expression));
+                    // `SetElem` checks the two itself, which is no later if nothing can happen before.
+                    if !(Self::is_primitive(&m.expression) && self.is_pure_set_elem_rhs(&a.right)) {
+                        self.emit_member(Op::WriteKey, &m.object, Some(&m.expression));
+                    }
                     self.expr(&a.right)?;
                     self.emit_member(Op::SetElem, &m.object, Some(&m.expression));
                     Ok(())

@@ -326,6 +326,8 @@ Changes in this copy are listed here.
   order of `sort` included (`qml_sort::next_within`).
 - `for (...; i < 10; i++)` keeps its constant limit in a local, so that it ends in `ForLoopLt` as one with a variable does.
   `x++` whose value nobody uses doesn't keep what `x` was.
+- Conditions of `if`, `while`, `for` and `?:` jump from within `&&`, `||` and `!` (`test`) and make no value of them.
+  `a[k] = v` converts no key ahead where `k` is a primitive and `v` can do nothing.
 - `Vm::fast_native` answers `Math`, string searches, `Date.prototype.getTime` and a few more without a native call. The
   functions are tagged (`FastMath`), so a program that replaces one gets its own.
 - `Object.assign` and spread copy the shape and the values of a record whole when no key can meet a setter
