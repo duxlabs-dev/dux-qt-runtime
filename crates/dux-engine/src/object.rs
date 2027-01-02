@@ -2648,7 +2648,7 @@ impl Obj {
 
     /// Stores a number in the place of another, and gives that one if this is news. `None` if it wasn't one.
     #[inline]
-    fn replace_number(&self, slot: Slot, n: f64) -> Option<Option<f64>> {
+    pub fn replace_number(&self, slot: Slot, n: f64) -> Option<Option<f64>> {
         if self.0.ty.read_flags(slot) & flag::ALWAYS != 0 {
             return None;
         }
@@ -2718,6 +2718,15 @@ impl Obj {
     pub(crate) fn replace_unheard(&self, slot: Slot, brief: Brief, value: Value) -> Result<(), Value> {
         let is_simple = |v: &Value| matches!(v, Value::Number(_) | Value::Bool(_) | Value::String(_));
         if !is_simple(&value) || !self.is_unheard(slot, brief) {
+            if let Value::Number(n) = value
+                && !brief.declared()
+                && !brief.has(flag::ALWAYS | flag::VALUED)
+                && !self.may_be_heard(slot)
+                && self.has_only_base()
+                && self.0.natives.get().is_some_and(|all| all[0].take_number(self, slot, n))
+            {
+                return Ok(());
+            }
             return Err(value);
         }
         let old = match self.0.value_mut(slot) {

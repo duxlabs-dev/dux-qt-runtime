@@ -440,6 +440,10 @@ pub trait Native: Any {
     fn take_object(&self, obj: &Obj, slot: Slot, value: Option<&Obj>) -> bool {
         false
     }
+    /// The same for a number that code writes to a property of this class which nobody hears of. No code may run here.
+    fn take_number(&self, obj: &Obj, slot: Slot, n: f64) -> bool {
+        false
+    }
     /// Keep a plain field write until something asks for the group object.
     /// On promotion the group's adopted hook copies any values across.
     fn init_field(&self, obj: &Obj, slot: Slot, field: Atom, value: &Value) -> bool {

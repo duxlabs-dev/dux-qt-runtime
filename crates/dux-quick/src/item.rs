@@ -2011,6 +2011,30 @@ impl dux_engine::Native for ItemState {
         slot == item::PARENT && value.is_none_or(|p| !p.is_destroyed() && is_item(p)) && self.move_quietly(o, value)
     }
 
+    /// Where an item is that no other follows, in a parent that is going to be drawn again already.
+    fn take_number(&self, o: &Obj, slot: Slot, n: f64) -> bool {
+        if !matches!(slot, item::X | item::Y)
+            || n.is_nan()
+            || self.anchors.get().is_some()
+            || !self.watchers.borrow().is_empty()
+        {
+            return false;
+        }
+        let Some(p) = self.parent() else { return false };
+        let Some(s) = p.base_state::<Self>() else { return false };
+        let has_box = s.observers.get().is_some_and(|v| v.children_box.borrow().is_some());
+        if has_box || s.notified.get() != REVISION.get() || s.tree.borrow().is_some() {
+            return false;
+        }
+        let Some(old) = o.replace_number(slot, n) else { return false };
+        self.forget_coordinate(slot);
+        if old.is_some() {
+            self.implicit.set(false);
+            reach::moved_in(&p, s, o);
+        }
+        true
+    }
+
     fn changed(&self, o: &Obj, slot: Slot, old: &Value) {
         match slot {
             item::X | item::Y | item::WIDTH | item::HEIGHT => {
