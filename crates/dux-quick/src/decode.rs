@@ -1,4 +1,6 @@
 //! Decoders and the process cache. No engine objects cross the worker boundary.
+mod photo;
+
 use crate::svg_text;
 use dux_scene::{Buffer, Lines, Pixels, Size, Snapshot};
 use image::{
@@ -12,6 +14,7 @@ use std::borrow::Cow;
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasher as _, RandomState};
 use std::io::{Cursor, Read as _};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
@@ -899,9 +902,8 @@ fn raster(r: &Request, (img, alpha): (Picture8, bool), scale: f64) -> Result<Pix
     clip(r, resize(Pixels { width: w, height: h, rgba }, width, height))
 }
 
-/// What of a line each pixel of a line of another length is made of: from where on, and how much of each.
-fn shares(from: u32, to: u32) -> Vec<(usize, Vec<f32>)> {
-    let ratio = from as f32 / to as f32;
+/// What of a line each of some pixels is made of that are `ratio` times as large: from where on, and how much of each.
+fn shares(from: u32, ratio: f32, to: Range<u32>) -> Vec<(usize, Vec<f32>)> {
     let reach = ratio.max(1.);
     let one = |i: u32| {
         let center = (i as f32 + 0.5) * ratio;
@@ -916,7 +918,7 @@ fn shares(from: u32, to: u32) -> Vec<(usize, Vec<f32>)> {
         all.iter_mut().for_each(|w| *w /= sum);
         (left, all)
     };
-    (0..to).map(one).collect()
+    to.map(one).collect()
 }
 /// Makes lines of another length.
 enum Across {
@@ -926,7 +928,7 @@ enum Across {
 }
 impl Across {
     fn new(from: u32, to: u32) -> Self {
-        let all = shares(from, to);
+        let all = shares(from, from as f32 / to as f32, 0..to);
         let few = |(left, shares): &(usize, Vec<f32>)| {
             let at = (*left).min((from as usize).checked_sub(4)?);
             let mut four = [0.; 4];
@@ -986,7 +988,8 @@ pub fn resize(p: Pixels, width: u32, height: u32) -> Pixels {
     let row = p.width as usize * 4;
     let mut sums = vec![0f32; row];
     let mut rgba = Buffer::zeroed(width as usize * height as usize * 4);
-    for ((top, shares), out) in shares(p.height, height).iter().zip(rgba.chunks_exact_mut(width as usize * 4)) {
+    let down = shares(p.height, p.height as f32 / height as f32, 0..height);
+    for ((top, shares), out) in down.iter().zip(rgba.chunks_exact_mut(width as usize * 4)) {
         sums.fill(0.);
         for (line, share) in p.rgba[top * row..].chunks_exact(row).zip(shares) {
             for (sum, v) in sums.iter_mut().zip(line) {
@@ -1023,9 +1026,12 @@ fn is_progressive(decoder: &Jpeg<'_>) -> bool {
 /// as the picture. Three at once would take three times that.
 static PROGRESSIVE: Mutex<()> = Mutex::new(());
 
-/// Only the lines down to the end of that part are decoded. None if the file is broken.
-fn cut_out(mut decoder: Jpeg<'_>, (left, top, width, height): (usize, usize, u32, u32)) -> Option<Pixels> {
+/// Only the lines down to the end of that part are decoded. None if the file is broken or progressive.
+fn cut_out(mut decoder: Jpeg<'_>, (left, top, width, height): (usize, usize, u32, u32)) -> Option<Buffer> {
     use zune_jpeg::ScanlineReadStatus::RowsProcessed;
+    if is_progressive(&decoder) {
+        return None;
+    }
     let row = decoder.dimensions()?.0 * 4;
     let mut lines = vec![0; row * 18];
     let mut decoder = decoder.scanline_output();
@@ -1043,66 +1049,30 @@ fn cut_out(mut decoder: Jpeg<'_>, (left, top, width, height): (usize, usize, u32
             out.copy_from_slice(&line[left * 4..][..out.len()]);
         }
     }
-    Some(Pixels { width, height, rgba })
+    Some(rgba)
 }
-/// Decodes at the least number of eighths that isn't smaller, as Qt does, and resizes that. What isn't much smaller
-/// than the photo takes less memory line by line, which a progressive one doesn't come in. None if the file is broken.
-fn smaller(mut decoder: Jpeg<'_>, width: u32, height: u32) -> Option<Picture8> {
+/// Much smaller ones are decoded at an eighth, as in Qt, and that is resized. The decoder takes longer for a quarter or
+/// a half than for everything, so only rare colours have those. None if the file is broken, or hardly smaller and of
+/// such colours.
+fn smaller<'a>(bytes: &'a [u8], mut decoder: Jpeg<'a>, width: u32, height: u32) -> Option<Picture8> {
     use zune_jpeg::JpegScale as S;
-    let progressive = is_progressive(&decoder);
     let all = [S::Eighth, S::Quarter, S::ThreeEighths, S::Half, S::FiveEighths, S::ThreeQuarters, S::SevenEighths];
-    let scaled = all.into_iter().take(if progressive { 7 } else { 4 }).find_map(|scale| {
+    let least = all.into_iter().find_map(|scale| {
         let (w, h) = decoder.scaled_dimensions(scale)?;
         (w >= width as usize && h >= height as usize).then_some((scale, w, h))
     });
-    let Some((scale, w, h)) = scaled else {
-        return if progressive { None } else { shrunk(decoder, width, height) };
-    };
+    if !matches!(least, Some((S::Eighth, ..))) {
+        if let Some(rgba) = photo::resized(decoder, (width, height), (0, 0, width, height)) {
+            return Picture8::from_raw(width, height, rgba);
+        }
+        decoder = jpeg(bytes)?;
+    }
+    let (scale, w, h) = least?;
     let mut rgba = Buffer::zeroed(w * h * 4);
     decoder.decode_scaled_into(scale, &mut rgba).ok()?;
     drop(decoder);
     let p = resize(Pixels { width: w as u32, height: h as u32, rgba }, width, height);
     Picture8::from_raw(width, height, p.rgba)
-}
-/// Decodes some lines at a time and shrinks each as it comes, so that the whole photo is never in memory. The result is
-/// that of [`resize`], but a photo that is turned afterwards can differ by 1 in single values. None if the file is
-/// broken.
-fn shrunk(mut decoder: Jpeg<'_>, width: u32, height: u32) -> Option<Picture8> {
-    use zune_jpeg::ScanlineReadStatus::RowsProcessed;
-    let (w, h) = decoder.dimensions()?;
-    let (across, down) = (Across::new(w as u32, width), shares(h as u32, height));
-    let row = w * 4;
-    // With fewer, `zune-jpeg` copies those of a 4:2:0 photo once more.
-    let mut lines = vec![0; row * 18];
-    let mut decoder = decoder.scanline_output();
-    let mut rgba = Buffer::zeroed(width as usize * height as usize * 4);
-    let mut rows = down.iter().zip(rgba.chunks_exact_mut(width as usize * 4)).peekable();
-    // The rows that the current line is a part of, and sums to use again.
-    let (mut open, mut spare) = (VecDeque::new(), Vec::new());
-    let mut y = 0;
-    while y < h {
-        let RowsProcessed { rows: count @ 1.. } = decoder.read_scanlines(&mut lines, row).ok()? else { return None };
-        for line in lines.chunks_exact(row).take(count) {
-            while let Some(((top, shares), out)) = rows.next_if(|((top, _), _)| *top == y) {
-                let mut sums: Vec<f32> = spare.pop().unwrap_or_default();
-                sums.clear();
-                sums.resize(row, 0.);
-                open.push_back((*top, shares, out, sums));
-            }
-            for (top, shares, _, sums) in &mut open {
-                let share = shares[y - *top];
-                for (sum, v) in sums.iter_mut().zip(line) {
-                    *sum += f32::from(*v) * share;
-                }
-            }
-            y += 1;
-            while let Some((_, _, out, sums)) = open.pop_front_if(|(top, shares, ..)| *top + shares.len() == y) {
-                across.line(&sums, out);
-                spare.push(sums);
-            }
-        }
-    }
-    Picture8::from_raw(width, height, rgba)
 }
 // A JPEG can be larger than the canvas budget and still fit at sourceSize.
 // Decode fewer samples per block. Progressive scans would still store the
@@ -1300,7 +1270,7 @@ pub fn decode(r: &Request, bytes: &[u8], scale: f64) -> Result<Decoded, String> 
                 // It has a copy of the file.
                 drop(d);
                 let (width, height) = orient(to);
-                if let Some(img) = smaller(decoder, width, height) {
+                if let Some(img) = smaller(bytes, decoder, width, height) {
                     let (width, height) = to;
                     let rgba = turned(img, turn)?.into_raw();
                     return Decoded::still(clip(r, Pixels { width, height, rgba })?, scale);
@@ -1309,10 +1279,10 @@ pub fn decode(r: &Request, bytes: &[u8], scale: f64) -> Result<Decoded, String> 
             } else if to == (w, h)
                 && turn == O::NoTransforms
                 && !r.clip.is_empty()
-                && !progressive
-                && let Some(p) = cut_out(decoder, part(r, w, h)?)
+                && let part @ (_, _, width, height) = part(r, w, h)?
+                && let Some(rgba) = photo::resized(decoder, (w, h), part).or_else(|| cut_out(jpeg(bytes)?, part))
             {
-                return Decoded::still(p, scale);
+                return Decoded::still(Pixels { width, height, rgba }, scale);
             }
         }
     }
@@ -1425,8 +1395,8 @@ mod tests {
             for auto in [false, true] {
                 let whole = decode(&Request { auto, ..request() }, file, 1.).unwrap().pixels(0).unwrap();
                 let whole = Arc::into_inner(whole).unwrap();
-                // The first at half the size, the other line by line.
-                for (least, turned, upright, off) in [(40., (40, 72), (72, 40), 12), (60., (60, 107), (107, 60), 1)] {
+                // Of four samples each, and of one.
+                for (least, turned, upright, off) in [(40., (40, 72), (72, 40), 12), (60., (60, 107), (107, 60), 2)] {
                     let small = Request { auto, size: Size::new(least, least), preserve_aspect: true, ..request() };
                     let small = decode(&small, file, 1.).unwrap().pixels(0).unwrap();
                     let size = if auto { turned } else { upright };
@@ -1441,6 +1411,26 @@ mod tests {
                 let part = decode(&Request { auto, clip, ..request() }, file, 1.).unwrap().pixels(0).unwrap();
                 let same = super::clip(&Request { clip, ..request() }, whole).unwrap();
                 assert!(part.rgba[..] == same.rgba[..], "turned: {auto}, {} bytes", file.len());
+            }
+        }
+    }
+
+    /// Only the part is decoded, from a photo whose colours have fewer samples than its brightness.
+    #[test]
+    fn a_part_of_a_photo_is_as_in_the_whole() {
+        let files = [
+            &include_bytes!("../tests/progressive.jpg")[..],
+            include_bytes!("../tests/wide.jpg"),
+            // A quarter of the samples across.
+            include_bytes!("../tests/quarter.jpg"),
+        ];
+        for file in files {
+            let whole = decode(&request(), file, 1.).unwrap().pixels(0).unwrap();
+            for (x, y, w, h) in [(0., 0., 97., 61.), (33., 17., 40., 30.), (50., 30., 90., 90.)] {
+                let r = Request { clip: dux_scene::Rect::new(x, y, w, h), ..request() };
+                let part = decode(&r, file, 1.).unwrap().pixels(0).unwrap();
+                let all = Pixels { width: whole.width, height: whole.height, rgba: whole.rgba.to_vec().into() };
+                assert!(part.rgba[..] == super::clip(&r, all).unwrap().rgba[..], "{x} {y}, {} bytes", file.len());
             }
         }
     }
