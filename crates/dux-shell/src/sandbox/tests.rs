@@ -1340,6 +1340,31 @@ fn what_is_drawn_on_a_popup_can_change_the_window_the_item_shows() {
 }
 
 #[test]
+fn an_item_that_is_shown_again_as_its_popup_closes_keeps_its_size() {
+    let shows = "Component { id: mark; Item { property var popup: parent.children[0]
+        Connections { target: popup; function onMappedChanged() { item.visible = true } } } }";
+    let stage =
+        shown_as(&SHOWN.replace("running: true }", "running: true; layerSurfaces: true; layerMark: mark }").replace(
+            "    FloatingWindow {\n        id: frame",
+            &format!("{shows}\nFloatingWindow {{\n        id: frame"),
+        ));
+    let (one, two) = (stage.surface(), stage.root.get_named("other").unwrap().as_object().unwrap());
+    for (name, value) in [("width", 200), ("height", 90)] {
+        set(&one, name, value);
+    }
+    set(&one, "fill", true);
+    stage.windows(named(1, "main"));
+    press(&stage.glass()[0], 15., 30.);
+    stage.windows([popup(2, 1), drawn(102, (20, 20)), WindowEvent::Mapped { window: Key(2), mapped: true }]);
+    set(&two, "name", "main");
+    stage.told();
+    set(&one, "visible", false);
+    assert!(one.get_named("visible").unwrap().same(&true.into()));
+    let size = stage.told().into_iter().rfind(|o| o.contains("Resize"));
+    assert!(size.is_none_or(|last| last.contains("Some((200, 90))")));
+}
+
+#[test]
 fn a_popup_takes_the_keyboard_only_for_the_last_press_there_was() {
     for is_last in [true, false] {
         let stage = shown();

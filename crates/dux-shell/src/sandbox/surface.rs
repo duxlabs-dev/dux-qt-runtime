@@ -261,7 +261,11 @@ pub(super) fn showing_changed(o: &Obj) {
         leave_keyboard(o);
         // The shell's window for one only goes with the window the item is in.
         hosted_popups(o, &s, &w).iter().for_each(|popup| s.dismiss(popup));
-        return s.pass_size_on(&w, o);
+        // Who heard of that may have shown it again.
+        if !is_showing(o) {
+            s.pass_size_on(&w, o)
+        }
+        return;
     }
     focus_again(o);
     if w.kind == Kind::Toplevel {
