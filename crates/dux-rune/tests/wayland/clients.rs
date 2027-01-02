@@ -734,9 +734,9 @@ fn video_list(video: &dyn VideoSurface) -> Rc<DisplayList> {
 }
 
 /// How bright the corner of what this draws is.
-fn brightness(t: &Test, list: Rc<DisplayList>) -> u8 {
+fn brightness(t: &Test, list: Rc<DisplayList>, scale: f64) -> u8 {
     let size = Size::new(SIZE.0.into(), SIZE.1.into());
-    t.platform.render(&Frame { list, size, clear: Color::BLACK }, 1.0).expect("a picture").rgba[0]
+    t.platform.render(&Frame { list, size, clear: Color::BLACK }, scale).expect("a picture").rgba[0]
 }
 
 fn color(v: &View, r: f32) {
@@ -777,7 +777,7 @@ fn a_video_goes_on_after_the_gpu_went(name: &str) {
                     let between = grey(&*memory, 126);
                     let shows = |picture| {
                         assert!(video.show(picture));
-                        brightness(t, video_list(&*video))
+                        brightness(t, video_list(&*video), 1.0)
                     };
                     assert!(shows(before) >= 254);
                     assert!(shows(between).abs_diff(128) <= 2);
@@ -800,7 +800,7 @@ fn a_layer_that_stays_the_same_keeps_the_gpu(name: &str) {
             id: TextureId(7),
             list: video_list(video),
             source_rect: Rect::new(0.0, 0.0, SIZE.0.into(), SIZE.1.into()),
-            size: Some(SIZE),
+            size: None,
             mipmap: false,
             samples: 0,
             revision,
@@ -829,10 +829,13 @@ fn a_layer_that_stays_the_same_keeps_the_gpu(name: &str) {
                 assert!(!t.platform.let_gpu_go());
                 // As another window that goes on has it do.
                 for _ in 0..300 {
-                    brightness(t, Rc::default());
+                    brightness(t, Rc::default(), 1.0);
                 }
                 t.platform.rest();
-                assert!(brightness(t, v.list.borrow().clone()) >= 254);
+                // Also on a screen of another scale.
+                for scale in [1.0, 2.0, 1.0] {
+                    assert!(brightness(t, v.list.borrow().clone(), scale) >= 254, "{scale}");
+                }
                 assert!(!t.platform.let_gpu_go());
                 v.list.take();
                 v.window().request_frame();

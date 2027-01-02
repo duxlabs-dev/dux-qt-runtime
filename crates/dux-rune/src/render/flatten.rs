@@ -761,6 +761,9 @@ impl<'a> Flatten<'a> {
 
     pub(super) fn texture(&mut self, def: &TextureDef) {
         self.loose = true;
+        if self.images.stays(def) {
+            return;
+        }
         let r = def.source_rect;
         let id = self.images.defined(def.id, def.size.is_some());
         let max = self.gpu.max_texture();

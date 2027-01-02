@@ -90,7 +90,7 @@ pub struct Tick {
 
 pub enum Command {
     Play(bool),
-    /// After a pause: it is stopped.
+    /// As a pause, but the picture where it stands won't be asked for.
     Stop,
     Seek(i64, f64),
     Volume(f64),
@@ -230,7 +230,12 @@ impl SendEvents {
         });
         self.send(Event::Loaded(stream.info));
         let has_video = stream.info.video > 0;
-        let (mut playing, mut stopped, mut asleep) = (false, true, false);
+        let (mut playing, mut asleep) = (false, false);
+        // For one that is stopped, when it lets go of its decoder.
+        let calm = || sleeps.then(|| Instant::now() + CALM);
+        let mut rests = calm();
+        // What waits is the last picture, which an output may keep once it hears of the end.
+        let mut ended = false;
         let mut rate = 1.;
         let mut last = Instant::now();
         let mut last_position = -1;
@@ -248,16 +253,18 @@ impl SendEvents {
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(_) => None,
                 }
-            } else if sleeps && stopped && !asleep {
-                match rx.recv_timeout(CALM) {
+            } else if let Some(at) = rests {
+                match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
                     Ok(c) => Some(c),
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(_) => {
                         #[cfg(target_os = "linux")]
                         stream.sleep();
                         // The first picture comes again.
-                        self.forget();
-                        (asleep, shown) = (true, false);
+                        if !ended {
+                            self.forget()
+                        }
+                        (asleep, shown, rests) = (true, false, None);
                         continue;
                     }
                 }
@@ -270,12 +277,18 @@ impl SendEvents {
             #[cfg(target_os = "linux")]
             if asleep && matches!(command, Some(Command::Play(_) | Command::Plain(..))) {
                 stream.wake()?;
-                asleep = false
+                (asleep, rests) = (false, calm())
             }
             match command {
-                Some(Command::Stop) => stopped = true,
+                Some(Command::Stop) => {
+                    (playing, ended) = (false, false);
+                    if !asleep {
+                        stream.play(false)?;
+                        rests = rests.or_else(calm)
+                    }
+                }
                 Some(Command::Play(on)) => {
-                    stopped = false;
+                    (rests, ended) = (None, false);
                     // Once it is open its first picture is there, before it gets going.
                     if cfg!(target_os = "linux")
                         && has_video
@@ -296,6 +309,7 @@ impl SendEvents {
                 }
                 Some(Command::Seek(ms, speed)) => {
                     if speed > 0. {
+                        ended = false;
                         self.forget();
                         stream.seek(ms, speed)
                     }
@@ -339,7 +353,7 @@ impl SendEvents {
                         self.send(Event::Again(tick.again))
                     }
                     if tick.end {
-                        (playing, stopped) = (false, true);
+                        (playing, ended, rests) = (false, true, calm());
                         self.send(Event::End);
                     } else if tick.position != last_position && last.elapsed() >= Duration::from_millis(50) {
                         last = Instant::now();
@@ -530,13 +544,21 @@ mod tests {
                 send(Command::Play(false));
                 std::thread::sleep(CALM + Duration::from_millis(300));
                 assert!(reads());
-                send(Command::Seek(0, 1.));
                 send(Command::Stop);
+                send(Command::Seek(0, 1.));
             } else {
                 until("it ends", &ended);
             }
-            until("it sleeps", &|| !reads() && pictures() == 0);
+            // What is told meanwhile doesn't keep it awake.
+            until("it sleeps", &|| {
+                send(Command::Volume(0.3));
+                !reads()
+            });
+            // An output may still want the last one.
+            assert_eq!(pictures() > 0, !stops);
+            drop(output.waiting.lock().unwrap().next(true));
             send(Command::Volume(0.5));
+            send(Command::Stop);
             send(Command::Seek(0, 1.));
             std::thread::sleep(Duration::from_millis(100));
             assert!(!reads() && pictures() == 0, "it isn't woken for that");

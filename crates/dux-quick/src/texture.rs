@@ -43,6 +43,8 @@ class! {
 #[derive(Default)]
 pub(crate) struct Capture {
     last: RefCell<Option<TextureDef>>,
+    /// The list of `last` is nobody else's.
+    own: Cell<bool>,
     mirror: Cell<i32>,
     raw: RefCell<Option<Rc<DisplayList>>>,
 }
@@ -95,18 +97,24 @@ fn options(o: &Obj, r: Rect) -> Options {
     }
 }
 
-impl Options {
-    fn frozen(&self, def: TextureDef) -> TextureDef {
-        let revision = if self.live { def.revision } else { def.revision | TextureDef::FROZEN };
-        TextureDef { revision, ..def }
-    }
-}
-
 pub(crate) fn texture_id() -> TextureId {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     TextureId(NEXT.fetch_add(1, Ordering::Relaxed))
 }
 impl Capture {
+    /// Its `last`, for one that isn't live as what is to stay as it is for as long as the list is there. That may not be one
+    /// that others keep.
+    fn given(&self, mut def: TextureDef, opt: &Options) -> TextureDef {
+        if opt.live {
+            return def;
+        }
+        if !self.own.replace(true) {
+            def.list = Rc::new(DisplayList { cmds: vec![Cmd::List(def.list)] });
+            *self.last.borrow_mut() = Some(def.clone());
+        }
+        def.revision |= TextureDef::FROZEN;
+        def
+    }
     fn define(&self, raw: Rc<DisplayList>, opt: &Options) -> TextureDef {
         self.define_into(raw, opt, None)
     }
@@ -126,7 +134,7 @@ impl Capture {
                     && old.mipmap == opt.sampling.mipmap
                     && self.raw.borrow().as_ref().is_some_and(|p| p.same_contents(&raw))))
         {
-            return opt.frozen(old.clone());
+            return self.given(old.clone(), opt);
         }
         let id = match (&last, alternate) {
             (Some(old), Some(other)) => other.replace(Some(old.id)).unwrap_or_else(texture_id),
@@ -135,6 +143,7 @@ impl Capture {
         };
         let revision = last.map_or(1, |t| t.revision + 1);
         self.mirror.set(opt.mirror);
+        self.own.set(opt.mirror != 2);
         *self.raw.borrow_mut() = Some(raw.clone());
         let list = if opt.mirror == 2 {
             raw
@@ -162,7 +171,7 @@ impl Capture {
             samples: opt.samples,
         };
         *self.last.borrow_mut() = Some(def.clone());
-        opt.frozen(def)
+        self.given(def, opt)
     }
     pub(crate) fn plane(&self, rect: Rect, list: Rc<DisplayList>) -> TextureDef {
         let options = Options { rect, size: None, sampling: Sampling::default(), mirror: 2, live: true, samples: 0 };
@@ -240,13 +249,14 @@ impl Source {
         }
         let mut opt = options(o, item::local_rect(&src));
         let scheduled = self.scheduled.take();
+        let last = self.texture.last.borrow().clone();
         if opt.live {
             observe(&src, o)
         } else if !scheduled
             && !self.layer_input.get()
-            && let Some(last) = self.texture.last.borrow().clone()
+            && let Some(last) = last
         {
-            return Some((opt.frozen(last), opt.sampling));
+            return Some((self.texture.given(last, &opt), opt.sampling));
         }
         let asked = opt.live;
         opt.live |= scheduled;
@@ -255,9 +265,9 @@ impl Source {
             self.texture.raw.take();
         }
         // An effect samples the layer before the effect itself is applied.
-        let def = if self.layer_input.get() {
-            let layer = enabled(&src)?;
-            let texture = &layer.state::<Layer>()?.texture;
+        let layer = if self.layer_input.get() { Some(enabled(&src)?) } else { None };
+        let texture = if let Some(layer) = &layer { &layer.state::<Layer>()?.texture } else { &self.texture };
+        let def = if layer.is_some() {
             if scheduled {
                 texture.raw.take();
             }
@@ -271,7 +281,7 @@ impl Source {
             if self.feedback.get() && o.flag(source::LIVE) {
                 self.next_frame(o);
             }
-            self.texture.define_into(raw, &opt, self.feedback.get().then_some(&self.alternate))
+            texture.define_into(raw, &opt, self.feedback.get().then_some(&self.alternate))
         };
         if scheduled {
             let w = o.downgrade();
@@ -282,7 +292,7 @@ impl Source {
             })
         }
         opt.live = asked;
-        Some((opt.frozen(def), opt.sampling))
+        Some((texture.given(def, &opt), opt.sampling))
     }
 }
 impl Native for Source {
@@ -639,6 +649,31 @@ Item {
         input.engine().invoke(&input, "scheduleUpdate", &[]).unwrap().unwrap();
         assert!(revision() > first);
     }
+    /// It says how long a picture is wanted that can't be drawn again.
+    #[test]
+    fn what_stays_as_it_is_has_a_list_of_its_own() {
+        let o = create(
+            "import QtQuick
+            Item {
+                Rectangle { id: shown; width: 9; height: 9; layer { enabled: true; live: false } }
+                ShaderEffectSource { sourceItem: shown; width: 9; height: 9; live: false }
+                ShaderEffectSource { sourceItem: shown; width: 9; height: 9 }
+            }",
+        );
+        let list = |o: &Obj| o.state::<Source>().unwrap().capture(o).unwrap().0.list;
+        let items = item::children(&o);
+        let [_, frozen, goes_on] = &items[..] else { panic!() };
+        let (first, second) = (Rc::downgrade(&list(frozen)), Rc::downgrade(&list(goes_on)));
+        assert!(Rc::ptr_eq(&list(frozen), &first.upgrade().unwrap()));
+        goes_on.set(source::LIVE, false);
+        let second = [second, Rc::downgrade(&list(goes_on))];
+        assert!(second[0].upgrade().is_some(), "the item has it");
+        assert!(!second[1].ptr_eq(&second[0]) && !second[1].ptr_eq(&first));
+        frozen.destroy();
+        goes_on.destroy();
+        drop(items);
+        assert!(first.upgrade().is_none() && second[1].upgrade().is_none());
+    }
     #[test]
     fn hidden_source_captures_visible_descendants() {
         let o = create(
@@ -763,7 +798,8 @@ Item {
         assert!(item::tree(&src).cmds.iter().any(|c| matches!(c, Cmd::Effect(_))));
         let list = item::tree(&grab);
         let Cmd::Texture(def) = &list.cmds[0] else { panic!() };
-        assert!(def.list.same_contents(&item::contents(&src)));
+        let [Cmd::List(shown)] = &def.list.cmds[..] else { panic!() };
+        assert!(shown.same_contents(&item::contents(&src)));
     }
 
     #[test]

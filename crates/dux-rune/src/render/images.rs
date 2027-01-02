@@ -794,6 +794,23 @@ impl Images {
         fresh
     }
 
+    /// Whether there is a texture that stays as it is, with what nothing could draw again. Windows of other scales have the
+    /// same.
+    pub fn stays(&mut self, def: &TextureDef) -> bool {
+        let Some(list) = stays(def) else { return false };
+        let has = |d: &Drawn| !d.expired && !d.within.asked.is_empty() && d.revision == contents(def);
+        let key = (def.id, if def.size.is_some() { 0 } else { self.scale.to_bits() });
+        if !self.drawn.get(&key).is_some_and(has) {
+            let other = self.drawn.iter().find(|((id, _), d)| *id == def.id && has(d)).map(|(key, _)| *key);
+            let Some(d) = other.and_then(|other| self.drawn.remove(&other)) else { return false };
+            self.drawn.insert(key, d);
+        }
+        let Some(d) = self.drawn.get_mut(&key) else { return false };
+        d.image.used = self.clock;
+        (d.within.frozen, d.within.stays) = (true, Some(list));
+        true
+    }
+
     /// The external textures that were asked for since the last call, or `before` again.
     pub fn take_asked(&mut self, before: Vec<u64>) -> Vec<u64> {
         std::mem::replace(&mut self.asked, before)
