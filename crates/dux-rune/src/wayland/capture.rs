@@ -605,6 +605,8 @@ impl Shots {
         });
         let layout = gpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: None };
         g.queue.write_texture(texture.as_image_copy(), &bytes, layout, size);
+        // Its copy in memory goes with the next submission, which may have nothing else to draw.
+        g.wrote.set(true);
         self.now.borrow_mut().texture = Some(texture.clone());
         p.set_external(self.id, Some(ExternalFrame::Texture(texture)))
     }

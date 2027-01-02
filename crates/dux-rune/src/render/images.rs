@@ -452,12 +452,22 @@ impl Images {
 
     /// Submits a paint, between what hands the buffers it draws from over to our GPU and back.
     pub fn submit(&self, g: &Gpu, encoder: gpu::CommandEncoder) {
+        g.wrote.set(false);
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(importer) = self.importer.as_ref().filter(|i| i.has_pending_submit()) {
             importer.submit(&g.queue, encoder);
             return;
         }
         g.queue.submit([encoder.finish()]);
+    }
+
+    /// Whether something has to be submitted even if nothing is drawn.
+    pub fn owes(&self, g: &Gpu) -> bool {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if self.importer.as_ref().is_some_and(|i| i.has_pending_submit()) {
+            return true;
+        }
+        g.wrote.get()
     }
 
     /// Sets or removes what [`TextureSource::External`] draws.
@@ -816,6 +826,7 @@ pub(crate) fn write_region(
     if w == 0 || h == 0 {
         return;
     }
+    g.wrote.set(true);
     g.queue.write_texture(
         gpu::TexelCopyTextureInfo {
             texture,
