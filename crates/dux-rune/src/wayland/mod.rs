@@ -779,6 +779,9 @@ impl Loop {
         while self.turns() {
             any = true;
         }
+        if any {
+            self.platform.draw.send();
+        }
         if self.platform.state_changed.replace(false) || any {
             self.platform.windows().iter().for_each(|w| w.deliver());
         }

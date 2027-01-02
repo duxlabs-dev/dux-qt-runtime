@@ -160,6 +160,16 @@ pub(crate) fn fast_math_of(f: NativeFn) -> FastMath {
     if std::ptr::fn_addr_eq(f, collections::SET_HAS) {
         return FastMath::SetHas;
     }
+    if std::ptr::fn_addr_eq(f, collections::MAP_SET) {
+        return FastMath::MapSet;
+    }
+    if std::ptr::fn_addr_eq(f, collections::SET_ADD) {
+        return FastMath::SetAdd;
+    }
+    let fast = sets::fast_math_of(f);
+    if fast != FastMath::None {
+        return fast;
+    }
     if let Some((is_array, push, pop)) = image().array_fast {
         if std::ptr::fn_addr_eq(f, is_array) {
             return FastMath::ArrayIsArray;

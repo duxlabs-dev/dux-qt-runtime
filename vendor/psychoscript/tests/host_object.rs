@@ -1,6 +1,6 @@
 #![cfg(feature = "compiler")]
-use psychoscript::{Args, CallTarget, Fit, HostClass, HostCtx, ProgramOptions, PropKey, Runtime, Types, Val};
-use std::{cell::Cell, rc::Rc};
+use psychoscript::{Args, CallTarget, Fit, HostClass, HostCtx, Parent, ProgramOptions, PropKey, Runtime, Types, Val};
+use std::{cell::{Cell, RefCell}, rc::Rc};
 
 struct Item {
     width: PropKey,
@@ -524,6 +524,119 @@ fn what_the_host_says_lasts_is_asked_for_once_until_it_ends() {
                 format!("{always},{first},{first},{always},{always},11,{errors},{always},12,12,{always},{always},21,{errors}")
             };
             assert_eq!(results, [once(1, 2), once(1, 1), once(1, 2)]);
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_host_is_asked_again_only_where_its_answer_can_have_changed() {
+    /// A number that is rounded, two items, a method, and nothing else. It counts how often it is asked for what.
+    struct Row {
+        n: Cell<f64>,
+        asked: Rc<RefCell<String>>,
+    }
+
+    impl HostClass for Row {
+        fn parent(&self) -> Parent {
+            Parent::Array
+        }
+
+        fn methods(&self) -> &'static [&'static str] {
+            &["twice"]
+        }
+
+        fn call_method<'a>(&self, _: &mut HostCtx<'a>, _: u64, _: PropKey, _: Args<'a>) -> Result<Val<'a>, Val<'a>> {
+            Ok(Val::num(2. * self.n.get()))
+        }
+
+        fn get<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, key: PropKey) -> Result<Option<Val<'a>>, Val<'a>> {
+            let name = ctx.prop_name(key).unwrap();
+            self.asked.borrow_mut().push_str(&format!("{name} "));
+            let v = match &*name {
+                "n" => Some(self.n.get()),
+                "length" => Some(2.),
+                _ => None,
+            };
+            if v.is_some() { ctx.keep_scope_values(true) } else { ctx.keep_always() }
+            Ok(v.map(Val::num))
+        }
+
+        fn set<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, _: PropKey, v: Val<'a>) -> Result<bool, Val<'a>> {
+            let v = v.as_f64().unwrap();
+            self.n.set(v.round());
+            if v.round() == v { ctx.keep_written() } else { ctx.keep_scope_objects() }
+            Ok(true)
+        }
+
+        fn get_index<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, i: u32) -> Result<Option<Val<'a>>, Val<'a>> {
+            self.asked.borrow_mut().push_str(&format!("{i} "));
+            ctx.keep_scope_values(false);
+            Ok((i < 2).then(|| Val::num(f64::from(i) + 1.)))
+        }
+    }
+
+    let mut session = Runtime::make().live_session("undefined;", &ProgramOptions::new()).unwrap();
+    session
+        .enter(|ctx| {
+            let asked = Rc::new(RefCell::default());
+            let class = ctx.register_host_class(Row { n: Cell::new(1.), asked: asked.clone() }).unwrap();
+            let o = ctx.host_object(class, 1).unwrap();
+            let mut check = |code: &str, gives: &str, asks: &str| {
+                let run = ctx.eval_module(&format!("return o => {{ const r = []; {code}; return r.join() }}"), "row.js");
+                let out = ctx.call(run.unwrap(), Val::undefined(), &[o]).unwrap();
+                assert_eq!((&*ctx.text(out).unwrap(), &**asked.borrow()), (gives, asks), "{code}");
+                asked.borrow_mut().clear();
+            };
+            check("for (let i = 0; i < 3; i++) r.push(o.twice())", "2,2,2", "twice ");
+            check("for (let i = 0; i < 3; i++) { o.n++; r.push(o.n) }", "2,3,4", "n ");
+            check("for (let i = 0; i < 2; i++) { o.n += 0.5; r.push(o.n) }", "5,6", "n n n ");
+            check("for (let i = 0; i < o.length; i++) r.push(o[i])", "1,2", "length 0 1 ");
+            check("for (const v of o) r.push(v)", "1,2", "length 0 1 ");
+            check("let i = 3; r.push(o[i], o[3], o[i - 1])", ",,", "3 3 2 ");
+            check(
+                "const p = Object.getPrototypeOf([][Symbol.iterator]()), { next } = p, g = function* () { yield* o }();
+                r.push(g.next().value); p.next = () => ({ value: 99 });
+                try { r.push(g.next().value) } finally { p.next = next }",
+                "1,2",
+                "length 0 1 ",
+            );
+            check("o.twice = 1; r.push(o.n)", "1", "n ");
+            // What the prototype has is the program's to change.
+            check(
+                "const p = Object.getPrototypeOf(o), { twice } = p;
+                for (const f of [() => 7, twice]) { p.twice = f; r.push(o.twice()) }",
+                "7,2",
+                "",
+            );
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_write_can_make_what_was_not_there() {
+    struct Late(Cell<Option<f64>>);
+
+    impl HostClass for Late {
+        fn get<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, _: PropKey) -> Result<Option<Val<'a>>, Val<'a>> {
+            ctx.keep_scope_values(true);
+            Ok(self.0.get().map(Val::num))
+        }
+
+        fn set<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, _: PropKey, v: Val<'a>) -> Result<bool, Val<'a>> {
+            self.0.set(v.as_f64());
+            ctx.keep_scope_objects();
+            Ok(true)
+        }
+    }
+
+    let mut session = Runtime::make().live_session("undefined;", &ProgramOptions::new()).unwrap();
+    session
+        .enter(|ctx| {
+            let class = ctx.register_host_class(Late(Cell::new(None))).unwrap();
+            let o = ctx.host_object(class, 1).unwrap();
+            let run = ctx.eval_module("return o => { const r = [o.x, o.x]; o.x = 7; return [...r, o.x].join() }", "late.js");
+            let out = ctx.call(run.unwrap(), Val::undefined(), &[o]).unwrap();
+            assert_eq!(&*ctx.text(out).unwrap(), ",,7");
         })
         .unwrap();
 }

@@ -524,6 +524,8 @@ fn draws_what_changed(seeds: std::ops::Range<u32>, has_pieces: bool) {
                 b.painter.paint(&fb, 1.0, &whole.view, size, |e| whole.copy(e));
             }
             let truth = read(&b.painter, &whole);
+            // A software renderer rounds differently with another one, and only what is drawn again counts here.
+            a.painter.viewport = b.painter.viewport;
             // Which image comes next, and whether it holds something, is up to the window system.
             let i = turns.below(3) as usize;
             let mut region = Region::default();
@@ -642,6 +644,28 @@ fn a_texture_is_kept_for_each_scale() {
     assert_eq!([1.0, 2.0].map(|scale| shot(scale, Some((50, 40))).0), [2, 1]);
     // And not the one it had without.
     assert_eq!([2.0, 1.0].map(|scale| shot(scale, None).0), [2, 2]);
+}
+
+/// The second has the texture of the first's picture, which is gone by then.
+#[test]
+fn two_windows_of_a_turn_keep_their_pictures() {
+    let _turn = crate::gpu::turn();
+    let mut p = Painter::new(Warm::new(false).unwrap(), Rc::new(RuneText::default()));
+    let all = Rect::new(0.0, 0.0, 8.0, 8.0);
+    let targets = [[200, 0, 0, 255], [0, 0, 200, 255]].map(|color: [u8; 4]| {
+        let rgba = color.repeat(64).into_iter().collect();
+        let source = TextureSource::Pixels(Rc::new(Pixels { width: 8, height: 8, rgba }));
+        let (sampling, tint) = (Sampling::default(), Color::WHITE);
+        let image = ImageCmd { source, src: all, dst: all, radii: [0.0; 4], sampling, tint };
+        let list = Rc::new(DisplayList { cmds: vec![Cmd::from(image)] });
+        let target = Offscreen::with_format(&p.gpu.device, 8, 8, FORMAT);
+        p.prepare(&Frame { list, size: Size::new(8.0, 8.0), clear: Color::TRANSPARENT }, 1.0, (8, 8));
+        p.draw_held(Some((&target.view, &Region::whole((8, 8)))), |e| target.copy(e));
+        target
+    });
+    p.send();
+    let shown = targets.map(|t| read(&p, &t).rgba[..4].to_vec());
+    assert_eq!(shown, [[0, 0, 200, 255], [200, 0, 0, 255]]);
 }
 
 #[test]

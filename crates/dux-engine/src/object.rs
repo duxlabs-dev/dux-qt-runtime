@@ -153,8 +153,8 @@ struct Inner {
     holds: Cell<bool>,
     /// Its number among the objects JavaScript holds, plus one.
     pub(crate) js: Cell<u32>,
-    /// JavaScript holds functions of it.
-    functions: Cell<bool>,
+    /// See [`Obj::is_known_to_vm`].
+    known_to_vm: Cell<bool>,
 }
 
 /// Who decides when an object goes.
@@ -1438,7 +1438,7 @@ impl Obj {
             holder: Cell::new(Holder::Parent),
             holds: Cell::new(false),
             js: Cell::new(0),
-            functions: Cell::new(false),
+            known_to_vm: Cell::new(false),
         }));
         #[cfg(feature = "census")]
         crate::census::born(&obj);
@@ -1495,8 +1495,10 @@ impl Obj {
         &self.0.js
     }
 
-    pub(crate) fn has_functions(&self) -> &Cell<bool> {
-        &self.0.functions
+    /// Whether the VM has answers that stand until the object ends ([`psychoscript::HostCtx::keep_always`]): itself, its
+    /// functions, or what code in its scope named.
+    pub(crate) fn is_known_to_vm(&self) -> &Cell<bool> {
+        &self.0.known_to_vm
     }
 
     pub fn ty(&self) -> &Rc<Type> {
@@ -1822,8 +1824,7 @@ impl Obj {
             return None;
         }
         match self.0.value(slot).as_deref() {
-            Some(Value::Object(o)) if o.is_destroyed() => Some(Value::Null),
-            Some(v) => Some(v.clone()),
+            Some(v) => Some(self.given(slot, v)),
             None => match brief.kind {
                 Kept::Real | Kept::Int | Kept::Bool | Kept::String => self.0.ty.shared_default(slot).cloned(),
                 _ => None,
@@ -1910,10 +1911,17 @@ impl Obj {
 
     #[inline]
     fn read_live(&self, slot: Slot) -> Value {
-        self.read_stored(slot, |v| match v {
+        self.read_stored(slot, |v| self.given(slot, v))
+    }
+
+    /// What a property that holds `v` reads as.
+    #[inline]
+    fn given(&self, slot: Slot, v: &Value) -> Value {
+        match v {
             Value::Object(o) if o.is_destroyed() => Value::Null,
+            Value::List(l) if self.0.ty.brief(slot).kind != Kept::Var => Value::List(l.read_again()),
             v => v.clone(),
-        })
+        }
     }
 
     /// Reads for native code.
@@ -2251,6 +2259,17 @@ impl Obj {
         self.get(slot).as_object()
     }
 
+    /// How many a list property has.
+    pub fn count(&self, slot: Slot) -> usize {
+        let ready = |v: &Value| if let Value::List(l) = v { l.ready_len() } else { None };
+        if self.is_plainly(slot).is_ok()
+            && let Some(n) = self.read_stored(slot, ready)
+        {
+            return n;
+        }
+        if let Value::List(l) = self.get(slot) { l.len() } else { 0 }
+    }
+
     #[inline]
     pub fn objects(&self, slot: Slot) -> Vec<Self> {
         if let Value::List(l) = self.get(slot) { l.to_vec() } else { Vec::new() }
@@ -2363,6 +2382,28 @@ impl Obj {
             && !self.extras(|e| e.iter().any(|e| matches!(e, Extra::Interceptor(..))))
     }
 
+    /// The value as the property stores it, as [`Brief::takes`] has it, also of an object, and of what only JavaScript
+    /// has in a `var`.
+    #[inline]
+    pub(crate) fn takes(&self, slot: Slot, brief: Brief, value: Value) -> Result<Value, Value> {
+        let fits = match &value {
+            Value::Null if brief.kind == Kept::Other && !brief.has(flag::GROUPED) => {
+                matches!(self.0.ty.props[slot].ty, PropTy::Object(_) | PropTy::Native(Ty::Object(_)))
+            }
+            Value::Object(o) if brief.kind == Kept::Other && !brief.has(flag::GROUPED) && !o.is_destroyed() => {
+                match self.0.ty.props[slot].ty {
+                    PropTy::Native(Ty::Object(name)) => name.is_empty() || o.ty().class.is_named(name),
+                    PropTy::Object(want) => Type::accepts(want, o.ty()),
+                    _ => false,
+                }
+            }
+            // Of the host's objects one may be a binding.
+            Value::Js(r) => brief.kind == Kept::Var && r.is_of_script(),
+            _ => false,
+        };
+        if fits { Ok(value) } else { brief.takes(value) }
+    }
+
     /// Converts and stores, for assignments.
     pub fn write(&self, slot: Slot, value: Value) -> Result<(), Error> {
         self.write_as(slot, value, false)
@@ -2391,7 +2432,7 @@ impl Obj {
         }
         // A typed result needs neither the list getter (which would allocate
         // an unwritten slot) nor a round trip through JS coercion.
-        let value = match brief.takes(value) {
+        let value = match self.takes(slot, brief, value) {
             Ok(value) => {
                 self.store_written(slot, value);
                 return Ok(());
@@ -2538,29 +2579,35 @@ impl Obj {
         }
     }
 
-    // No filter or callback. Release the slot before anyone is notified.
-    fn replace_number(&self, slot: Slot, n: f64) -> Option<bool> {
-        if self.0.ty.read_flags(slot) & (flag::ALWAYS | flag::VALUED) != 0 || !self.0.natives.get()?.is_empty() {
+    /// Stores a number in the place of another, and gives that one if this is news. `None` if it wasn't one.
+    #[inline]
+    fn replace_number(&self, slot: Slot, n: f64) -> Option<Option<f64>> {
+        if self.0.ty.read_flags(slot) & flag::ALWAYS != 0 {
             return None;
         }
         let mut held = self.0.value_mut(slot)?;
-        let Value::Number(old) = &mut *held else { return None };
-        let changed = *old != n;
+        let Value::Number(held) = &mut *held else { return None };
+        let old = std::mem::replace(held, n);
         // Another sign of zero is kept, but no news.
         if old.to_bits() != n.to_bits() {
-            *old = n;
             self.invalidate_shared(slot);
         }
-        Some(changed)
+        Some((old != n).then_some(old))
     }
 
-    /// Whether a write is no more than another value: nobody hears of it, and no binding ends with it.
-    fn is_unheard(&self, slot: Slot) -> bool {
-        let brief = self.0.ty.brief(slot);
-        !self.is_destroyed()
-            && !brief.has(flag::READONLY | flag::ALIAS | flag::ALWAYS | flag::VALUED)
-            && self.0.members.get().is_none_or(|m| !m.bound.has(slot) && !m.changes.has(slot.min(Members::BEYOND)))
+    /// Whether code may write to a property, nothing stands before it, and no binding ends with that.
+    #[inline]
+    pub(crate) fn is_open(&self, slot: Slot, brief: Brief) -> bool {
+        !brief.has(flag::READONLY)
+            && !self.is_destroyed()
+            && self.0.members.get().is_none_or(|m| !m.bound.has(slot))
             && self.takes_as_is(brief)
+    }
+
+    /// Whether another value in an [open](Self::is_open) property is no more than that: nobody hears of it.
+    fn is_unheard(&self, slot: Slot, brief: Brief) -> bool {
+        !brief.has(flag::ALWAYS | flag::VALUED)
+            && !self.may_be_heard(slot)
             && self.0.natives.get().is_some_and(|natives| {
                 let ignored = || brief.declared() && !self.0.ty.tells && natives.iter().all(|n| n.ignores_declared());
                 natives.is_empty() || ignored()
@@ -2573,20 +2620,39 @@ impl Obj {
         self.0.ty.alone && self.0.members.get().is_none_or(unheard) && self.extras(<[_]>::is_empty)
     }
 
+    /// Lets the native class of a lone object store a text: see [`Native::take_text`](crate::types::Native::take_text).
+    pub(crate) fn take_text(&self, slot: Slot, text: &str) -> bool {
+        !self.is_destroyed()
+            && self.0.deferred.get() == 0
+            && self.0.natives.get().is_some_and(|all| all.iter().any(|n| n.take_text(self, slot, text)))
+    }
+
     /// A numeric loop can preflight an assignment without performing even a same-value write.
     pub(crate) fn silent_number(&self, slot: Slot) -> bool {
-        self.is_unheard(slot) && self.coerce_number(slot, 0.).is_some() && self.untracked_number(slot).is_some()
+        let brief = self.0.ty.brief(slot);
+        self.is_open(slot, brief)
+            && self.is_unheard(slot, brief)
+            && self.coerce_number(slot, 0.).is_some()
+            && self.untracked_number(slot).is_some()
     }
 
     /// A JS assignment may stay inside the VM only when it cannot call back.
     /// Gives the value back if it may.
     pub(crate) fn assign_unheard(&self, slot: Slot, value: Value) -> Result<(), Value> {
-        let is_simple = |v: &Value| matches!(v, Value::Number(_) | Value::Bool(_) | Value::String(_));
-        if !is_simple(&value) || !self.is_unheard(slot) {
+        let brief = self.0.ty.brief(slot);
+        if !self.is_open(slot, brief) {
             return Err(value);
         }
-        let brief = self.0.ty.brief(slot);
-        let value = brief.takes(value)?;
+        self.replace_unheard(slot, brief, brief.takes(value)?)
+    }
+
+    /// The same for an [open](Self::is_open) property and a value of its type.
+    #[inline]
+    pub(crate) fn replace_unheard(&self, slot: Slot, brief: Brief, value: Value) -> Result<(), Value> {
+        let is_simple = |v: &Value| matches!(v, Value::Number(_) | Value::Bool(_) | Value::String(_));
+        if !is_simple(&value) || !self.is_unheard(slot, brief) {
+            return Err(value);
+        }
         let old = match self.0.value_mut(slot) {
             Some(mut held) if is_simple(&held) => {
                 if held.same(&value) {
@@ -2641,22 +2707,30 @@ impl Obj {
     }
 
     /// The end of every way to store something: the slot changes, and who listens hears of it.
-    fn put(&self, slot: Slot, value: Value) {
-        if let Value::Number(n) = value
-            && let Some(changed) = self.replace_number(slot, n)
-        {
-            if changed && self.0.members.get().is_some_and(|m| !m.listeners.borrow().is_empty()) {
-                self.announce(slot);
-            }
-            return;
-        }
-        if let Some(old) = self.exchange(slot, value) {
+    pub(crate) fn put(&self, slot: Slot, value: Value) {
+        let value = if self.0.ty.filters(slot) == 0 && !cfg!(debug_assertions) {
+            value
+        } else {
+            let Some(value) = self.filtered(slot, value) else { return };
+            value
+        };
+        let old = match value {
+            Value::Number(n) if let Some(old) = self.replace_number(slot, n) => old.map(Value::Number),
+            value => self.replace_filtered(slot, value),
+        };
+        if let Some(old) = old {
             self.changed(slot, &old);
         }
     }
 
     /// Stores what the native classes make of `value`. Gives the old value when it changed.
-    fn exchange(&self, slot: Slot, mut value: Value) -> Option<Value> {
+    fn exchange(&self, slot: Slot, value: Value) -> Option<Value> {
+        self.replace_filtered(slot, self.filtered(slot, value)?)
+    }
+
+    /// What the native classes make of `value`, if it is to be stored.
+    #[inline]
+    fn filtered(&self, slot: Slot, mut value: Value) -> Option<Value> {
         let mut filters = self.0.ty.filters(slot);
         if (filters != 0 || cfg!(debug_assertions))
             && let Some(natives) = self.0.natives.get()
@@ -2676,9 +2750,10 @@ impl Obj {
             }
         }
         // A filter can do anything.
-        if self.is_destroyed() {
-            return None;
-        }
+        (!self.is_destroyed()).then_some(value)
+    }
+
+    fn replace_filtered(&self, slot: Slot, value: Value) -> Option<Value> {
         let brief = self.0.ty.brief(slot);
         self.replace_known(slot, value, brief.flags & flag::ALWAYS != 0, brief.declared())
     }
@@ -2690,10 +2765,22 @@ impl Obj {
     }
 
     #[inline(always)]
-    fn replace_known(&self, slot: Slot, value: Value, always: bool, declared: bool) -> Option<Value> {
+    fn replace_known(&self, slot: Slot, mut value: Value, always: bool, declared: bool) -> Option<Value> {
         if declared && matches!(value, Value::Array(_)) {
             return self.replace_array(slot, value, always);
         }
+        let is_var = || declared && self.0.ty.props[slot].ty == PropTy::Native(Ty::Var);
+        if let Value::List(l) = &mut value
+            && is_var()
+        {
+            l.taken()
+        }
+        let is_same = |old: &Value, new: &Value| match (old, new) {
+            _ if always => false,
+            // Each list that code reads is another one to Qt.
+            (Value::List(a), Value::List(b)) if is_var() => a.is_same_read(b),
+            _ => old.same(new),
+        };
         let target = match &value {
             Value::Object(o) if o != self && !o.is_destroyed() && (o.is_script_owned() || declared) => Some(o.clone()),
             _ => None,
@@ -2724,14 +2811,14 @@ impl Obj {
             let mut row = row.borrow_mut();
             let held = &mut row[at];
             if let Some(old) = held.as_mut() {
-                if !always && old.same(&value) {
+                if is_same(old, &value) {
                     keep_rest(old, &value, declared);
                     return None;
                 }
                 std::mem::replace(old, value)
             } else {
                 let old = default();
-                let known = !always && !first && old.same(&value);
+                let known = !first && is_same(&old, &value);
                 if known && !is_minus_zero(&value) && !(declared && spreads(&value)) {
                     return None;
                 }
@@ -2744,14 +2831,14 @@ impl Obj {
         } else {
             let mut slots = self.0.slots.borrow_mut();
             if let Some(held) = slots.get_mut(slot) {
-                if !always && held.same(&value) {
+                if is_same(held, &value) {
                     keep_rest(held, &value, declared);
                     return None;
                 }
                 std::mem::replace(held, value)
             } else {
                 let old = default();
-                let known = !always && !first && old.same(&value);
+                let known = !first && is_same(&old, &value);
                 if known && !is_minus_zero(&value) && !(declared && spreads(&value)) {
                     return None;
                 }
@@ -2891,6 +2978,17 @@ impl Obj {
         if !self.is_destroyed() {
             self.replace_slot(slot, value.into(), true);
         }
+    }
+
+    /// The same where nobody would hear of it but the only native state there is, which does itself what comes with the
+    /// change. Gives whether that is so.
+    pub fn set_own(&self, slot: Slot, value: impl Into<Value>) -> bool {
+        let is_own =
+            !self.0.ty.tells && !self.may_be_heard(slot) && self.0.natives.get().is_some_and(|all| all.len() == 1);
+        if is_own {
+            self.set_quiet(slot, value);
+        }
+        is_own
     }
 
     fn changed(&self, slot: Slot, old: &Value) {
@@ -4187,6 +4285,9 @@ impl Obj {
         if self.0.destroyed.replace(true) {
             return;
         }
+        if self.0.known_to_vm.get() {
+            self.engine().js().end_lasting();
+        }
         if let Some(p) = self.0.parent.take().upgrade()
             && let Some(m) = p.0.members.get()
         {
@@ -4236,7 +4337,7 @@ impl Obj {
                 m.children.replace(children);
             }
         }
-        if self.0.js.get() != 0 || self.0.functions.get() {
+        if self.0.js.get() != 0 || self.0.known_to_vm.get() {
             self.engine().js().ended(self);
         }
         if let Some(mut scopes) = scopes

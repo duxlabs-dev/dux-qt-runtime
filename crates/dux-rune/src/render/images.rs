@@ -206,6 +206,8 @@ struct Scratch {
 pub(crate) struct Images {
     /// By address. The `Weak` keeps the address from being used again.
     pub(super) pixels: HashMap<*const (), (Source, Image)>,
+    /// Those whose pixels were gone when the paint began. What a canvas draws next is of the same size.
+    left: Vec<Image>,
     drawn: HashMap<(TextureId, Density), Drawn>,
     spares: Spares,
     /// Of the paint.
@@ -247,6 +249,7 @@ impl Images {
         let blank = pipeline.image_bind(g, [&view; 2], &sampler);
         Self {
             pixels: HashMap::new(),
+            left: Vec::new(),
             drawn: HashMap::new(),
             spares: Spares::default(),
             scale: 1.0,
@@ -283,6 +286,10 @@ impl Images {
         for (of, i) in self.pixels.values_mut().filter(|(_, i)| i.made + SETTLED == clock) {
             i.only = of.let_go();
         }
+        let is_left = |of: &Source, i: &Image| {
+            matches!(of, Source::Pixels(_)) && !of.is_alive() && i.levels == 1 && i.used + 1 == clock
+        };
+        self.left = self.pixels.extract_if(|_, (of, i)| is_left(of, i)).map(|(_, (_, i))| i).collect();
         self.pixels.retain(|_, (of, i)| of.is_alive() && (i.only || i.used + KEEP > clock));
         self.drawn.retain(|_, d| d.image.used + if d.is_spare() { SPARE } else { KEEP } > clock || d.is_all_there_is());
         self.whole.retain(|_, w| w.image.used + KEEP > clock);
@@ -314,6 +321,7 @@ impl Images {
         self.whole.retain(|_, w| w.image.used == clock);
         self.pyramids.retain(|p| p.used == clock);
         self.scratch.clear();
+        self.left.clear();
     }
 
     fn image(&mut self, texture: gpu::Texture, size: (u32, u32), levels: u32) -> Image {
@@ -353,7 +361,19 @@ impl Images {
     fn pixels(&mut self, g: &Gpu, px: &Rc<Pixels>, sampling: Sampling) -> Result<&mut Image, String> {
         let key = Rc::as_ptr(px).cast();
         if self.lacks(key, sampling) {
-            let image = self.upload(g, px, sampling)?;
+            let size = (px.width, px.height);
+            let left = self.left.iter().position(|i| i.size == size && !sampling.mipmap);
+            let image = if let Some(mut i) = left.map(|at| self.left.swap_remove(at)) {
+                check(g, px)?;
+                // A held frame may draw the picture that was there.
+                g.send();
+                write_level(g, &i.texture, 0, size, &px.rgba);
+                i.version += 1;
+                (i.made, i.only) = (self.clock, false);
+                i
+            } else {
+                self.upload(g, px, sampling)?
+            };
             self.pixels.insert(key, (Source::Pixels(Rc::downgrade(px)), image));
         }
         Ok(&mut self.pixels.get_mut(&key).expect("inserted above").1)
@@ -530,15 +550,17 @@ impl Images {
         Ok(())
     }
 
-    /// Submits a paint, between what hands the buffers it draws from over to our GPU and back.
+    /// Holds a paint to be submitted. One that draws from buffers of others is submitted right away, between what hands
+    /// them over to our GPU and back.
     pub fn submit(&mut self, g: &Gpu, encoder: gpu::CommandEncoder) {
         g.wrote.set(false);
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(importer) = self.importer.as_ref().filter(|i| i.has_pending_submit()) {
+            g.send();
             importer.submit(&g.queue, encoder);
             return;
         }
-        g.queue.submit([encoder.finish()]);
+        g.held.borrow_mut().push(encoder.finish());
         // One whose first frame was refused.
         #[cfg(target_os = "linux")]
         self.retire_importer(g);
@@ -564,6 +586,8 @@ impl Images {
         if self.shared.values().any(|s| s.surface.id() == surface.id()) {
             return;
         }
+        // A held frame may draw it, and its owner can write to it after this.
+        g.send();
         surface.clear();
         if let Some(importer) = &mut self.importer {
             _ = importer.import(&g.queue, surface);
@@ -577,8 +601,9 @@ impl Images {
 
     /// Between two paints, has the importer forget memory whose owner is gone. What is shown is imported again.
     #[cfg(target_os = "linux")]
-    pub fn forget_gone(&mut self) {
+    pub fn forget_gone(&mut self, g: &Gpu) {
         if let Some(importer) = self.importer.as_mut().filter(|i| !i.has_pending_submit()) {
+            g.send();
             importer.clear();
         }
     }
@@ -596,6 +621,7 @@ impl Images {
     #[cfg(target_os = "linux")]
     pub fn end_importer(&mut self, g: &Gpu) {
         if let Some(importer) = self.importer.take() {
+            g.send();
             crate::gpu::drop_when_done(&g.device, importer);
         }
     }
@@ -621,6 +647,7 @@ impl Images {
 
     /// Sets or removes what [`TextureSource::External`] draws.
     pub fn set_external(&mut self, g: &Gpu, id: u64, frame: Option<ExternalFrame>) -> Result<(), String> {
+        g.send();
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if self.shared.contains_key(&id) && !matches!(frame, Some(ExternalFrame::Surface(_))) {
             self.forget_external(g, id);

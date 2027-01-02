@@ -74,8 +74,7 @@ pub(crate) fn forget(o: &Obj) {
 }
 
 /// The item has other children, or in another order.
-pub(crate) fn reordered(o: &Obj) {
-    let Some(s) = o.base_state::<item::ItemState>() else { return };
+pub(crate) fn reordered(o: &Obj, s: &item::ItemState) {
     CHANGES.set(CHANGES.get().wrapping_add(1));
     if let Some(k) = s.reach.borrow_mut().as_mut()
         && k.reach.is_some()
@@ -93,25 +92,39 @@ pub(crate) fn moved(o: &Obj) {
     spread(o);
 }
 
+/// The same for one that is in `parent`.
+#[inline]
+pub(crate) fn moved_in(parent: &Obj, state: &item::ItemState, o: &Obj) {
+    CHANGES.set(CHANGES.get().wrapping_add(1));
+    if spread_to(state, o) {
+        spread(parent);
+    }
+}
+
 /// Tells those around an item that it changed.
 fn spread(o: &Obj) {
     let mut child = o.clone();
     while let Some(p) = parent_item(&child) {
-        let Some(s) = p.base_state::<item::ItemState>() else { return };
-        {
-            let mut kept = s.reach.borrow_mut();
-            let Some(k) = kept.as_mut().filter(|k| k.reach.is_some()) else { return };
-            if k.stale.iter().any(|c| c.is(&child)) {
-                return;
-            }
-            if k.stale.len() == STALE {
-                k.clear();
-            } else {
-                k.stale.push(child.downgrade());
-            }
+        if !p.base_state::<item::ItemState>().is_some_and(|s| spread_to(s, &child)) {
+            return;
         }
         child = p;
     }
+}
+
+/// Tells the item around `child`, whose state is `s`. Gives whether that is news for those around it.
+fn spread_to(s: &item::ItemState, child: &Obj) -> bool {
+    let mut kept = s.reach.borrow_mut();
+    let Some(k) = kept.as_mut().filter(|k| k.reach.is_some()) else { return false };
+    if k.stale.iter().any(|c| c.is(child)) {
+        return false;
+    }
+    if k.stale.len() == STALE {
+        k.clear();
+    } else {
+        k.stale.push(child.downgrade());
+    }
+    true
 }
 
 fn of(o: &Obj) -> Rc<Reach> {

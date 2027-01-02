@@ -210,6 +210,8 @@ impl Images {
             let image = self.image(make_texture(g, size, 1, format, false), size, 1);
             self.external.insert(id, image);
         }
+        // A held frame may draw what is written over.
+        g.send();
         let Some(image) = self.external.get_mut(&id) else { return };
         let whole = [[0, 0, size.0, size.1]];
         let parts = p.damage.as_deref().filter(|_| fits).unwrap_or(&whole);

@@ -293,22 +293,39 @@ const MAX_PREALLOC_CAP: usize = 65_536;
 ///     Ok(Val::undefined())
 /// });
 /// ```
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Val<'a> {
-    pub(crate) v: Value,
+    /// Packed: in one word it is passed in a register, like a result of two.
+    slot: Slot,
     /// Invariant in `'a`, so a value of one call can't be kept for another.
     scope: PhantomData<fn(&'a ()) -> &'a ()>,
 }
 
+impl std::fmt::Debug for Val<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Val").field("v", &self.v()).finish()
+    }
+}
+
 impl<'a> Val<'a> {
+    #[inline(always)]
     pub(crate) fn of(v: Value) -> Self {
-        Val {
-            v: match v {
-                Value::Uninit => Value::Undef,
-                v => v,
-            },
-            scope: PhantomData,
-        }
+        Self::of_slot(Slot::pack(v))
+    }
+
+    #[inline(always)]
+    pub(crate) fn of_slot(slot: Slot) -> Self {
+        Val { slot: if slot.is_uninit() { Slot::UNDEF } else { slot }, scope: PhantomData }
+    }
+
+    #[inline(always)]
+    pub(crate) fn v(self) -> Value {
+        self.slot.get()
+    }
+
+    #[inline(always)]
+    pub(crate) fn slot(self) -> Slot {
+        self.slot
     }
 
     pub fn undefined() -> Self {
@@ -346,31 +363,33 @@ impl<'a> Val<'a> {
         (payload <= crate::value::TOKEN_MASK).then(|| Self::of(Value::Token(payload)))
     }
 
+    #[inline]
     pub fn is_undefined(self) -> bool {
-        matches!(self.v, Value::Undef)
+        self.slot.is_undef()
     }
 
+    #[inline]
     pub fn is_null(self) -> bool {
-        matches!(self.v, Value::Null)
+        self.slot == Slot::NULL
     }
 
+    #[inline]
     pub fn as_bool(self) -> Option<bool> {
-        match self.v {
-            Value::Bool(b) => Some(b),
-            _ => None,
-        }
-    }
-
-    pub fn as_f64(self) -> Option<f64> {
-        match self.v {
-            Value::Num(n) => Some(n),
+        match self.slot {
+            Slot::TRUE => Some(true),
+            Slot::FALSE => Some(false),
             _ => None,
         }
     }
 
     #[inline]
+    pub fn as_f64(self) -> Option<f64> {
+        self.slot.is_num().then(|| self.slot.f())
+    }
+
+    #[inline]
     pub fn as_token(&self) -> Option<u64> {
-        match self.v {
+        match self.v() {
             Value::Token(payload) => Some(payload),
             _ => None,
         }
@@ -531,7 +550,7 @@ pub(crate) fn call_direct(
     if watched {
         vm.host.leave_sync();
     }
-    r.map(|v| v.v).map_err(|e| e.v)
+    r.map(|v| v.v()).map_err(|e| e.v())
 }
 
 /// After a host class has ruled out a member, check the wrapper and
@@ -760,7 +779,7 @@ impl<'a> HostCtx<'a> {
     /// in the program. `Val`'s own methods don't see through labels: [`HostCtx::unlabel`] first.
     #[cfg(feature = "labels")]
     pub fn labels(&self, v: Val<'a>) -> Option<crate::Labels> {
-        match self.vm.set_of(&v.v) {
+        match self.vm.set_of(&v.v()) {
             0 => None,
             set => Some(self.vm.labels_of(set)),
         }
@@ -770,24 +789,24 @@ impl<'a> HostCtx<'a> {
     #[cfg(feature = "labels")]
     pub fn label(&mut self, v: Val<'a>, labels: &crate::Labels) -> Val<'a> {
         let set = self.vm.intern_labels(labels);
-        Val::of(self.vm.relabel(v.v, set))
+        Val::of(self.vm.relabel(v.v(), set))
     }
 
     /// The host's explicit declassification: `v` without its own labels (those of what it holds stay). A direct
     /// function that returns it hands the program the same value, unlabeled.
     #[cfg(feature = "labels")]
     pub fn unlabel(&self, v: Val<'a>) -> Val<'a> {
-        Val::of(self.vm.unlabel(&v.v).0)
+        Val::of(self.vm.unlabel(&v.v()).0)
     }
 
     /// `v` as the value itself, without its labels: what the methods that read a value take.
     #[inline]
     fn plain(&self, v: Val<'a>) -> Value {
         #[cfg(feature = "labels")]
-        if let Value::Lbl(_) = v.v {
-            return self.vm.unlabel(&v.v).0;
+        if let Value::Lbl(_) = v.v() {
+            return self.vm.unlabel(&v.v()).0;
         }
-        v.v
+        v.v()
     }
 
     pub fn is_array(&self, v: Val<'a>) -> bool {
@@ -864,7 +883,7 @@ impl<'a> HostCtx<'a> {
 
     /// Whether both are the same string of the run, not only the same text.
     pub fn is_same_string(&self, a: Val<'a>, b: Val<'a>) -> bool {
-        matches!((a.v, b.v), (Value::Str(a), Value::Str(b)) if a == b)
+        matches!((a.v(), b.v()), (Value::Str(a), Value::Str(b)) if a == b)
     }
 
     pub fn string(&mut self, s: &str) -> Val<'a> {
@@ -885,13 +904,13 @@ impl<'a> HostCtx<'a> {
     /// In particular a setter inherited from Object.prototype is never called.
     pub fn object_literal<K: AsRef<str>>(&mut self, fields: &[(K, Val<'a>)]) -> Val<'a> {
         let obj = self.object_with_capacity(fields.len());
-        let Value::Obj(id) = obj.v else { unreachable!() };
+        let Value::Obj(id) = obj.v() else { unreachable!() };
         for (name, value) in fields {
             let key = self.key(name.as_ref());
             if self.vm.heap.marking {
-                self.vm.gc_shade_value(value.v);
+                self.vm.gc_shade_value(value.v());
             }
-            self.vm.define(id, key, value.v);
+            self.vm.define(id, key, value.v());
         }
         obj
     }
@@ -914,7 +933,7 @@ impl<'a> HostCtx<'a> {
             return None;
         }
         let obj = self.object_with_capacity(names.len());
-        let Value::Obj(id) = obj.v else { unreachable!() };
+        let Value::Obj(id) = obj.v() else { unreachable!() };
         for (i, name) in names.iter().enumerate() {
             let key = self.key(name.as_ref());
             if i < fixed {
@@ -941,7 +960,7 @@ impl<'a> HostCtx<'a> {
         mut convert: impl for<'t> FnMut(&mut Self, &'t T) -> LiteralField<'a, 't>,
     ) -> Option<Val<'a>> {
         const LONGEST: usize = 64;
-        let Value::Obj(of) = self.get_root(template.0.root())?.v else {
+        let Value::Obj(of) = self.get_root(template.0.root())?.v() else {
             return None;
         };
         let props = &self.vm.heap[of as usize].props;
@@ -952,13 +971,13 @@ impl<'a> HostCtx<'a> {
         let (_, values) = props.shaped_parts_mut()?;
         for (i, (slot, field)) in values.iter_mut().zip(fields).enumerate() {
             let v = match convert(self, field) {
-                LiteralField::Value(v) => v.v,
+                LiteralField::Value(v) => v.v(),
                 LiteralField::Text(s) => match slot.get() {
                     Value::Str(last) if self.vm.atoms.get(last) == s && !crate::strings::has_mark(s) => {
                         Value::Str(last)
                     }
                     _ => {
-                        let v = self.string(s).v;
+                        let v = self.string(s).v();
                         if s.len() <= LONGEST {
                             if self.vm.heap.marking {
                                 self.vm.gc_shade_value(v);
@@ -1027,25 +1046,25 @@ impl<'a> HostCtx<'a> {
         set: Val<'a>,
         delete: Val<'a>,
     ) -> Result<Val<'a>, Val<'a>> {
-        let proto = match proto.v {
+        let proto = match proto.v() {
             Value::Obj(id) => Some(id),
             Value::Null => None,
             _ => return Err(self.error("host_items: the prototype must be an object or null")),
         };
-        if !self.vm.is_callable(&get.v) {
+        if !self.vm.is_callable(&get.v()) {
             return Err(self.error("host_items: get must be a function"));
         }
         let set = if set.is_undefined() || set.is_null() {
             Value::Undef
-        } else if self.vm.is_callable(&set.v) {
-            set.v
+        } else if self.vm.is_callable(&set.v()) {
+            set.v()
         } else {
             return Err(self.type_error("host_items: set must be a function"));
         };
         let delete = if delete.is_undefined() || delete.is_null() {
             Value::Undef
-        } else if self.vm.is_callable(&delete.v) {
-            delete.v
+        } else if self.vm.is_callable(&delete.v()) {
+            delete.v()
         } else {
             return Err(self.type_error("host_items: delete must be a function"));
         };
@@ -1053,18 +1072,18 @@ impl<'a> HostCtx<'a> {
             if let Some(pid) = proto {
                 self.vm.gc_shade_value(Value::Obj(pid));
             }
-            self.vm.gc_shade_value(get.v);
+            self.vm.gc_shade_value(get.v());
             self.vm.gc_shade_value(set);
             self.vm.gc_shade_value(delete);
         }
-        let obj = crate::object::Obj::new(proto, Kind::HostItems(Box::new([get.v, set, delete])));
+        let obj = crate::object::Obj::new(proto, Kind::HostItems(Box::new([get.v(), set, delete])));
         Ok(Val::of(Value::Obj(self.vm.alloc(obj))))
     }
 
     /// A new array of `items`.
     pub fn array(&mut self, items: &[Val<'a>]) -> Val<'a> {
         let mut slots = Vec::with_capacity(items.len());
-        slots.extend(items.iter().map(|v| Slot::pack(v.v)));
+        slots.extend(items.iter().map(|v| Slot::pack(v.v())));
         if !slots.is_empty() {
             self.vm.heap.mark_contained_slots(&slots);
         }
@@ -1079,7 +1098,7 @@ impl<'a> HostCtx<'a> {
     ) -> Val<'a> {
         let slots = items
             .iter()
-            .map(|v| Slot::pack(convert(self, v).v))
+            .map(|v| Slot::pack(convert(self, v).v()))
             .collect::<Vec<_>>();
         self.vm.heap.mark_contained_slots(&slots);
         Val::of(self.vm.new_array_marked_slots(slots))
@@ -1120,7 +1139,7 @@ impl<'a> HostCtx<'a> {
     /// Read an existing element of a dense array. A hole or a missing index
     /// can resolve to an inherited getter, so leave both to normal lookup.
     pub fn array_item(&self, array: Val<'a>, index: u32) -> Option<Val<'a>> {
-        let Value::Obj(id) = array.v else { return None };
+        let Value::Obj(id) = array.v() else { return None };
         if index as usize >= self.array_len(array)? {
             return None;
         }
@@ -1134,16 +1153,16 @@ impl<'a> HostCtx<'a> {
     /// `o[name]`, as the program reads it: a getter runs, and a failure is what it throws.
     pub fn get(&mut self, o: Val<'a>, name: &str) -> Result<Val<'a>, Val<'a>> {
         #[cfg(feature = "labels")]
-        if let Value::Lbl(_) = o.v {
-            let (inner, set) = self.vm.unlabel(&o.v);
+        if let Value::Lbl(_) = o.v() {
+            let (inner, set) = self.vm.unlabel(&o.v());
             let v = self.get(Val::of(inner), name)?;
-            return Ok(Val::of(self.vm.relabel(v.v, set)));
+            return Ok(Val::of(self.vm.relabel(v.v(), set)));
         }
         if let Some(v) = self.get_data(o, name) {
             return Ok(v);
         }
         let key = self.key(name);
-        let read = self.vm.op_read(&o.v, key).map_err(|e| self.failure(e))?;
+        let read = self.vm.op_read(&o.v(), key).map_err(|e| self.failure(e))?;
         self.read(o, read)
     }
 
@@ -1151,9 +1170,9 @@ impl<'a> HostCtx<'a> {
     /// An absent property is `Some(undefined)` only when the prototype rules it
     /// out as well. `None` leaves the entire read to the caller.
     pub fn get_data(&mut self, o: Val<'a>, name: &str) -> Option<Val<'a>> {
-        if let Value::Obj(id) = o.v
+        if let Value::Obj(id) = o.v()
             && (id as usize) < self.vm.heap.len()
-            && !self.vm.gc_is_doomed(o.v)
+            && !self.vm.gc_is_doomed(o.v())
         {
             let slot = atom_cache_slot(name);
             let cached = self.cached_atom(name, slot);
@@ -1223,12 +1242,12 @@ impl<'a> HostCtx<'a> {
 
     /// The time of a date.
     pub fn date_ms(&self, value: Val<'a>) -> Option<f64> {
-        crate::builtins::date::time_of(self.vm, &value.v)
+        crate::builtins::date::time_of(self.vm, &value.v())
     }
 
     /// A date whose setters call `owner` with the new time. Needs [`HostCtx::own_dates`].
     pub fn owned_date(&mut self, ms: f64, owner: Val<'a>) -> Val<'a> {
-        Val::of(crate::builtins::date::owned(self.vm, ms, owner.v))
+        Val::of(crate::builtins::date::owned(self.vm, ms, owner.v()))
     }
 
     /// Keeps the owners of dates in this `WeakMap`.
@@ -1266,7 +1285,7 @@ impl<'a> HostCtx<'a> {
 
     /// The length after `array.push(value)`. `None` if more than that could happen, and then nothing did.
     pub fn push_data(&mut self, array: Val<'a>, value: Val<'a>) -> Option<usize> {
-        let Value::Obj(id) = array.v else { return None };
+        let Value::Obj(id) = array.v() else { return None };
         let len = self.array_len(array)?;
         let obj = &self.vm.heap[id as usize];
         if obj.flags != 0
@@ -1287,7 +1306,7 @@ impl<'a> HostCtx<'a> {
         field: &str,
         key: Val<'a>,
     ) -> Option<Val<'a>> {
-        let Value::Obj(id) = array.v else { return None };
+        let Value::Obj(id) = array.v() else { return None };
         let len = self.array_len(array)?;
         let obj = &self.vm.heap[id as usize];
         let proto = self.vm.realm.array_proto;
@@ -1309,7 +1328,7 @@ impl<'a> HostCtx<'a> {
             }
             let item = Val::of(slot.get());
             let value = self.get_data(item, field)?;
-            if self.vm.strict_eq(&value.v, &key.v) {
+            if self.vm.strict_eq(&value.v(), &key.v()) {
                 return Some(item);
             }
         }
@@ -1318,17 +1337,17 @@ impl<'a> HostCtx<'a> {
 
     /// ToBoolean also handles heap primitives such as zero BigInt.
     pub fn truthy(&self, value: Val<'a>) -> bool {
-        self.vm.truthy(&value.v)
+        self.vm.truthy(&value.v())
     }
 
     /// `o[name] = v`, as the program writes it: a setter runs, a frozen object or a read-only property refuses it.
     pub fn set(&mut self, o: Val<'a>, name: &str, v: Val<'a>) -> Result<(), Val<'a>> {
         let o = Val::of(self.plain(o));
         let key = self.key(name);
-        if let Value::Obj(id) = o.v
+        if let Value::Obj(id) = o.v()
             && (id as usize) < self.vm.heap.len()
-            && !self.vm.gc_is_doomed(o.v)
-            && !self.vm.gc_is_doomed(v.v)
+            && !self.vm.gc_is_doomed(o.v())
+            && !self.vm.gc_is_doomed(v.v())
         {
             let (ordinary_writable, proto) = {
                 let obj = &self.vm.heap[id as usize];
@@ -1351,20 +1370,20 @@ impl<'a> HostCtx<'a> {
                                 == crate::object::WRITABLE
                             && !p.slot().is_uninit()
                         {
-                            if v.v.may_hold_obj() {
+                            if v.v().may_hold_obj() {
                                 self.vm
-                                    .reject_circular(id, &v.v, "Object assignment result")
+                                    .reject_circular(id, &v.v(), "Object assignment result")
                                     .map_err(|e| self.failure(e))?;
-                                self.vm.heap.mark_contained(v.v);
+                                self.vm.heap.mark_contained(v.v());
                             }
                             if self.vm.heap.marking {
                                 self.vm.gc_shade_atom(key);
-                                self.vm.gc_shade_value(v.v);
+                                self.vm.gc_shade_value(v.v());
                             }
                             self.vm.guard(id, key);
                             self.vm.heap[id as usize].props.set_value_clear_pending_at(
                                 i,
-                                v.v,
+                                v.v(),
                                 &self.vm.shapes,
                             );
                             return Ok(());
@@ -1380,20 +1399,20 @@ impl<'a> HostCtx<'a> {
                                     && op_obj.props.find(key, &self.vm.shapes).is_none()
                             });
                         if clean_proto {
-                            if v.v.may_hold_obj() {
+                            if v.v().may_hold_obj() {
                                 self.vm
-                                    .reject_circular(id, &v.v, "Object assignment result")
+                                    .reject_circular(id, &v.v(), "Object assignment result")
                                     .map_err(|e| self.failure(e))?;
-                                self.vm.heap.mark_contained(v.v);
+                                self.vm.heap.mark_contained(v.v());
                             }
                             if self.vm.heap.marking {
                                 self.vm.gc_shade_atom(key);
-                                self.vm.gc_shade_value(v.v);
+                                self.vm.gc_shade_value(v.v());
                             }
                             self.vm.guard(id, key);
                             self.vm.heap[id as usize].props.push_new(
                                 key,
-                                v.v,
+                                v.v(),
                                 crate::object::DEFAULT_FLAGS,
                                 &mut self.vm.shapes,
                             );
@@ -1407,9 +1426,9 @@ impl<'a> HostCtx<'a> {
             }
         }
         self.vm
-            .check_assignment_at(&o.v, key, &v.v)
+            .check_assignment_at(&o.v(), key, &v.v())
             .map_err(|e| self.failure(e))?;
-        let before = match o.v {
+        let before = match o.v() {
             Value::Obj(id) if self.vm.heap_meter.is_some() => {
                 Some((id, self.vm.heap[id as usize].props.len(&self.vm.shapes)))
             }
@@ -1417,7 +1436,7 @@ impl<'a> HostCtx<'a> {
         };
         let setter = self
             .vm
-            .op_write(&o.v, key, v.v, false)
+            .op_write(&o.v(), key, v.v(), false)
             .map_err(|e| self.failure(e))?;
         if let Some((id, before_len)) = before {
             self.vm.charge_props(id, before_len);
@@ -1428,14 +1447,14 @@ impl<'a> HostCtx<'a> {
     /// `o[index]`, as [`HostCtx::get`].
     pub fn get_index(&mut self, o: Val<'a>, index: u32) -> Result<Val<'a>, Val<'a>> {
         #[cfg(feature = "labels")]
-        if let Value::Lbl(_) = o.v {
-            let (inner, set) = self.vm.unlabel(&o.v);
+        if let Value::Lbl(_) = o.v() {
+            let (inner, set) = self.vm.unlabel(&o.v());
             let v = self.get_index(Val::of(inner), index)?;
-            return Ok(Val::of(self.vm.relabel(v.v, set)));
+            return Ok(Val::of(self.vm.relabel(v.v(), set)));
         }
-        if let Value::Obj(id) = o.v
+        if let Value::Obj(id) = o.v()
             && (id as usize) < self.vm.heap.len()
-            && !self.vm.gc_is_doomed(o.v)
+            && !self.vm.gc_is_doomed(o.v())
         {
             let i = index as usize;
             match &self.vm.heap[id as usize].kind {
@@ -1456,7 +1475,7 @@ impl<'a> HostCtx<'a> {
         let key = Value::Num(index as f64);
         let read = self
             .vm
-            .op_read_elem(&o.v, &key)
+            .op_read_elem(&o.v(), &key)
             .map_err(|e| self.failure(e))?;
         self.read(o, read)
     }
@@ -1464,14 +1483,14 @@ impl<'a> HostCtx<'a> {
     /// `o[index] = v`, as [`HostCtx::set`]: a typed array converts and stores the number, an array grows.
     pub fn set_index(&mut self, o: Val<'a>, index: u32, v: Val<'a>) -> Result<(), Val<'a>> {
         let o = Val::of(self.plain(o));
-        if let Value::Obj(id) = o.v
+        if let Value::Obj(id) = o.v()
             && (id as usize) < self.vm.heap.len()
-            && !self.vm.gc_is_doomed(o.v)
-            && !self.vm.gc_is_doomed(v.v)
+            && !self.vm.gc_is_doomed(o.v())
+            && !self.vm.gc_is_doomed(v.v())
         {
             let i = index as usize;
             let obj = &self.vm.heap[id as usize];
-            match (&obj.kind, v.v) {
+            match (&obj.kind, v.v()) {
                 (Kind::Bytes(b), Value::Num(x)) if b.elem.has_elements() && !b.elem.is_big() => {
                     let b = **b;
                     b.set_num(self.vm, i, x);
@@ -1479,14 +1498,14 @@ impl<'a> HostCtx<'a> {
                 }
                 (Kind::Array(items), _)
                     if obj.flags == 0
-                        && !v.v.may_hold_obj()
+                        && !v.v().may_hold_obj()
                         && !self.vm.heap.marking
                         && index < u32::MAX
                         && i < items.len()
                         && !items[i].is_uninit() =>
                 {
                     if let Kind::Array(items) = &mut self.vm.heap[id as usize].kind {
-                        items[i] = Slot::pack(v.v);
+                        items[i] = Slot::pack(v.v());
                     }
                     return Ok(());
                 }
@@ -1495,11 +1514,11 @@ impl<'a> HostCtx<'a> {
         }
         let key = Value::Num(index as f64);
         self.vm
-            .check_assignment(&o.v, &v.v)
+            .check_assignment(&o.v(), &v.v())
             .map_err(|e| self.failure(e))?;
         let setter = self
             .vm
-            .op_write_elem(&o.v, &key, v.v, false)
+            .op_write_elem(&o.v(), &key, v.v(), false)
             .map_err(|e| self.failure(e))?;
         self.write(o, setter, v)
     }
@@ -1517,12 +1536,12 @@ impl<'a> HostCtx<'a> {
             return Err(Val::undefined());
         }
         let arr = Val::of(self.plain(arr));
-        let Value::Obj(id) = arr.v else {
+        let Value::Obj(id) = arr.v() else {
             return Ok(false);
         };
         if (id as usize) >= self.vm.heap.len()
-            || self.vm.gc_is_doomed(arr.v)
-            || self.vm.gc_is_doomed(val.v)
+            || self.vm.gc_is_doomed(arr.v())
+            || self.vm.gc_is_doomed(val.v())
         {
             return Ok(false);
         }
@@ -1541,15 +1560,15 @@ impl<'a> HostCtx<'a> {
             != 0
         {
             let prev_fault = self.vm.reads.fault.take();
-            let res = crate::builtins::array::push_slow(self.vm, id, val.v);
+            let res = crate::builtins::array::push_slow(self.vm, id, val.v());
             let res = self.vm.checked_native(res);
             self.vm.reads.fault = prev_fault;
             res.map_err(|e| self.failure(e))?;
             return Ok(true);
         }
-        if val.v.may_hold_obj() {
+        if val.v().may_hold_obj() {
             self.vm
-                .reject_circular(id, &val.v, "Array.push result")
+                .reject_circular(id, &val.v(), "Array.push result")
                 .map_err(|e| self.failure(e))?;
         }
         if let Kind::Array(items) = &self.vm.heap[id as usize].kind
@@ -1561,12 +1580,12 @@ impl<'a> HostCtx<'a> {
             self.vm.charge_elements(1);
         }
         if self.vm.heap.marking {
-            self.vm.gc_shade_value(val.v);
+            self.vm.gc_shade_value(val.v());
         }
-        self.vm.heap.mark_contained(val.v);
+        self.vm.heap.mark_contained(val.v());
         // Indexing `&mut self.vm.heap[id as usize]` runs the SATB write barrier while marking.
         if let Kind::Array(items) = &mut self.vm.heap[id as usize].kind {
-            items.push(Slot::pack(val.v));
+            items.push(Slot::pack(val.v()));
         }
         Ok(true)
     }
@@ -1622,21 +1641,21 @@ impl<'a> HostCtx<'a> {
         let collects = std::mem::take(&mut self.collect);
         // Only a closure's own frames start the run: a host function would hand the permission to what it calls.
         self.vm.collects_run = collects
-            && matches!(f.v, Value::Obj(id) if matches!(self.vm.heap[id as usize].kind, Kind::Closure(_)));
+            && matches!(f.v(), Value::Obj(id) if matches!(self.vm.heap[id as usize].kind, Kind::Closure(_)));
         let r = if args.is_empty() {
             self.vm.end_host_span(self.span.take());
-            self.vm.call(&f.v, this.v, &[])
+            self.vm.call(&f.v(), this.v(), &[])
         } else if args.len() <= 8 {
             let mut stack_args = [Value::Undef; 8];
             for (dst, src) in stack_args.iter_mut().zip(args.iter()) {
-                *dst = src.v;
+                *dst = src.v();
             }
             self.vm.end_host_span(self.span.take());
-            self.vm.call(&f.v, this.v, &stack_args[..args.len()])
+            self.vm.call(&f.v(), this.v(), &stack_args[..args.len()])
         } else {
-            let heap_args: Vec<Value> = args.iter().map(|v| v.v).collect();
+            let heap_args: Vec<Value> = args.iter().map(|v| v.v()).collect();
             self.vm.end_host_span(self.span.take());
-            self.vm.call(&f.v, this.v, &heap_args)
+            self.vm.call(&f.v(), this.v(), &heap_args)
         };
         if collects {
             self.vm.collects_run = false;
@@ -1698,10 +1717,10 @@ impl<'a> HostCtx<'a> {
     pub fn is_frozen(&self, v: Val<'a>) -> bool {
         let v = Val::of(self.plain(v));
         matches!(
-            v.v,
+            v.v(),
             Value::Obj(id)
                 if (id as usize) < self.vm.heap.len()
-                    && !self.vm.gc_is_doomed(v.v)
+                    && !self.vm.gc_is_doomed(v.v())
                     && self.vm.heap[id as usize].flags & crate::object::FROZEN != 0
         )
     }
@@ -1714,10 +1733,10 @@ impl<'a> HostCtx<'a> {
             return false;
         }
         let v = Val::of(self.plain(v));
-        let Value::Obj(id) = v.v else {
+        let Value::Obj(id) = v.v() else {
             return false;
         };
-        if (id as usize) >= self.vm.heap.len() || self.vm.gc_is_doomed(v.v) {
+        if (id as usize) >= self.vm.heap.len() || self.vm.gc_is_doomed(v.v()) {
             return false;
         }
         if self.vm.is_namespace(id) {
@@ -1797,7 +1816,7 @@ impl<'a> HostCtx<'a> {
         if self.vm.fatal.is_some() {
             return Err(Val::undefined());
         }
-        if self.vm.gc_is_doomed(v.v) {
+        if self.vm.gc_is_doomed(v.v()) {
             return Ok(());
         }
         if !crate::strings::has_mark(name) && crate::builtins::has_unloaded_global(self.vm, name) {
@@ -1808,13 +1827,13 @@ impl<'a> HostCtx<'a> {
         let key = self.key(name);
         self.vm.gc_shade_atom(key);
         if self.vm.heap.marking {
-            self.vm.gc_shade_value(v.v);
+            self.vm.gc_shade_value(v.v());
         }
-        self.vm.global_map.insert(key, v.v);
+        self.vm.global_map.insert(key, v.v());
         self.vm.mark_global_resolved(key);
         for (i, &gname) in self.vm.global_names.iter().enumerate() {
             if gname == key {
-                self.vm.globals[i] = v.v;
+                self.vm.globals[i] = v.v();
             }
         }
         Ok(())
@@ -1826,7 +1845,7 @@ impl<'a> HostCtx<'a> {
         &mut self,
         o: Val<'a>,
     ) -> Result<Vec<(String, Val<'a>)>, Val<'a>> {
-        let (inner, set) = self.vm.unlabel(&o.v);
+        let (inner, set) = self.vm.unlabel(&o.v());
         let mut own = Vec::new();
         self.visit_own::<ALL>(Val::of(inner), |key, v| {
             own.push((key.to_owned(), v));
@@ -1834,7 +1853,7 @@ impl<'a> HostCtx<'a> {
         })?;
         Ok(own
             .into_iter()
-            .map(|(key, v)| (key, Val::of(self.vm.relabel(v.v, set))))
+            .map(|(key, v)| (key, Val::of(self.vm.relabel(v.v(), set))))
             .collect())
     }
 
@@ -1845,7 +1864,7 @@ impl<'a> HostCtx<'a> {
         record: Val<'a>,
         mut visit: impl FnMut(&str, Val<'a>) -> Option<()>,
     ) -> Option<()> {
-        let Value::Obj(id) = record.v else { return None };
+        let Value::Obj(id) = record.v() else { return None };
         let obj = &self.vm.heap[id as usize];
         if !matches!(obj.kind, Kind::Ordinary) {
             return None;
@@ -1880,7 +1899,7 @@ impl<'a> HostCtx<'a> {
     /// Compare the primitive fields of two records sharing a data-only shape.
     /// Stop at the first nested value, whose comparison may run user code.
     pub fn same_record(&self, a: Val<'a>, b: Val<'a>) -> Option<bool> {
-        let (Value::Obj(a), Value::Obj(b)) = (a.v, b.v) else {
+        let (Value::Obj(a), Value::Obj(b)) = (a.v(), b.v()) else {
             return None;
         };
         let (a, b) = (&self.vm.heap[a as usize], &self.vm.heap[b as usize]);
@@ -1940,13 +1959,13 @@ impl<'a> HostCtx<'a> {
     ) -> Result<(), Val<'a>> {
         // The members of a labeled object carry its labels, as `get` reads them.
         #[cfg(feature = "labels")]
-        if let Value::Lbl(_) = o.v {
+        if let Value::Lbl(_) = o.v() {
             for (key, v) in self.labeled_own::<ALL>(o)? {
                 f(&key, v)?;
             }
             return Ok(());
         }
-        let Value::Obj(id) = o.v else {
+        let Value::Obj(id) = o.v() else {
             return Ok(());
         };
         let obj = &self.vm.heap[id as usize];
@@ -2023,7 +2042,7 @@ impl<'a> HostCtx<'a> {
             }
             let value = self
                 .vm
-                .op_read(&o.v, key)
+                .op_read(&o.v(), key)
                 .map_err(|e| self.failure(e))
                 .and_then(|read| self.read(o, read));
             let val = match value {
@@ -2044,7 +2063,7 @@ impl<'a> HostCtx<'a> {
     /// Formats `v` into a human-readable string without invoking any JavaScript code or mutating
     /// the VM. Safe on circular objects and deeply nested structures.
     pub fn format_val(&self, v: Val<'a>) -> String {
-        format_val_readonly(self.vm, v.v)
+        format_val_readonly(self.vm, v.v())
     }
 
     /// A new `Error`, to throw: the function's `Err`.

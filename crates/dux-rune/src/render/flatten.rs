@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use bytemuck::Zeroable;
 use dux_scene::{
-    Affine, Clip, Cmd, Color, DisplayList, ImageCmd, Paint, Path, PathCmd, Point, Rect, RectCmd, Sampling, ShadowCmd,
-    Spread, Stroke, TextCmd, TextureDef, TextureSource,
+    Affine, Cap, Clip, Cmd, Color, DisplayList, ImageCmd, Paint, Path, PathCmd, Point, Rect, RectCmd, Sampling,
+    ShadowCmd, Spread, Stroke, TextCmd, TextureDef, TextureSource,
 };
 use rune_gpu as gpu;
 use rune_paint::{Instance, KIND_GLYPH, KIND_IMAGE, KIND_RECT, KIND_SHADOW};
@@ -1342,9 +1342,41 @@ impl<'a> Flatten<'a> {
         }
         if let Some((paint, stroke)) = &p.stroke
             && stroke.width > 0.0
+            && !self.line(p)
         {
             self.mask(&p.path, Style::Stroke(stroke), paint, bounds.inflate(half_width(stroke)), p.antialias);
         }
+    }
+
+    /// Draws a stroke that is one line without a mask, if its pixels come out the same.
+    fn line(&mut self, p: &PathCmd) -> bool {
+        let Some(line) = p.line() else { return false };
+        let Some(m) = line.axes(self.m) else { return false };
+        let (from, to, half) = (line.from, line.to, line.stroke.width / 2.0);
+        let past = if line.stroke.cap == Cap::Flat { 0.0 } else { half };
+        let radius = if line.stroke.cap == Cap::Round { half } else { 0.0 };
+        if radius == 0.0 && (from.x == to.x || from.y == to.y) && self.m.is_axis_aligned() {
+            let (along, across) = if from.y == to.y { (past, half) } else { (half, past) };
+            let r = Rect::new(from.x.min(to.x), from.y.min(to.y), (to.x - from.x).abs(), (to.y - from.y).abs());
+            let r = Rect::new(r.x - along, r.y - across, r.w + along * 2.0, r.h + across * 2.0);
+            self.boxes(&[(r, line.color)], false);
+            return true;
+        }
+        let r = Rect::new(-past, -half, line.length() + past * 2.0, half * 2.0);
+        let reach = m.map_rect(r).inflate(1.0);
+        // Further away its numbers are too coarse for the shader.
+        if edges(reach).iter().any(|v| v.is_nan() || v.abs() > FAR) {
+            return false;
+        }
+        self.trace(edges(reach));
+        if !self.is_out(reach) {
+            let outer = std::mem::replace(&mut self.m, m);
+            let mut q = self.quad(quad::LINE, r, [radius; 4]);
+            q.fill = premultiply(line.color, self.opacity);
+            self.push_quad(q, None);
+            self.m = outer;
+        }
+        true
     }
 
     fn mask(&mut self, path: &Rc<Path>, style: Style<'_>, paint: &Paint, bounds: Rect, antialias: bool) {
@@ -1590,6 +1622,9 @@ fn spread_of(s: Spread) -> f32 {
         Spread::Reflect => 2.0,
     }
 }
+
+/// Device pixels up to which a 32-bit number tells hundredths of one apart.
+const FAR: f32 = 16384.0;
 
 /// `qRound`: halves go up.
 fn round(v: f32) -> f32 {

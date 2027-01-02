@@ -83,7 +83,7 @@ impl Vm {
                 if let Kind::HostObject(obj) = self.heap[*id as usize].kind
                     && let Some(v) = self.host_get(obj, key)?
                 {
-                    return Ok(v);
+                    return Ok(v.get());
                 }
                 if key == self.names.stack {
                     let v = self.get_stack(*id);
@@ -1175,7 +1175,7 @@ impl Vm {
                 if flags & NON_EXTENSIBLE != 0 && !self.host_has(id, key)? {
                     return refused(sloppy, || self.not_extensible(key));
                 }
-                return self.host_set(obj, key, val);
+                return self.host_set(obj, key, Slot::pack(val));
             }
             Kind::Promise(_) if !self.has_key(id, key) => return Err(self.unawaited()),
             Kind::HostItems(hooks) => {

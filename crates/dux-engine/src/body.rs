@@ -28,6 +28,8 @@ pub struct Body {
     pub native: Option<Span>,
     /// How poor the program's last runs were, then how long it has been resting.
     strain: Cell<u8>,
+    /// Whether a handler names parameters of its signal that it doesn't declare, once it ran.
+    pub(crate) names_parameters: Cell<Option<bool>>,
     pub(crate) signature: OnceCell<Box<Signature>>,
 }
 
@@ -121,6 +123,7 @@ impl Body {
             // It addresses free names by position, so that functions that compute the same share one.
             native: unit.span(func),
             strain: Cell::new(0),
+            names_parameters: Cell::new((o.kind != FunctionKind::Handler).then_some(false)),
             signature: OnceCell::new(),
         }
     }
@@ -162,6 +165,7 @@ pub(crate) enum Direct {
     Scope(u16),
     Root(u16),
     Id(u16),
+    Param(u16),
 }
 
 impl Direct {
@@ -170,6 +174,7 @@ impl Direct {
             Found::Scope(Member::Prop(s)) => Self::Scope(s.try_into().ok()?),
             Found::Root { out: 0, member: Member::Prop(s) } => Self::Root(s.try_into().ok()?),
             Found::Id { out: 0, index } => Self::Id(index.try_into().ok()?),
+            Found::Param(i) => Self::Param(i.try_into().ok()?),
             _ => return None,
         })
     }
@@ -179,6 +184,7 @@ impl Direct {
             Self::Scope(s) => Found::Scope(Member::Prop(s.into())),
             Self::Root(s) => Found::Root { out: 0, member: Member::Prop(s.into()) },
             Self::Id(i) => Found::Id { out: 0, index: i.into() },
+            Self::Param(i) => Found::Param(i.into()),
         }
     }
 }
@@ -337,7 +343,7 @@ fn names_that_stand_for_the_same_share_the_answer() {
     names.set_found(4, Found::Scope(Member::Prop(1 << 20)));
     names.set_found(5, Found::Constant(crate::Value::Number(0.0)));
     names.set_found(6, Found::Constant(crate::Value::Number(-0.0)));
-    assert_eq!(names.held.borrow().len(), 6);
+    assert_eq!(names.held.borrow().len(), 5);
     assert!(Rc::ptr_eq(&names.found_type(0).unwrap(), &names.found_type(17).unwrap()));
     assert!(matches!(names.found(6), Found::Constant(crate::Value::Number(n)) if n.is_sign_negative()));
     assert!(names.any_parameter(0..8) && !names.any_parameter(8..20));
@@ -347,5 +353,5 @@ fn names_that_stand_for_the_same_share_the_answer() {
     assert!(matches!(names.found(2), Found::Param(3)));
     assert!(matches!(names.found(3), Found::Scope(Member::Prop(7))));
     assert!(matches!(names.found(4), Found::Scope(Member::Prop(n)) if n == 1 << 20));
-    assert_eq!(names.held.borrow().len(), 2);
+    assert_eq!(names.held.borrow().len(), 1);
 }

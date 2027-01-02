@@ -1,0 +1,20 @@
+1:2:1 2:4:2 3:6:3 4:8:4 50:100:50 51:102:51
+n 1 2 3 4 5 50 51
+rounded 0 1 1 1 2 2 2 3 3 3 60 7
+hit 101 35string 1instring 2nullstring asked got 4
+rows 12 2 12 19 true false  14 3 12 19 true false  16 4 12 19 true false 
+b
+b
+wrong null
+not an item !
+null null
+loaded 8 10 12 12
+list 3 4 3 2 3 1 4 2 true true
+data 0 1 1 true 1 2 2 true 1 true 0
+prototype false  false 1 
+before 16
+after !
+own !
+typed null
+loaded !
+list 2

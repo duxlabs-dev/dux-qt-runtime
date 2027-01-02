@@ -45,6 +45,11 @@ fn exotic_step(vm: &mut Vm, id: Id) -> Option<Value> {
     v
 }
 
+/// Whether it is the `next` all built-in iterators share.
+pub(crate) fn is_next(f: crate::vm::NativeFn) -> bool {
+    std::ptr::fn_addr_eq(f, iter_next as crate::vm::NativeFn)
+}
+
 fn iter_next(vm: &mut Vm, this: Value, _args: &[Value], _: Id) -> Res {
     let r = match this {
         Value::Obj(id) if matches!(vm.heap[id as usize].kind, Kind::ExoticIter { .. }) => {
@@ -1290,7 +1295,7 @@ fn step_builtin(vm: &mut Vm, iter: Value, next: Value) -> Option<Result<Option<V
         return None;
     };
     match vm.heap[n as usize].kind {
-        Kind::Native { f, .. } if std::ptr::fn_addr_eq(f, iter_next as crate::vm::NativeFn) => {}
+        Kind::Native { f, .. } if is_next(f) => {}
         _ => return None,
     }
     vm.host.meter.counted = false;

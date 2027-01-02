@@ -16,6 +16,21 @@ const CASES: &[(&str, &str)] = &[
         "const a=new Float64Array(3),b=new Uint8Array(2);for(let i=0;i<4;i++){a[i]+=i+.5;a['1']-=1;a[i%2]++;b[0]+=200}return [[...a],[...b],a[3],Object.keys(a)]",
         r#"[[2.5,-0.5,2.5],[32,0],null,["0","1","2"]]"#,
     ),
+    // A call finds nothing of the calls before it in what it isn't given or hasn't set.
+    (
+        "const r=[],full=(a,b,c)=>{const x=a+1,y=b+1,z=c+1;return x+y+z},bare=function(a,b,c){var x,y,z;return [a,b,c,x,y,z,arguments.length]},o={k:7,m(a){const f=b=>this.k+a+(b===undefined?100:b);return f()+f(1,2,3)}},down=n=>{let t;if(n===0)throw new Error('end');try{t=n;down(n-1)}finally{r.push(t)}return t},sum=(n,...m)=>n?sum(n-1,n,...m):m.length;for(let i=0;i<3;i++){r.push(full(1,2,3),bare(),bare(1,2,3,4),o.m(i));try{down(3)}catch(e){r.push(e.message,bare(i))}r.push(sum(5),[3,1,2].sort((a,b)=>full(a,0,0)-full(b,0,0)))}return r",
+        r#"[9,[null,null,null,null,null,null,0],[1,2,3,null,null,null,4],115,1,2,3,"end",[0,null,null,null,null,null,1],5,[1,2,3],9,[null,null,null,null,null,null,0],[1,2,3,null,null,null,4],117,1,2,3,"end",[1,null,null,null,null,null,1],5,[1,2,3],9,[null,null,null,null,null,null,0],[1,2,3,null,null,null,4],119,1,2,3,"end",[2,null,null,null,null,null,1],5,[1,2,3]]"#,
+    ),
+    // `x++` whose value nobody uses, and loops up to a constant.
+    (
+        "const r=[],o={v:1,get x(){r.push('get');return {valueOf(){r.push('of');return 5}}},set x(v){r.push('set',v)}},a=['7',null,undefined,true];let c='3',b={valueOf(){r.push('b');return 9}},s=Symbol();const f=()=>{c++;b--;c++};f();o.x++;--o.x;o['v']++;a[0]++;a[1]--;a[2]++;a[3]++;r.push(c,b,o.v,a.map(String));for(const g of [()=>{s++},()=>{o.q.z++},()=>{f.p.q--}])try{g()}catch(e){r.push(e.name)}for(let i=0;i<6;i++){if(i===1){i++;continue}if(i===4)break;r.push(i)}for(let i='1';i<=3;i++){for(let j=0;j<2;j++)r.push(i+j)}for(let i=5;i<5;i++)r.push('never');let n=0;for(let i=0;i<-1;i++)n++;for(var q=0;q<3;q++);r.push(n,q);return r",
+        r#"["b","get","of","set",6,"get","of","set",4,5,8,2,["8","-1","NaN","2"],"TypeError","TypeError","TypeError",0,3,"10","11",2,3,3,4,0,3]"#,
+    ),
+    // Keys and receivers of the collections.
+    (
+        "const r=[],m=new Map(),s=new Set(),w=new WeakMap(),o={},f=()=>{};for(let i=0;i<3;i++){for(const k of [0,-0,NaN,'1','a'+i,undefined,null,true,o,f]){r.push(m.set(k,i)===m,s.add(k)===s);r.push(m.get(k))}w.set(o,i);w.set(f,w);r.push(w.get(o),w.get(f)===w,w.has(f),w.has({}),w.get('a'),w.has(1),w.get())}r.push(m.size,s.size,m.get('a'+1),m.get('a9'),m.has('a'+2),s.has('b'),m.get(-0),m.get(NaN),m.get(1),[...s].length);for(const g of [()=>w.set(1,2),()=>w.set('a',2),()=>m.set.call(s,1,2),()=>s.add.call(m,1),()=>w.get.call(m,o),()=>w.set.call({},o,1)])try{g();r.push('no')}catch(e){r.push(e.name)}m.set('k');r.push(m.has('k'),m.get('k'),m.delete('k'),m.get('k'));return r",
+        r#"[true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,0,true,true,false,null,false,null,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,1,true,true,false,null,false,null,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,2,true,true,false,null,false,null,11,11,1,null,true,false,2,2,null,11,"TypeError","TypeError","TypeError","TypeError","TypeError","TypeError",true,null,true,null]"#,
+    ),
     // Qt visits the added `d` as well.
     (
         "const o={a:1,b:2,c:3,2:0,1:0},r=[];for(const k in o){r.push(k);if(k==='a'){delete o.b;o.d=4}}return r",

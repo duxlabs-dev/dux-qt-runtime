@@ -316,7 +316,18 @@ Changes in this copy are listed here.
 - `src/vm/hot.rs` is a short loop in front of `run_frames` that keeps the frame's part of the stack as a slice. It
   takes the instructions whose operands are what they mostly are and leaves everything else, unchanged, to
   `run_frames`. The step budget and the fuel count the same in both. A new instruction needs nothing there.
-- A callback of `map`, `filter`, `sort`, `reduce` and their like that returns is called again in the same frame.
+- The short loop calls plain closures and returns from them itself (`call_plain`, `return_plain`). The stack may then be
+  longer than the operands; what lies beyond them is readable and means nothing.
+- It also calls a function that a name of a scope of the host stands for, once the host said that the answer holds
+  (`scope_values`). `method_known` finds a method on the object, its prototype or the one above without a search.
+- `write_known` writes a property of a record where the last one was, and `GetPropW` reads there what `o.x++` is about to
+  write. `a[i] = v` whose value nobody uses compiles to `SetElemDrop`.
+- A callback of `map`, `filter`, `sort`, `reduce` and their like that returns is called again in the same frame, Qt's
+  order of `sort` included (`qml_sort::next_within`).
+- `for (...; i < 10; i++)` keeps its constant limit in a local, so that it ends in `ForLoopLt` as one with a variable does.
+  `x++` whose value nobody uses doesn't keep what `x` was.
+- Conditions of `if`, `while`, `for` and `?:` jump from within `&&`, `||` and `!` (`test`) and make no value of them.
+  `a[k] = v` converts no key ahead where `k` is a primitive and `v` can do nothing.
 - `Vm::fast_native` answers `Math`, string searches, `Date.prototype.getTime` and a few more without a native call. The
   functions are tagged (`FastMath`), so a program that replaces one gets its own.
 - `Object.assign` and spread copy the shape and the values of a record whole when no key can meet a setter
@@ -327,13 +338,20 @@ Changes in this copy are listed here.
   until the turn of the event loop is over (`src/wide.rs`), so a loop over one doesn't walk it again for every character.
   `indexOf` and its like look in the UTF-8 where both texts have one, and a search with a regular expression no longer
   copies its text.
+- Reading and writing an entry of a `Map`, `Set` or `WeakMap` is answered by `Vm::fast_native` too. A string key's atom is
+  remembered (`Strings::lookup_id`).
 - `HostCtx::keep_scope_values` lets a host say that what it answered for a name of a scope holds until other host code
   runs.
-  `HostCtx::keep_scope_objects` says the same of a write, after which only the objects that were read still count.
-- `HostCtx::keep_always` does so for a member of a host object, and for a callable that has no `call_target`, until the
-  host calls `Lasting::end` or a collection begins. `HostCtx::keep_names` lets it say that a write or a call changed
-  nothing that it answered for names of scopes.
-- The short loop reads and writes properties of host objects itself.
+  `HostCtx::keep_scope_objects` says the same of a write, after which only the objects that were read still count, and
+  `HostCtx::keep_written` that the written value is what a read would give.
+- `HostCtx::keep_always` does so for a member of a host object, a name of a scope, a callable that has no `call_target`
+  and an object that `HostClass::convert` gave back as it was, until the host calls `Lasting::end` or a collection begins.
+  `HostCtx::keep_names` lets it say that a write or a call changed nothing that it answered for names of scopes.
+- That a host object has none of a name is kept in the same way, and the short loop then finds the method of its class.
+- The short loop reads and writes properties of host objects itself, and reads them by index. It also enters and leaves
+  functions with types whose arguments fit as they are (`takes_as_is`).
+- `for (const x of list)` over a list of the host makes no result objects, as with an array.
+- `Val` holds its value packed in a word, so that it is passed in registers.
 - Patterns of characters and classes in a row are matched in ASCII text by `src/builtins/regexp_simple.rs`. `replace`
   hands its callback the arguments without an array for each match, and pieces of one character are the shared
   strings. These don't count against `max_strings`, so two cases of `tests/engine_caps.rs` use two characters.

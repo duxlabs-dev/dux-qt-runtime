@@ -1741,6 +1741,7 @@ impl<'a, 's> Compiler<'a, 's> {
                     }
                 }),
                 (Op::GetLocal(a), Op::GetLocal(b)) => Some(Op::GetLocal2(a, b)),
+                (Op::SetElem, Op::Pop) => Some(Op::SetElemDrop),
                 // The member read raises any error, so the fused instruction is at the member expression.
                 (Op::GetLocal(i), Op::GetProp(a, _)) if i <= u16::MAX as u32 => {
                     if let Some(p) = f.pos.last_mut() {
@@ -1855,6 +1856,44 @@ impl<'a, 's> Compiler<'a, 's> {
             Op::AsyncClose(s, _) => Op::AsyncClose(s, target),
             other => other,
         };
+    }
+
+    fn patch_all(&mut self, jumps: Vec<usize>) {
+        for at in jumps {
+            self.patch(at);
+        }
+    }
+
+    /// Jumps if `e` is as true as `on` says, and goes on after it otherwise: `&&`, `||` and `!` make no value to look at
+    /// again. Gives the jumps, to be patched.
+    fn test(&mut self, e: &'a Expression<'a>, on: bool) -> R<Vec<usize>> {
+        match e.without_parentheses() {
+            // Its hook is asked about each of them by itself.
+            _ if cfg!(feature = "labels") => {
+                self.expr(e)?;
+                Ok(vec![self.emit(if on { Op::JumpIfTrue(0) } else { Op::JumpIfFalse(0) })])
+            }
+            Expression::UnaryExpression(u)
+                if u.operator == UnaryOperator::LogicalNot && self.eval_const_expr(e).is_none() =>
+            {
+                self.test(&u.argument, !on)
+            }
+            Expression::LogicalExpression(l) if l.operator != LogicalOperator::Coalesce => {
+                // What the left side decides alone: a false one of `&&`, a true one of `||`.
+                let decides = l.operator == LogicalOperator::Or;
+                let left = self.test(&l.left, decides)?;
+                let right = self.test(&l.right, on)?;
+                if decides == on {
+                    return Ok(left.into_iter().chain(right).collect());
+                }
+                self.patch_all(left);
+                Ok(right)
+            }
+            _ => {
+                self.expr(e)?;
+                Ok(vec![self.emit(if on { Op::JumpIfTrue(0) } else { Op::JumpIfFalse(0) })])
+            }
+        }
     }
 
     /// Two locals for an open iterator: the iterator, then its `next` method, read once when it opens.
@@ -3138,6 +3177,18 @@ impl<'a, 's> Compiler<'a, 's> {
         }
     }
 
+    /// The local that holds the limit of `for (...; i < limit; i++)`: a plain one, or the next one to be made for a
+    /// constant, which is given too.
+    fn for_loop_limit(&mut self, limit: &Expression) -> Option<(u8, Option<i32>)> {
+        if let Expression::Identifier(id) = limit.without_parentheses()
+            && let Some(l) = self.plain_local_read(id)
+        {
+            return Some((u8::try_from(l).ok()?, None));
+        }
+        let k = self.i32_const(limit)?;
+        Some((u8::try_from(self.f().nlocals).ok()?, Some(k)))
+    }
+
     /// Exact constant integer fitting in `i32` (excluding `-0.0`), for `AddLocalI`/`SubLocalI`/`LocalStore`.
     fn i32_const(&self, e: &Expression) -> Option<i32> {
         let ConstPrim::Num(v) = self.eval_const_expr(e)? else {
@@ -3175,6 +3226,17 @@ impl<'a, 's> Compiler<'a, 's> {
             }
             _ => None,
         }
+    }
+
+    /// Whether `e` is what never gives an object, whatever its operands are.
+    fn is_primitive(e: &Expression) -> bool {
+        matches!(
+            e.without_parentheses(),
+            Expression::NumericLiteral(_)
+                | Expression::StringLiteral(_)
+                | Expression::TemplateLiteral(_)
+                | Expression::BinaryExpression(_)
+        )
     }
 
     /// Whether `e` is mathematically guaranteed never to invoke user code (`valueOf`/`toString`/getters)
@@ -3786,17 +3848,16 @@ impl<'a, 's> Compiler<'a, 's> {
             Statement::VariableDeclaration(d) => self.var_decl(d),
             Statement::FunctionDeclaration(_) => Ok(()),
             Statement::IfStatement(s) => {
-                self.expr(&s.test)?;
-                let j = self.emit(Op::JumpIfFalse(0));
+                let not = self.test(&s.test, false)?;
                 self.stmt(&s.consequent)?;
                 match &s.alternate {
                     Some(alt) => {
                         let end = self.emit(Op::Jump(0));
-                        self.patch(j);
+                        self.patch_all(not);
                         self.stmt(alt)?;
                         self.patch(end);
                     }
-                    None => self.patch(j),
+                    None => self.patch_all(not),
                 }
                 Ok(())
             }
@@ -3874,6 +3935,10 @@ impl<'a, 's> Compiler<'a, 's> {
                 Op::DecLocal(l)
             });
             return Ok(());
+        }
+        if let Expression::UpdateExpression(u) = e {
+            self.pos = u.span.start;
+            return self.update(u, false);
         }
         if let Expression::AssignmentExpression(a) = e
             && a.operator == AssignmentOperator::Assign
@@ -4240,16 +4305,13 @@ impl<'a, 's> Compiler<'a, 's> {
 
     fn while_loop(&mut self, w: &'a WhileStatement<'a>, labels: Vec<&'a str>) -> R<()> {
         let top = self.here();
-        self.expr(&w.test)?;
-        let exit = self.emit(Op::JumpIfFalse(0));
+        let exits = self.test(&w.test, false)?;
         self.push_loop(labels, None);
         self.stmt(&w.body)?;
         self.emit(Op::Jump(top));
         let breaks = self.pop_loop_continues(top);
-        self.patch(exit);
-        for b in breaks {
-            self.patch(b);
-        }
+        self.patch_all(exits);
+        self.patch_all(breaks);
         Ok(())
     }
 
@@ -4303,19 +4365,23 @@ impl<'a, 's> Compiler<'a, 's> {
                 _ => None,
             }
             && let Expression::Identifier(lhs_id) = b.left.without_parentheses()
-            && let Expression::Identifier(rhs_id) = b.right.without_parentheses()
             && let Some(u) = &f.update
             && let Some(idx_u32) = self.for_loop_inc_local(f, u)
             && let Ok(idx) = u8::try_from(idx_u32)
             && self.plain_local_read(lhs_id) == Some(idx_u32)
-            && let Some(lim) = self
-                .plain_local_read(rhs_id)
-                .and_then(|l| u8::try_from(l).ok())
+            && let Some((lim, constant)) = self.for_loop_limit(&b.right)
             && idx != lim
         {
             self.pos = t.span().start;
             self.expr(t)?;
             let exit = self.emit(Op::JumpIfFalse(0));
+            if let Some(k) = constant {
+                // Once the loop is known to run.
+                let l = self.new_local()?;
+                debug_assert_eq!(l, u32::from(lim), "the test made a local");
+                self.emit(Op::Int(k));
+                self.emit(Op::SetLocal(l));
+            }
             let body_start = self.here();
             self.push_loop(labels, None);
             self.stmt(&f.body)?;
@@ -4346,12 +4412,9 @@ impl<'a, 's> Compiler<'a, 's> {
             self.emit(Op::SetCell(*c));
         }
         let top = self.here();
-        let exit = match &f.test {
-            Some(t) => {
-                self.expr(t)?;
-                Some(self.emit(Op::JumpIfFalse(0)))
-            }
-            None => None,
+        let exits = match &f.test {
+            Some(t) => self.test(t, false)?,
+            None => Vec::new(),
         };
         self.push_loop(labels, None);
         self.stmt(&f.body)?;
@@ -4366,12 +4429,8 @@ impl<'a, 's> Compiler<'a, 's> {
             self.expr_stmt(u)?;
         }
         self.emit(Op::Jump(top));
-        if let Some(e) = exit {
-            self.patch(e);
-        }
-        for b in breaks {
-            self.patch(b);
-        }
+        self.patch_all(exits);
+        self.patch_all(breaks);
         Ok(())
     }
 
@@ -5072,16 +5131,15 @@ impl<'a, 's> Compiler<'a, 's> {
                 self.patch(j);
             }
             Expression::ConditionalExpression(c) => {
-                self.expr(&c.test)?;
-                let j = self.emit(Op::JumpIfFalse(0));
+                let not = self.test(&c.test, false)?;
                 self.expr(&c.consequent)?;
                 let end = self.emit(Op::Jump(0));
-                self.patch(j);
+                self.patch_all(not);
                 self.expr(&c.alternate)?;
                 self.patch(end);
             }
             Expression::AssignmentExpression(a) => self.assignment(a)?,
-            Expression::UpdateExpression(u) => self.update(u)?,
+            Expression::UpdateExpression(u) => self.update(u, true)?,
             Expression::SequenceExpression(s) => {
                 let n = s.expressions.len();
                 for (i, x) in s.expressions.iter().enumerate() {
@@ -5920,7 +5978,10 @@ impl<'a, 's> Compiler<'a, 's> {
                 Some(UnwrappedTarget::Member(MemberExpression::ComputedMemberExpression(m))) => {
                     self.expr(&m.object)?;
                     self.expr(&m.expression)?;
-                    self.emit_member(Op::WriteKey, &m.object, Some(&m.expression));
+                    // `SetElem` checks the two itself, which is no later if nothing can happen before.
+                    if !(Self::is_primitive(&m.expression) && self.is_pure_set_elem_rhs(&a.right)) {
+                        self.emit_member(Op::WriteKey, &m.object, Some(&m.expression));
+                    }
                     self.expr(&a.right)?;
                     self.emit_member(Op::SetElem, &m.object, Some(&m.expression));
                     Ok(())
@@ -6022,15 +6083,21 @@ impl<'a, 's> Compiler<'a, 's> {
         }
     }
 
-    fn update(&mut self, u: &'a UpdateExpression<'a>) -> R<()> {
+    /// `x++` and its like. Leaves the value it has if `used`, and what that was before only then.
+    fn update(&mut self, u: &'a UpdateExpression<'a>, used: bool) -> R<()> {
         let step = if u.operator == UpdateOperator::Increment {
             Op::Inc
         } else {
             Op::Dec
         };
+        let new = u.prefix || !used;
         match unwrap_simple_target(&u.argument, self.typescript) {
             Some(UnwrappedTarget::Ident(id)) => {
                 self.load_ident(id)?;
+                if !used {
+                    self.emit(step);
+                    return self.store_ident(id);
+                }
                 if u.prefix {
                     self.emit(step);
                     self.emit(Op::Dup);
@@ -6039,17 +6106,17 @@ impl<'a, 's> Compiler<'a, 's> {
                     self.emit(Op::Dup);
                     self.emit(step);
                 }
-                self.store_ident(id)
+                return self.store_ident(id);
             }
             Some(UnwrappedTarget::Member(m)) if Self::super_member(Some(m)).is_some() => {
-                self.super_update(m, u)
+                self.super_update(m, u)?;
             }
             Some(UnwrappedTarget::Member(MemberExpression::StaticMemberExpression(m))) => {
                 let at = self.atom(m.property.name.as_str());
                 self.expr(&m.object)?;
                 self.emit(Op::Dup);
                 self.emit_member(Op::GetPropW(at), &m.object, None);
-                if u.prefix {
+                if new {
                     self.emit(step);
                     self.emit_member(Op::SetProp(at, 0), &m.object, None);
                 } else {
@@ -6060,7 +6127,6 @@ impl<'a, 's> Compiler<'a, 's> {
                     self.emit_member(Op::SetProp(at, 0), &m.object, None);
                     self.emit(Op::Pop);
                 }
-                Ok(())
             }
             Some(UnwrappedTarget::Member(MemberExpression::PrivateFieldExpression(m))) => {
                 self.expr(&m.object)?;
@@ -6068,7 +6134,7 @@ impl<'a, 's> Compiler<'a, 's> {
                 self.emit_member(Op::WriteKey, &m.object, None);
                 self.emit(Op::Dup2);
                 self.emit_member(Op::GetElem, &m.object, None);
-                if u.prefix {
+                if new {
                     self.emit(step);
                     self.emit_member(Op::SetElem, &m.object, None);
                 } else {
@@ -6081,7 +6147,6 @@ impl<'a, 's> Compiler<'a, 's> {
                     self.emit(Op::Pop);
                     self.emit(Op::GetLocal(t));
                 }
-                Ok(())
             }
             Some(UnwrappedTarget::Member(MemberExpression::ComputedMemberExpression(m))) => {
                 self.expr(&m.object)?;
@@ -6089,7 +6154,7 @@ impl<'a, 's> Compiler<'a, 's> {
                 self.emit_member(Op::WriteKey, &m.object, Some(&m.expression));
                 self.emit(Op::Dup2);
                 self.emit_member(Op::GetElem, &m.object, Some(&m.expression));
-                if u.prefix {
+                if new {
                     self.emit(step);
                     self.emit_member(Op::SetElem, &m.object, Some(&m.expression));
                 } else {
@@ -6102,10 +6167,13 @@ impl<'a, 's> Compiler<'a, 's> {
                     self.emit(Op::Pop);
                     self.emit(Op::GetLocal(t));
                 }
-                Ok(())
             }
-            _ => Err(unsupported("This update target", u.argument.span())),
+            _ => return Err(unsupported("This update target", u.argument.span())),
         }
+        if !used {
+            self.emit(Op::Pop);
+        }
+        Ok(())
     }
 }
 

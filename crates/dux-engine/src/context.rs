@@ -6,7 +6,7 @@ use std::rc::{Rc, Weak};
 
 use dux_qml::unit::{self, REPLACED};
 
-use crate::body::Body;
+use crate::body::{Body, Direct};
 use crate::link::ScriptKind;
 
 use crate::atom::{Atom, known};
@@ -15,7 +15,7 @@ use crate::error::Error;
 use crate::link::Doc;
 use crate::models::delegates::context_member;
 use crate::object::{Obj, WeakObj};
-use crate::types::{Member, Type};
+use crate::types::{Member, Slot, Type};
 use crate::value::{TypeValue, Value};
 
 /// One instance of a component: its ids and its root.
@@ -388,11 +388,17 @@ impl Scope {
     }
 
     /// Native expressions and handlers that never fire need no VM slot.
+    #[inline]
     pub fn handle(self: &Rc<Self>) -> u64 {
-        if self.handle.get() == NO_HANDLE {
-            self.handle.set(self.engine().map_or(ENDED, |e| e.add_scope(self)));
-        }
-        self.handle.get()
+        let handle = self.handle.get();
+        if handle == NO_HANDLE { self.make_handle() } else { handle }
+    }
+
+    #[inline(never)]
+    fn make_handle(self: &Rc<Self>) -> u64 {
+        let handle = self.engine().map_or(ENDED, |e| e.add_scope(self));
+        self.handle.set(handle);
+        handle
     }
 
     pub fn weak(self: &Rc<Self>) -> Weak<Self> {
@@ -401,6 +407,16 @@ impl Scope {
 
     /// The object is gone: code that still runs finds nothing.
     pub fn end(&self) {
+        if self.obj.upgrade().is_some_and(|o| o.is_known_to_vm().get())
+            && let Ok(e) = self.engine()
+        {
+            e.js().end_lasting();
+        }
+        self.leave();
+    }
+
+    /// The same for a scope that nothing has to do with any more.
+    fn leave(&self) {
         if self.handle.get() < NO_HANDLE
             && let Ok(e) = self.engine()
         {
@@ -431,6 +447,7 @@ impl Scope {
         if body.kind == dux_qml::unit::FunctionKind::HandlerFunction {
             return self.engine()?.js().code_value(self, func);
         }
+        crate::engine::note_run();
         if body.native.is_some()
             && let Some(r) = crate::expr::run(self, func, &[])
         {
@@ -466,7 +483,7 @@ impl Scope {
             if kept {
                 engine.retire_scope(own);
             } else {
-                own.end();
+                own.leave();
             }
             result
         } else {
@@ -483,11 +500,11 @@ impl Scope {
     /// local name is resolved, read it once even when it isn't numeric.
     #[inline]
     pub fn get(self: &Rc<Self>, name: u32) -> Result<Value, Error> {
-        use crate::body::Direct;
         let (obj, slot) = match self.ctx.doc().direct(name) {
             Some(Direct::Id(i)) => return Ok(Value::object(self.ctx.id(i.into()))),
             Some(Direct::Scope(s)) => (self.obj.upgrade(), s),
             Some(Direct::Root(s)) => (self.ctx.root(), s),
+            Some(Direct::Param(i)) => return Ok(self.engine()?.parameter(self.handle(), i.into())),
             None => return self.get_from(name).map(|(v, _)| v),
         };
         Ok(obj.map_or(Value::Undefined, |o| o.read(slot.into())))
@@ -562,6 +579,16 @@ impl Scope {
             Found::Declared(Some(f)) if !self.ctx.doc().replaced() => Some(Place::Declared(f)),
             Found::Declared(_) => Some(Place::Value(self.get(name).ok()?)),
             Found::Id { .. } | Found::Type(_) | Found::Param(_) | Found::Script(_) | Found::Replaced => None,
+        }
+    }
+
+    /// The property that a name of the document itself stands for, which needs no search.
+    #[inline]
+    pub(crate) fn own_property(&self, name: u32) -> Option<(Obj, Slot)> {
+        match self.ctx.doc().direct(name)? {
+            Direct::Scope(slot) => Some((self.obj.upgrade()?, slot.into())),
+            Direct::Root(slot) => Some((self.ctx.root()?, slot.into())),
+            Direct::Id(_) | Direct::Param(_) => None,
         }
     }
 

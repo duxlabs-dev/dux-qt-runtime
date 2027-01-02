@@ -193,7 +193,7 @@ fn spans(b: &Block, base: &FontSpec, metrics: &dyn Fn(&FontSpec) -> FontMetrics)
     let mut images = b.images.iter().peekable();
     let none = [(b.text.len()..b.text.len(), None)];
     let mut at = 0;
-    for (range, look) in b.spans.iter().map(|s| (s.range.clone(), Some(&s.look))).chain(none) {
+    for (range, look) in b.spans.iter().map(|s| (s.range.clone(), Some(&*s.look))).chain(none) {
         // What is between spans, and then the span.
         for (end, look) in [(range.start, None), (range.end, look)] {
             while let Some(i) = images.next_if(|i| i.at < end) {

@@ -4,7 +4,7 @@
 //! A native method declares its functions in its name, in the order Qt lists them:
 //! `rgba(double,double,double)(double,double,double,double)`. One without them takes what it is given.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::rc::Rc;
 
@@ -17,7 +17,7 @@ use crate::engine::Engine;
 use crate::error::Error;
 use crate::js::Shape;
 use crate::object::Obj;
-use crate::types::{Def, Method, PropTy, Ty, initial};
+use crate::types::{Class, Def, Method, PropTy, Ty, initial};
 use crate::value::Value;
 
 pub(crate) type Args = SmallVec<[Value; 4]>;
@@ -33,6 +33,8 @@ type Function = Box<[Param]>;
 struct Param {
     ty: &'static str,
     kind: Kind,
+    /// The class of the first object that was one of it.
+    class: Cell<Option<&'static Class>>,
 }
 
 /// What most arguments are for, which goes without comparing the type's name.
@@ -42,6 +44,7 @@ enum Kind {
     Double,
     Bool,
     String,
+    Object,
     Other,
 }
 
@@ -52,30 +55,41 @@ impl Param {
             "double" => Kind::Double,
             "bool" => Kind::Bool,
             "QString" => Kind::String,
+            _ if ty.ends_with('*') => Kind::Object,
             _ => Kind::Other,
         };
-        Self { ty, kind }
+        Self { ty, kind, class: Cell::default() }
     }
 
     /// Whether the value is of the type already.
     #[inline]
     fn is_of(&self, v: &Value) -> bool {
-        matches!(
-            (self.kind, v),
-            (Kind::Double, Value::Number(_)) | (Kind::Bool, Value::Bool(_)) | (Kind::String, Value::String(_))
-        )
+        match (self.kind, v) {
+            (Kind::Double, Value::Number(_)) | (Kind::Bool, Value::Bool(_)) | (Kind::String, Value::String(_)) => true,
+            (Kind::Object, Value::Object(o)) => {
+                self.class.get().is_some_and(|c| o.is_class(c)) || {
+                    let found = class_of(o, self.ty);
+                    self.class.set(found.or(self.class.get()));
+                    found.is_some()
+                }
+            }
+            _ => false,
+        }
     }
 
     fn distance(&self, e: &Engine, v: &Value) -> u32 {
         if self.is_of(v) { 0 } else { distance(e, self.ty, v) }
     }
 
+    /// Whether the value is given on as it is.
+    #[inline]
+    fn takes(&self, v: &Value) -> bool {
+        self.is_of(v) || (self.kind == Kind::Any && !matches!(v, Value::Url(_)))
+    }
+
     #[inline]
     fn converted(&self, e: &Engine, at: usize, v: &Value) -> Result<Value, Error> {
-        if self.is_of(v) || (self.kind == Kind::Any && !matches!(v, Value::Url(_))) {
-            return Ok(v.clone());
-        }
-        converted(e, at, self.ty, v)
+        if self.takes(v) { Ok(v.clone()) } else { converted(e, at, self.ty, v) }
     }
 }
 
@@ -98,8 +112,8 @@ fn functions(method: &'static Method) -> Rc<[Function]> {
     })
 }
 
-/// The arguments as the function that takes them gets them.
-pub(crate) fn arguments(o: &Obj, name: Atom, method: &'static Method, args: &[Value]) -> Result<Args, Error> {
+/// The arguments as the function that takes them gets them. `None` when that is just as they are.
+pub(crate) fn arguments(o: &Obj, name: Atom, method: &'static Method, args: &[Value]) -> Result<Option<Args>, Error> {
     let e = o.engine();
     let functions = functions(method);
     let most = functions.iter().map(|f| f.len()).max().unwrap_or_default();
@@ -118,19 +132,27 @@ pub(crate) fn arguments(o: &Obj, name: Atom, method: &'static Method, args: &[Va
         defined = args.iter().rposition(|v| !matches!(v, Value::Undefined)).map_or(0, |i| i + 1);
         let rank = |f: &Function| (f.len() > defined, Reverse(f.len()));
         let fitting = || functions.iter().filter(|f| f.len() <= args.len());
-        let best = fitting().map(rank).min();
+        let mut best = None;
+        for f in fitting() {
+            let rank = rank(f);
+            best = match best {
+                Some((known, _, _)) if known < rank => best,
+                Some((known, first, _)) if known == rank => Some((known, first, false)),
+                _ => Some((rank, f, true)),
+            };
+        }
         // Only several with as many parameters depend on what the values are.
-        let mut alike = fitting().filter(|f| Some(rank(f)) == best);
-        match (alike.next(), alike.next()) {
-            (Some(only), None) => only,
-            (Some(first), Some(second)) => {
+        match best {
+            Some((_, only, true)) => only,
+            Some((best, first, false)) => {
+                let alike = fitting().filter(|f| rank(f) == best);
                 let far = |f: &&Function| {
                     let far = || f.iter().zip(args).map(|(p, v)| p.distance(e, v));
                     (far().max(), far().sum::<u32>())
                 };
-                [first, second].into_iter().chain(alike).min_by_key(far).unwrap_or(first)
+                alike.min_by_key(far).unwrap_or(first)
             }
-            _ => {
+            None => {
                 let all = split(method.name).1.split_terminator(')').map(|f| format!("    {name}({})", &f[1..]));
                 let all = all.collect::<Vec<_>>().join("\n");
                 return Err(Error::new(format!("Unable to determine callable overload.  Candidates are:\n{all}")));
@@ -144,7 +166,10 @@ pub(crate) fn arguments(o: &Obj, name: Atom, method: &'static Method, args: &[Va
         }
         too_many(e, args.len() - takes);
     }
-    function.iter().zip(args).enumerate().map(|(i, (p, v))| p.converted(e, i, v)).collect()
+    if takes == args.len() && function.iter().zip(args).all(|(p, v)| p.takes(v)) {
+        return Ok(None);
+    }
+    function.iter().zip(args).enumerate().map(|(i, (p, v))| p.converted(e, i, v)).collect::<Result<_, _>>().map(Some)
 }
 
 /// How far a value is from a type. Only the order matters.
@@ -198,8 +223,17 @@ fn value_type(ty: &str) -> Option<Ty> {
 
 /// Whether the object is of the class that `const QQuickItem*` points to.
 fn is(o: &Obj, ty: &str) -> bool {
+    class_of(o, ty).is_some()
+}
+
+/// That class, if the object is of it.
+fn class_of(o: &Obj, ty: &str) -> Option<&'static Class> {
     let class = ty.trim_start_matches("const ").trim_end_matches('*');
-    class == "QObject" || o.ty().class.chain().any(|c| c.qt_name() == class)
+    if class == "QObject" {
+        Some(&crate::builtin::QT_OBJECT)
+    } else {
+        o.ty().class.chain().find(|c| c.qt_name() == class)
+    }
 }
 
 pub(crate) fn number(e: &Engine, v: &Value) -> f64 {
@@ -254,6 +288,20 @@ fn converted(e: &Engine, at: usize, ty: &str, v: &Value) -> Result<Value, Error>
             None => v.clone(),
         },
     })
+}
+
+/// Whether [`told`] would give `v` itself.
+#[inline]
+pub(crate) fn is_told_as_it_is(ty: &PropTy, v: &Value) -> bool {
+    match (ty, v) {
+        (PropTy::Native(Ty::Int), Value::Number(n)) => f64::from(*n as i32).to_bits() == n.to_bits(),
+        (PropTy::Native(Ty::Real), Value::Number(_))
+        | (PropTy::Native(Ty::Bool), Value::Bool(_))
+        | (PropTy::Native(Ty::String), Value::String(_))
+        | (PropTy::Native(Ty::Var), _) => true,
+        (PropTy::Object(want), Value::Object(o)) => !o.is_destroyed() && crate::types::Type::accepts(*want, o.ty()),
+        _ => false,
+    }
 }
 
 /// What the handlers of a signal get for an argument. One that isn't of the type is told, and is empty then.

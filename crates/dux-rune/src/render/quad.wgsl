@@ -22,6 +22,7 @@ const MASK: u32 = 3u;
 const VIDEO: u32 = 4u;
 // 5 is for `hdr.wgsl`.
 const VIDEO_TEN: u32 = 6u;
+const LINE: u32 = 7u;
 
 struct In {
     @location(0) m: vec4<f32>,
@@ -115,6 +116,35 @@ fn cover(p: vec2<f32>, rect: vec4<f32>, radii: vec4<f32>, inv: vec4<f32>, soft: 
     let n = q / len * sign(c);
     let slope = length(vec2<f32>(inv.x * n.x + inv.y * n.y, inv.z * n.x + inv.w * n.y));
     return min(box, clamp(0.5 - (len - r) / slope, 0.0, 1.0));
+}
+
+// How much of a pixel lies inside of a straight edge that is `d` from its middle and runs across `n`.
+fn inside(d: f32, n: vec2<f32>) -> f32 {
+    let a = max(abs(n.x), abs(n.y));
+    let b = min(abs(n.x), abs(n.y));
+    // Up to here the edge cuts two opposite sides of the pixel, and then a corner off.
+    if abs(d) <= (a - b) * 0.5 { return 0.5 + d / a; }
+    let left = max((a + b) * 0.5 - abs(d), 0.0);
+    let corner = left * left / max(2.0 * a * b, 1e-9);
+    return select(corner, 1.0 - corner, d > 0.0);
+}
+
+// As `cover`, but as exact as the rasterizer is, for a line under any transform. Its ends are square or half a circle.
+fn line(p: vec2<f32>, rect: vec4<f32>, r: f32, inv: vec4<f32>) -> f32 {
+    let half = (rect.zw - rect.xy) * 0.5;
+    let c = p - (rect.xy + rect.zw) * 0.5;
+    let across = 1.0 / vec2<f32>(length(inv.xz), length(inv.yw));
+    let x = inv.xz * across.x;
+    let y = inv.yw * across.y;
+    let side = inside((half.y - c.y) * across.y, y) + inside((half.y + c.y) * across.y, y) - 1.0;
+    let past = vec2<f32>(abs(c.x) - half.x + r, c.y);
+    if r > 0.0 && past.x > 0.0 {
+        let len = length(past);
+        let n = past / len * vec2<f32>(sign(c.x), 1.0);
+        // The circle bends away from the edge that touches it.
+        return inside((r - len) * across.y - 1.0 / (24.0 * r * across.y), x * n.x + y * n.y);
+    }
+    return side * (inside((half.x - c.x) * across.x, x) + inside((half.x + c.x) * across.x, x) - 1.0);
 }
 
 fn erf2(x: vec2<f32>) -> vec2<f32> {
@@ -227,6 +257,8 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
         } else {
             color = fill * outer;
         }
+    } else if kind == LINE {
+        color = fill * line(in.local, in.rect, in.radii.x, in.inv);
     } else if kind == SHADOW {
         color = fill * shadow(in.local, in.rect, in.radii, in.params.w);
     } else if kind == IMAGE {

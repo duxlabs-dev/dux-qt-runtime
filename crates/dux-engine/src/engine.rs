@@ -196,6 +196,17 @@ const STANDALONE_SLICE: Duration = Duration::from_millis(4);
 /// How deep native code may call into QML and back before it counts as endless recursion, about as deep
 /// as in Qt. A signal and its handler count as two.
 const MAX_DEPTH: u32 = 1800;
+
+thread_local!(static RUNS: Cell<u64> = const { Cell::new(0) });
+/// Counts whatever may run code.
+#[inline(always)]
+pub(crate) fn note_run() {
+    RUNS.set(RUNS.get() + 1);
+}
+#[inline(always)]
+pub(crate) fn runs() -> u64 {
+    RUNS.get()
+}
 /// After how many such calls to look at the stack. JavaScript looks for itself, and that many others need little.
 const LOOK_EVERY: u32 = 8;
 
@@ -1056,6 +1067,7 @@ impl Engine {
 
     #[inline(always)]
     pub(crate) fn go_deeper(&self) -> Option<u32> {
+        note_run();
         let depth = self.0.depth.get();
         self.0.depth.set(depth + 1);
         if depth < MAX_DEPTH {
@@ -1193,7 +1205,8 @@ impl Engine {
     pub fn call_method(&self, obj: &Obj, index: u32, args: &[Value]) -> Result<Value, Error> {
         match obj.ty().methods[index as usize] {
             MethodInfo::Native { name, of } if of.name.ends_with(')') => {
-                (of.f)(obj, &crate::signature::arguments(obj, name, of, args)?)
+                let converted = crate::signature::arguments(obj, name, of, args)?;
+                (of.f)(obj, converted.as_deref().unwrap_or(args))
             }
             MethodInfo::Native { of, .. } => (of.f)(obj, args),
             MethodInfo::Qml { func, doc, name } => {

@@ -43,7 +43,7 @@ enum Reach {
 impl Block {
     /// How a byte's character looks. `None` for the document's own look.
     fn look(&self, at: usize) -> Option<&Look> {
-        self.spans.iter().find(|s| s.range.contains(&at)).map(|s| &s.look)
+        self.spans.iter().find(|s| s.range.contains(&at)).map(|s| &*s.look)
     }
 
     /// A part of it, with its format.
@@ -90,12 +90,14 @@ impl Block {
     }
 
     pub(super) fn rebase(&mut self, old: &FontSpec, new: &FontSpec) {
-        for look in self.spans.iter_mut().map(|s| &mut s.look).chain(&mut self.blank) {
-            look.rebase(old, new);
-        }
+        self.looks().for_each(|look| Rc::make_mut(look).rebase(old, new));
     }
 
-    fn write(&mut self, text: &str, look: Option<&Look>) {
+    fn looks(&mut self) -> impl Iterator<Item = &mut Rc<Look>> {
+        self.spans.iter_mut().map(|s| &mut s.look).chain(&mut self.blank)
+    }
+
+    fn write(&mut self, text: &str, look: Option<&Rc<Look>>) {
         let start = self.text.len();
         self.text += text;
         if let Some(look) = look.filter(|_| !text.is_empty()) {
@@ -267,8 +269,17 @@ impl Document {
     }
 
     /// Puts blocks in the place of others, with the tables among them.
-    fn put(&mut self, r: Range<usize>, blocks: Vec<Block>, tables: Vec<Table>) {
+    fn put(&mut self, r: Range<usize>, mut blocks: Vec<Block>, tables: Vec<Table>) {
         self.places = Places::default();
+        // Lines that come one by one mostly look alike, and then share that. Only some are looked at, as a line can have
+        // thousands.
+        let near = self.blocks.range(r.start.saturating_sub(1)..r.start + 1);
+        let near: Vec<_> = near.flat_map(|b| b.spans.iter().map(|s| &s.look).chain(&b.blank).take(8)).collect();
+        for look in blocks.iter_mut().flat_map(Block::looks) {
+            if let Some(same) = near.iter().find(|l| **l == look) {
+                *look = Rc::clone(same);
+            }
+        }
         let n = blocks.len();
         // What is put in after a block leaves that as it was, and undoing keeps both.
         let same = usize::from(!r.is_empty() && blocks.first() == Some(&*self.blocks[r.start]));
@@ -329,7 +340,7 @@ impl Document {
         let b = &self.blocks[block];
         let look = match b.text[..at].char_indices().next_back() {
             Some((i, _)) => b.look(i),
-            None if b.text.is_empty() => b.blank.as_ref(),
+            None if b.text.is_empty() => b.blank.as_deref(),
             None => b.look(0),
         };
         look.cloned().unwrap_or_else(|| Look::plain(&self.base))
@@ -349,15 +360,15 @@ impl Document {
 
     /// Text of one look, where each line but the first starts a block like that at the position.
     pub fn write(&mut self, at: usize, text: &str, look: &Look) {
-        let look = Some(look).filter(|l| **l != Look::plain(&self.base));
+        let look = Some(look).filter(|l| **l != Look::plain(&self.base)).cloned().map(Rc::new);
         let (index, at) = self.locate(at);
         let old = &self.blocks[index];
         let mut out = vec![old.cut(0..at)];
         for (i, line) in text.split('\n').enumerate() {
             if i > 0 {
-                out.push(Block { rule: false, blank: look.cloned(), ..old.empty() });
+                out.push(Block { rule: false, blank: look.clone(), ..old.empty() });
             }
-            out[i].write(line, look);
+            out[i].write(line, look.as_ref());
         }
         let rest = old.cut(at..old.text.len());
         if let Some(l) = out.last_mut() {
@@ -405,11 +416,11 @@ impl Document {
         let changed = |look: Option<&Look>| {
             let mut look = look.unwrap_or(&plain).clone();
             change(&mut look);
-            Some(look).filter(|l| *l != plain)
+            Some(look).filter(|l| *l != plain).map(Rc::new)
         };
         self.each_in(r, |b, r| {
             if b.text.is_empty() {
-                b.blank = changed(b.blank.as_ref());
+                b.blank = changed(b.blank.as_deref());
                 return;
             }
             let mut out = b.cut(0..r.start);
@@ -417,7 +428,7 @@ impl Document {
             let mut at = 0;
             let end = (chosen.text.len()..chosen.text.len(), None);
             let mut spans = Vec::new();
-            for (range, look) in chosen.spans.iter().map(|s| (s.range.clone(), Some(&s.look))).chain([end]) {
+            for (range, look) in chosen.spans.iter().map(|s| (s.range.clone(), Some(&*s.look))).chain([end]) {
                 spans.push((at..range.start, changed(None)));
                 at = range.end;
                 spans.push((range, changed(look)));

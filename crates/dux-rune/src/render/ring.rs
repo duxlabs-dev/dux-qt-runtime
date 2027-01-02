@@ -1,6 +1,7 @@
 //! Buffers that are written anew for each frame, in memory that the processor and the GPU share. Through the queue the
 //! same takes a copy, barriers and commands of its own.
 
+use std::cell::RefCell;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rune_gpu as gpu;
@@ -18,6 +19,8 @@ const KEPT: u64 = 512 << 10;
 pub(super) struct Ring {
     /// What the last frame was written into.
     pub now: gpu::Buffer,
+    /// What was written and not submitted yet.
+    held: RefCell<Vec<gpu::Buffer>>,
     /// Those the GPU is done with, mapped again.
     back: Arc<Mutex<Vec<gpu::Buffer>>>,
 }
@@ -34,7 +37,7 @@ fn make(g: &Gpu, size: u64) -> gpu::Buffer {
 impl Ring {
     pub fn new(g: &Gpu) -> Self {
         let now = make(g, LEAST);
-        Self { back: Arc::new(Mutex::new(vec![now.clone()])), now }
+        Self { back: Arc::new(Mutex::new(vec![now.clone()])), now, held: RefCell::default() }
     }
 
     /// Puts `parts` one after the other into [`Ring::now`]. [`Ring::sent`] has to follow.
@@ -52,6 +55,7 @@ impl Ring {
             }
         }
         self.now.unmap();
+        self.held.borrow_mut().push(self.now.clone());
     }
 
     /// One that is large enough. Smaller ones go: the next frames need as much.
@@ -61,15 +65,21 @@ impl Ring {
         back.pop()
     }
 
-    /// The frame that draws from it was submitted.
+    /// The frames that draw from what was written are submitted.
     pub fn sent(&self, g: &Gpu) {
-        let (back, same) = (self.back.clone(), self.now.clone());
-        self.now.map_async(gpu::MapMode::Write, .., move |mapped| {
-            let mut back = back.lock().unwrap_or_else(PoisonError::into_inner);
-            if mapped.is_ok() && back.len() < MOST {
-                back.push(same);
-            }
-        });
+        let held = self.held.take();
+        if held.is_empty() {
+            return;
+        }
+        for buffer in held {
+            let (back, same) = (self.back.clone(), buffer.clone());
+            buffer.map_async(gpu::MapMode::Write, .., move |mapped| {
+                let mut back = back.lock().unwrap_or_else(PoisonError::into_inner);
+                if mapped.is_ok() && back.len() < MOST {
+                    back.push(same);
+                }
+            });
+        }
         // Takes back what the frames before used, each soon after its end. Rune keeps few of the memories for commands
         // when several frames end at once, and a popup's first ones have no older image to wait for.
         _ = g.device.poll(gpu::PollType::Poll);

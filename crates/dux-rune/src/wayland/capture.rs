@@ -591,7 +591,11 @@ impl Shots {
         }
         let red_last = matches!(format, F::Xrgb8888 | F::Argb8888 | F::Rgb888);
         let format = if red_last { gpu::TextureFormat::Bgra8Unorm } else { gpu::TextureFormat::Rgba8Unorm };
-        let g = p.draw.with(|painter| painter.gpu.clone())?;
+        let g = p.draw.with(|painter| {
+            // A held frame draws the texture that is written to.
+            painter.send();
+            painter.gpu.clone()
+        })?;
         let size = gpu::Extent3d { width, height, depth_or_array_layers: 1 };
         let old = self.now.borrow_mut().texture.take();
         let same = old.filter(|t| (t.width(), t.height(), t.format()) == (width, height, format));

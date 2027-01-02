@@ -2357,6 +2357,11 @@ pub enum FastMath {
     DateGetTime,
     IsFinite,
     IsNaN,
+    MapSet,
+    SetAdd,
+    WeakGet,
+    WeakHas,
+    WeakSet,
 }
 
 #[cfg(feature = "labels")]

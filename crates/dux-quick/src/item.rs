@@ -488,6 +488,8 @@ pub(crate) const MIRROR_RESET: u8 = 2;
 const FONT_USED: u8 = 4;
 /// Something in it was once under the pointer or had a point.
 pub(crate) const POINTED: u8 = 8;
+/// Something in it, or the item itself, once had `focus`.
+pub(crate) const FOCUS_USED: u8 = 16;
 
 /// An item whose font depends on what is around it. The items it is in tell [`FontsMoved`] when they get another place.
 pub fn inherits_font(o: &Obj) {
@@ -571,10 +573,10 @@ fn visible_children(o: &Obj, most: usize) -> Vec<Obj> {
 }
 
 static DATA: Late = Late {
-    count: Some(|o| [item::RESOURCES, item::CHILDREN].map(|s| length(o, s)).iter().sum()),
+    count: Some(|o| o.count(item::RESOURCES) + o.count(item::CHILDREN)),
     at: |o, i| {
         let list = |slot| if let Value::List(l) = o.get(slot) { Some(l) } else { None };
-        let before = length(o, item::RESOURCES);
+        let before = o.count(item::RESOURCES);
         if i < before { list(item::RESOURCES)?.get(i) } else { list(item::CHILDREN)?.get(i - before) }
     },
     all: |o| {
@@ -591,11 +593,7 @@ static VISIBLE: Late = Late {
 };
 
 pub fn child_count(o: &Obj) -> usize {
-    length(o, item::CHILDREN)
-}
-
-fn length(o: &Obj, slot: Slot) -> usize {
-    if let Value::List(l) = o.get(slot) { l.len() } else { 0 }
+    o.count(item::CHILDREN)
 }
 
 pub fn children(o: &Obj) -> Vec<Obj> {
@@ -858,6 +856,15 @@ impl ItemState {
     /// What an item shows stays, also once no script has it. Not a popup, which Qt lets go of even while it is open.
     fn stay(&self, o: &Obj) {
         o.keep_for(self.parent().filter(|_| self.belongs.get().is_none()).as_ref());
+    }
+
+    /// What is known of those around it may not be so any more.
+    fn shown_or_hidden(&self, o: &Obj) {
+        lists_changed();
+        reach::moved(o);
+        if let Some(p) = self.parent() {
+            restack(&p);
+        }
     }
 
     fn placement(&self, o: &Obj) {
@@ -1242,8 +1249,31 @@ pub fn to_scene(o: &Obj) -> Projection {
     m
 }
 
+/// Where the origin of an item is in its scene, if it and all around it are only moved.
+fn offset_in_scene(o: &Obj) -> Option<Point> {
+    let mut all = Point::default();
+    let mut at = Some(o.clone());
+    while let Some(o) = at {
+        if !o.is_complete() || o.has_list(item::TRANSFORM) || o.num(item::SCALE) != 1.0 || o.num(item::ROTATION) != 0.0
+        {
+            return None;
+        }
+        let known = state(&o).bounds.get();
+        all.x += if known.x.is_nan() { o.num(item::X) } else { known.x };
+        all.y += if known.y.is_nan() { o.num(item::Y) } else { known.y };
+        at = parent_item(&o);
+    }
+    Some(all)
+}
+
 /// From one item's coordinates to another's, or the scene's without one.
 pub fn map(from: &Obj, to: Option<&Obj>) -> Option<Projection> {
+    // Mostly nothing is turned or scaled.
+    if let Some(up) = offset_in_scene(from)
+        && let Some(down) = to.map_or(Some(Point::default()), offset_in_scene)
+    {
+        return Some(Affine::translate(up.x - down.x, up.y - down.y).into());
+    }
     let up = to_scene(from);
     Some(match to {
         Some(t) => to_scene(t).inverse()?.then_inner(up),
@@ -1405,9 +1435,10 @@ pub fn put_last(p: &Obj, last: &[Obj]) {
 fn edit_children(p: &Obj, f: impl FnOnce(&ObjList)) {
     if let Value::List(l) = p.get(item::CHILDREN) {
         f(&l);
-        tell(p, Change::Children);
-        reach::reordered(p);
-        restack(p);
+        let s = state(p);
+        s.tell(p, Change::Children);
+        reach::reordered(p, s);
+        s.invalidate(p, false, None);
         p.list_changed(item::CHILDREN);
     }
 }
@@ -1476,14 +1507,14 @@ pub fn place(o: &Obj, sibling: &Obj, after: bool) {
     }
     let Value::List(l) = p.get(item::CHILDREN) else { return };
     l.place(o, sibling, after);
-    reach::reordered(&p);
+    reach::reordered(&p, state(&p));
     restack(&p);
     tell(o, Change::Order);
 }
 
 /// Whether what `o` is in shows its children. Only the root of a scene is visible without a parent.
-fn lets_show(o: &Obj) -> bool {
-    match parent_item(o) {
+fn lets_show(o: &Obj, s: &ItemState) -> bool {
+    match s.parent() {
         Some(p) => p.stored_flag(item::VISIBLE),
         None => scene::of(o).is_some_and(|s| s.content() == o),
     }
@@ -1493,10 +1524,19 @@ fn lets_show(o: &Obj) -> bool {
 // flags now. Its bindings propagate any changes when the component is ready.
 /// Whether it changed: the caller tells the parent's `visibleChildren` of that, once for all of them.
 pub(crate) fn settle_visible(o: &Obj) -> bool {
-    let s = state(o);
-    let on = s.visible.get() && lets_show(o);
+    settle_visible_of(o, state(o))
+}
+
+fn settle_visible_of(o: &Obj, s: &ItemState) -> bool {
+    let on = s.visible.get() && lets_show(o, s);
     if on == o.stored_flag(item::VISIBLE) {
         return false;
+    }
+    // Most are new, or have nothing in them.
+    if !o.has_list(item::CHILDREN) && o.set_own(item::VISIBLE, on) {
+        s.shown_or_hidden(o);
+        s.tell(o, Change::Visible);
+        return true;
     }
     s.implicit.set(true);
     let changed = show(o, s, on);
@@ -1598,14 +1638,14 @@ pub(crate) fn ends_with(child: &Obj, o: &Obj) -> bool {
         && (child.is_ending() || o.is_dying() && std::iter::successors(child.parent(), Obj::parent).any(|p| p == *o))
 }
 
-fn settle_enabled(o: &Obj) {
-    let on = state(o).enabled.get() && parent_item(o).is_none_or(|p| p.stored_flag(item::ENABLED));
+fn settle_enabled(o: &Obj, s: &ItemState) {
+    let on = s.enabled.get() && s.parent().is_none_or(|p| p.stored_flag(item::ENABLED));
     if on == o.stored_flag(item::ENABLED) {
         return;
     }
-    state(o).implicit.set(true);
+    s.implicit.set(true);
     o.set(item::ENABLED, on);
-    state(o).implicit.set(false);
+    s.implicit.set(false);
 }
 
 /// Whether `visible` is being written because of a parent.
@@ -1829,7 +1869,7 @@ impl dux_engine::Native for ItemState {
                             false
                         }
                         Some(_) => on,
-                        None => on && lets_show(o),
+                        None => on && lets_show(o, self),
                     };
                     // Most have nobody to tell, and needn't be written a second time.
                     let heard = |o: &Obj| o.may_be_heard(item::VISIBLE_CHILDREN);
@@ -1906,9 +1946,13 @@ impl dux_engine::Native for ItemState {
                     reach::forget(o);
                     self.invalidate(o, false, None);
                     crate::texture::resize(o);
+                } else if let Some(p) = self.parent()
+                    && let Some(s) = p.base_state::<ItemState>()
+                {
+                    reach::moved_in(&p, s, o);
+                    s.invalidate(&p, true, Some((o, self)));
                 } else {
                     reach::moved(o);
-                    self.placement(o);
                 }
                 self.moved(o, before, slot);
             }
@@ -1921,7 +1965,6 @@ impl dux_engine::Native for ItemState {
                 self.tell(o, if wide { Change::ImplicitWidth } else { Change::ImplicitHeight });
             }
             item::VISIBLE => {
-                lists_changed();
                 // Inheritance applies to this write only. A child's handler or
                 // binding can already make an explicit write back to us.
                 let inherited = self.implicit.take();
@@ -1930,10 +1973,7 @@ impl dux_engine::Native for ItemState {
                 if asked {
                     self.shown.set(Shown::Unasked);
                 }
-                reach::moved(o);
-                if let Some(p) = self.parent() {
-                    restack(&p);
-                }
+                self.shown_or_hidden(o);
                 if !inherited {
                     scene::usable_changed(o);
                 }
@@ -1960,7 +2000,7 @@ impl dux_engine::Native for ItemState {
                 if outermost {
                     scene::usable_changed(o);
                 }
-                present_children(o).iter().filter(|c| !ends_with(c, o)).for_each(settle_enabled);
+                present_children(o).iter().filter(|c| !ends_with(c, o)).for_each(|c| settle_enabled(c, state(c)));
                 // A focused child can inherit the change through an unfocused
                 // parent. Settle its focus before its enabledChanged handlers.
                 focus::refresh(o);
@@ -1980,7 +2020,7 @@ impl dux_engine::Native for ItemState {
             }
             item::Z => {
                 if let Some(p) = self.parent() {
-                    reach::reordered(&p);
+                    reach::reordered(&p, state(&p));
                     restack(&p);
                 }
             }
@@ -2039,8 +2079,8 @@ impl dux_engine::Native for ItemState {
                         joined = Some(p);
                     }
                 }
-                let settled = settle_visible(o);
-                settle_enabled(o);
+                let settled = settle_visible_of(o, self);
+                settle_enabled(o, self);
                 if o.is_complete() {
                     crate::attached::reparented(o, old.as_object())
                 }

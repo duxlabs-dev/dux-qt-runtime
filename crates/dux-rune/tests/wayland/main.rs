@@ -166,11 +166,14 @@ fn passes(name: &str, child: std::process::Child) -> bool {
         println!("test {name} ... skipped: {}", String::from_utf8_lossy(&out.stdout).trim());
         return true;
     }
-    println!("test {name} ... {}", if out.status.success() { "ok" } else { "FAILED" });
-    if !out.status.success() {
+    // What it was given together with the refused is not drawn either.
+    let refused = String::from_utf8_lossy(&out.stderr).contains("the GPU refuses");
+    let passes = out.status.success() && !refused;
+    println!("test {name} ... {}", if passes { "ok" } else { "FAILED" });
+    if !passes {
         println!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     }
-    out.status.success()
+    passes
 }
 
 /// Parts of names of cases. What else there is belongs to cargo-nextest, and to tests with Rust's own `main`.

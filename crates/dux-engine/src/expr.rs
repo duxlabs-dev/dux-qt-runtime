@@ -781,6 +781,11 @@ fn execute(
                         drop(previous);
                         scope.ctx.id(i.into())
                     }
+                    Some(Direct::Param(i)) => {
+                        let v = args.get(usize::from(i)).cloned().unwrap_or_default();
+                        stack.push(kept(scope, v, None, || following(body, ops, at)));
+                        continue;
+                    }
                     Some(source @ (Direct::Root(slot) | Direct::Scope(slot))) => {
                         let owner = match source {
                             Direct::Scope(_) => scope.obj.upgrade(),
@@ -1051,8 +1056,14 @@ fn execute(
                         (o, o.member_in(Some(&scope.ctx), doc.string(i))?)
                     }
                     Op::SetFree(i) => {
-                        let Place::Member(o, member) = scope.callee(base + i)? else { return None };
-                        free = o;
+                        let member;
+                        (free, member) = match scope.own_property(base + i) {
+                            Some((o, slot)) => (o, Member::Prop(slot)),
+                            None => match scope.callee(base + i)? {
+                                Place::Member(o, member) => (o, member),
+                                _ => return None,
+                            },
+                        };
                         (&free, member)
                     }
                     _ => unreachable!(),

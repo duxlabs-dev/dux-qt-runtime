@@ -84,7 +84,8 @@ impl Types {
     }
 
     /// Of the result with 0, and then of each parameter.
-    fn at(self, i: usize) -> Option<Fit> {
+    #[inline(always)]
+    pub(crate) fn at(self, i: usize) -> Option<Fit> {
         let bits = self.0.checked_shr(4 * i as u32).unwrap_or(0) & 15;
         [Fit::Ask, Fit::Any, Fit::Number, Fit::Int, Fit::String, Fit::Bool, Fit::Undefined]
             .into_iter()
@@ -373,7 +374,7 @@ impl<'a> HostCtx<'a> {
                 }
                 method.call_method(ctx, handle, key, args)
             })?;
-            self.vm_mut().define_hidden(pid, key.0, f.v);
+            self.vm_mut().define_hidden(pid, key.0, f.v());
         }
         crate::live_session::install_host_class(id.live, class);
         let vm = self.vm_mut();
@@ -410,11 +411,7 @@ impl<'a> HostCtx<'a> {
 
     /// Weakly intern a wrapper. Foreign class ids throw TypeError.
     pub fn host_object(&mut self, class: HostClassId, handle: u64) -> Result<Val<'a>, Val<'a>> {
-        let Some(Val {
-            v: Value::Obj(proto),
-            ..
-        }) = self.host_prototype(class)
-        else {
+        let Some(Value::Obj(proto)) = self.host_prototype(class).map(Val::v) else {
             return Err(self.type_error("Foreign host class"));
         };
         let vm = self.vm_mut();
@@ -444,7 +441,7 @@ impl<'a> HostCtx<'a> {
 
     pub fn as_host_object(&self, value: Val<'a>) -> Option<(HostClassId, u64)> {
         let vm = self.vm();
-        let id = vm.obj_through(value.v)?;
+        let id = vm.obj_through(value.v())?;
         let Kind::HostObject(obj) = vm.heap[id as usize].kind else {
             return None;
         };
@@ -508,7 +505,7 @@ impl Vm {
         let outer = std::mem::take(&mut self.op_access);
         let span = self.host_span();
         let mut ctx = HostCtx::new(self, span);
-        let r = f(&*class, &mut ctx).map_err(|e| e.v);
+        let r = f(&*class, &mut ctx).map_err(|e| e.v());
         let (vm, span) = ctx.into_parts();
         vm.end_host_span(span);
         vm.op_access = outer;
@@ -531,12 +528,12 @@ impl Vm {
             let Some(t) = class.call_target(ctx, obj.handle, Val::of(this))? else {
                 return Ok(None);
             };
-            let function = t.function.v.as_obj();
+            let function = t.function.v().as_obj();
             let Some(callee) = function.filter(|id| matches!(ctx.vm().heap[*id as usize].kind, Kind::Closure(_)))
             else {
                 return Err(ctx.type_error("Expected a closure"));
             };
-            Ok(Some(Target { callee, this: Slot::pack(t.this.v), types: t.types }))
+            Ok(Some(Target { callee, this: Slot::pack(t.this.v()), types: t.types }))
         });
         let keep = self.scope_values.resume(round);
         if !self.heap.marking {
@@ -592,10 +589,39 @@ impl Vm {
         Ok(true)
     }
 
+    /// Whether a call of `id` with these only has to check its result, as its types take the arguments as they are.
+    #[inline]
+    pub(crate) fn takes_as_is(&self, id: Id, target: &Target, args: std::ops::Range<usize>) -> bool {
+        let args = &self.stack[args];
+        let (Kind::HostObject(obj), Kind::Closure(c)) =
+            (&self.heap[id as usize].kind, &self.heap[target.callee as usize].kind)
+        else {
+            return false;
+        };
+        let fits = |(i, v): (usize, &Slot)| {
+            let known = || v.obj().is_some_and(|v| self.scope_values.fits(*obj, Some(i), v));
+            target.types.at(i + 1).is_some_and(|fit| fit.takes(*v) || known())
+        };
+        target.types.at(args.len() + 1).is_none()
+            && !c.proto.is_async
+            && !c.proto.is_generator
+            && args.iter().enumerate().all(fits)
+    }
+
     fn host_convert(&mut self, obj: HostObject, param: Option<usize>, v: Value) -> Result<Value, Value> {
+        let given = v.as_obj();
+        if given.is_some_and(|id| self.scope_values.fits(obj, param, id)) {
+            return Ok(v);
+        }
         let round = self.scope_values.round();
-        let v = self.with_class(obj, |c, ctx| Ok(c.convert(ctx, obj.handle, param, Val::of(v))?.v));
-        self.scope_values.resume(round);
+        let v = self.with_class(obj, |c, ctx| Ok(c.convert(ctx, obj.handle, param, Val::of(v))?.v()));
+        if self.scope_values.resume(round) == crate::functions::Keep::Always
+            && !self.heap.marking
+            && let (Some(id), Ok(v)) = (given, &v)
+            && v.as_obj() == given
+        {
+            self.scope_values.remember_fit(obj, param, id)
+        }
         v
     }
 
@@ -644,7 +670,7 @@ impl Vm {
         hint: crate::PrimitiveHint,
     ) -> Result<Option<Value>, Value> {
         let v = self.with_class(obj, |c, ctx| {
-            Ok(c.to_primitive(ctx, obj.handle, hint)?.map(|v| v.v))
+            Ok(c.to_primitive(ctx, obj.handle, hint)?.map(|v| v.v()))
         })?;
         if matches!(v, Some(Value::Obj(_) | Value::Token(_))) {
             return Err(self.type_error("Expected a primitive value"));
@@ -671,9 +697,12 @@ impl Vm {
         obj: HostObject,
         index: u32,
     ) -> Result<Option<Value>, Value> {
-        self.with_class(obj, |c, ctx| {
-            Ok(c.get_index(ctx, obj.handle, index)?.map(|v| v.v))
-        })
+        let round = self.scope_values.round();
+        let r = self.with_class(obj, |c, ctx| {
+            Ok(c.get_index(ctx, obj.handle, index)?.map(|v| v.v()))
+        });
+        self.scope_values.resume(round);
+        r
     }
 
     pub(crate) fn host_set_index(
@@ -700,40 +729,40 @@ impl Vm {
         self.with_class(obj, |c, ctx| {
             let new: Vec<_> = new.iter().copied().map(Val::of).collect();
             let fit = c.edit(ctx, obj.handle, at_end, &new)?;
-            Ok(fit.map(|all| all.into_iter().map(|v| v.v).collect()))
+            Ok(fit.map(|all| all.into_iter().map(|v| v.v()).collect()))
         })
     }
 
-    pub(crate) fn host_get(&mut self, obj: HostObject, key: Atom) -> Result<Option<Value>, Value> {
+    pub(crate) fn host_get(&mut self, obj: HostObject, key: Atom) -> Result<Option<Slot>, Value> {
         if self.atoms.is_symbol(key) {
             return Ok(None);
         }
         if let Some(i) = self.atoms.index(key) {
-            return self.host_index(obj, i);
+            return Ok(self.host_index(obj, i)?.map(Slot::pack));
         }
-        if let Some(v) = self.scope_values.member(obj, key) {
-            return Ok(Some(v.get()));
+        if let Some(v) = self.scope_values.answer(obj, key) {
+            return Ok(Some(v).filter(|v| !v.is_uninit()));
         }
         let k = self.pin_key(key);
         let round = self.scope_values.round();
-        let r = self.with_class(obj, |c, ctx| Ok(c.get(ctx, obj.handle, k)?.map(|v| v.v)));
+        let r = self.with_class(obj, |c, ctx| Ok(c.get(ctx, obj.handle, k)?.map(Val::slot)));
         // As in `read_scope`: the collector doesn't look at what is kept.
         let known = match &r {
-            Ok(Some(v)) if !self.heap.marking => Some(Slot::pack(*v)),
+            Ok(v) if !self.heap.marking => Some(v.unwrap_or(Slot::UNINIT)),
             _ => None,
         };
         self.scope_values.read_member(round, obj, key, known);
         r
     }
 
-    pub(crate) fn host_set(&mut self, obj: HostObject, key: Atom, v: Value) -> Result<(), Value> {
+    pub(crate) fn host_set(&mut self, obj: HostObject, key: Atom, v: Slot) -> Result<(), Value> {
         if let Some(i) = self.atoms.index(key) {
-            return self.host_set_index(obj, i, v);
+            return self.host_set_index(obj, i, v.get());
         }
         let k = self.pin_key(key);
         let round = self.scope_values.round();
-        let is_set = self.with_class(obj, |c, ctx| c.set(ctx, obj.handle, k, Val::of(v)))?;
-        self.scope_values.resume(round);
+        let is_set = self.with_class(obj, |c, ctx| c.set(ctx, obj.handle, k, Val::of_slot(v)))?;
+        self.scope_values.wrote_member(round, obj, key, v);
         if is_set {
             Ok(())
         } else {
@@ -792,8 +821,8 @@ pub(crate) fn call_host_object(vm: &mut Vm, this: Value, args: &[Value], id: Id)
     let mut ctx = HostCtx::new(vm, span);
     let r = class
         .call(&mut ctx, obj.handle, Args::new(this, args))
-        .map(|v| v.v)
-        .map_err(|e| e.v);
+        .map(|v| v.v())
+        .map_err(|e| e.v());
     let (vm, span) = ctx.into_parts();
     vm.end_host_span(span);
     vm.scope_values.resume(round);

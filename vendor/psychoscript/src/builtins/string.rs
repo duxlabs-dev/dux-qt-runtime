@@ -2612,7 +2612,7 @@ mod tests {
                         "noop_str.js",
                     )
                     .unwrap();
-                let mut str_id = |i: u32| match ctx.get_index(arr, i).unwrap().v {
+                let mut str_id = |i: u32| match ctx.get_index(arr, i).unwrap().v() {
                     Value::Str(id) => id,
                     other => panic!("expected Str at {i}, got {other:?}"),
                 };

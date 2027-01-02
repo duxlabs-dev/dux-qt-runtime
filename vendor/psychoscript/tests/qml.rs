@@ -117,6 +117,43 @@ fn list_methods() {
         "a.length=5;a[7]=10;return JSON.stringify(a)",
         "[3,1,4,1,0,0,0,10]",
     );
+    // What comparators give, how often they are asked and in which order.
+    check(
+        "const r=[],t=[];const all=[];for(let i=0;i<60;i++)all.push({k:i*37%11,i:i});for(const c of [(x,y)=>x.k-y.k,(x,y)=>y.k-x.k,(x,y)=>x.k<y.k,(x,y)=>0,(x,y)=>NaN,(x,y)=>String(x.k-y.k),(x,y)=>({valueOf(){return x.k-y.k}}),()=>undefined]){let n=0;const b=all.slice().sort((x,y)=>{n++;return c(x,y)});r.push(n,b.map(x=>x.i).join())}for(let n=0;n<6;n++){const b=all.slice(0,n);b.sort((x,y)=>{t.push(x.i+'-'+y.i);return y.i-x.i});t.push(b.length)}r.push(t.join());let z=0;const q=all.slice(0,20);try{q.sort((x,y)=>{if(++z===30)throw new Error('stop');return x.k-y.k})}catch(e){r.push(e.message,z)}return JSON.stringify(r)",
+        r#"[336,"11,55,22,33,0,44,14,47,36,25,58,3,39,28,17,50,6,20,31,53,9,42,34,56,1,12,45,23,48,37,59,4,26,15,18,51,40,7,29,32,43,10,54,21,13,46,35,57,2,24,27,5,49,16,38,41,8,30,19,52",340,"41,8,52,30,19,38,49,16,27,5,35,13,46,2,57,24,21,10,32,43,54,29,18,7,40,51,48,37,59,4,15,26,23,12,45,56,1,34,42,31,9,53,20,6,50,28,17,39,36,25,14,58,47,3,0,33,55,11,44,22",308,"39,59,40,42,43,41,38,31,32,37,33,35,36,34,44,54,45,55,57,58,56,53,46,47,52,48,50,51,49,30,8,29,9,11,12,10,7,0,1,6,2,4,5,3,13,23,24,14,25,27,28,26,22,15,16,21,17,19,20,18",308,"39,59,40,42,43,41,38,31,32,37,33,35,36,34,44,54,45,55,57,58,56,53,46,47,52,48,50,51,49,30,8,29,9,11,12,10,7,0,1,6,2,4,5,3,13,23,24,14,25,27,28,26,22,15,16,21,17,19,20,18",308,"39,59,40,42,43,41,38,31,32,37,33,35,36,34,44,54,45,55,57,58,56,53,46,47,52,48,50,51,49,30,8,29,9,11,12,10,7,0,1,6,2,4,5,3,13,23,24,14,25,27,28,26,22,15,16,21,17,19,20,18",336,"11,55,22,33,0,44,14,47,36,25,58,3,39,28,17,50,6,20,31,53,9,42,34,56,1,12,45,23,48,37,59,4,26,15,18,51,40,7,29,32,43,10,54,21,13,46,35,57,2,24,27,5,49,16,38,41,8,30,19,52",336,"11,55,22,33,0,44,14,47,36,25,58,3,39,28,17,50,6,20,31,53,9,42,34,56,1,12,45,23,48,37,59,4,26,15,18,51,40,7,29,32,43,10,54,21,13,46,35,57,2,24,27,5,49,16,38,41,8,30,19,52",308,"39,59,40,42,43,41,38,31,32,37,33,35,36,34,44,54,45,55,57,58,56,53,46,47,52,48,50,51,49,30,8,29,9,11,12,10,7,0,1,6,2,4,5,3,13,23,24,14,25,27,28,26,22,15,16,21,17,19,20,18","0,1,1-0,2,2-0,1-2,0-1,3,3-0,2-3,0-2,3-2,1-2,2-0,1-2,1-0,4,4-0,2-4,0-2,4-2,1-2,2-3,0-2,3-4,0-1,5","stop",30]"#,
+    );
+}
+
+#[test]
+fn property_writes() {
+    check(
+        "const r=[],o={x:1,y:'a'},fr=Object.freeze({x:1}),ro=Object.defineProperty({},'x',{value:5,enumerable:true}),g={get x(){r.push('g');return 7},set x(v){r.push('s'+v)}},kid=Object.create(o),arr=[1,2,3];arr.x=1;const inc=q=>{q.x++;return q.x},add=(q,v)=>{q.x+=v;return q.x},put=(q,v)=>(q.x=v);for(const q of [o,fr,ro,g,kid,arr,{},{y:1,x:'2'},{x:null},{x:{valueOf(){return 4}}},o,function(){}])for(const f of [inc,q=>add(q,2),q=>add(q,'b'),q=>put(q,9),q=>put(q,o)])try{const v=f(q);r.push(v===o?'o':String(v))}catch(e){r.push(e.name)}const b=[1,2,3];b[1]=5;b[5]=1;b['2']=7;const last=(b[0]=4);for(let i=0;i<8;i++)b[i]=i;r.push(b,last,Object.keys(kid),o.y);return JSON.stringify(r)",
+        r#"["2","4","4b","9","o","1","1","1","9","o","5","5","5","9","o","g","s8","g","7","g","s9","g","7","g","s7b","g","7","s9","9","s[object Object]","o","NaN","NaN","NaNb","9","o","2","4","4b","9","o","NaN","NaN","NaNb","9","o","3","5","5b","9","o","1","3","3b","9","o","5","7","7b","9","o","NaN","NaN","NaNb","9","o","NaN","NaN","NaNb","9","o",[0,1,2,3,4,5,6,7],4,["x"],"a"]"#,
+    );
+}
+
+#[test]
+fn bound_callbacks() {
+    check(
+        "const r=[],l=[4,3,2,1,7,6],f=function(tag,v){r.push(tag+v+this.q);return v>2},b=f.bind({q:'q'},'t');l.forEach(b);l.map(b);l.filter(b);l.some(b);l.reduce(b);const s=l.slice().sort(function(tag,a,b){if(tag!==9||this.q!==1)r.push('lost');return a-b}.bind({q:1},9));return JSON.stringify([r.join(),s])",
+        r#"["t4q,t3q,t2q,t1q,t7q,t6q,t4q,t3q,t2q,t1q,t7q,t6q,t4q,t3q,t2q,t1q,t7q,t6q,t4q,t4q,ttrueq,tfalseq,tfalseq,tfalseq",[1,2,3,4,6,7]]"#,
+    );
+}
+
+#[test]
+fn replaced_methods() {
+    check(
+        "const p=Date.prototype,orig=p.valueOf,r=[];p.toString=()=>'42';const f=(p,d,z)=>{const before=d-z;p.valueOf=0;return [before,d-z]};for(let i=0;i<3;i++){r.push(f(p,new Date(7),0));p.valueOf=orig}const q={x:0,size(){return 9}},m=Object.setPrototypeOf(new Map(),q),g=o=>{try{return o.size()}catch(e){return e.name}};r.push(g(m),g(Object.create(q)),g(m));return JSON.stringify(r)",
+        r#"[[7,42],[7,42],[7,42],"TypeError",9,"TypeError"]"#,
+    );
+}
+
+#[test]
+fn conditions_and_elements() {
+    check(
+        "const r=[],t=(n,v)=>{r.push(n);return v},V=[0,1,'',NaN,null,'x'];for(const a of V)for(const b of V){if(t('a',a)&&t('b',b))r.push(1);else r.push(0);if(t('a',a)||!t('b',b))r.push(2);if(!(t('a',a)&&b)&&!(a||t('c',b)))r.push(3);r.push((a||b)&&(b||a)?'y':'n',!(a&&b)||b?'y':'n',!!a&&!b?'y':'n')}let i=0;while(i<9&&!(i>3&&i%2===1)||i===5)i++;r.push(i);for(i=0;i<9&&(i<3||t('o',i<5));i++);r.push(i);for(let k=-7;k<8;k+=2.5)r.push(k%3===0,String(k%3));r.push(1/(-0%3),7%4,2147483648%7,-3%3===0,9%3);const o=[1,2],u=null,w=undefined;for(const f of [()=>{o[1+1]=5},()=>{o['x'+1]=i},()=>{u[i+1]=1},()=>{w['a']=1},()=>{u[{toString(){r.push('no');return 'k'}}]=1},()=>{o[i*-1]=2},()=>{'abc'[1+0]=2}])try{f();r.push('ok')}catch(e){r.push(e.name,e.message)}r.push(o.length,Object.keys(o).join());return JSON.stringify(r)",
+        r#"["a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a","b",0,"a",2,"a","y","y","y","a","b",1,"a",2,"a","y","y","n","a","b",0,"a",2,"a","y","y","y","a","b",0,"a",2,"a","y","y","y","a","b",0,"a",2,"a","y","y","y","a","b",1,"a",2,"a","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b",2,"a","c",3,"n","y","n","a",0,"a","b","a","c","y","y","n","a","b",0,"a",2,"a","y","y","y","a","b",1,"a",2,"a","y","y","n","a","b",0,"a",2,"a","y","y","y","a","b",0,"a",2,"a","y","y","y","a","b",0,"a",2,"a","y","y","y","a","b",1,"a",2,"a","y","y","n",7,"o","o","o",5,false,"-1",false,"-1.5",false,"-2",false,"0.5",true,"0",false,"2.5",null,3,2,true,0,"ok","ok","TypeError","Value is null and could not be converted to an object","TypeError","Value is undefined and could not be converted to an object","TypeError","Value is null and could not be converted to an object","ok","ok",3,"0,1,2,x1,-5"]"#,
+    );
 }
 
 #[test]

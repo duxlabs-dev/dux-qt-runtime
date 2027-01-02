@@ -41,6 +41,8 @@ pub(crate) const HDR: u32 = 5;
 const KIND: u32 = 15;
 /// As [`VIDEO`], with ten bits to a channel.
 pub(crate) const VIDEO_TEN: u32 = 6;
+/// A straight line, along x.
+pub(crate) const LINE: u32 = 7;
 
 /// Which fragment shader draws a quad.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -316,13 +318,36 @@ pub(crate) struct QuadPipeline {
     pub later: Later,
     scene_layout: gpu::BindGroupLayout,
     image_layout: gpu::BindGroupLayout,
-    scene: Option<gpu::BindGroup>,
-    globals: Steady,
-    clips: Steady,
-    paints: Steady,
+    /// What the frames before drew with, the last one first. Windows that move at the same time take turns.
+    shared: Vec<Shared>,
     /// The globals to be written.
     slots: Vec<u8>,
     things: Things,
+}
+
+/// As many windows move at once: a bar and a dock on two screens.
+const SHARED: usize = 4;
+
+/// What all draws of a frame look things up in.
+struct Shared {
+    globals: Steady,
+    clips: Steady,
+    paints: Steady,
+    group: Option<gpu::BindGroup>,
+    /// A frame that draws with it is held.
+    held: bool,
+}
+
+impl Shared {
+    fn new(g: &Gpu) -> Self {
+        Self {
+            globals: Steady::new(g, gpu::BufferUsages::UNIFORM, 4 * SLOT as u64),
+            clips: Steady::new(g, gpu::BufferUsages::STORAGE, 4096),
+            paints: Steady::new(g, gpu::BufferUsages::STORAGE, 4096),
+            group: None,
+            held: false,
+        }
+    }
 }
 
 /// What a frame draws, one kind after the other in one buffer.
@@ -456,10 +481,7 @@ impl QuadPipeline {
             later,
             scene_layout,
             image_layout,
-            scene: None,
-            globals: Steady::new(g, gpu::BufferUsages::UNIFORM, 4 * SLOT as u64),
-            clips: Steady::new(g, gpu::BufferUsages::STORAGE, 4096),
-            paints: Steady::new(g, gpu::BufferUsages::STORAGE, 4096),
+            shared: Vec::new(),
             slots: Vec::new(),
             things: Things { ring: Ring::new(g), starts: [0; 4] },
         }
@@ -479,28 +501,47 @@ impl QuadPipeline {
             self.slots.extend_from_slice(bytemuck::cast_slice(&globals));
             self.slots.resize(self.slots.len().next_multiple_of(SLOT), 0);
         }
-        let mut stale = self.globals.write(g, &self.slots);
-        stale |= self.clips.write(g, bytemuck::cast_slice(&scene.clips));
-        stale |= self.paints.write(g, bytemuck::cast_slice(&scene.paints));
         self.things.write(g, &scene.drawn);
-        if stale || textures_changed || self.scene.is_none() {
+        if textures_changed {
+            self.forget_scene();
+        }
+        let (clips, paints) = (bytemuck::cast_slice(&scene.clips), bytemuck::cast_slice(&scene.paints));
+        let has = |s: &Shared| s.globals.last == self.slots && s.clips.last == clips && s.paints.last == paints;
+        if g.held.borrow().is_empty() {
+            self.shared.iter_mut().for_each(|s| s.held = false);
+        }
+        let old = self.shared.iter().position(has).unwrap_or_else(|| {
+            if self.shared.len() < SHARED {
+                self.shared.push(Shared::new(g));
+            } else if self.shared[SHARED - 1].held {
+                g.send();
+            }
+            self.shared.len() - 1
+        });
+        self.shared[..=old].rotate_right(1);
+        let shared = &mut self.shared[0];
+        shared.held = true;
+        let mut stale = shared.globals.write(g, &self.slots);
+        stale |= shared.clips.write(g, clips);
+        stale |= shared.paints.write(g, paints);
+        if stale || shared.group.is_none() {
             fn entry(binding: u32, b: &Steady) -> gpu::BindGroupEntry<'_> {
                 gpu::BindGroupEntry { binding, resource: b.buffer.buffer.as_entire_binding() }
             }
-            self.scene = Some(g.device.create_bind_group(&gpu::BindGroupDescriptor {
+            shared.group = Some(g.device.create_bind_group(&gpu::BindGroupDescriptor {
                 label: Some("dux scene"),
                 layout: &self.scene_layout,
                 entries: &[
                     gpu::BindGroupEntry {
                         binding: 0,
                         resource: gpu::BindingResource::Buffer(gpu::BufferBinding {
-                            buffer: &self.globals.buffer.buffer,
+                            buffer: &shared.globals.buffer.buffer,
                             offset: 0,
                             size: NonZeroU64::new(GLOBALS),
                         }),
                     },
-                    entry(1, &self.clips),
-                    entry(2, &self.paints),
+                    entry(1, &shared.clips),
+                    entry(2, &shared.paints),
                     gpu::BindGroupEntry { binding: 3, resource: gpu::BindingResource::TextureView(masks) },
                     gpu::BindGroupEntry { binding: 4, resource: gpu::BindingResource::TextureView(glyphs) },
                 ],
@@ -525,7 +566,7 @@ impl QuadPipeline {
 
     /// To call when textures it holds on to are replaced ahead of the next upload.
     pub fn forget_scene(&mut self) {
-        self.scene = None;
+        self.shared.iter_mut().for_each(|s| s.group = None);
     }
 
     /// `chroma` is the second plane of a video, and any texture for others.
@@ -552,7 +593,7 @@ impl QuadPipeline {
     }
 
     fn set_offset(&self, pass: &mut gpu::RenderPass<'_>, slot: u32) {
-        pass.set_bind_group(0, self.scene.as_ref(), &[slot * SLOT as u32]);
+        pass.set_bind_group(0, self.shared.first().and_then(|s| s.group.as_ref()), &[slot * SLOT as u32]);
     }
 
     /// `image` is the page of the atlas for glyphs that have one, and any for the rest.

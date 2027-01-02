@@ -127,6 +127,8 @@ pub(crate) struct Painter {
     /// The size and the glyphs that Rune's renderer has, and whether it needs nothing more for them.
     taken: Option<((u32, u32), Pages)>,
     settled: bool,
+    /// Of every target so far. One for all lets them share the upload of the globals.
+    viewport: (u32, u32),
 }
 
 #[cfg(target_os = "linux")]
@@ -199,6 +201,7 @@ impl Painter {
             looks: 0,
             taken: None,
             settled: false,
+            viewport: (1, 1),
             gpu: Rc::new(gpu),
         }
     }
@@ -233,7 +236,7 @@ impl Painter {
     /// Of memory that other processes shared and that its owner let go of, nothing stays. Not within a paint.
     #[cfg(target_os = "linux")]
     pub(crate) fn forget_gone(&mut self) {
-        self.parts.images.forget_gone();
+        self.parts.images.forget_gone(&self.gpu);
     }
 
     /// What the paints since the last call did with such pictures.
@@ -302,6 +305,8 @@ impl Painter {
             if !masks && !glyphs {
                 break;
             }
+            // What makes room is written over.
+            g.send();
             // Textures begun in the lost attempt are marked fresh without having been drawn.
             self.parts.images.spoil();
             if (masks && !self.parts.masks.make_room(g, attempt))
@@ -326,6 +331,23 @@ impl Painter {
         into: Option<(&gpu::TextureView, &Region)>,
         then: impl FnOnce(&mut gpu::CommandEncoder),
     ) -> Vec<String> {
+        let problems = self.draw_held(into, then);
+        self.send();
+        problems
+    }
+
+    /// Submits the windows drawn since.
+    pub fn send(&mut self) {
+        self.gpu.send();
+        self.parts.quads.sent(&self.gpu);
+    }
+
+    /// As [`Self::draw`], to be submitted with the next windows by [`Self::send`].
+    pub fn draw_held(
+        &mut self,
+        into: Option<(&gpu::TextureView, &Region)>,
+        then: impl FnOnce(&mut gpu::CommandEncoder),
+    ) -> Vec<String> {
         self.submit(into, then);
         self.scene.settle();
         self.scene.problems.iter().cloned().collect()
@@ -342,7 +364,9 @@ impl Painter {
             return;
         }
         let view = into.map(|i| i.0);
-        let viewport = self.scene.passes.iter().fold((1, 1), |v, p| (v.0.max(p.size.0), v.1.max(p.size.1)));
+        let larger = |v: (u32, u32), p: &flatten::Pass| (v.0.max(p.size.0), v.1.max(p.size.1));
+        self.viewport = self.scene.passes.iter().fold(self.viewport, larger);
+        let viewport = self.viewport;
         let scene = &self.scene;
         let parts = &mut self.parts;
         parts.glyphs.upload(g, &mut self.text.fringes());
@@ -356,10 +380,12 @@ impl Painter {
         let overlay = false;
         let emoji = &mut *self.emoji.borrow_mut();
         // Most frames have none, and never had.
-        let mut uploads = cfg!(feature = "native")
-            || self.emoji_asked.replace(false)
-            || !(emoji.pages.is_empty() && renderer.images.is_empty());
+        let asked = cfg!(feature = "native") || self.emoji_asked.replace(false);
+        let mut uploads = asked || !(emoji.pages.is_empty() && renderer.images.is_empty());
         if uploads {
+            if asked {
+                g.send();
+            }
             renderer.upload_images(&g.device, &g.queue, emoji);
             if overlay {
                 emoji.end_overlay_frame();
@@ -381,6 +407,7 @@ impl Painter {
         let now = self.text.pages().map(|p| (viewport, p));
         if now.is_none() || self.taken != now || !self.settled || !instances.is_empty() {
             uploads = true;
+            g.send();
             self.text.with_atlas(&mut |atlas| {
                 renderer.prepare(&g.device, &g.queue, atlas, instances, viewport);
             });
@@ -420,7 +447,6 @@ impl Painter {
                 })],
                 ..Default::default()
             });
-            // One viewport for all targets lets them share one upload of the globals.
             pass.set_viewport(0.0, 0.0, viewport.0 as f32, viewport.1 as f32, 0.0, 1.0);
             for (cut, op) in p.draws() {
                 if let Some([x, y, w, h]) = cut {
@@ -504,7 +530,6 @@ impl Painter {
             self.renderer.before_submit(&mut encoder);
         }
         self.parts.images.submit(g, encoder);
-        self.parts.quads.sent(g);
     }
 
     /// Whether the frame painted last looks different when it is painted again: text whose scale changed is only
@@ -536,6 +561,7 @@ impl Painter {
         let start = std::time::Instant::now();
         self.prepare(frame, scale, size);
         self.submit(Some((&target.view, &Region::whole(size))), |_| {});
+        self.send();
         // Of the buffers that a frame which comes late gives back.
         let shaded = Shaded::of(&self.scene);
         self.scene.settle();

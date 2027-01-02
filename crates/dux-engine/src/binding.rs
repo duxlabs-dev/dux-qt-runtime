@@ -953,7 +953,7 @@ impl Handle {
                         (scope.obj.upgrade()?, key.into())
                     }
                     crate::body::Direct::Root(key) => (scope.ctx.root()?, key.into()),
-                    crate::body::Direct::Id(_) => return None,
+                    crate::body::Direct::Id(_) | crate::body::Direct::Param(_) => return None,
                 },
                 Path::Member | Path::Present | Path::Difference(_) | Path::Pair(..) => {
                     let found = doc.found(scalar.input);

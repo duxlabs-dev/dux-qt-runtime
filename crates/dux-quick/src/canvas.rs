@@ -332,6 +332,8 @@ struct Context {
     rasters: RefCell<Vec<Raster>>,
     /// Tells the operations of a paint from earlier ones.
     turn: Cell<u32>,
+    /// Each paint draws much over the ones before, and clears nothing.
+    grows: Cell<bool>,
     /// Operations looked at in this turn for whether something covers them.
     looks: Cell<usize>,
     path: RefCell<Path>,
@@ -342,6 +344,8 @@ struct Context {
     busy: Cell<bool>,
     /// Until one of its properties changes, as thousands of shapes can be drawn with the same.
     look: Cell<Option<Look>>,
+    /// The same for `fillStyle`, if that is a colour.
+    fill: Cell<Option<Color>>,
     /// The last names of colours that code gave.
     colors: RefCell<Vec<(Rc<str>, Color)>>,
     /// The canvas's in this turn.
@@ -381,6 +385,21 @@ impl Native for Context {
         }
     }
 
+    fn take_text(&self, o: &Obj, s: Slot, text: &str) -> bool {
+        if !matches!(s, ctx::FILL | ctx::STROKE) {
+            return false;
+        }
+        let known = self.colors.borrow().iter().find(|(name, _)| **name == *text).map(|(_, c)| *c);
+        // Anything else than a colour may have to be let go of.
+        let (Some(new), old @ Value::Color(_)) = (known, o.get(s)) else { return false };
+        let new = Value::Color(new);
+        if !old.same(&new) {
+            o.set_quiet(s, new);
+            self.changed(o, s, &old);
+        }
+        true
+    }
+
     fn reset(&self, _: &Obj, _: Slot) -> bool {
         // `undefined` is no number, and leaves them as they are.
         true
@@ -395,9 +414,7 @@ impl Native for Context {
         {
             saved.style.push((s, old.clone()));
         }
-        if matches!(s, ctx::ALPHA | ctx::MODE | ctx::SHADOW | ctx::BLUR | ctx::DX | ctx::DY) {
-            self.look.take();
-        }
+        self.forget(s);
         if s == ctx::PATH {
             match crate::svgpath::parse(&o.string(s)) {
                 Ok(mut p) => {
@@ -410,6 +427,14 @@ impl Native for Context {
     }
 }
 impl Context {
+    /// Lets go of what was worked out from a property that has changed.
+    fn forget(&self, s: Slot) {
+        match s {
+            ctx::ALPHA | ctx::MODE | ctx::SHADOW | ctx::BLUR | ctx::DX | ctx::DY => _ = self.look.take(),
+            ctx::FILL => _ = self.fill.take(),
+            _ => {}
+        }
+    }
     fn color(&self, v: &Value) -> Option<Color> {
         let Value::String(name) = v else { return color(v) };
         let mut known = self.colors.borrow_mut();
@@ -491,6 +516,7 @@ fn reset(o: &Obj, _: &[Value]) -> R {
     s.path.take();
     s.clips.take();
     s.look.take();
+    s.fill.take();
     for i in 0..ctx::PATH {
         o.set_quiet(i, dux_engine::types::initial_for(o, i, &o.ty().props[i]))
     }
@@ -508,7 +534,7 @@ fn restore(o: &Obj, _: &[Value]) -> R {
     if let Some(v) = saved {
         for (i, p) in v.style {
             o.set_quiet(i, p);
-            s.look.take();
+            s.forget(i);
         }
         s.matrix.set(v.matrix);
         *s.clips.borrow_mut() = v.clips;
@@ -755,8 +781,19 @@ fn draw_path(o: &Obj, pen: bool) -> R {
         return result;
     }
     path::map(&mut p, inverse);
-    let p = Rc::new(p);
     let c = paint(&o.get(if pen { ctx::STROKE } else { ctx::FILL }))?;
+    if let Paint::Solid(color) = c
+        && !pen
+        && let Some(r) = raster::rectangular(&p)
+        && let Some(canvas) = o.parent()
+        && s.draw_box(o, &canvas, r, color, false)
+    {
+        if !s.busy.get() {
+            item::update(&canvas);
+        }
+        return ok(o);
+    }
+    let p = Rc::new(p);
     let (fill, stroke) = if pen { (None, Some((c, stroke(o)))) } else { (Some((c, rule(o))), None) };
     emit(o, Cmd::from(PathCmd { path: p, fill, stroke, antialias: true }), matrix, false)
 }
@@ -793,10 +830,18 @@ fn draw_rect(o: &Obj, a: &[Value], mode: u8) -> R {
         *s.path.borrow_mut() = saved;
         return result;
     }
-    let fill = match (mode == 0).then(|| o.get(ctx::FILL)) {
-        None => Paint::Solid(Color::WHITE),
-        Some(Value::Object(p)) if p.is_class(&PATTERN) => return tile(o, &p, r),
-        Some(v) => paint(&v)?,
+    let fill = if mode == 2 {
+        Paint::Solid(Color::WHITE)
+    } else if let Some(c) = s.fill.get() {
+        Paint::Solid(c)
+    } else {
+        match o.get(ctx::FILL) {
+            Value::Object(p) if p.is_class(&PATTERN) => return tile(o, &p, r),
+            v => {
+                s.fill.set(v.as_color());
+                paint(&v)?
+            }
+        }
     };
     if let Paint::Solid(color) = fill
         && let Some(canvas) = o.parent()
@@ -807,19 +852,21 @@ fn draw_rect(o: &Obj, a: &[Value], mode: u8) -> R {
         }
         return ok(o);
     }
-    emit(
-        o,
-        Cmd::from(RectCmd {
-            rect: r,
-            fill,
-            radii: [0.; 4],
-            border: 0.,
-            border_color: Color::TRANSPARENT,
+    let command = if s.matrix.get().is_skewed() {
+        // The soft edges of a box would be wrong in its corners.
+        let mut b = Builder::default();
+        b.append(Element::Rectangle { rect: r, radii: [0.; 4], bevel: [false; 4] }, Default::default());
+        Cmd::from(PathCmd {
+            path: Rc::new(b.path),
+            fill: Some((fill, FillRule::NonZero)),
+            stroke: None,
             antialias: true,
-        }),
-        s.matrix.get(),
-        mode == 2,
-    )
+        })
+    } else {
+        let (radii, border_color) = ([0.; 4], Color::TRANSPARENT);
+        Cmd::from(RectCmd { rect: r, fill, radii, border: 0., border_color, antialias: true })
+    };
+    emit(o, command, s.matrix.get(), mode == 2)
 }
 class! {GRADIENT "CanvasGradient",mod grad{
     state: |_|Rc::new(Gradient::default());
@@ -1136,6 +1183,17 @@ Canvas {{
         }
     }
     /// What a script knows of its names and of the context while it draws, as Qt 6.12.1 has it.
+    /// Round ends thinner than two pixels need masks, and a frame has room for so many.
+    #[test]
+    fn many_thin_lines_become_a_picture() {
+        for (width, one) in [(1, true), (3, false)] {
+            let o = canvas(&format!(
+                "c.lineWidth = {width}; c.lineCap = 'round'
+                for (let i = 0; i < 12000; i++) {{ c.beginPath(); c.moveTo(0, i % 9); c.lineTo(64, 48 - i % 7); c.stroke() }}"
+            ));
+            paints(&o, 1, |s| assert_eq!(s.display(&o).unwrap().len() == 1, one, "{width}"));
+        }
+    }
     #[test]
     fn a_script_reads_what_it_changes_while_it_draws() {
         let o = create(

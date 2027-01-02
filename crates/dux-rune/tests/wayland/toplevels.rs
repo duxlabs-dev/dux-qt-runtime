@@ -26,6 +26,7 @@ pub const CASES: &[Case] = &[
     ("a_still_window_never_shows_what_a_lost_gpu_drew", a_still_window_never_shows_what_a_lost_gpu_drew),
     ("a_window_opens_without_a_gpu", a_window_opens_without_a_gpu),
     ("closing_waits_for_nobody", closing_waits_for_nobody),
+    ("a_window_hides_one_that_was_just_drawn", a_window_hides_one_that_was_just_drawn),
     ("frames_follow_the_compositor", frames_follow_the_compositor),
     ("a_frame_that_looks_the_same_is_not_shown", a_frame_that_looks_the_same_is_not_shown),
     ("two_windows_share_surface_modes", two_windows_share_surface_modes),
@@ -571,6 +572,39 @@ fn a_frame_that_looks_the_same_is_not_shown(name: &str) {
                 keeps_pace(v);
                 assert!(t.server.get().window().unwrap().frames <= 3);
             }),
+        ],
+    );
+}
+
+/// Both are drawn in the same turn, and the picture of the other has to arrive.
+fn a_window_hides_one_that_was_just_drawn(name: &str) {
+    let (a, b) = (Kept::default(), Kept::default());
+    let (first, second) = (a.clone(), b.clone());
+    run(
+        name,
+        Options { eager: true, ..Options::default() },
+        vec![
+            open(&a, "first"),
+            shown(&a),
+            open(&b, "second"),
+            shown(&b),
+            act(&b, "both move, and the second hides and shows the first", move |_, v| {
+                let other = first.get();
+                let frames = Cell::new(0);
+                *v.each.borrow_mut() = Some(Box::new(move |_| {
+                    frames.set(frames.get() + 1);
+                    match frames.get() % 20 {
+                        10 => other.window().hide(),
+                        0 => other.window().show(),
+                        _ => {}
+                    }
+                }));
+                for v in [&*first.get(), v] {
+                    v.busy.set(true);
+                    v.window().request_frame();
+                }
+            }),
+            step("five times", move |_| second.get().frames.get() > 100),
         ],
     );
 }

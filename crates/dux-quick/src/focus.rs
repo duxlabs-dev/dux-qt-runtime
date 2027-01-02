@@ -114,6 +114,9 @@ pub fn set(o: &Obj, on: bool, reason: u32) {
     if o.flag(i::FOCUS) == on {
         return;
     }
+    if on {
+        crate::item::mark_path(Some(o.clone()), crate::item::FOCUS_USED);
+    }
     let mut changed = Vec::new();
     if let Some(scope) = scope_of(o) {
         let old = scoped_item(&scope).filter(|s| s != o);
@@ -251,6 +254,9 @@ pub(crate) fn refresh(o: &Obj) {
 
 /// Takes the focused item out of the scope `o` left. The first half of [`give`].
 pub(crate) fn take(o: &Obj, old: Option<&Obj>) -> Option<Obj> {
+    if !crate::item::inherits(o, crate::item::FOCUS_USED) {
+        return None;
+    }
     let scope = old.filter(|p| !p.is_destroyed()).map(scope_from);
     let found = match &scope {
         Some(s) => scoped_item(s).filter(|f| scene::is_within(f, o)),

@@ -1,6 +1,6 @@
 //! The one GPU device of the process.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 #[cfg(target_os = "linux")]
 use std::sync::Condvar;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -21,6 +21,9 @@ pub(crate) struct Gpu {
     pub queue: gpu::Queue,
     /// Pixels were written to the queue since the last frame was submitted. They wait there, in memory of their own.
     pub wrote: Cell<bool>,
+    /// The commands of windows that are drawn in the same turn. The driver takes as long for each submission as we do
+    /// for a small window. Writes to the queue come before them, so [`Gpu::send`] has to precede one to what they use.
+    pub held: RefCell<Vec<gpu::CommandBuffer>>,
     /// Why nothing on it works any more: its driver was reset or updated, or the card is gone.
     lost: Arc<OnceLock<String>>,
 }
@@ -80,7 +83,15 @@ impl Gpu {
                 Note::Quiet => {}
             }
         }));
-        Ok(Self { instance, adapter, device, queue, lost, wrote: Cell::new(false) })
+        Ok(Self { instance, adapter, device, queue, lost, wrote: Cell::new(false), held: RefCell::default() })
+    }
+
+    /// Submits what is held.
+    pub fn send(&self) {
+        let held = self.held.take();
+        if !held.is_empty() {
+            self.queue.submit(held);
+        }
     }
 
     /// Why it was lost, if it was.
@@ -254,6 +265,45 @@ fn open() -> Result<(gpu::Instance, gpu::Adapter), String> {
     let adapter = block_on(instance.request_adapter(&gpu::RequestAdapterOptions::default()))
         .map_err(|e| format!("no GPU adapter: {e}"))?;
     Ok((instance, adapter))
+}
+
+/// Hands a window's image over to the screen with what is drawn into it. Presenting would submit that by itself.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn hand_over(encoder: &mut gpu::CommandEncoder, target: &gpu::SurfaceTexture) {
+    let (texture, state) = (&target.texture, gpu::TextureUses::PRESENT);
+    let change = gpu::TextureTransition { texture, selector: None, state };
+    encoder.transition_resources(std::iter::empty(), std::iter::once(change));
+}
+
+/// A window's image that held commands may draw into. They are submitted before it is shown or given up: Rune rejects
+/// all that is submitted together with a draw into an image that is gone.
+#[cfg(target_os = "linux")]
+pub(crate) struct Drawn(Option<gpu::SurfaceTexture>, std::rc::Rc<Gpu>);
+
+#[cfg(target_os = "linux")]
+impl Drawn {
+    pub fn new(image: gpu::SurfaceTexture, by: std::rc::Rc<Gpu>) -> Self {
+        Self(Some(image), by)
+    }
+
+    pub fn present(mut self) {
+        if let Some(image) = self.take() {
+            image.present();
+        }
+    }
+
+    /// For another thread to give up.
+    pub fn take(&mut self) -> Option<gpu::SurfaceTexture> {
+        self.1.send();
+        self.0.take()
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for Drawn {
+    fn drop(&mut self) {
+        drop(self.take());
+    }
 }
 
 /// The number of a window's image, and whether it holds what was drawn into it.

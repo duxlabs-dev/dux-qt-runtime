@@ -229,7 +229,7 @@ impl<'a> HostCtx<'a> {
         let entered = entry.map(|id| Entry { base, id });
         let outer = vm.live.as_mut().and_then(|l| std::mem::replace(&mut l.suspension.detached, entered));
         vm.native_depth += 1;
-        let r = vm.go_on(outcome.map(|v| v.v).map_err(|e| e.v));
+        let r = vm.go_on(outcome.map(|v| v.v()).map_err(|e| e.v()));
         vm.native_depth -= 1;
         self.span = self.vm_mut().host_span();
         let r = r.map(Val::of).map_err(|e| self.failure(e));
