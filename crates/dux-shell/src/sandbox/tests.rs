@@ -10,7 +10,7 @@ use dux_sandbox::window::{self as wire, Area, Input, Key, WindowEvent, WindowOrd
 use dux_sandbox::worker::{Notice, ProcessOrder, ProcessReport, ProcessRequest, Request};
 use dux_scene::{
     Button, ClientBuffers, ClientFrame, ClientGpu, ClientSurface, ClientTold, Clipboard, ClipboardRead, Hold,
-    InputEvent, KeyEvent, Modifiers, Point, WindowRole,
+    InputEvent, KeyEvent, Modifiers, Point, TouchPhase, WindowRole,
 };
 use dux_services::ipc::{IpcRegistry, IpcValue};
 use dux_services::log::LogConfig;
@@ -272,9 +272,20 @@ const SHOWN: &str = r#"Scope {
     property Sandbox sandbox: Sandbox { entry: "/app/shell.qml"; running: true }
     property SandboxSurface surface: item
     property SandboxSurface other: second
+    property FloatingWindow window: frame
+    property bool hides
+    property bool reopens
+    function hideOnceFocused() { hides = true }
+    function reopenOnceFocused() { hides = reopens = true }
     FloatingWindow {
+        id: frame
         implicitWidth: 300; implicitHeight: 200
-        SandboxSurface { id: item; x: 10; y: 20; name: "main" }
+        SandboxSurface {
+            id: item
+            x: 10; y: 20
+            name: "main"
+            onActiveFocusChanged: if (hides) { frame.visible = false; frame.visible = reopens }
+        }
         SandboxSurface { id: second; x: 100; y: 20; name: "other" }
     }
 }"#;
@@ -289,7 +300,10 @@ const LAYERS: &str = r##"Scope {
     }
 }"##;
 fn shown() -> Stage {
-    let stage = Stage::new(SHOWN);
+    shown_as(SHOWN)
+}
+fn shown_as(body: &str) -> Stage {
+    let stage = Stage::new(body);
     for item in ["surface", "other"] {
         let item = stage.root.get_named(item).unwrap().as_object().unwrap();
         set(&item, "sandbox", stage.sandbox.clone());
@@ -635,6 +649,145 @@ fn a_surface_shows_the_window_with_its_name_and_gives_it_the_input_it_gets() {
     assert_eq!(is("mapped"), "true");
     stage.set("running", false);
     assert_eq!(is("mapped"), "false");
+}
+
+#[test]
+fn a_window_has_the_pointer_only_while_the_mouse_is_over_it_or_a_button_is_down() {
+    let (modifiers, button, time_ms) = (Modifiers(0), Button::LEFT, 1);
+    let (inside, outside) = (Point::new(15., 30.), Point::new(200., 150.));
+    let to = |pos| InputEvent::PointerMove { pos, modifiers, time_ms };
+    let down = |pos| InputEvent::PointerPress { pos, button, modifiers, time_ms };
+    let up = |pos| InputEvent::PointerRelease { pos, button, modifiers, time_ms };
+    let finger = |phase| InputEvent::Touch { id: 0, phase, pos: inside, pressure: 1., time_ms };
+    let (held, left) = (["enter", "down"].as_slice(), ["enter", "down", "up", "leave"].as_slice());
+    let cases = [
+        ("a click", vec![to(inside), down(inside), up(inside)], ["enter", "down", "up"].as_slice()),
+        ("held outside", vec![to(inside), down(inside), to(outside)], held),
+        ("let go outside", vec![to(inside), down(inside), to(outside), up(outside)], left),
+        ("taken away outside", vec![to(inside), down(inside), to(outside), InputEvent::PointerCancel], left),
+        ("a finger that is down", vec![finger(TouchPhase::Begin), InputEvent::TouchFrame], held),
+        (
+            "a tap",
+            vec![finger(TouchPhase::Begin), InputEvent::TouchFrame, finger(TouchPhase::End), InputEvent::TouchFrame],
+            left,
+        ),
+        (
+            "a finger that is taken away",
+            vec![finger(TouchPhase::Begin), InputEvent::TouchFrame, finger(TouchPhase::Cancel), InputEvent::TouchFrame],
+            left,
+        ),
+    ];
+    let heard = |stage: &Stage| {
+        let word = |input| match input {
+            Input::Button { pressed, .. } => Some(if pressed { "down" } else { "up" }),
+            Input::PointerEnter(..) => Some("enter"),
+            Input::PointerLeave => Some("leave"),
+            _ => None,
+        };
+        stage.given().into_iter().filter_map(word).collect::<Vec<_>>()
+    };
+    for (what, events, expected) in cases {
+        let stage = shown();
+        stage.windows(named(1, "main"));
+        let glass = stage.glass()[0].clone();
+        events.into_iter().for_each(|e| _ = glass.handler.input(e));
+        assert_eq!(heard(&stage), expected, "{what}");
+        if expected == held {
+            // The shell's window goes while it is down.
+            set(&stage.root.get_named("window").unwrap().as_object().unwrap(), "visible", false);
+            stage.turn();
+            assert_eq!(heard(&stage), ["up", "leave"], "{what}, and hidden");
+            let frame = || InputEvent::TouchFrame;
+            let on = if what.contains("finger") {
+                vec![finger(TouchPhase::Update), frame(), finger(TouchPhase::End), frame()]
+            } else {
+                vec![to(inside), up(inside)]
+            };
+            on.into_iter().for_each(|e| _ = glass.handler.input(e));
+            assert!(heard(&stage).is_empty(), "{what}, and moved while hidden");
+        }
+    }
+
+    // The shell never hears that it was let go while its window was away.
+    let right = |pos| {
+        let (button, before) = (Button::RIGHT, to(pos));
+        let down = InputEvent::PointerPress { pos, button, modifiers, time_ms };
+        [before, down, InputEvent::PointerRelease { pos, button, modifiers, time_ms }]
+    };
+    let other =
+        |phase| [InputEvent::Touch { id: 1, phase, pos: inside, pressure: 1., time_ms }, InputEvent::TouchFrame];
+    let touched = [other(TouchPhase::Begin), other(TouchPhase::End)].concat();
+    let clicked = ["enter", "down", "up"].as_slice();
+    for (what, begins, first, then, expected) in [
+        ("the mouse", vec![to(inside), down(inside)], "", right(inside).to_vec(), clicked),
+        ("hidden by its press", vec![to(inside), down(inside)], "hideOnceFocused", right(inside).to_vec(), clicked),
+        (
+            "opened again by its press",
+            vec![to(inside), down(inside)],
+            "reopenOnceFocused",
+            right(inside).to_vec(),
+            clicked,
+        ),
+        ("a finger", vec![finger(TouchPhase::Begin), InputEvent::TouchFrame], "", touched, left),
+    ] {
+        let stage = shown();
+        stage.windows(named(1, "main"));
+        if !first.is_empty() {
+            stage.run(first);
+        }
+        let give = |events: Vec<InputEvent>| {
+            let glass = stage.glass().last().unwrap().clone();
+            events.into_iter().for_each(|e| _ = glass.handler.input(e));
+        };
+        give(begins);
+        let window = stage.root.get_named("window").unwrap().as_object().unwrap();
+        for visible in [false, true] {
+            if first != "reopenOnceFocused" {
+                set(&window, "visible", visible);
+            }
+            stage.turn();
+        }
+        set(&stage.root, "hides", false);
+        stage.given();
+        press(stage.glass().last().unwrap(), outside.x, outside.y);
+        assert!(!heard(&stage).contains(&"down"), "{what}: a click on something of the shell's");
+        give(then);
+        assert_eq!(heard(&stage), expected, "{what}: the next one here");
+        press(stage.glass().last().unwrap(), outside.x, outside.y);
+        assert!(!heard(&stage).contains(&"down"), "{what}: another on something of the shell's");
+    }
+
+    let stage = shown();
+    stage.windows(named(1, "main").into_iter().chain(named(2, "next")));
+    let glass = stage.glass()[0].clone();
+    let drag = |e| _ = glass.handler.input(e);
+    [to(inside), down(inside)].into_iter().for_each(drag);
+    set(&stage.surface(), "name", "next");
+    stage.given();
+    drag(to(Point::new(16., 31.)));
+    assert!(heard(&stage).is_empty(), "it was pressed in another window");
+
+    // The mouse rests where the finger taps.
+    for end in [TouchPhase::End, TouchPhase::Cancel] {
+        let stage = shown();
+        stage.windows(named(1, "main"));
+        let glass = stage.glass()[0].clone();
+        let tap = [finger(TouchPhase::Begin), InputEvent::TouchFrame, finger(end), InputEvent::TouchFrame];
+        [to(Point::new(12., 22.))].into_iter().chain(tap).for_each(|e| _ = glass.handler.input(e));
+        assert_eq!(heard(&stage), left, "a tap beside the mouse, {end:?}");
+    }
+
+    let handler = "id: item\n Item { width: 40; height: 30; HoverHandler { onHoveredChanged: frame.visible = false } }";
+    let stage = shown_as(&SHOWN.replace("id: item", handler));
+    stage.windows(named(1, "main"));
+    stage.glass()[0].handler.input(to(inside));
+    assert!(heard(&stage).is_empty(), "hidden by what heard of the mouse first");
+
+    let stage = shown();
+    stage.windows(named(1, "main"));
+    stage.run("hideOnceFocused");
+    press(&stage.glass()[0], 15., 30.);
+    assert_eq!(heard(&stage), ["enter", "leave"], "hidden by the press");
 }
 
 #[test]

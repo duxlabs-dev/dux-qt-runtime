@@ -214,7 +214,9 @@ pub(super) fn is_showing(o: &Obj) -> bool {
 pub(super) fn showing_changed(o: &Obj) {
     let Some((s, w)) = bound(o) else { return };
     if !is_showing(o) {
-        // The scene of a window that goes keeps its focus, and so the item isn't told.
+        // The scene of a window that goes keeps its focus and who has the mouse, and so the item isn't told.
+        release_buttons(o);
+        leave_pointer(o);
         leave_keyboard(o);
         return s.pass_size_on(&w, o);
     }
@@ -361,6 +363,10 @@ pub(super) fn set_cursor(o: &Obj, shape: u32) {
 }
 
 fn enter_pointer(o: &Obj, s: &Session, w: &Window, at: Point) {
+    // Whoever heard of the mouse first may have hidden it.
+    if !is_showing(o) {
+        return;
+    }
     if let Some(item) = state(o) {
         item.gave_pointer.set(true);
     }
@@ -372,6 +378,13 @@ fn leave_pointer(o: &Obj) {
         && item.gave_pointer.replace(false)
     {
         s.leave(w.surface.key)
+    }
+}
+/// A button that is down keeps the pointer in the window wherever it goes, and a finger that is gone never does.
+fn leave_unless_over(o: &Obj, mouse: Option<Point>) {
+    let is_over = mouse.is_some_and(|at| item::contains(o, at));
+    if !is_over && state(o).is_some_and(|item| item.pressed.get() == 0) {
+        leave_pointer(o)
     }
 }
 /// Qt's buttons by their numbers in Linux's `input-event-codes.h`.
@@ -448,8 +461,8 @@ impl Input for Forward {
         if o.flag(own::FOCUS) {
             dux_quick::focus::force(o, 0);
         }
-        // A handler of that can have ended the worker.
-        if let Some((s, w)) = bound(o).filter(|_| !o.is_ending()) {
+        // A handler of that can have ended the worker, or hidden the item.
+        if let Some((s, w)) = bound(o).filter(|_| !o.is_ending() && is_showing(o)) {
             enter_pointer(o, &s, &w, e.at(o));
             button(o, e.button, true);
         }
@@ -459,7 +472,8 @@ impl Input for Forward {
         true
     }
     fn moved(&self, o: &Obj, e: &Pointer) {
-        if let Some((s, w)) = bound(o) {
+        // None is down in a window that was hidden since, or is another one by now.
+        if let Some((s, w)) = bound(o).filter(|_| state(o).is_some_and(|item| item.pressed.get() != 0)) {
             enter_pointer(o, &s, &w, e.at(o))
         }
     }
@@ -470,12 +484,13 @@ impl Input for Forward {
             s.point(w.surface.key, (at.x, at.y));
         }
         button(o, e.button, false);
-        if item.pressed.get() == 0 && !item::contains(o, at) {
-            leave_pointer(o)
-        }
+        leave_unless_over(o, (!e.is_touch()).then_some(at))
     }
-    fn canceled(&self, o: &Obj) {
-        release_buttons(o)
+    fn canceled_point(&self, o: &Obj, id: u64) {
+        release_buttons(o);
+        // Whoever took the mouse can have seen it leave first.
+        let mouse = scene::of(o).filter(|_| id == 0).and_then(|s| s.pointer());
+        leave_unless_over(o, mouse.map(|at| dux_quick::pointer::to_local(o, at)))
     }
     fn wheel(&self, o: &Obj, e: &Wheel) -> bool {
         let Some((s, w)) = bound(o).filter(|_| o.flag(own::MAPPED)) else { return false };
