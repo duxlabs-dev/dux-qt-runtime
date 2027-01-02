@@ -805,7 +805,7 @@ fn mask(clips: &[PathCmd], paths: &[Path], w: u32, h: u32, scale: f64) -> Mask {
             }
             (None, fill) => Some((path, rule(fill.as_ref()?.1))),
         });
-        let Some((path, rule)) = path else {
+        let Some((path, rule)) = path.and_then(|(p, rule)| Some((near(p, Transform::identity())?, rule))) else {
             mask.clear();
             break;
         };
@@ -849,6 +849,79 @@ fn shape(path: &Path) -> Option<sk::Path> {
         }
     }
     b.finish()
+}
+/// Pixels from the origin. tiny-skia ends the process where the bounds of an outline pass 2^29.
+const FAR: f32 = 1e8;
+/// An outline to be filled. What of its lines is further away goes along that border, so that the rest stays in place. A
+/// curve's points are moved in along their direction, which keeps most of what can be seen.
+fn near(path: sk::Path, t: Transform) -> Option<sk::Path> {
+    let is_near = |r: sk::Rect| [r.left(), r.top(), r.right(), r.bottom()].iter().all(|v| v.abs() <= FAR);
+    if path.bounds().transform(t).is_some_and(is_near) {
+        return Some(path);
+    }
+    let to = |mut p: sk::Point| {
+        p.scale((FAR / p.x.abs().max(p.y.abs())).min(1.));
+        p
+    };
+    fn line(b: &mut sk::PathBuilder, from: sk::Point, to: sk::Point) {
+        if from == to {
+            return;
+        }
+        let [x, y] = [[from.x, to.x], [from.y, to.y]].map(|v| v.map(f64::from));
+        let far = f64::from(FAR);
+        let crossing = |[a, b]: [f64; 2], at: f64| (at - a) / (b - a);
+        let mut all = [crossing(x, -far), crossing(x, far), crossing(y, -far), crossing(y, far), 1.];
+        all.sort_by(f64::total_cmp);
+        for t in all.into_iter().filter(|t| *t > 0. && *t <= 1.) {
+            let [x, y] = [x, y].map(|[a, b]| (a + (b - a) * t).clamp(-far, far) as f32);
+            b.line_to(x, y)
+        }
+    }
+    let mut b = sk::PathBuilder::new();
+    let (mut start, mut last) = (sk::Point::zero(), sk::Point::zero());
+    for s in path.transform(t)?.segments() {
+        match s {
+            sk::PathSegment::MoveTo(p) => {
+                line(&mut b, last, start);
+                b.move_to(p.x.clamp(-FAR, FAR), p.y.clamp(-FAR, FAR));
+                (start, last) = (p, p)
+            }
+            sk::PathSegment::LineTo(p) => {
+                line(&mut b, last, p);
+                last = p
+            }
+            sk::PathSegment::QuadTo(a, p) => {
+                b.quad_to(to(a).x, to(a).y, to(p).x, to(p).y);
+                last = p
+            }
+            sk::PathSegment::CubicTo(a, c, p) => {
+                b.cubic_to(to(a).x, to(a).y, to(c).x, to(c).y, to(p).x, to(p).y);
+                last = p
+            }
+            sk::PathSegment::Close => {
+                line(&mut b, last, start);
+                b.close();
+                last = start
+            }
+        }
+    }
+    line(&mut b, last, start);
+    b.finish()?.transform(t.invert()?)
+}
+/// What a pen that is wider than a pixel draws, if it goes far.
+fn far_outline(path: &sk::Path, s: &sk::Stroke, t: Transform) -> Option<sk::Path> {
+    let scale = sk::PathStroker::compute_resolution_scale(&t);
+    let by = s.width * s.miter_limit.max(2.);
+    let r = path.bounds().outset(by, by).and_then(|r| r.transform(t));
+    if s.width * scale <= 1. || r.is_some_and(|r| r.width().max(r.height()) < FAR) {
+        return None;
+    }
+    let dashed = match &s.dash {
+        // Too many dashes: tiny-skia then draws nothing.
+        Some(d) => Some(path.dash(d, scale)?),
+        None => None,
+    };
+    near(dashed.as_ref().unwrap_or(path).stroke(s, scale)?, t)
 }
 fn pen(s: &Stroke) -> sk::Stroke {
     let w = s.width as f32;
@@ -1020,7 +1093,7 @@ fn draw(command: &Cmd, alpha: f32, dst: &mut sk::PixmapMut, place: Affine, mask:
                     let brush = sk::Shader::SolidColor(ink(c));
                     dst.fill_rect(rect, &paint(brush, r.antialias, mode, alpha), Transform::identity(), mask);
                 }
-            } else if let (Some(p), Some(b)) = (rect_path(r.rect), brush(&r.fill)) {
+            } else if let (Some(p), Some(b)) = (rect_path(r.rect).and_then(|p| near(p, t)), brush(&r.fill)) {
                 dst.fill_path(&p, &paint(b, r.antialias, mode, alpha), sk::FillRule::Winding, t, mask);
             }
         }
@@ -1028,20 +1101,24 @@ fn draw(command: &Cmd, alpha: f32, dst: &mut sk::PixmapMut, place: Affine, mask:
             let Some(p) = shape(&c.path) else { return };
             if let Some((f, r)) = &c.fill
                 && let Some(b) = brush(f)
+                && let Some(p) = near(p.clone(), t)
             {
                 dst.fill_path(&p, &paint(b, c.antialias, mode, alpha), rule(*r), t, mask);
             }
             if let Some((f, s)) = &c.stroke
                 && let Some(b) = brush(f)
             {
-                let stroke = pen(s);
-                dst.stroke_path(&p, &paint(b, c.antialias, mode, alpha), &stroke, t, mask);
+                let (stroke, paint) = (pen(s), paint(b, c.antialias, mode, alpha));
+                match far_outline(&p, &stroke, t) {
+                    Some(p) => dst.fill_path(&p, &paint, sk::FillRule::Winding, t, mask),
+                    None => dst.stroke_path(&p, &paint, &stroke, t, mask),
+                }
             }
         }
         Cmd::Image(i) => {
             _ = i.source.read(|p| {
                 let Some(src) = sk::PixmapRef::from_bytes(&p.rgba, p.width, p.height) else { return };
-                let Some(path) = rect_path(i.dst) else { return };
+                let Some(path) = rect_path(i.dst).and_then(|p| near(p, t)) else { return };
                 let wrap = if i.sampling.wrap_x == Wrap::Repeat || i.sampling.wrap_y == Wrap::Repeat {
                     sk::SpreadMode::Repeat
                 } else {

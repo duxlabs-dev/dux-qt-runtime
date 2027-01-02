@@ -70,6 +70,15 @@ Window {
             for (const f of [() => c.transform(1, 0.5, 0, 1, 3, 0), () => c.transform(0, 1, -1, 0, 18, 0), () => c.shear(1, 0), () => c.shear(0, 0.5), () => c.shear(1), () => c.transform(1, 0, 0, NaN, 1, 1)])
                 console.log(drawn(() => { c.translate(2, 1); c.scale(1, 2); f(); c.fillRect(1, 1, 4, 2) }),
                             drawn(() => { c.translate(2, 1); f(); c.translate(1, 2); c.fillRect(1, 1, 4, 2) }))
+            // Far beyond what can be seen.
+            for (const v of [1e5, 1e8, 1e10])
+                console.log(drawn(() => { c.arc(10, 10, v, 0, 6.3); c.fill() }), drawn(() => { c.rotate(0.5); c.fillRect(-v, -v, 2 * v, 2 * v) }),
+                            drawn(() => { c.moveTo(1, 5); c.lineTo(v, 5); c.lineTo(1, 15); c.fill() }))
+            console.log(drawn(() => c.fillRect(-2e10, 5, 4e10, 5)), drawn(() => { c.moveTo(-4e8, 3); c.lineTo(4e8, 3); c.lineTo(3e8, 9); c.lineTo(-3e9, 9); c.fill() }))
+            // Converting a place can add to the path, which isn't the text's.
+            c.reset()
+            c.fillText("x", { valueOf() { c.rect(1, 1, 8, 8); return NaN } }, 12)
+            console.log(pixel(4, 4), c.isPointInPath(4, 4))
             Qt.callLater(Qt.quit)
         }
     }
