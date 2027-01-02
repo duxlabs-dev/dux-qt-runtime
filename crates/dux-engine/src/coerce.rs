@@ -321,18 +321,21 @@ pub fn values(o: &Obj, v: &Value) -> Vec<Value> {
     }
 }
 
-/// The objects a list property takes from a value. `None` when it isn't written at all.
-pub fn objects(engine: &Engine, v: &Value) -> Option<Items> {
+/// The objects a list property takes from a value. `None` when it isn't written at all. `nulls`: whether anything else
+/// has its place there too, as a null.
+pub fn objects(engine: &Engine, v: &Value, nulls: bool) -> Option<Items> {
+    let other = || nulls.then(|| Obj::nothing(engine));
     Some(match v {
         Value::Undefined => return None,
         Value::Object(o) => std::iter::once(o.clone()).collect(),
-        Value::List(l) => l.to_vec().into(),
+        // A null in one is an object that has ended.
+        Value::List(l) if nulls => l.to_vec().into(),
+        Value::List(l) => l.to_vec().into_iter().filter(|o| !o.is_destroyed()).collect(),
         Value::Array(a) => {
-            a.iter().filter_map(|v| if let Value::Object(o) = v { Some(o.clone()) } else { None }).collect()
+            a.iter().filter_map(|v| if let Value::Object(o) = v { Some(o.clone()) } else { other() }).collect()
         }
-        Value::Js(js) => return engine.js().objects_in(js),
-        // Qt's list has a null then.
-        _ => Items::new(),
+        Value::Js(js) => return engine.js().objects_in(js, other),
+        _ => other().into_iter().collect(),
     })
 }
 

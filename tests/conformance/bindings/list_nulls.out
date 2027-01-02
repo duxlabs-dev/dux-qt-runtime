@@ -1,3 +1,25 @@
+1 1 null true true | 2 2 null,root true true,false
+2 2 root,root false true,true
+2 2 null,root true true,false
+2 2 null,root true true,false 1 2
+2 2 null,root true true,false 1 2
+1 1 null true true 2 1
+2 2 null,root true true,false 3 2
+4 4 null,root,null,null true true,false,true,true 4 4
+W Cannot append QQmlTimer(0xN) to a QML list of QQuickItem*
+2 2 null,root true true,false 5 2
+1 1 null true true 6 1
+1 1 root false true 7 1
+1 1 null true true 8 1
+1 1 root false true 9 1
+1 1 null true true 10 1
+1 1 root false true 11 1
+1 1 null true true 12 1
+0 0  false  13 0
+2 2 null,root true true,false 14 2
+Error: Cannot assign [undefined] to QQmlListProperty<QQuickItem>
+1 1 child false true
+2 1 1 other false true
 a,null,c,d -> null,c,d
 true true root true true,false,false
 a,null,c,d -> a,null,c

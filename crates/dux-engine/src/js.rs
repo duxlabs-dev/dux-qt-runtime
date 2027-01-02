@@ -1954,24 +1954,23 @@ impl Js {
         if let Some(Value::Array(a)) = self.unpack(r, Ty::Array) { a } else { Rc::default() }
     }
 
-    /// The objects in an array, and none in anything else. `None` for a function.
-    pub(crate) fn objects_in(&self, r: &JsRef) -> Option<Items> {
+    /// The objects in an array, with `other` for what else is there and for anything but an array. `None` for a function.
+    pub(crate) fn objects_in(&self, r: &JsRef, other: impl Fn() -> Option<Obj>) -> Option<Items> {
         self.with(|ctx| {
+            let other = |ctx: &mut HostCtx<'_>| ctx.with_reentry(&other);
             let Some(v) = r.get(ctx) else { return Some(Items::new()) };
             match self.shape_of(ctx, v) {
                 Shape::Function => return None,
                 Shape::Array => {}
-                _ => return Some(Items::new()),
+                _ => return Some(other(ctx).into_iter().collect()),
             }
             let len = ctx.array_len(v).unwrap_or(0);
             let mut all = Items::with_capacity(len);
             for i in 0..len {
                 let Ok(item) = ctx.get_index(v, i as u32) else { continue };
-                if let Some((class, h)) = ctx.as_host_object(item)
-                    && class == self.classes().object
-                {
-                    all.extend(self.0.objects.get(h).flatten())
-                }
+                let object = ctx.as_host_object(item).filter(|(class, _)| *class == self.classes().object);
+                let object = object.and_then(|(_, h)| self.0.objects.get(h).flatten());
+                all.extend(object.or_else(|| other(ctx)))
             }
             Some(all)
         })
@@ -3100,7 +3099,7 @@ impl HostClass for Bridge {
         }
         let o = match js.from_js(ctx, value) {
             Value::Object(o) => o,
-            Value::Null if let Some(owner) = takes_null(&l) => nothing(&owner),
+            Value::Null if let Some(owner) = takes_null(&l) => Obj::nothing(owner.engine()),
             Value::Undefined if ends.is_none() => return Err(ctx.type_error("Cannot insert undefined into a QML list")),
             v => {
                 js.warn_here(ctx, &js.engine(), Error::new(format!("Cannot insert {v} into a QML list")));
@@ -3281,7 +3280,7 @@ impl HostClass for Bridge {
                 let fit = fitting(&js, ctx, &l, &ends, true, &all)?;
                 let (before, whole) = (list_len(ctx, &l), fit.len() == all.len());
                 for (_, o) in fit {
-                    let Some(o) = o.or_else(|| takes_null(&l).map(|o| nothing(&o))) else { continue };
+                    let Some(o) = o.or_else(|| takes_null(&l).map(|o| Obj::nothing(o.engine()))) else { continue };
                     ctx.with_reentry(|| match &ends {
                         Some((owner, Ends::Open { add, .. })) => add(owner, &o),
                         _ => {
@@ -3600,13 +3599,6 @@ fn renew(l: &ObjList, o: &Obj) {
 /// The owner of a list property of a document: only such a list may hold `null`.
 fn takes_null(l: &ObjList) -> Option<Obj> {
     l.owner().filter(|o| matches!(o.ty().props[l.slot()].ty, PropTy::ListOf(_)))
-}
-
-/// What stands for `null` in such a list: an object that ended reads like that too.
-fn nothing(owner: &Obj) -> Obj {
-    let o = Obj::of(owner.engine(), &crate::builtin::QT_OBJECT);
-    o.destroy();
-    o
 }
 
 /// Whether an object may be in a list property, and tells of one that may not.

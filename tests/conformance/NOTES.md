@@ -289,8 +289,7 @@ Qt's own slips, which work here as JavaScript or the documentation has it. The g
 - A script-made item that only its parent shows ends with a script-made parent once no script has that. A JavaScript value
   of the item that leads back to the parent (`property var info: ({ owner: panel })`) keeps both for good. Qt ends them.
   An item that leads back to the script-made window it is in keeps both as well, as in Qt.
-- An array loses its `null`s when it is assigned to a `list<Item>`, and only there. In Qt the list has them. Lists of
-  Qt's own types take no `null` here.
+- Lists of Qt's own types take no `null` here. In Qt some do, such as `states`.
 - [children_rect](quick/children_rect.qml) includes an invisible child's
   geometry and removes it when the child is reparented.
 - [child_at_opacity](quick/child_at_opacity.qml) still hits the front item

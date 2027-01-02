@@ -2199,7 +2199,8 @@ fn literal_value(ty: &PropTy, b: &Bound<Word>, named: impl Fn(&str) -> Option<i3
     let ty = match ty {
         PropTy::Native(t) => *t,
         PropTy::QmlEnum => Ty::Enum(""),
-        PropTy::Object(_) | PropTy::ListOf(_) => return matches!(b, Bound::Null).then_some(Value::Null),
+        PropTy::Object(_) => return matches!(b, Bound::Null).then_some(Value::Null),
+        PropTy::ListOf(_) => return None,
     };
     Some(match (ty, b) {
         (Ty::Var | Ty::Bool, Bound::Bool(v)) => Value::Bool(*v),

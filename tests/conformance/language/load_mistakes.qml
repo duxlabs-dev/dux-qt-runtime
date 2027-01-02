@@ -15,6 +15,8 @@ Item {
         "property list<int> k: 1",
         "property list<Item> k: [1]",
         "property list<Item> k: 1",
+        "property list<Item> k: null",
+        "property list<Item> k: [null]",
         "property var a: Item {}",
         "Behavior on nope {}",
         "Item on width {}",

@@ -2420,23 +2420,28 @@ impl Obj {
             _ => None,
         };
         if let Some(list) = list
-            && let Some(mut items) = crate::coerce::objects(&self.0.engine, &value)
+            && let is_document = matches!(info.ty, PropTy::ListOf(_))
+            && let Some(mut items) = crate::coerce::objects(&self.0.engine, &value, is_document)
         {
             if self.is_destroyed() {
                 return Ok(());
             }
             items.retain(|i| {
                 // What ended stands for `null`, which a list of a document may hold.
-                let fits = i.is_destroyed() && matches!(info.ty, PropTy::ListOf(_)) || accepts_item(&info.ty, i);
+                let fits = i.is_destroyed() && is_document || accepts_item(&info.ty, i);
                 if !fits {
                     let of = crate::coerce::item_name(&self.0.engine, &info.ty);
                     self.0.engine.warn(&Error::new(format!("Cannot append {i} to a QML list of {of}*")));
+                    if is_document {
+                        *i = Self::nothing(&self.0.engine)
+                    }
                 }
-                fits
+                fits || is_document
             });
             // No class has a say in the list of a document.
-            if matches!(info.ty, PropTy::ListOf(_)) {
-                if list.edit(|v| v[..] != items[..]) {
+            if is_document {
+                let same = |(a, b): (&Self, &Self)| a == b || a.is_destroyed() && b.is_destroyed();
+                if list.edit(|v| v.len() != items.len() || !v.iter().zip(&items).all(same)) {
                     self.hold_listed(slot, &items, || list.edit(|v| std::mem::replace(v, items.clone())));
                     self.list_changed(slot)
                 }
@@ -4459,6 +4464,13 @@ impl Obj {
         }
         let own = ctx.filter(|c| c.root().as_ref() == Some(self)).and_then(|c| self.0.ty.level(c)?.slot(name));
         own.map_or(last, |s| Some(Member::Prop(s)))
+    }
+
+    /// What stands for `null` in a list of objects: one that ended reads like that too.
+    pub(crate) fn nothing(engine: &Engine) -> Self {
+        let o = Self::of(engine, &crate::builtin::QT_OBJECT);
+        o.destroy();
+        o
     }
 
     pub fn get_named(&self, name: &str) -> Option<Value> {
