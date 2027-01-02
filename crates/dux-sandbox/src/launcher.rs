@@ -2,6 +2,7 @@
 //!
 //! Ported from `src/sandbox/launcher.cpp` of the C++ dux-qt-runtime.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -780,7 +781,8 @@ fn plan_on(
     let read_paths = read_paths.filter(|path| !request.write_paths.contains(path));
     wanted.extend(read_paths.map(|path| shown(path, false)));
     wanted.extend(request.write_paths.iter().map(|path| shown(path, true)));
-    let mut granted = placed(wanted, &mut mounts, &links);
+    // One that may write all of the user's home reaches whatever a link of its would lead to anyway.
+    let mut granted = placed(wanted, &mut mounts, &links, writes_home)?;
     // What is read only and in a folder that the worker writes is that there too, also if the folder has another name.
     for writes in granted.clone().into_iter().filter(|mount| mount.writable) {
         for mount in granted.clone().into_iter().filter(|mount| !mount.writable) {
@@ -796,9 +798,10 @@ fn plan_on(
     written.extend(request.home.iter().filter_map(|home| home.canonicalize().ok()));
     let holds = |from: &Path| written.iter().any(|path| path.starts_with(from));
     let is_in = |from: &Path| written.iter().any(|path| from.starts_with(path));
-    for mount in &mounts.0 {
-        if mount.path.canonicalize().is_ok_and(|from| holds(&from) || is_in(&from)) {
-            plan.data_paths.push(mount.path.clone());
+    let others = mounts.0.iter().map(|mount| (&mount.from, &mount.path));
+    for (from, path) in others.chain(request.mounts.iter().map(|mount| (&mount.source, &mount.target))) {
+        if from.canonicalize().is_ok_and(|from| holds(&from) || is_in(&from)) {
+            plan.data_paths.push(path.clone());
         }
     }
     let data = granted.iter().filter(|mount| !mount.writable && holds(&mount.from));
@@ -959,8 +962,14 @@ fn lands(path: &Path, on_host: impl Fn(&Path) -> Option<PathBuf>) -> Option<Path
 
 /// Where each of `wanted` is to be mounted, as bubblewrap mounts on no link and by way of none: a link in a folder that is
 /// shown is there as it is on the host, so what it leads to goes where it leads. A folder that is shown is a folder, also
-/// if it is a link on the host. Leaves out of `mounts` what is in one of them anyway.
-fn placed(mut wanted: Vec<Shown>, mounts: &mut Mounts, links: &[PathBuf]) -> Vec<Shown> {
+/// if it is a link on the host. Leaves out of `mounts` what is in one of them anyway. An error if a link that the worker
+/// could have made is on the way, which bubblewrap would follow.
+fn placed(
+    mut wanted: Vec<Shown>,
+    mounts: &mut Mounts,
+    links: &[PathBuf],
+    follows_all: bool,
+) -> Result<Vec<Shown>, String> {
     // The outer ones first, as the others can be in them.
     wanted.sort_by_key(|mount| mount.path.as_os_str().len());
     let mut all = Mounts::default();
@@ -970,9 +979,20 @@ fn placed(mut wanted: Vec<Shown>, mounts: &mut Mounts, links: &[PathBuf]) -> Vec
         for (at, mount) in wanted.iter().enumerate() {
             let mut others = Mounts(mounts.0.clone());
             others.0.extend(all.0.iter().enumerate().filter(|(other, _)| *other != at).map(|(_, mount)| mount.clone()));
-            let on_host =
-                |path: &Path| links.iter().find(|link| *link == path).cloned().or_else(|| others.inside(path));
+            let its_own = Cell::new(false);
+            let on_host = |path: &Path| {
+                let file = links.iter().find(|link| *link == path).cloned().or_else(|| others.inside(path))?;
+                let is_written = || {
+                    let dir = file.parent().and_then(|dir| dir.canonicalize().ok());
+                    dir.is_some_and(|dir| wanted.iter().any(|mount| mount.writable && dir.starts_with(&mount.from)))
+                };
+                its_own.set(its_own.get() || (!follows_all && is_link(&file) && is_written()));
+                Some(file)
+            };
             let path = lands(&mount.path, on_host).unwrap_or_else(|| mount.path.clone());
+            if its_own.get() {
+                return Err(format!("{} leads through a link that the worker could have made", mount.path.display()));
+            }
             all.0.splice(at..(at + 1).min(all.0.len()), [Shown { path, ..mount.clone() }]);
         }
         mounts.0.retain(|mount| !all.covers(&mount.path));
@@ -983,7 +1003,7 @@ fn placed(mut wanted: Vec<Shown>, mounts: &mut Mounts, links: &[PathBuf]) -> Vec
     // By another way it can be one that the worker writes, which is never executable.
     let writable: Vec<_> = all.0.iter().filter(|mount| mount.writable).map(|mount| mount.path.clone()).collect();
     all.0.retain(|mount| mount.writable || !writable.contains(&mount.path));
-    all.0
+    Ok(all.0)
 }
 
 /// Where else a worker looks for libraries, as far as it can't put one there: they are loaded before it confines itself.
@@ -1246,7 +1266,26 @@ mod tests {
         let plan = plan.unwrap();
         let state = [&base.join("state"), &base.join("more/state")];
         assert!(place(&plan, ["--bind".as_ref(), state[0].as_ref(), state[1].as_ref()]).is_some());
+        // There it can lead through a folder that the worker writes, which has put a link in it.
+        let other = base.join("more/state");
+        fs::create_dir(&other).unwrap();
+        fs::create_dir(base.join("state/shell")).unwrap();
+        symlink("../state/shell", real.join("moved")).unwrap();
+        let moved = || {
+            setting.plan(|request| {
+                request.read_paths = vec![base.join("more/shell")];
+                request.write_paths = vec![other.clone(), base.join("more/shell/moved")];
+            })
+        };
+        assert!(moved().is_ok());
+        symlink("/usr", other.join("shell")).unwrap();
+        assert!(moved().unwrap_err().contains("could have made"));
         // Nothing that the worker writes runs by another name.
+        let plan = setting.plan(|request| {
+            request.mounts = vec![Mount { source: real.clone(), target: "/plugin".into() }];
+            request.write_paths = vec![real.join("worker/data")];
+        });
+        assert!(plan.unwrap().data_paths.contains(&"/plugin".into()));
         let plan = setting.plan(|request| {
             request.read_paths = vec![real.clone()];
             request.write_paths = vec![shell.join("worker/data")];
