@@ -147,4 +147,20 @@ QtObject {
         o.quiet.disconnect(told);
         return r.join();
     }
+    // The same lines read and call a method of something that ends in between.
+    property var held: null
+    function kinds() {
+        const r = [];
+        (() => { for (const o of [held.made, held.made, other, held.made]) { const f = o.name; r.push(typeof f, typeof o.n); if (f) r.push(o.name()) } })();
+        return r.join();
+    }
+    function ending() {
+        held = { made: maker.createObject(root, { n: 5 }) };
+        const r = kinds();
+        held.made.destroy();
+        return r + ";" + kinds();
+    }
+    function ended() {
+        return kinds() + ";" + ending();
+    }
 }

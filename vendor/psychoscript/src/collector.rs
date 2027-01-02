@@ -4361,7 +4361,7 @@ impl Vm {
             c.shape_seen.clear();
         }
         self.refresh_code_root_cache();
-        self.scope_values.clear();
+        self.scope_values.forget();
         self.heap.set_marking(true);
         let base = self.snapshot_base.heap.min(self.heap.len());
         if self.heap.is_base_shared() {

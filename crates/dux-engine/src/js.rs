@@ -9,9 +9,9 @@ use std::slice::from_ref;
 use dux_qml::unit::{FunctionKind, Pos};
 
 use psychoscript::{
-    Args, CompiledFunctions, Detached, FunctionSpec, Hold, HostClass, HostClassId, HostCtx, HostFrame, LiteralField,
-    LiveSession, LoadedSet, Parent, Pinned, PrimitiveHint, ProgramOptions, PropKey, Resolution, Runtime, ScopeHost,
-    Seen, SessionHandle, SharedSession, Val, Waiting, compile_functions,
+    Args, CompiledFunctions, Detached, FunctionSpec, Hold, HostClass, HostClassId, HostCtx, HostFrame, Lasting,
+    LiteralField, LiveSession, LoadedSet, Parent, Pinned, PrimitiveHint, ProgramOptions, PropKey, Resolution, Runtime,
+    ScopeHost, Seen, SessionHandle, SharedSession, Val, Waiting, compile_functions,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -128,6 +128,7 @@ struct Inner {
     engine: OnceCell<WeakEngine>,
     session: OnceCell<(SharedSession, SessionHandle)>,
     classes: OnceCell<Classes>,
+    lasting: OnceCell<Lasting>,
     helpers: OnceCell<Helpers>,
     /// `None` for one that ended: its wrapper stays until the collector comes by, and must not keep all that was made
     /// together with the object until then.
@@ -619,6 +620,7 @@ impl Js {
             engine: OnceCell::new(),
             session: OnceCell::new(),
             classes: OnceCell::new(),
+            lasting: OnceCell::new(),
             helpers: OnceCell::new(),
             objects: Table::default(),
             rewrapped: RefCell::default(),
@@ -682,6 +684,7 @@ impl Js {
                 binding: class(Kind::Binding),
             };
             let _ = self.0.classes.set(classes);
+            let _ = self.0.lasting.set(ctx.lasting());
             let _ = ctx.set_scope_host(Names(engine.downgrade()));
             let spec = FunctionSpec::expression("", 0..PRELUDE.len());
             let code = compile_functions("engine.js", PRELUDE, &[spec], |_, _| Resolution::Global)
@@ -937,6 +940,10 @@ impl Js {
         if o.has_functions().replace(false)
             && let Some(list) = self.0.functions_of.borrow().get(&o.id())
         {
+            // The VM knows some of them as members of the object.
+            if let Some(lasting) = self.0.lasting.get() {
+                lasting.end();
+            }
             let mut all = self.0.functions.all.borrow_mut();
             for h in list {
                 if let Some(Some(f)) = all.get_mut(*h as usize) {
@@ -2865,7 +2872,12 @@ impl HostClass for Bridge {
                     // The caller is already in JS. Returning the cached callable directly
                     // avoids re-entering the VM to root it as a Value and immediately unroot it.
                     Some(m) => {
-                        ctx.keep_scope_values(true);
+                        // Which a name means can depend on who asks.
+                        if o.ty().shadowed.is_empty() {
+                            ctx.keep_always()
+                        } else {
+                            ctx.keep_scope_values(true)
+                        }
                         return Ok(Some(js.function_object(ctx, &o, m, false)));
                     }
                     None => {}
@@ -3321,10 +3333,13 @@ impl HostClass for Bridge {
         let js = self.js(ctx)?;
         // `call` knows what is left to run of one that ended.
         let Some(Method { obj: Some(o), member: Member::Method(i), free, .. }) = js.0.functions.get(handle) else {
-            ctx.keep_scope_values(false);
+            ctx.keep_always();
             return Ok(None);
         };
-        let MethodInfo::Qml { func, doc, .. } = o.ty().methods[i as usize] else { return Ok(None) };
+        let MethodInfo::Qml { func, doc, .. } = o.ty().methods[i as usize] else {
+            ctx.keep_always();
+            return Ok(None);
+        };
         if o.is_destroyed() {
             return Ok(None);
         }

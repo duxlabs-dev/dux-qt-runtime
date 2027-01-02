@@ -56,7 +56,7 @@ mod gc;
 mod heap;
 mod host;
 mod host_object;
-pub use functions::{CompiledFunctions, ErrorInfo, HostFrame, LoadedSet, ScopeHost};
+pub use functions::{CompiledFunctions, ErrorInfo, HostFrame, Lasting, LoadedSet, ScopeHost};
 #[cfg(feature = "compiler")]
 pub use functions::{FunctionBody, FunctionSpec, Resolution, compile_functions, compile_script};
 pub use host_object::{HostClass, HostClassId, Parent, PropKey};

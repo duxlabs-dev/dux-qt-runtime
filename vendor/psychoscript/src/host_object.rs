@@ -435,7 +435,7 @@ impl Vm {
         receiver: Slot,
     ) -> Result<Option<(Id, Slot)>, Value> {
         if let Some(target) = self.scope_values.target(id, receiver) {
-            return Ok(Some(target));
+            return Ok(target);
         }
         let this = receiver.get();
         let round = self.scope_values.round();
@@ -448,11 +448,15 @@ impl Vm {
             };
             Ok(Some((id, Slot::pack(this.v))))
         });
-        if self.scope_values.resume(round) == crate::functions::Keep::Target
-            && !self.heap.marking
-            && let Ok(Some((callee, this))) = target
-        {
-            self.scope_values.remember_target(id, receiver, callee, this);
+        let keep = self.scope_values.resume(round);
+        if !self.heap.marking {
+            match target {
+                Ok(Some((callee, this))) if keep == crate::functions::Keep::Target => {
+                    self.scope_values.remember_target(id, receiver, callee, this)
+                }
+                Ok(None) if keep == crate::functions::Keep::Always => self.scope_values.remember_no_target(id),
+                _ => {}
+            }
         }
         target
     }
