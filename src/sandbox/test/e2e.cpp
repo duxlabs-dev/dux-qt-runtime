@@ -29,6 +29,7 @@
 #include <qdir.h>
 #include <qevent.h>
 #include <qfile.h>
+#include <qfileinfo.h>
 #include <qguiapplication.h>
 #include <qimage.h>
 #include <qjsonarray.h>
