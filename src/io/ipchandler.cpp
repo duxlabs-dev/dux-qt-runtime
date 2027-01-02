@@ -1,4 +1,5 @@
 #include "ipchandler.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <utility>
@@ -528,18 +529,17 @@ QVector<IpcRemoteTargets::Entry> IpcRemoteTargets::entries;
 // NOLINTEND
 
 void IpcRemoteTargets::set(const QObject* owner, QVector<WireTargetDefinition> targets, Call call) {
-	IpcRemoteTargets::remove(owner);
+	if (targets.isEmpty()) {
+		IpcRemoteTargets::remove(owner);
+		return;
+	}
 
-	// A name goes to the first to take it, and stays this process's own if it ever was.
-	targets.removeIf([](const WireTargetDefinition& target) {
-		return LOCAL_TARGETS.contains(target.name) || IpcRemoteTargets::find(target.name);
-	});
-
-	if (targets.isEmpty()) return;
-
-	IpcRemoteTargets::entries.append(
-	    {.owner = owner, .targets = std::move(targets), .call = std::move(call)}
-	);
+	// A name is the first one's to take it, and the next one's once that is gone. An owner that lists
+	// its targets again stays where it is.
+	auto entry = Entry {.owner = owner, .targets = std::move(targets), .call = std::move(call)};
+	const auto before = std::ranges::find(IpcRemoteTargets::entries, owner, &Entry::owner);
+	if (before == IpcRemoteTargets::entries.end()) IpcRemoteTargets::entries.append(std::move(entry));
+	else *before = std::move(entry);
 }
 
 void IpcRemoteTargets::remove(const QObject* owner) {
@@ -563,7 +563,7 @@ QVector<WireTargetDefinition> IpcRemoteTargets::all() {
 
 	for (const auto& entry: IpcRemoteTargets::entries) {
 		for (const auto& definition: entry.targets) {
-			if (!LOCAL_TARGETS.contains(definition.name)) targets += definition;
+			if (IpcRemoteTargets::find(definition.name) == &definition) targets += definition;
 		}
 	}
 
