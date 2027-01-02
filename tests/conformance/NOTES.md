@@ -86,7 +86,10 @@ Found and taken over from Qt:
 - The host of a url is in small letters, also that of `image://Theme/Icon` ([url_host](types/url_host.qml)).
   Two spellings of one url are the same: writing the other gives no signal ([url_spellings](types/url_spellings.qml)).
 - Two reads of a `list<Item>` property aren't `==`, unlike those of a `list<int>`
-  ([list_identity](language/list_identity.qml)).
+  ([list_identity](language/list_identity.qml)). So a `var` tells of each list it is given, and one bound to `children`
+  of each child ([var_of_a_list](bindings/var_of_a_list.qml)). Differs: to `==` they are the same list here, also
+  `data` and `visibleChildren`, and two reads in a row count as one until a list changes
+  ([lists_read_before](bindings/lists_read_before.qml)).
 - A `list<int>` property that goes through functions with types stays the property's own, and `push` changes it there
   ([typed_lists](js/typed_lists.qml)). Differs: a `var` that got one keeps a list of its own in Qt, here an array that
   is made anew at every read, so that `v.push(1)` is lost.

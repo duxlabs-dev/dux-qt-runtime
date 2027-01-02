@@ -571,10 +571,10 @@ fn visible_children(o: &Obj, most: usize) -> Vec<Obj> {
 }
 
 static DATA: Late = Late {
-    count: Some(|o| [item::RESOURCES, item::CHILDREN].map(|s| length(o, s)).iter().sum()),
+    count: Some(|o| o.count(item::RESOURCES) + o.count(item::CHILDREN)),
     at: |o, i| {
         let list = |slot| if let Value::List(l) = o.get(slot) { Some(l) } else { None };
-        let before = length(o, item::RESOURCES);
+        let before = o.count(item::RESOURCES);
         if i < before { list(item::RESOURCES)?.get(i) } else { list(item::CHILDREN)?.get(i - before) }
     },
     all: |o| {
@@ -591,11 +591,7 @@ static VISIBLE: Late = Late {
 };
 
 pub fn child_count(o: &Obj) -> usize {
-    length(o, item::CHILDREN)
-}
-
-fn length(o: &Obj, slot: Slot) -> usize {
-    if let Value::List(l) = o.get(slot) { l.len() } else { 0 }
+    o.count(item::CHILDREN)
 }
 
 pub fn children(o: &Obj) -> Vec<Obj> {

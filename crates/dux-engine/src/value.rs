@@ -443,7 +443,11 @@ pub fn string_to_number(s: &str) -> f64 {
 
 /// The live contents of a list property.
 #[derive(Clone)]
-pub struct ObjList(Rc<ListInner>);
+pub struct ObjList(Rc<ListInner>, Read);
+
+/// Which read of a property gave a list, and the turn a `var` took it in.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Read(u32, u32);
 
 struct ComponentEntry {
     at: usize,
@@ -458,7 +462,7 @@ pub(crate) struct WeakList(std::rc::Weak<ListInner>);
 impl WeakList {
     pub fn materialize(&self) {
         if let Some(list) = self.0.upgrade() {
-            ObjList(list).materialize();
+            ObjList(list, Read::default()).materialize();
         }
     }
 }
@@ -481,14 +485,14 @@ pub fn lists_changed() {
 }
 
 /// What a list doesn't hold yet.
-enum Pending {
-    Components(smallvec::SmallVec<[ComponentEntry; 1]>),
-    /// All of it, always.
-    Late(&'static Late),
-}
+type Pending = smallvec::SmallVec<[ComponentEntry; 1]>;
 
 struct ListInner {
     pending: std::cell::Cell<Option<Box<Pending>>>,
+    /// Who knows all of it, as long as it holds nothing itself.
+    late: std::cell::Cell<Option<&'static Late>>,
+    /// See [`ObjList::read_again`].
+    reads: std::cell::Cell<u32>,
     owner: WeakObj,
     slot: u32,
     /// Code wrote an item into it, and may have put it there twice.
@@ -523,28 +527,34 @@ pub type Items = smallvec::SmallVec<[Obj; 2]>;
 
 impl ObjList {
     pub fn new(owner: &Obj, slot: usize) -> Self {
-        Self(Rc::new(ListInner {
+        let inner = ListInner {
             pending: Default::default(),
+            late: Default::default(),
+            reads: Default::default(),
             owner: owner.downgrade(),
             slot: slot as u32,
             repeats: Default::default(),
             seen: Default::default(),
             kept: std::cell::Cell::new(ALWAYS),
             items: RefCell::default(),
-        }))
+        };
+        Self(Rc::new(inner), Read::default())
     }
 
     /// A list of its own, for results of native methods.
     pub fn detached(items: Vec<Obj>) -> Self {
-        Self(Rc::new(ListInner {
+        let inner = ListInner {
             pending: Default::default(),
+            late: Default::default(),
+            reads: Default::default(),
             owner: WeakObj::default(),
             slot: 0,
             repeats: Default::default(),
             seen: Default::default(),
             kept: std::cell::Cell::new(ALWAYS),
             items: RefCell::new(items.into()),
-        }))
+        };
+        Self(Rc::new(inner), Read::default())
     }
 
     /// What a list property holds that a class puts together when it is read. Scripts change it through its [`Ends`].
@@ -559,7 +569,7 @@ impl ObjList {
     /// What `late` says at any time. Nothing is copied for who only adds to it or asks how many there are.
     pub fn late(owner: &Obj, slot: usize, late: &'static Late) -> Self {
         let l = Self::new(owner, slot);
-        l.0.pending.set(Some(Box::new(Pending::Late(late))));
+        l.0.late.set(Some(late));
         l.0.kept.set(0);
         l
     }
@@ -574,6 +584,11 @@ impl ObjList {
     /// Whether it shows what its owner has.
     pub(crate) fn is_of_owner(&self) -> bool {
         self.0.kept.get() != ALWAYS && self.fill().is_some()
+    }
+
+    /// Whether it shows what this one has.
+    pub(crate) fn is_shown_by(&self, o: &Obj) -> bool {
+        self.0.late.get().is_some() && self.0.owner.is(o)
     }
 
     /// Whether a look at it may run code.
@@ -616,12 +631,10 @@ impl ObjList {
     }
 
     pub(crate) fn reserve_component(&self, ctx: &crate::context::Ctx, id: Option<u32>, body: u32, object: u32) {
-        let mut pending = self.0.pending.take().unwrap_or_else(|| Box::new(Pending::Components(Default::default())));
-        if let Pending::Components(entries) = &mut *pending {
-            let at = self.0.items.borrow().len() + entries.len();
-            entries.push(ComponentEntry { at, ctx: ctx.clone(), id, body, object });
-        }
-        self.0.pending.set(Some(pending));
+        let mut entries = self.0.pending.take().unwrap_or_default();
+        let at = self.0.items.borrow().len() + entries.len();
+        entries.push(ComponentEntry { at, ctx: ctx.clone(), id, body, object });
+        self.0.pending.set(Some(entries));
         self.0.kept.set(0);
         if let Some(i) = id {
             ctx.reserve_id(i, WeakList(Rc::downgrade(&self.0)));
@@ -633,7 +646,7 @@ impl ObjList {
     fn materialize(&self) {
         let Some(late) = self.fill() else { return };
         // Somebody changes it, and has a list of its own from now on.
-        self.0.pending.set(None);
+        self.0.late.set(None);
         self.0.kept.set(ALWAYS);
         if let Some(owner) = self.owner() {
             let all = owner.engine().untracked(|| (late.all)(&owner));
@@ -646,16 +659,14 @@ impl ObjList {
         if self.0.kept.get() == ALWAYS {
             return None;
         }
-        let pending = self.0.pending.take()?;
-        if let Pending::Late(late) = *pending {
-            self.0.pending.set(Some(pending));
+        if let Some(late) = self.0.late.get() {
             return Some(late);
         }
-        let Pending::Components(entries) = *pending else { return None };
+        let entries = self.0.pending.take()?;
         self.0.seen.set(false);
         self.0.kept.set(ALWAYS);
         let owner = self.owner()?;
-        for r in entries {
+        for r in *entries {
             let recipe = crate::Recipe::Object { doc: r.ctx.doc().clone(), object: r.body, ctx: r.ctx.clone() };
             let o = crate::builtin::component_in(owner.engine(), recipe, Some(&owner), Some(&r.ctx));
             o.set_written(r.object);
@@ -679,6 +690,11 @@ impl ObjList {
             return count.unwrap_or(0);
         }
         self.0.items.borrow().len()
+    }
+
+    /// The same where nothing has to be asked or made for it.
+    pub(crate) fn ready_len(&self) -> Option<usize> {
+        (self.0.kept.get() == ALWAYS).then(|| self.0.items.borrow().len())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -748,6 +764,23 @@ impl ObjList {
 
     pub fn same(&self, o: &Self) -> bool {
         Rc::ptr_eq(&self.0, &o.0)
+    }
+
+    /// The same list for another reader of its property. In Qt that gets a list of its own.
+    pub(crate) fn read_again(&self) -> Self {
+        let reads = &self.0.reads;
+        reads.set(reads.get().wrapping_add(1));
+        Self(self.0.clone(), Read(reads.get(), 0))
+    }
+
+    /// A `var` takes it. What it took before is another list once one changed: reads in a row may have given the same.
+    pub(crate) fn taken(&mut self) {
+        self.1.1 = TURN.get() as u32;
+    }
+
+    /// Whether both came from one read, and nothing changed since.
+    pub(crate) fn is_same_read(&self, o: &Self) -> bool {
+        self.same(o) && self.1 == o.1
     }
 }
 

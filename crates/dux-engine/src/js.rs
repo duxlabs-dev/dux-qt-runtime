@@ -165,6 +165,8 @@ struct Inner {
     /// The component instances of scopes that ended while a function of theirs was running, until all code ended.
     ended: RefCell<Vec<(u64, Ctx)>>,
     texts: Texts,
+    /// The list of what its owner has that code read last, and what it is in the VM if code read it twice in this turn.
+    read_again: RefCell<Option<(ObjList, Option<JsRef>)>>,
     /// The compiled code that the method just called has wait, and all that waits.
     parked: RefCell<Option<Rc<Parked>>>,
     waiting: RefCell<Vec<Weak<Parked>>>,
@@ -670,6 +672,7 @@ impl Js {
             callers: RefCell::default(),
             ended: RefCell::default(),
             texts: Texts::default(),
+            read_again: RefCell::default(),
             parked: RefCell::default(),
             waiting: RefCell::default(),
             loaded: RefCell::default(),
@@ -888,6 +891,7 @@ impl Js {
     /// Between two turns of the event loop: reports promises nobody handled, and collects a little.
     pub(crate) fn turn(&self) {
         self.0.texts.clear();
+        self.0.read_again.take();
         let Some((session, _)) = self.0.session.get() else { return };
         let lost = session.with_session(|s| {
             s.gc_step();
@@ -902,6 +906,7 @@ impl Js {
     /// read them by position.
     pub fn forget_texts(&self) {
         self.0.texts.clear();
+        self.0.read_again.take();
         if let Some((s, _)) = self.0.session.get() {
             // Only a session that runs code now refuses, and whoever runs it lets go of them later.
             _ = s.with_session(LiveSession::forget_units);
@@ -1063,6 +1068,23 @@ impl Js {
             }
         }
         v
+    }
+
+    /// The list that `data += more` or `data.push(more)` in a loop reads each time shows what is there by now.
+    fn same_list<'a>(&self, ctx: &mut HostCtx<'a>, o: &Obj, slot: Slot, name: Atom) -> Option<Val<'a>> {
+        let mut last = self.0.read_again.borrow_mut();
+        let (l, r) = last.as_mut()?;
+        if l.slot() != slot || !l.is_shown_by(o) || self.engine().capturing() {
+            return None;
+        }
+        ctx.keep_scope_values(!o.ty().shadowed.contains(&name));
+        if let Some(r) = r {
+            return r.get(ctx);
+        }
+        let h = self.0.lists.add(l.clone());
+        let v = self.wrap(ctx, self.classes().list, h);
+        *r = self.keep(ctx, v);
+        Some(v)
     }
 
     /// What a binding reads of a property that has a value ready, and nothing that writes to it would need to know
@@ -1344,6 +1366,8 @@ impl Js {
             let native = if class == c.value {
                 self.0.values.get(h).map(|b| b.now())
             } else if class == c.list {
+                // Where it is stored now, the next read has to be another one.
+                self.0.read_again.take();
                 self.0.lists.get(h).map(Value::List)
             } else if class == c.seq {
                 self.0.seqs.get(h).map(|s| Value::Array(ctx.with_reentry(|| s.now())))
@@ -3101,7 +3125,21 @@ impl HostClass for Bridge {
                     Some(Member::Prop(slot)) => {
                         js.note_place(&o, key, name, slot);
                         let Some(v) = js.ready(ctx, &o, slot) else {
-                            let value = ctx.with_reentry(|| o.read(slot));
+                            if let Some(v) = js.same_list(ctx, &o, slot, name) {
+                                return Ok(Some(v));
+                            }
+                            let (value, is_quiet) = quietly(|| ctx.with_reentry(|| o.read(slot)));
+                            if let Value::List(l) = &value
+                                && l.is_shown_by(&o)
+                                // Not what a `var` holds, which is the list of another read.
+                                && l.slot() == slot
+                            {
+                                js.0.read_again.replace(Some((l.clone(), None)));
+                            }
+                            // Before something is made: a collection that this starts takes it back.
+                            if is_quiet && matches!(value, Value::List(_)) {
+                                ctx.keep_scope_values(!o.ty().shadowed.contains(&name));
+                            }
                             return Ok(Some(js.to_js_from(ctx, &value, Some((&o, slot)))));
                         };
                         // Which property a name means can depend on who asks.
@@ -3160,8 +3198,16 @@ impl HostClass for Bridge {
                 Ok(Some(if tags { js.help(ctx, |h| &h.tag_object, &[x]) } else { x }))
             }
             Kind::List => {
-                let Some(l) = js.0.lists.get(handle).filter(|_| name == known::LENGTH) else { return Ok(None) };
-                Ok(Some(Val::num(list_len(ctx, &l) as f64)))
+                if name != known::LENGTH {
+                    ctx.keep_always();
+                    return Ok(None);
+                }
+                let Some(l) = js.0.lists.get(handle) else { return Ok(None) };
+                let (len, is_quiet) = quietly(|| list_len(ctx, &l));
+                if is_quiet {
+                    ctx.keep_scope_values(true);
+                }
+                Ok(Some(Val::num(len as f64)))
             }
             Kind::Type => {
                 let Some(t) = js.0.types.get(handle) else { return Ok(None) };
@@ -3330,8 +3376,11 @@ impl HostClass for Bridge {
         }
         let Some(l) = js.0.lists.get(handle) else { return Ok(None) };
         let at = index as usize;
-        let item = if l.is_late() { ctx.with_reentry(|| l.get(at)) } else { l.get(at) };
-        Ok(item.map(|o| js.to_js(ctx, &Value::Object(o))))
+        let (item, is_quiet) = quietly(|| if l.is_late() { ctx.with_reentry(|| l.get(at)) } else { l.get(at) });
+        if is_quiet {
+            ctx.keep_scope_values(false);
+        }
+        Ok(item.map(|o| js.wrap_object(ctx, &o)))
     }
 
     fn set_index<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, index: u32, value: Val<'a>) -> Js2<'a, bool> {
@@ -3542,23 +3591,25 @@ impl HostClass for Bridge {
                 let all: smallvec::SmallVec<[_; 2]> = (0..args.len()).map(|i| args.get(i)).collect();
                 let fit = fitting(&js, ctx, &l, &ends, true, &all)?;
                 let (before, whole) = (list_len(ctx, &l), fit.len() == all.len());
-                for (_, o) in fit {
-                    let Some(o) = o.or_else(|| takes_null(&l).map(|o| Obj::nothing(o.engine()))) else { continue };
-                    ctx.with_reentry(|| match &ends {
-                        Some((owner, Ends::Open { add, .. })) => add(owner, &o),
-                        _ => {
-                            l.may_repeat();
-                            edit_list(&l, from_ref(&o), |v| {
-                                v.push(o.clone());
-                                Items::new()
-                            });
+                let now = ctx.with_reentry(|| {
+                    for (_, o) in fit {
+                        let Some(o) = o.or_else(|| takes_null(&l).map(|o| Obj::nothing(o.engine()))) else { continue };
+                        match &ends {
+                            Some((owner, Ends::Open { add, .. })) => add(owner, &o),
+                            _ => {
+                                l.may_repeat();
+                                edit_list(&l, from_ref(&o), |v| {
+                                    v.push(o.clone());
+                                    Items::new()
+                                });
+                            }
                         }
-                    });
-                }
-                if let Some((owner, _)) = &ends {
-                    ctx.with_reentry(|| renew(&l, owner));
-                }
-                let now = list_len(ctx, &l);
+                    }
+                    if let Some((owner, _)) = &ends {
+                        renew(&l, owner);
+                    }
+                    l.len()
+                });
                 if let Some((o, _)) = ends
                     && whole
                     && now < before + all.len()
@@ -3862,11 +3913,13 @@ fn fitting<'a>(
 
 /// An array's own asks three times how long the list is, and cutting it goes through all that is in it.
 fn pop_listed<'a>(js: &Js, ctx: &mut HostCtx<'a>, l: &ObjList, ends: Option<(Obj, &'static Ends)>) -> Js2<'a, Val<'a>> {
-    if let Some((o, _)) = &ends {
-        ctx.with_reentry(|| renew(l, o));
-    }
-    let n = list_len(ctx, l);
-    let Some(last) = n.checked_sub(1).and_then(|i| ctx.with_reentry(|| l.get(i))) else { return Ok(Val::undefined()) };
+    let last = ctx.with_reentry(|| {
+        if let Some((o, _)) = &ends {
+            renew(l, o);
+        }
+        l.get(l.len().checked_sub(1)?)
+    });
+    let Some(last) = last else { return Ok(Val::undefined()) };
     // Before it goes, as that may end it.
     let given = js.to_js(ctx, &Value::Object(last.clone()));
     match ends {
@@ -3878,6 +3931,14 @@ fn pop_listed<'a>(js: &Js, ctx: &mut HostCtx<'a>, l: &ObjList, ends: Option<(Obj
         None => ctx.with_reentry(|| edit_list(l, &[], |v| v.pop().into_iter().collect())),
     }
     Ok(given)
+}
+
+/// What `f` gives, and whether it did so without running any code.
+#[inline]
+fn quietly<R>(f: impl FnOnce() -> R) -> (R, bool) {
+    let before = crate::engine::runs();
+    let r = f();
+    (r, crate::engine::runs() == before)
 }
 
 fn list_len(ctx: &mut HostCtx<'_>, l: &ObjList) -> usize {

@@ -447,6 +447,7 @@ impl Scope {
         if body.kind == dux_qml::unit::FunctionKind::HandlerFunction {
             return self.engine()?.js().code_value(self, func);
         }
+        crate::engine::note_run();
         if body.native.is_some()
             && let Some(r) = crate::expr::run(self, func, &[])
         {

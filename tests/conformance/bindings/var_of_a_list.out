@@ -1,0 +1,14 @@
+data 1 2 3
+twice 2 4 6
+children 1 2 3
+own 1 2 3
+visible 1 2 3
+pushed 3 6 9
+held 1 2 3
+itself 0 0 0
+1 1 1
+2 2 2
+0 0 4
+1 1
+2 2
+0 0

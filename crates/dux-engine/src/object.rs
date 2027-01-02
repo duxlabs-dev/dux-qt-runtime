@@ -1824,8 +1824,7 @@ impl Obj {
             return None;
         }
         match self.0.value(slot).as_deref() {
-            Some(Value::Object(o)) if o.is_destroyed() => Some(Value::Null),
-            Some(v) => Some(v.clone()),
+            Some(v) => Some(self.given(slot, v)),
             None => match brief.kind {
                 Kept::Real | Kept::Int | Kept::Bool | Kept::String => self.0.ty.shared_default(slot).cloned(),
                 _ => None,
@@ -1912,10 +1911,17 @@ impl Obj {
 
     #[inline]
     fn read_live(&self, slot: Slot) -> Value {
-        self.read_stored(slot, |v| match v {
+        self.read_stored(slot, |v| self.given(slot, v))
+    }
+
+    /// What a property that holds `v` reads as.
+    #[inline]
+    fn given(&self, slot: Slot, v: &Value) -> Value {
+        match v {
             Value::Object(o) if o.is_destroyed() => Value::Null,
+            Value::List(l) if self.0.ty.brief(slot).kind != Kept::Var => Value::List(l.read_again()),
             v => v.clone(),
-        })
+        }
     }
 
     /// Reads for native code.
@@ -2251,6 +2257,17 @@ impl Obj {
 
     pub fn obj(&self, slot: Slot) -> Option<Self> {
         self.get(slot).as_object()
+    }
+
+    /// How many a list property has.
+    pub fn count(&self, slot: Slot) -> usize {
+        let ready = |v: &Value| if let Value::List(l) = v { l.ready_len() } else { None };
+        if self.is_plainly(slot).is_ok()
+            && let Some(n) = self.read_stored(slot, ready)
+        {
+            return n;
+        }
+        if let Value::List(l) = self.get(slot) { l.len() } else { 0 }
     }
 
     #[inline]
@@ -2748,10 +2765,22 @@ impl Obj {
     }
 
     #[inline(always)]
-    fn replace_known(&self, slot: Slot, value: Value, always: bool, declared: bool) -> Option<Value> {
+    fn replace_known(&self, slot: Slot, mut value: Value, always: bool, declared: bool) -> Option<Value> {
         if declared && matches!(value, Value::Array(_)) {
             return self.replace_array(slot, value, always);
         }
+        let is_var = || declared && self.0.ty.props[slot].ty == PropTy::Native(Ty::Var);
+        if let Value::List(l) = &mut value
+            && is_var()
+        {
+            l.taken()
+        }
+        let is_same = |old: &Value, new: &Value| match (old, new) {
+            _ if always => false,
+            // Each list that code reads is another one to Qt.
+            (Value::List(a), Value::List(b)) if is_var() => a.is_same_read(b),
+            _ => old.same(new),
+        };
         let target = match &value {
             Value::Object(o) if o != self && !o.is_destroyed() && (o.is_script_owned() || declared) => Some(o.clone()),
             _ => None,
@@ -2782,14 +2811,14 @@ impl Obj {
             let mut row = row.borrow_mut();
             let held = &mut row[at];
             if let Some(old) = held.as_mut() {
-                if !always && old.same(&value) {
+                if is_same(old, &value) {
                     keep_rest(old, &value, declared);
                     return None;
                 }
                 std::mem::replace(old, value)
             } else {
                 let old = default();
-                let known = !always && !first && old.same(&value);
+                let known = !first && is_same(&old, &value);
                 if known && !is_minus_zero(&value) && !(declared && spreads(&value)) {
                     return None;
                 }
@@ -2802,14 +2831,14 @@ impl Obj {
         } else {
             let mut slots = self.0.slots.borrow_mut();
             if let Some(held) = slots.get_mut(slot) {
-                if !always && held.same(&value) {
+                if is_same(held, &value) {
                     keep_rest(held, &value, declared);
                     return None;
                 }
                 std::mem::replace(held, value)
             } else {
                 let old = default();
-                let known = !always && !first && old.same(&value);
+                let known = !first && is_same(&old, &value);
                 if known && !is_minus_zero(&value) && !(declared && spreads(&value)) {
                     return None;
                 }
