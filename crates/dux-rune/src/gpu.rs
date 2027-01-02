@@ -135,6 +135,14 @@ fn open() -> Result<(gpu::Instance, gpu::Adapter), String> {
     Ok((instance, adapter))
 }
 
+/// Hands a window's image over to the screen with what is drawn into it. Presenting would submit that by itself.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn hand_over(encoder: &mut gpu::CommandEncoder, target: &gpu::SurfaceTexture) {
+    let (texture, state) = (&target.texture, gpu::TextureUses::PRESENT);
+    let change = gpu::TextureTransition { texture, selector: None, state };
+    encoder.transition_resources(std::iter::empty(), std::iter::once(change));
+}
+
 /// The number of a window's image, and whether it holds what was drawn into it.
 #[cfg(target_os = "linux")]
 pub fn image_of(target: &gpu::SurfaceTexture) -> Option<(usize, bool)> {

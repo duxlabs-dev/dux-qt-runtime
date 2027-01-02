@@ -1570,7 +1570,7 @@ impl WlWindow {
             let view = crate::gpu::view_of(&target);
             let image = crate::gpu::image_of(&target);
             let region = live.kept.draw(image);
-            let problems = painter.draw(Some((&view, &region)), |_| {});
+            let problems = painter.draw(Some((&view, &region)), |e| crate::gpu::hand_over(e, &target));
             let changed = live.kept.show();
             if !changed.covers(size) {
                 let rects: Vec<_> = changed.boxes().iter().map(|b| b.map(|v| v as i32)).collect();

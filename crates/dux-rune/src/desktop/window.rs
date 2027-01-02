@@ -722,7 +722,7 @@ impl Win {
                 return Err(());
             };
             let view = target.texture.create_view(&Default::default());
-            let problems = painter.draw(Some((&view, &Region::whole(size))), |_| {});
+            let problems = painter.draw(Some((&view, &Region::whole(size))), |e| crate::gpu::hand_over(e, &target));
             s.kept.show();
             self.with(|w| w.pre_present_notify());
             target.present();

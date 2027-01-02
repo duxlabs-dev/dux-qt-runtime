@@ -125,6 +125,8 @@ pub(crate) struct Painter {
     /// The size and the glyphs that Rune's renderer has, and whether it needs nothing more for them.
     taken: Option<((u32, u32), Pages)>,
     settled: bool,
+    /// Of every target so far. One for all lets them share the upload of the globals.
+    viewport: (u32, u32),
 }
 
 /// What takes long to make and any thread can.
@@ -190,6 +192,7 @@ impl Painter {
             looks: 0,
             taken: None,
             settled: false,
+            viewport: (1, 1),
             gpu: Rc::new(gpu),
         }
     }
@@ -286,7 +289,9 @@ impl Painter {
             return;
         }
         let view = into.map(|i| i.0);
-        let viewport = self.scene.passes.iter().fold((1, 1), |v, p| (v.0.max(p.size.0), v.1.max(p.size.1)));
+        let larger = |v: (u32, u32), p: &flatten::Pass| (v.0.max(p.size.0), v.1.max(p.size.1));
+        self.viewport = self.scene.passes.iter().fold(self.viewport, larger);
+        let viewport = self.viewport;
         let scene = &self.scene;
         let parts = &mut self.parts;
         parts.glyphs.upload(g, &mut self.text.fringes());
@@ -364,7 +369,6 @@ impl Painter {
                 })],
                 ..Default::default()
             });
-            // One viewport for all targets lets them share one upload of the globals.
             pass.set_viewport(0.0, 0.0, viewport.0 as f32, viewport.1 as f32, 0.0, 1.0);
             for (cut, op) in p.draws() {
                 if let Some([x, y, w, h]) = cut {
