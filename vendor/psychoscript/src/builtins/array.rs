@@ -2607,14 +2607,15 @@ pub(crate) fn next_call(vm: &mut Vm, op: NativeOp, base: usize, r: Slot) -> Opti
         return None;
     }
     if op == NativeOp::SortWith {
-        if qml_sort::active(vm, fr) {
+        if !r.is_num() || fr.slot(vm, SORT_CONV) != Slot::num(0.0) {
             return None;
+        }
+        if qml_sort::active(vm, fr) {
+            let (a, b) = qml_sort::next_within(vm, fr, r.f() < 0.0)?;
+            return Some((Slot::UNDEF, [a, b, Slot::UNDEF, Slot::UNDEF]));
         }
         let (left, right) = (fr.index(vm, SORT_LEFT), fr.index(vm, SORT_RIGHT));
         let (middle, high) = (fr.index(vm, SORT_MIDDLE), fr.index(vm, SORT_HIGH));
-        if !r.is_num() || fr.index(vm, SORT_CONV) != 0 {
-            return None;
-        }
         let first = r.f() <= 0.0 || r.f().is_nan();
         let (from, slot, l, h) = match first {
             true => (left, SORT_LEFT, left + 1, right),
