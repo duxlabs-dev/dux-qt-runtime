@@ -1013,7 +1013,14 @@ pub fn publish(o: &Obj, edited: bool) {
     } else if s.is_line() {
         let text =
             read(o, |e| s.mask.borrow().as_ref().map_or_else(|| e.text().into(), |m| m.stripped(e.text()).into()));
-        keep_text(o, &mut told, text);
+        // Another mask has another length around the same text, which is told as in Qt.
+        if o.stored_num(field::LENGTH) != read(o, |e| e.to_utf16(e.text().len())) as f64 && !is_waiting(o, field::TEXT)
+        {
+            s.text.replace(Some(text));
+            told |= 1 << Told::Text as u32;
+        } else {
+            keep_text(o, &mut told, text);
+        }
     } else if !rich_field::is_rich(o) && s.version.get() != read(o, Editor::version) && !is_waiting(o, field::TEXT) {
         s.text.take();
         told |= 1 << Told::Text as u32;

@@ -11,6 +11,6 @@ Text {
     font: field.font
     text: field.placeholderText
     color: field.placeholderTextColor
-    visible: !field.text.length && !field.preeditText.length
+    visible: !field.length && !field.preeditText.length
     elide: Text.ElideRight
 }

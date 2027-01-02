@@ -224,6 +224,7 @@ Text {
     id: control
     property string placeholderText: "Title"
     property string preeditText
+    property int length: text.length
     property color placeholderTextColor: "gray"
     Material.containerStyle: Material.Outlined
     font.pixelSize: 16
