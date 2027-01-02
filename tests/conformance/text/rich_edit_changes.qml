@@ -8,6 +8,10 @@ Item {
 
     TextEdit { id: t; textFormat: TextEdit.RichText; width: 300; font.pixelSize: 16 }
 
+    readonly property string held: t.selectedText.length + t.selectedText.slice(0, 3)
+    property int heard: 0
+    Connections { target: t; function onSelectedTextChanged() { ++heard } }
+
     function show(what, short) {
         console.log("--", what, JSON.stringify(t.getText(0, 1000)), t.length, t.canUndo)
         if (!short)
@@ -68,6 +72,15 @@ Item {
         ins("<table><tr><td><td>b</table>",1,"new")
         ins("<table><tr><td align=right>a<td>b</table>",1,"new")
         ins("<table><tr><td align=right>a<td>b</table>",3,"new")
+        // Long selections, and one that gets short.
+        t.text = "<p>" + "ab ".repeat(900) + "</p><p>" + "cd ".repeat(900) + "</p>"
+        const length = t.length, told = () => console.log("selected", t.selectedText.length, t.selectedText.slice(-5), held, heard)
+        t.select(0, length); told(); t.select(1, length); told(); t.select(1, length); told()
+        t.insert(length, "xy"); told(); t.remove(5, 8); told()
+        t.select(2, 4); told(); t.select(0, 5000); told(); t.deselect(); told()
+        // What changes beside one is no news of it.
+        t.select(0, 4500); told(); t.append("z"); told(); t.insert(5000, "z"); told(); t.insert(0, "z"); told(); t.insert(9, "z"); told()
+        t.text = "<p>See [draft](notes)</p>"; t.textFormat = TextEdit.MarkdownText; console.log(t.getText(0, t.length))
         Qt.quit()
     }
 }

@@ -19,7 +19,7 @@ use std::rc::Rc;
 
 use dux_scene::{Color, FontSpec, HAlign, LineHeight, Size};
 
-pub use again::{Done, place_again};
+pub use again::{Done, place_again, replace};
 pub use blocks::Blocks;
 pub use difference::Difference;
 pub use edit::{AFTER_TABLE, CELL, is_break};
@@ -41,6 +41,7 @@ pub struct Document {
     pub lists: Vec<List>,
     /// The font of what has none of its own.
     pub base: Rc<FontSpec>,
+    pub places: edit::Places,
 }
 
 /// How text looks.
@@ -513,7 +514,13 @@ impl Builder {
         }
         self.tables.retain(|t| !t.cells.is_empty());
         let tables = self.tables.into_iter().map(Rc::new).collect();
-        Document { blocks: self.blocks.into_iter().collect(), tables, lists: self.all_lists, base: self.base.into() }
+        Document {
+            blocks: self.blocks.into_iter().collect(),
+            tables,
+            lists: self.all_lists,
+            base: self.base.into(),
+            ..Document::default()
+        }
     }
 
     fn depth(&self) -> usize {

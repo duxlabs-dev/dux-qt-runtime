@@ -413,34 +413,54 @@ impl Page {
         let is_long = !goes_by_widest && doc.blocks.bytes() > LONG;
         let setting = how.setting(is_long.then_some(&far));
         let row = |i: usize| p.rows.get(i).filter(|r| r.cell.is_none()).map(|r| r.layout.clone());
-        let (new, done, from) = rich::place_again(doc, t, &setting, done, row);
-        p.lines -= p.rows.drain(from.block..).map(|r| r.lines).sum::<usize>();
-        p.marks.truncate(from.marks);
-        p.shapes.truncate(from.shapes);
-        p.tables.truncate(from.tables);
+        let (new, done, from, joint) = rich::place_again(doc, t, &setting, done, row);
+        // What is below only moves.
+        let last = joint.as_ref().map_or([p.rows.len(), p.marks.len(), p.shapes.len(), p.tables.len()], |[was, _]| {
+            [was.block, was.marks, was.shapes, was.tables]
+        });
         let breaks = doc.breaks();
         let mut blocks = doc.blocks.range(from.block..doc.blocks.len()).enumerate();
-        let mut start = p.rows.last().map_or(0, |r| r.start + r.len);
-        p.rows.reserve(new.parts.len());
+        let mut start = p.rows[..from.block].last().map_or(0, |r| r.start + r.len);
+        let (mut rows, mut marks) = (Vec::with_capacity(new.parts.len()), Vec::new());
         for part in new.parts {
             // The blocks' numbers are old ones in a table that only moved, but all come in order.
             let Some((i, b)) = part.block.and_then(|_| blocks.next()) else {
-                p.marks.push(part);
+                marks.push(part);
                 continue;
             };
             let i = from.block + i;
             if i > 0 {
-                start += breaks.as_ref().map_or(1, |b| b[i].len_utf8());
+                start += breaks.map_or(1, |b| b[i].len_utf8());
             }
             let row = Row::new(start, b.text.len(), part.at, part.layout, part.cell.map(|c| *c));
             p.lines += row.lines;
-            p.rows.push(row);
+            rows.push(row);
             start += b.text.len();
+        }
+        p.lines -= p.rows[from.block..last[0]].iter().map(|r| r.lines).sum::<usize>();
+        rich::replace(&mut p.rows, from.block..last[0], rows);
+        rich::replace(&mut p.marks, from.marks..last[1], marks);
+        rich::replace(&mut p.shapes, from.shapes..last[2], new.shapes);
+        if let Some([was, here]) = joint {
+            let old = p.rows[here.block].start;
+            let new = start + breaks.map_or(1, |b| b[here.block].len_utf8());
+            let by = here.y() - was.y();
+            for r in &mut p.rows[here.block..] {
+                r.start = r.start - old + new;
+                r.at.y += by;
+                r.cell.iter_mut().for_each(|c| c.y += by);
+            }
+            p.marks[here.marks..].iter_mut().for_each(|m| m.at.y += by);
+            p.shapes[here.shapes..].iter_mut().for_each(|s| s.rect.y += by);
+            for (ends, rect) in &mut p.tables[last[3]..] {
+                *ends = ends.map(|at| at + new - old);
+                rect.y += by;
+            }
         }
         let before_and_after =
             |b: Range<usize>| [p.rows[b.start - 1].start + p.rows[b.start - 1].len, p.rows[b.end].start];
-        p.tables.extend(new.tables.into_iter().map(|(b, r)| (before_and_after(b), r)));
-        p.shapes.extend(new.shapes);
+        let tables: Vec<_> = new.tables.into_iter().map(|(b, r)| (before_and_after(b), r)).collect();
+        rich::replace(&mut p.tables, from.tables..last[3], tables);
         p.pictures = pictures::placed(&done.pictures, ink);
         (p.size, p.natural) = (new.size, new.natural_width);
         if from.block == 0 {

@@ -51,7 +51,7 @@ class! {
             OVERWRITE "overwriteMode": Ty::Bool;
             SELECTION_START "selectionStart": Ty::Int, flag::READONLY;
             SELECTION_END "selectionEnd": Ty::Int, flag::READONLY;
-            SELECTED_TEXT "selectedText": Ty::String, flag::READONLY;
+            SELECTED_TEXT "selectedText": Ty::String, flag::READONLY | flag::COMPUTED;
             HINTS "inputMethodHints": Ty::Enum("");
             FOCUS_ON_PRESS "activeFocusOnPress": Ty::Bool => Def::Bool(true);
             PERSISTENT "persistentSelection": Ty::Bool;
@@ -175,6 +175,8 @@ class! {
     }
 }
 
+/// How long a selection is before its text is only made when it is read.
+const MUCH: usize = 4096;
 const PADDINGS: [Slot; 4] = [field::TOP_PADDING, field::LEFT_PADDING, field::RIGHT_PADDING, field::BOTTOM_PADDING];
 
 /// What is told after a change, in this order.
@@ -281,6 +283,8 @@ pub struct Field {
     pub(crate) text: RefCell<Option<Value>>,
     /// The editor's text that was told.
     version: Cell<u64>,
+    /// Whether much is selected: `selectedText` is then only made when it is read, as `text` is.
+    much: Cell<bool>,
     page: RefCell<Option<Rc<Page>>>,
     /// The paragraphs of a long text as they were painted, some to a list.
     lists: RefCell<Vec<Rc<DisplayList>>>,
@@ -321,6 +325,7 @@ impl Field {
             by_keyboard: Cell::default(),
             text: RefCell::default(),
             version: Cell::default(),
+            much: Cell::default(),
             page: RefCell::default(),
             lists: RefCell::default(),
             offset: Cell::default(),
@@ -1056,13 +1061,20 @@ pub fn publish(o: &Obj, edited: bool) {
     {
         let e = s.editor.borrow();
         let of = e.selection();
-        let selected = rich_field::part(o, of.clone()).into();
+        let much = !s.is_line() && of.len() > MUCH;
+        let was = e.follow(much.then_some(&of));
+        let is_other = s.much.replace(much) != much || much && was.as_ref() != Some(&of);
+        // Empty when it is made later.
+        let selected = rich_field::part(o, if much { 0..0 } else { of.clone() }).into();
         if e.restored_selection {
             // TextInput undo restores selectedText silently. The last reported
             // bounds remain until the next cursor or selection operation.
             o.set_quiet(field::SELECTED_TEXT, selected);
         } else {
-            keep(o, &mut told, Told::SelectedText, field::SELECTED_TEXT, selected);
+            told |= u32::from(is_other) << Told::SelectedText as u32;
+            if !much {
+                keep(o, &mut told, Told::SelectedText, field::SELECTED_TEXT, selected);
+            }
             keep(o, &mut told, Told::SelectionStart, field::SELECTION_START, e.to_utf16(of.start).into());
             keep(o, &mut told, Told::SelectionEnd, field::SELECTION_END, e.to_utf16(of.end).into());
         }
@@ -1429,6 +1441,8 @@ impl Native for Field {
                     text
                 })
             }
+            field::SELECTED_TEXT if self.much.get() => rich_field::part(o, read(o, Editor::selection)).into(),
+            field::SELECTED_TEXT => o.stored_value(slot),
             field::CAN_PASTE => watch_paste(o).into(),
             _ => Value::Undefined,
         }

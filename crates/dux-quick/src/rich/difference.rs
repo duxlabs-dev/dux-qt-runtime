@@ -5,6 +5,7 @@ use std::rc::Rc;
 use dux_scene::FontSpec;
 use smallvec::SmallVec;
 
+use super::edit::Places;
 use super::{Block, Document, List, Table};
 
 /// What two lists don't share, and where it starts.
@@ -65,6 +66,7 @@ impl Difference {
         out.blocks.splice(self.at..self.at + there.len(), new);
         self.tables.apply(&mut out.tables, to_second);
         self.lists.apply(&mut out.lists, to_second);
+        out.places = Places::default();
         out
     }
 }

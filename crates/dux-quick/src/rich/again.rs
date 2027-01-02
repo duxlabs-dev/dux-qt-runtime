@@ -1,12 +1,13 @@
 //! The layout of a document that differs in a part from the one laid out before: what is above the first change stays,
-//! and what is below the last one only moves.
+//! and what is below the last one only moves, all at once when nothing above it says otherwise.
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use dux_scene::{Rect, Size, TextEngine, TextLayout};
 
 use super::place::{At, Known, Page, Placer, Setting};
-use super::{Block, Document};
+use super::{Block, Document, Table};
 
 /// How a document was laid out.
 #[derive(Clone)]
@@ -39,6 +40,19 @@ pub struct Stop {
     table: Option<Rc<Page>>,
 }
 
+/// Where the two layouts go on alike: the stop there in the old one, and in the new one.
+pub type Joint = [Stop; 2];
+
+impl Stop {
+    fn counts(&mut self) -> [&mut usize; 6] {
+        [&mut self.block, &mut self.marks, &mut self.shapes, &mut self.tables, &mut self.images, &mut self.pictures]
+    }
+
+    pub fn y(&self) -> f64 {
+        self.at.y
+    }
+}
+
 impl Done {
     pub fn is_of(&self, doc: &Rc<Document>) -> bool {
         Rc::ptr_eq(&self.doc, doc)
@@ -61,26 +75,49 @@ impl Document {
             return false;
         };
         let (a, b) = (&self.tables[a..], &other.tables[b..]);
-        let inside = |all: &[Rc<super::Table>], end| all.iter().take_while(|t| t.blocks.end <= end).count();
-        let (count, other_count) = (inside(a, a_end), inside(b, b_end));
-        let moved = |(a, b): (&Rc<super::Table>, &Rc<super::Table>)| {
-            let mut a = (**a).clone();
-            a.shift(|at| at + by[1] - by[0]);
-            a == **b
-        };
-        count == other_count && a[..count].iter().zip(&b[..count]).all(moved)
+        let inside = |all: &[Rc<Table>], end| all.iter().take_while(|t| t.blocks.end <= end).count();
+        are_moved(&a[..inside(a, a_end)], &b[..inside(b, b_end)], by)
+    }
+
+    /// Whether all tables from a block on are those of another document, `by` blocks further down there.
+    fn has_tables_of(&self, other: &Self, block: usize, by: [usize; 2]) -> bool {
+        let below = |d: &Self, at| d.tables.partition_point(|t| t.blocks.start < at);
+        let (a, b) = (below(self, block), below(other, block + by[1] - by[0]));
+        are_moved(&self.tables[a..], &other.tables[b..], by)
     }
 }
 
+/// Puts some in the place of others.
+pub fn replace<T>(all: &mut Vec<T>, r: Range<usize>, new: Vec<T>) {
+    if r == (0..all.len()) {
+        *all = new;
+    } else if !r.is_empty() || !new.is_empty() {
+        all.splice(r, new);
+    }
+}
+
+fn are_moved(a: &[Rc<Table>], b: &[Rc<Table>], by: [usize; 2]) -> bool {
+    let is_moved = |(a, b): (&Rc<Table>, &Rc<Table>)| {
+        if by[0] == by[1] && Rc::ptr_eq(a, b) {
+            return true;
+        }
+        let mut a = (**a).clone();
+        a.shift(|at| at + by[1] - by[0]);
+        a == **b
+    };
+    a.len() == b.len() && a.iter().zip(b).all(is_moved)
+}
+
 /// The same as [`super::place`], given how the document before it was laid out with this setting. `row` has the layouts
-/// of its blocks that are in no table. The page only has what is below the stop, and the measures of the whole.
+/// of its blocks that are in no table. The page only has what is between the stop and the joint, or the end without one,
+/// and the measures of the whole.
 pub fn place_again(
     doc: &Rc<Document>,
     t: &dyn TextEngine,
     s: &Setting<'_>,
     before: Option<Done>,
     row: impl Fn(usize) -> Option<Rc<dyn TextLayout>>,
-) -> (Page, Done, Stop) {
+) -> (Page, Done, Stop, Option<Joint>) {
     let mut p = Placer::new(doc, t, s);
     let all = 0..doc.blocks.len();
     let nothing =
@@ -111,20 +148,24 @@ pub fn place_again(
     let old = std::mem::replace(&mut done.doc, doc.clone());
     done.width = width;
     // Items are numbered from those above on.
-    if !done.items.is_empty() {
-        for item in old.blocks.range(stop.block..old.blocks.len()).filter_map(|b| b.item) {
-            done.items[item.list] -= 1;
-        }
-    }
     done.items.resize(done.items.len().max(doc.lists.len()), 0);
-    done.pictures.truncate(stop.pictures);
-    let old_stops = if head + tail > 0 { done.stops.split_off(first) } else { Vec::new() };
-    let mut old_stops = old_stops.into_iter().peekable();
-    done.stops.truncate(first);
+    let all_items = done.items.clone();
+    old.blocks.items(stop.block..old.blocks.len()).for_each(|i| done.items[i.list] -= 1);
+    // The same down to a stop of the old layout.
+    let (mut old_items, mut counted) = (done.items.clone(), stop.block);
+    // Until something below isn't as it was.
+    let mut may_join = old.lists.iter().zip(&doc.lists).all(|(a, b)| a == b);
+    let mut joint = None;
 
     let mut page = Page { natural_width: stop.natural, size: Size::new(stop.size, 0.0), ..Page::default() };
-    page.parts.reserve(all.end - stop.block);
-    done.stops.reserve(all.end - stop.block + 1);
+    page.parts.reserve(all.end - tail - stop.block);
+    let is_new = head + tail == 0;
+    let mut stops = if is_new { std::mem::take(&mut done.stops) } else { Vec::new() };
+    if is_new {
+        stops.clear();
+    }
+    stops.reserve(all.end - tail - stop.block + 1);
+    let mut old_stops = first..done.stops.len();
     let (mut at, mut i, mut marks, mut images) = (stop.at, stop.block, stop.marks, stop.images);
     loop {
         let mut here = Stop {
@@ -140,7 +181,7 @@ pub fn place_again(
             table: None,
         };
         if i >= all.end {
-            done.stops.push(here);
+            stops.push(here);
             break;
         }
         let mut known = Known::Nothing;
@@ -148,8 +189,24 @@ pub fn place_again(
         let next = table.map_or(i + 1, |t| doc.tables[t].blocks.end);
         if i >= all.end - tail || next <= head {
             let was = if i < head { i } else { i + old.blocks.len() - all.end };
-            while old_stops.next_if(|s| s.block < was).is_some() {}
-            let was = old_stops.peek().filter(|s| s.block == was);
+            old_stops.start += old_stops.clone().take_while(|s| done.stops[*s].block < was).count();
+            let was = done.stops[old_stops.clone()].first().filter(|s| s.block == was);
+            if let Some(s) = was.filter(|s| may_join && i >= all.end - tail && i > 0 && s.block > 0) {
+                old.blocks.items(counted..s.block).for_each(|i| old_items[i.list] += 1);
+                counted = s.block;
+                // What is widest in all of it is known when nothing above got narrower.
+                if (s.at.below, s.at.after_table) == (at.below, at.after_table)
+                    && s.size <= here.size
+                    && s.natural <= here.natural
+                    && old_items == done.items
+                {
+                    may_join = doc.has_tables_of(&old, i, [i, s.block]);
+                    if may_join {
+                        joint = Some([Stop { table: None, ..s.clone() }, here]);
+                        break;
+                    }
+                }
+            }
             known = match (was, table) {
                 (Some(s), Some(_)) => match &s.table {
                     Some(page) if doc.has_table_of(&old, i, [i, s.block]) => Known::Table(page.clone()),
@@ -170,12 +227,38 @@ pub fn place_again(
             here.table = (!doc.blocks.range(i..next).any(goes_by_above)).then(|| inner.clone());
             known = Known::Table(inner);
         }
-        done.stops.push(here);
+        stops.push(here);
         p.step(&mut page, &mut at, i, &all, 0, width, known);
         marks += page.parts[parts..].iter().filter(|p| p.block.is_none()).count();
         i = next;
     }
-    page.size.h = at.y;
-    done.pictures.append(&mut page.pictures);
-    (page, done, stop)
+    let (new, mut kept) = (first + stops.len(), done.pictures.len());
+    replace(&mut done.stops, first..if joint.is_some() { old_stops.start } else { old_stops.end }, stops);
+    if let Some([was, here]) = &mut joint {
+        done.items = all_items;
+        kept = was.pictures;
+        let (by, here_counts) = (here.at.y - was.at.y, here.counts().map(|n| *n));
+        let was_counts = was.counts().map(|n| *n);
+        let has_moved = by != 0.0 || here_counts != was_counts;
+        if has_moved || here.size > was.size || here.natural > was.natural {
+            for s in &mut done.stops[new..] {
+                for ((n, was), here) in s.counts().into_iter().zip(was_counts).zip(here_counts) {
+                    *n = *n - was + here;
+                }
+                s.at.y += by;
+                (s.size, s.natural) = (s.size.max(here.size), s.natural.max(here.natural));
+            }
+        }
+        if has_moved {
+            for (n, rect) in &mut done.pictures[kept..] {
+                *n = *n - was.images + here.images;
+                rect.y += by;
+            }
+        }
+    }
+    replace(&mut done.pictures, stop.pictures..kept, std::mem::take(&mut page.pictures));
+    if let Some(end) = done.stops.last() {
+        (page.size, page.natural_width) = (Size::new(end.size, end.at.y), end.natural);
+    }
+    (page, done, stop, joint)
 }

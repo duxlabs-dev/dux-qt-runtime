@@ -121,6 +121,8 @@ pub struct Editor {
     version: u64,
     /// How many bytes at the start and at the end no change has touched since somebody asked.
     kept: Cell<Option<[usize; 2]>>,
+    /// A part of the text that somebody asked about, until it or its place changes.
+    followed: Cell<Option<(usize, usize)>>,
     // Edits are published even when there is no text layout yet.
     pub(crate) pending: Cell<Option<Pending>>,
     /// A position in bytes and in UTF-16, near which the next one asked for often is, and the length in UTF-16.
@@ -145,6 +147,7 @@ impl Editor {
             clean: Some(0),
             version: 0,
             kept: Cell::default(),
+            followed: Cell::default(),
             pending: Cell::default(),
             near: Cell::default(),
             units: Cell::default(),
@@ -166,12 +169,18 @@ impl Editor {
         self.kept.take().unwrap_or([self.text.len(); 2])
     }
 
+    /// Gives the part followed so far if it is as it was, and follows another.
+    pub fn follow(&self, part: Option<&Range<usize>>) -> Option<Range<usize>> {
+        self.followed.replace(part.map(|r| (r.start, r.end))).map(|(start, end)| start..end)
+    }
+
     /// Before a range is replaced.
     fn touch(&mut self, range: &Range<usize>, with: &str) {
         let after = self.text.len() - range.end;
         self.pending.set(Some(Pending::and(self.pending.get(), [range.start, after], false)));
         let [head, tail] = self.kept.get().unwrap_or([range.start, after]);
         self.kept.set(Some([head.min(range.start), tail.min(after)]));
+        self.followed.update(|part| part.filter(|(_, end)| range.start >= *end));
         if self.near.get().0 > range.start {
             let n = self.to_utf16(range.start);
             self.near.set((range.start, n));
@@ -282,6 +291,7 @@ impl Editor {
             self.pending.set(Some(Pending::and(self.pending.get(), [head, tail], true)));
             let [before, after] = self.kept.get().unwrap_or([usize::MAX; 2]);
             self.kept.set(Some([head.min(before), tail.min(after)]));
+            self.followed.take();
             self.version += 1;
         }
         self.near.take();

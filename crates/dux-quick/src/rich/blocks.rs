@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use smallvec::{SmallVec, smallvec};
 
-use super::Block;
+use super::{Block, Item};
 
 /// How many blocks a group has at most.
 const MOST: usize = 128;
@@ -25,6 +25,7 @@ struct Group {
     bytes: usize,
     images: usize,
     is_aligned: bool,
+    has_items: bool,
 }
 
 impl Group {
@@ -32,7 +33,8 @@ impl Group {
         let bytes = blocks.iter().map(|b| b.text.len()).sum();
         let images = blocks.iter().map(|b| b.images.len()).sum();
         let is_aligned = blocks.iter().any(|b| b.align.is_some() || b.rule);
-        Self { blocks, bytes, images, is_aligned }
+        let has_items = blocks.iter().any(|b| b.item.is_some());
+        Self { blocks, bytes, images, is_aligned, has_items }
     }
 }
 
@@ -54,6 +56,15 @@ impl Blocks {
         let group = self.group(r.start);
         let skipped = self.groups.get(group).map_or(0, |g| r.start - g.0);
         self.groups.iter().skip(group).flat_map(|(_, g)| &g.blocks).skip(skipped).take(r.len())
+    }
+
+    /// The list items among those of a range.
+    pub fn items(&self, r: Range<usize>) -> impl Iterator<Item = Item> {
+        let groups = self.groups.iter().skip(self.group(r.start)).take_while(move |g| g.0 < r.end);
+        groups.filter(|(_, g)| g.has_items).flat_map(move |(first, g)| {
+            let end = g.blocks.len().min(r.end - first);
+            g.blocks[r.start.saturating_sub(*first).min(end)..end].iter().filter_map(|b| b.item)
+        })
     }
 
     /// The group that a block is in, or the last one.

@@ -222,6 +222,9 @@ pub fn text(o: &Obj) -> Value {
 
 /// As QML has the text of a range: signs stand for the ends of blocks and cells.
 pub fn part(o: &Obj, range: Range<usize>) -> String {
+    if range.is_empty() {
+        return String::new();
+    }
     let part = read(o, |e| {
         let cells = e.doc().and_then(|d| d.text_of_cells(&range));
         cells.unwrap_or_else(|| e.text()[range].to_owned())

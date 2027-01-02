@@ -156,11 +156,11 @@ pub(super) struct Placer<'a> {
 
 /// How far down the blocks of a flow go.
 #[derive(Clone, Copy, Default)]
-pub(super) struct At {
+pub struct At {
     pub y: f64,
     /// The margin under the last block, which that of the next can cover.
-    below: f64,
-    after_table: bool,
+    pub below: f64,
+    pub after_table: bool,
 }
 
 /// What there is already of the next paragraph or table.
