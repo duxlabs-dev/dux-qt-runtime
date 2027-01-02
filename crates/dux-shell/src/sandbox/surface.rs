@@ -301,7 +301,10 @@ pub(super) fn ask_for_size(o: &Obj) {
         }
         // While nobody sees it, it isn't drawn for every size on the way to the one it shows with.
         Kind::Toplevel if o.flag(own::FILL) && !fills(o) && (s.has_size(&w) || is_seen_besides(&w, o)) => {
-            s.pass_size_on(&w, o)
+            s.pass_size_on(&w, o);
+            if is_showing(o) {
+                s.take_size_from_hidden(&w)
+            }
         }
         Kind::Toplevel if o.flag(own::FILL) => s.set_size(&w, o, size),
         Kind::Toplevel => {
