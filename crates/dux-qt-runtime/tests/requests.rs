@@ -194,7 +194,7 @@ ShellRoot {
         let told = loaded();
         // The last, as the plugin before can have failed in the meantime.
         let at = |text| told.iter().rposition(|l| l.contains(text)).unwrap_or_else(|| panic!("no {text}: {told:?}"));
-        assert!(at("old one gone") < at("plugin starts"), "hard: {hard}");
+        assert!(at("old one gone") < at("plugin starts"), "hard: {hard}, {told:#?}");
     }
 }
 
