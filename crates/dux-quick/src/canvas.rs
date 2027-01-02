@@ -332,6 +332,8 @@ struct Context {
     rasters: RefCell<Vec<Raster>>,
     /// Tells the operations of a paint from earlier ones.
     turn: Cell<u32>,
+    /// Each paint draws much over the ones before, and clears nothing.
+    grows: Cell<bool>,
     /// Operations looked at in this turn for whether something covers them.
     looks: Cell<usize>,
     path: RefCell<Path>,

@@ -323,6 +323,10 @@ impl Op {
         };
         Some(self.transform.map_rect(r))
     }
+    /// Only the GPU draws them.
+    fn has_mipmaps(&self) -> bool {
+        matches!(&self.command, Cmd::Image(i) if i.sampling.mipmap)
+    }
     /// Device pixels of its mask or its picture. Those of an Image are shared and don't count.
     fn load(&self, area: Rect, scale: f64, seen: &mut HashSet<*const Pixels>) -> f64 {
         match &self.command {
@@ -446,6 +450,7 @@ impl Context {
         self.ops.borrow_mut().clear();
         self.rasters.take();
         self.base.take();
+        self.grows.set(false);
     }
     /// Lets go of what earlier paints drew under the opaque `op`. Whether it has nothing left to clear.
     pub(super) fn cover(&self, op: &Op, canvas: &Obj) -> bool {
@@ -457,6 +462,9 @@ impl Context {
         if r.intersect(area) == area {
             self.clear();
             return clears;
+        }
+        if clears {
+            self.grows.set(false);
         }
         let mut ops = self.ops.borrow_mut();
         if !clears && ops.first().is_none_or(|o| o.turn == turn) {
@@ -506,7 +514,7 @@ impl Context {
     /// After a paint, as a hidden canvas paints too and nothing asks for its display list.
     pub(super) fn painted(&self, o: &Obj) {
         let old = self.ops.borrow().first().is_some_and(|op| op.turn != self.turn.get());
-        if old {
+        if old || self.grows.get() {
             let area = area(o);
             self.settle(o, area, density(o, area), true);
         }
@@ -518,39 +526,47 @@ impl Context {
     }
     /// Turns operations into a picture where there are too many, those of earlier paints only with `old`.
     fn settle(&self, o: &Obj, area: Rect, scale: f64, old: bool) {
-        let now = self.turn.get();
+        let is_old = |op: &Op| op.turn != self.turn.get() || self.grows.get();
         {
             // Most canvases clear themselves and draw a few shapes, which fit whatever they are.
             let ops = self.ops.borrow();
-            let small = |op: &Op| op.turn == now && op.count() < FEW_BOXES && !matches!(op.command, Cmd::Image(_));
+            let small = |op: &Op| !is_old(op) && op.count() < FEW_BOXES && !matches!(op.command, Cmd::Image(_));
             if ops.len() as f64 * area.h * scale * SIDE <= PIXELS && ops.iter().all(small) {
                 return;
             }
         }
         let [least, limit] = OLD_PIXELS;
         let most = (area.w * area.h * scale * scale * OLD_TIMES).clamp(least, limit);
-        let (mut seen, mut all, mut before, mut count) = (HashSet::new(), 0., 0., 0);
+        let (mut seen, mut all, mut before) = (HashSet::new(), 0., 0.);
         let (mut shapes, mut old_shapes) = (0, 0);
         let ops = self.ops.borrow();
         for op in ops.iter() {
             all += op.load(area, scale, &mut seen);
             shapes += op.count();
-            if op.turn != now {
-                (before, count, old_shapes) = (all, count + 1, shapes);
+            if is_old(op) {
+                (before, old_shapes) = (all, shapes);
             }
         }
-        let n = if all > PIXELS || shapes > OPS {
-            ops.len()
-        } else if old && (before > most || old_shapes > OLD_OPS) {
-            count
-        } else {
+        let grows = old && old_shapes > OLD_OPS;
+        if all <= PIXELS && shapes <= OPS && !grows && !(old && before > most) {
             return;
-        };
+        }
+        if old {
+            self.grows.set(grows);
+        }
+        // Those of this paint too: in the next they would be in the way as well, and have been drawn twice by then.
+        // But only the GPU has mipmaps.
+        let is_smooth = |op: &Op| op.turn == self.turn.get() && op.has_mipmaps();
+        let fits = all <= PIXELS && shapes <= OPS;
+        let n = ops.iter().position(|op| fits && is_smooth(op)).unwrap_or(ops.len());
         drop(ops);
         // A canvas without a size stays as it is.
         _ = self.fold(o, n);
     }
     /// Has a picture take the place of the first `n` operations: one as it is seen, and one as scripts read it.
+        if n == 0 {
+            return;
+        }
     fn fold(&self, o: &Obj, n: usize) -> Result<(), Error> {
         let mut base = vec![self.render(o, n, 1.)?];
         let scale = density(o, area(o));
@@ -657,11 +673,9 @@ impl Context {
                 return Ok(Built::Large);
             }
         }
-        // Only the GPU has them.
-        let has_mipmaps = |op: &Op| matches!(&op.command, Cmd::Image(i) if i.sampling.mipmap);
         Ok(if texels > most {
             Built::Large
-        } else if lost <= area.w * area.h * scale * scale || ops[prefix..].iter().any(has_mipmaps) {
+        } else if lost <= area.w * area.h * scale * scale || ops[prefix..].iter().any(Op::has_mipmaps) {
             Built::List(out)
         } else {
             Built::Slow
