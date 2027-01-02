@@ -342,11 +342,15 @@ Changes in this copy are listed here.
   remembered (`Strings::lookup_id`).
 - `HostCtx::keep_scope_values` lets a host say that what it answered for a name of a scope holds until other host code
   runs.
-  `HostCtx::keep_scope_objects` says the same of a write, after which only the objects that were read still count.
-- `HostCtx::keep_always` does so for a member of a host object, and for a callable that has no `call_target`, until the
-  host calls `Lasting::end` or a collection begins. `HostCtx::keep_names` lets it say that a write or a call changed
-  nothing that it answered for names of scopes.
-- The short loop reads and writes properties of host objects itself.
+  `HostCtx::keep_scope_objects` says the same of a write, after which only the objects that were read still count, and
+  `HostCtx::keep_written` that the written value is what a read would give.
+- `HostCtx::keep_always` does so for a member of a host object, a name of a scope, a callable that has no `call_target`
+  and an object that `HostClass::convert` gave back as it was, until the host calls `Lasting::end` or a collection begins.
+  `HostCtx::keep_names` lets it say that a write or a call changed nothing that it answered for names of scopes.
+- That a host object has none of a name is kept in the same way, and the short loop then finds the method of its class.
+- The short loop reads and writes properties of host objects itself, and reads them by index.
+- `for (const x of list)` over a list of the host makes no result objects, as with an array.
+- `Val` holds its value packed in a word, so that it is passed in registers.
 - Patterns of characters and classes in a row are matched in ASCII text by `src/builtins/regexp_simple.rs`. `replace`
   hands its callback the arguments without an array for each match, and pieces of one character are the shared
   strings. These don't count against `max_strings`, so two cases of `tests/engine_caps.rs` use two characters.

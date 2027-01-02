@@ -225,32 +225,68 @@ impl Vm {
     #[inline(never)]
     fn read_other(&mut self, ic: &AtomicU32, id: Id, key: Atom) -> Option<Slot> {
         if let Kind::HostObject(o) = self.heap[id as usize].kind
-            && let Some(v) = self.scope_values.member(o, key)
+            && let Some(v) = self.scope_values.answer(o, key)
         {
-            return Some(v);
+            return if !v.is_uninit() {
+                Some(v)
+            } else if key != self.names.stack {
+                // A method of its class, mostly.
+                self.ic_read_own(ic, id, key)
+            } else {
+                None
+            };
         }
         self.ic_read_at(ic, id, key)
     }
 
     /// A property of an object of the host. `None` for what is no such object, or has none of the name.
     #[inline(never)]
-    fn read_host(&mut self, o: Slot, key: Atom) -> Option<Result<Slot, Value>> {
-        let Kind::HostObject(obj) = self.heap[o.obj()? as usize].kind else {
-            return None;
-        };
-        Some(self.host_get(obj, key).transpose()?.map(Slot::pack))
+    fn read_host(&mut self, o: Slot, key: Atom) -> Result<Option<Slot>, Value> {
+        match o.obj().map(|id| &self.heap[id as usize].kind) {
+            Some(&Kind::HostObject(obj)) => self.host_get(obj, key),
+            _ => Ok(None),
+        }
+    }
+
+    /// What such an object has at an index.
+    #[inline(never)]
+    fn read_host_at(&mut self, o: Slot, k: f64) -> Result<Option<Slot>, Value> {
+        match (o.obj().map(|id| &self.heap[id as usize].kind), fast_index(k)) {
+            (Some(&Kind::HostObject(obj)), Some(i)) => {
+                let v = match self.host_index(obj, i as u32)? {
+                    Some(v) => v,
+                    // The host isn't asked again for what it lacks.
+                    None => {
+                        let key = self.key_of(&Value::Num(k))?;
+                        self.get_obj(o.payload(), key)
+                    }
+                };
+                Ok(Some(Slot::pack(v)))
+            }
+            _ => Ok(None),
+        }
     }
 
     /// Writes one. `None` for what the whole loop has to do.
     #[inline(never)]
-    fn write_host(&mut self, o: Slot, key: Atom, v: Slot, sloppy: bool) -> Option<Result<(), Value>> {
-        let id = o.obj()?;
-        if v.is_lbl() {
-            return None;
+    fn write_host(&mut self, o: Slot, key: Atom, v: Slot, sloppy: bool) -> Result<Option<()>, Value> {
+        let Some(id) = o.obj().filter(|_| !v.is_lbl()) else {
+            return Ok(None);
+        };
+        let object = &self.heap[id as usize];
+        if let Kind::HostObject(obj) = object.kind
+            && object.flags & (FROZEN | NON_EXTENSIBLE) == 0
+            // An object is looked through first where it mustn't get into itself.
+            && (v.obj().is_none() || self.live.is_some())
+            && !self.atoms.is_symbol(key)
+        {
+            self.host_set(obj, key, v)?;
+            return Ok(Some(()));
         }
         let v = v.get();
-        let fits = self.check_assignment_at(&Value::Obj(id), key, &v);
-        Some(fits.and_then(|()| self.set_obj_computed(id, key, v, false, sloppy)))
+        self.check_assignment_at(&Value::Obj(id), key, &v)?;
+        self.set_obj_computed(id, key, v, false, sloppy)?;
+        Ok(Some(()))
     }
 
     /// A method as an instruction reads it, of an object or a primitive.
@@ -1001,12 +1037,11 @@ impl Vm {
                     self.frames[fi].pc = pc!();
                     plain = false;
                     match synced!($e) {
-                        Some(Err(e)) => {
+                        Err(e) => {
                             self.stack.truncate(base + sp);
                             return Err(e);
                         }
-                        Some(Ok(v)) => Some(v),
-                        None => None,
+                        Ok(v) => v,
                     }
                 }};
             }
@@ -1242,6 +1277,11 @@ impl Vm {
                             if let Some(v) = element!(o, k.f()) {
                                 put2!(v);
                             }
+                            if is_host(&self.heap, o)
+                                && let Some(v) = host!(self.read_host_at(o, k.f()))
+                            {
+                                put2!(v);
+                            }
                         } else if k.is_str()
                             && let Some(id) = o.obj()
                             && let Some(v) = vm!(self.read_named(id, k))
@@ -1250,14 +1290,26 @@ impl Vm {
                         }
                     }
                     Op::GetElemLocalInt(arr, index) => {
-                        if let Some(v) = element!(local!(arr), f64::from(index)) {
+                        let (o, k) = (local!(arr), f64::from(index));
+                        if let Some(v) = element!(o, k) {
+                            put!(v);
+                        }
+                        if is_host(&self.heap, o)
+                            && let Some(v) = host!(self.read_host_at(o, k))
+                        {
                             put!(v);
                         }
                     }
                     Op::GetElemLocalOff(off, arr, idx) => {
                         let (o, k) = (local!(arr), local!(idx));
                         if k.is_num() {
-                            if let Some(v) = element!(o, k.f() + f64::from(off)) {
+                            let k = k.f() + f64::from(off);
+                            if let Some(v) = element!(o, k) {
+                                put!(v);
+                            }
+                            if is_host(&self.heap, o)
+                                && let Some(v) = host!(self.read_host_at(o, k))
+                            {
                                 put!(v);
                             }
                         } else if k.is_str()

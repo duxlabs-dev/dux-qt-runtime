@@ -812,7 +812,7 @@ impl Vm {
         if let Kind::HostObject(obj) = self.heap[id as usize].kind
             && let Some(v) = self.host_get(obj, key)?
         {
-            return Ok(v);
+            return Ok(v.get());
         }
         // Restored after, for the instruction whose read this is part of (a key's conversion).
         let outer = self.op_access;
@@ -874,7 +874,7 @@ impl Vm {
         if let Kind::HostObject(obj) = self.heap[id as usize].kind
             && let Some(v) = self.host_get(obj, key)?
         {
-            return Ok(Got::Value(v));
+            return Ok(Got::Value(v.get()));
         }
         let outer = self.op_access;
         self.op_access = true;

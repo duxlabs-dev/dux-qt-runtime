@@ -75,6 +75,7 @@ pub(crate) fn host_class(live: u64, index: usize) -> Option<Rc<dyn crate::HostCl
         .flatten()
 }
 
+#[inline]
 pub(crate) fn scope_host(id: u64) -> Option<Rc<dyn crate::ScopeHost>> {
     LIVE_STORES.with(|cell| {
         let stores = cell.borrow();
@@ -142,7 +143,6 @@ impl LiveStore {
     }
 }
 
-#[derive(Default)]
 struct LiveStores {
     /// 1-entry cache for the most recently accessed `LiveSession` on this thread.
     last: Option<(u64, Rc<RefCell<LiveStore>>)>,
@@ -150,7 +150,9 @@ struct LiveStores {
 }
 
 thread_local! {
-    static LIVE_STORES: RefCell<LiveStores> = RefCell::new(LiveStores::default());
+    static LIVE_STORES: RefCell<LiveStores> = const {
+        RefCell::new(LiveStores { last: None, map: FxHashMap::with_hasher(rustc_hash::FxBuildHasher) })
+    };
 }
 
 /// Makes what this thread has for its sessions, which takes the loader's lock.
@@ -330,7 +332,7 @@ pub(crate) fn call_local(
     if watched {
         vm.host.leave_sync();
     }
-    r.map(|v| v.v).map_err(|e| e.v)
+    r.map(|v| v.v()).map_err(|e| e.v())
 }
 
 fn store_set_data<T: 'static>(live_id: u64, val: T) {
@@ -407,6 +409,7 @@ pub(crate) fn live_store_bytes(live_id: u64) -> usize {
         .unwrap_or(0)
 }
 
+#[inline]
 fn find_live_store(stores: &LiveStores, live_id: u64) -> Option<&Rc<RefCell<LiveStore>>> {
     if let Some((cached_id, store)) = &stores.last
         && *cached_id == live_id
@@ -916,7 +919,7 @@ impl<'a> HostCtx<'a> {
             queue.clone()
         })?;
         let root = self.root(value)?;
-        let object = value.v.as_obj();
+        let object = value.v().as_obj();
         let host = object.is_some_and(|id| {
             matches!(self.vm().heap[id as usize].kind, crate::object::Kind::HostObject(_))
         });
@@ -926,8 +929,8 @@ impl<'a> HostCtx<'a> {
     /// Keeps `value` as long as `by` is reachable, where both may lead to each other, or for good without `by`. It ends
     /// with what this gives: `None` unless both are objects.
     pub fn keep_while(&mut self, by: Option<Val<'a>>, value: Val<'a>) -> Option<Hold> {
-        let Value::Obj(object) = value.v else { return None };
-        let by = match by.map(|by| by.v) {
+        let Value::Obj(object) = value.v() else { return None };
+        let by = match by.map(|by| by.v()) {
             None => None,
             Some(Value::Obj(by)) => Some(by),
             Some(_) => return None,
@@ -935,7 +938,7 @@ impl<'a> HostCtx<'a> {
         let vm = self.vm_mut();
         // A cycle that runs already may be past it.
         if vm.heap.marking {
-            vm.gc_shade_value(value.v);
+            vm.gc_shade_value(value.v());
         }
         vm.heap.weak |= by.is_some();
         let live = vm.live.as_deref_mut()?;
@@ -1873,14 +1876,14 @@ impl<'a> HostCtx<'a> {
     pub fn root(&mut self, v: Val<'a>) -> Option<Root> {
         let vm = self.vm_mut();
         vm.live.as_deref()?;
-        if vm.gc_is_doomed(v.v) {
+        if vm.gc_is_doomed(v.v()) {
             return None;
         }
         // SATB write barrier: keep newly rooted values alive if an incremental mark is active.
         if vm.heap.marking {
-            vm.gc_shade_value(v.v);
+            vm.gc_shade_value(v.v());
         }
-        vm.live.as_deref_mut()?.insert(v.v)
+        vm.live.as_deref_mut()?.insert(v.v())
     }
 
     /// Resolves a pinned [`Root`] back to a [`Val`] in O(1). Returns `None` if the root was

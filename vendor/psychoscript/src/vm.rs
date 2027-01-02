@@ -2358,7 +2358,17 @@ impl Vm {
         let it = self.get_iterator_in(v, ctx)?;
         let cost = self.open_fuel(v, ctx);
         self.spend(cost);
-        let next = self.record_next_of(v, &it)?;
+        let mut next = self.record_next_of(v, &it)?;
+        // Nobody sees the results an array's own iterator would make for a list of the host's. `yield*` may have to call
+        // it, once the program has put another in its place.
+        if ctx != crate::bytecode::ITER_DELEGATE
+            && let (Value::Obj(list), Value::Obj(i), Value::Obj(f)) = (v, it, next)
+            && matches!(self.heap[*list as usize].kind, Kind::HostObject(_))
+            && matches!(self.heap[i as usize].kind, Kind::ArrayIter { .. })
+            && matches!(self.heap[f as usize].kind, Kind::Native { f, .. } if crate::builtins::iterator::is_next(f))
+        {
+            next = Value::Undef;
+        }
         Ok((it, next))
     }
 
@@ -5640,7 +5650,6 @@ impl Vm {
         id: Id,
         key: Atom,
     ) -> Option<Slot> {
-        use std::sync::atomic::Ordering::Relaxed;
         let o = &self.heap[id as usize];
         if matches!(o.kind, Kind::Namespace(_)) && key != self.names.stack {
             return Some(if self.atoms.is_symbol(key) {
@@ -5655,6 +5664,19 @@ impl Vm {
         if id == self.realm.global_this || !self.ic_plain(o, key) {
             return None;
         }
+        self.ic_read_own(ic, id, key)
+    }
+
+    /// The same for an object that has nothing else of the name than what it stores or inherits.
+    #[inline]
+    fn ic_read_own(
+        &self,
+        ic: &std::sync::atomic::AtomicU32,
+        id: Id,
+        key: Atom,
+    ) -> Option<Slot> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let o = &self.heap[id as usize];
         let raw = ic.load(Relaxed);
         if !matches!(o.props, crate::object::Props::Empty)
             && let Some(found) = self.ic_read_props(&o.props, key, raw as usize, ic, 0)

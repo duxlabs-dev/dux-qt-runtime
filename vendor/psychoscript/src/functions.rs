@@ -64,11 +64,13 @@ pub trait ScopeHost: 'static {
 /// The scope, unit and slot of a name.
 type Name = (u64, u32, u32);
 
-/// The last names read from the host that it let the VM keep, until host code runs again.
+/// The last names read from the host that it let the VM keep, mostly until host code runs again.
 pub(crate) struct ScopeValues {
     /// The reads kept, each where its name's hash puts it, and the round it was made in.
-    kept: [(u64, Name, Slot, u64); Self::ROOM],
+    kept: [Kept; Self::ROOM],
     calls: [Called; 16],
+    /// What the host said typed functions take, or give, as it is.
+    fits: [Fitting; 8],
     /// The same for what was read of the host's objects.
     members: [Known; Self::ROOM],
     /// Counts the writes after which only the objects among them count.
@@ -82,6 +84,16 @@ pub(crate) struct ScopeValues {
     keep: Keep,
 }
 
+#[derive(Clone, Copy)]
+struct Kept {
+    round: u64,
+    /// As in `Known`.
+    lasting: u64,
+    name: Name,
+    value: Slot,
+    writes: u64,
+}
+
 // Like a scope read, a target lasts at most until the next host change,
 // reentry or GC. These are heap indices, never roots of their own.
 #[derive(Clone, Copy, Default)]
@@ -92,6 +104,16 @@ struct Called {
     object: Id,
     receiver: Slot,
     target: Target,
+}
+
+/// An object that the host gave back as it was for one parameter of a function, or as its result.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Fitting {
+    lasting: u64,
+    handle: u64,
+    class: usize,
+    param: Option<usize>,
+    object: Id,
 }
 
 /// Ends what the host said would last ([`HostCtx::keep_always`]), from wherever it is.
@@ -135,6 +157,8 @@ pub(crate) enum Keep {
     All,
     Target,
     Objects,
+    /// The same, and what was written is there to read.
+    Written,
     Always,
     /// Of what was read before, all but properties of objects.
     Names,
@@ -143,8 +167,9 @@ pub(crate) enum Keep {
 impl Default for ScopeValues {
     fn default() -> Self {
         Self {
-            kept: [(0, (0, 0, 0), Slot::UNDEF, 0); Self::ROOM],
+            kept: [Kept { round: 0, lasting: 0, name: (0, 0, 0), value: Slot::UNDEF, writes: 0 }; Self::ROOM],
             calls: [Called::default(); 16],
+            fits: [Fitting::default(); 8],
             members: [Known {
                 round: 0,
                 lasting: 0,
@@ -190,13 +215,11 @@ impl ScopeValues {
     #[inline(always)]
     pub fn get(&self, unit: u32, scope: u64, slot: u32) -> Option<Slot> {
         let name = (scope, unit, slot);
-        let (round, kept, v, writes) = self.kept[Self::place(name)];
-        (round == self.round && kept == name && self.holds(v, writes)).then_some(v)
-    }
-
-    #[inline(always)]
-    fn holds(&self, v: Slot, writes: u64) -> bool {
-        writes == self.writes || v.obj().is_some()
+        let kept = &self.kept[Self::place(name)];
+        ((kept.round == self.round || kept.lasting == self.lasting.now())
+            && kept.name == name
+            && (kept.writes == self.writes || kept.value.obj().is_some()))
+        .then_some(kept.value)
     }
 
     #[inline(always)]
@@ -213,9 +236,34 @@ impl ScopeValues {
         }
         if !matches!(keep, Keep::Nothing | Keep::Names) {
             self.members_round = round.members;
-            self.writes += u64::from(keep == Keep::Objects);
+            self.writes += u64::from(matches!(keep, Keep::Objects | Keep::Written));
         }
         keep
+    }
+
+    /// After a write that began in `round`. What was read of the same name there is now `v`, if the host says so.
+    #[inline]
+    fn wrote(&mut self, round: Round, name: Name, v: Slot) {
+        let at = Self::place(name);
+        let kept = &self.kept[at];
+        let is_known = kept.round == round.names && kept.name == name && kept.writes == self.writes;
+        if self.resume(round) == Keep::Written && is_known {
+            (self.kept[at].value, self.kept[at].writes) = (v, self.writes);
+        }
+    }
+
+    /// The same for a property of `object`.
+    #[inline]
+    pub fn wrote_member(&mut self, round: Round, object: HostObject, key: Atom, v: Slot) {
+        let at = Self::member_place(object, key);
+        let known = &self.members[at];
+        let is_known = known.round == round.members
+            && known.key == key
+            && (known.class, known.handle) == (object.class, object.handle)
+            && known.writes == self.writes;
+        if self.resume(round) == Keep::Written && is_known {
+            (self.members[at].value, self.members[at].writes) = (v, self.writes);
+        }
     }
 
     #[inline(always)]
@@ -223,13 +271,18 @@ impl ScopeValues {
         (object.handle as usize).wrapping_mul(5).wrapping_add(key as usize) % Self::ROOM
     }
 
+    /// What the host gives for a name of it, if that still holds. `Uninit` where it said that there is none.
     #[inline(always)]
-    pub fn member(&self, object: HostObject, key: Atom) -> Option<Slot> {
+    pub fn answer(&self, object: HostObject, key: Atom) -> Option<Slot> {
         let known = &self.members[Self::member_place(object, key)];
-        ((known.round == self.members_round || known.lasting == self.lasting.now())
+        let is_lasting = known.lasting == self.lasting.now();
+        ((known.round == self.members_round || is_lasting)
             && known.key == key
             && (known.class, known.handle) == (object.class, object.handle)
-            && self.holds(known.value, known.writes))
+            // What a write may change: a value, and that there is none if the host didn't say always.
+            && (known.writes == self.writes
+                || known.value.obj().is_some()
+                || known.value.is_uninit() && is_lasting))
             .then_some(known.value)
     }
 
@@ -263,6 +316,22 @@ impl ScopeValues {
         (t.round == self.round && t.receiver == receiver).then_some(Some(t.target))
     }
 
+    fn fitting(&self, f: HostObject, param: Option<usize>, object: Id) -> (usize, Fitting) {
+        let at = (f.handle as usize).wrapping_mul(3).wrapping_add(param.unwrap_or(7)) % self.fits.len();
+        (at, Fitting { lasting: self.lasting.now(), handle: f.handle, class: f.class, param, object })
+    }
+
+    #[inline]
+    pub fn fits(&self, f: HostObject, param: Option<usize>, object: Id) -> bool {
+        let (at, this) = self.fitting(f, param, object);
+        self.fits[at] == this
+    }
+
+    pub fn remember_fit(&mut self, f: HostObject, param: Option<usize>, object: Id) {
+        let (at, this) = self.fitting(f, param, object);
+        self.fits[at] = this;
+    }
+
     /// The host said that `object` never has one.
     pub fn remember_no_target(&mut self, object: Id) {
         let lasting = self.lasting.now();
@@ -282,8 +351,14 @@ impl ScopeValues {
     /// After a read that began in `round`.
     fn read(&mut self, round: Round, name: Name, v: &Value) {
         let keep = self.resume(round);
-        if keep == Keep::All {
-            self.kept[Self::place(name)] = (round.names, name, Slot::pack(*v), self.writes);
+        if matches!(keep, Keep::All | Keep::Always) {
+            self.kept[Self::place(name)] = Kept {
+                round: round.names,
+                lasting: if keep == Keep::Always { self.lasting.now() } else { 0 },
+                name,
+                value: Slot::pack(*v),
+                writes: self.writes,
+            };
         }
     }
 }
@@ -456,11 +531,11 @@ impl Vm {
         let round = self.scope_values.round();
         let mut ctx = HostCtx::new(self, span);
         let r = if ty {
-            Ok(host.scope_type_of(&mut ctx, unit, scope, slot).v)
+            Ok(host.scope_type_of(&mut ctx, unit, scope, slot).v())
         } else {
             host.scope_get(&mut ctx, unit, scope, slot)
-                .map(|v| v.v)
-                .map_err(|e| e.v)
+                .map(|v| v.v())
+                .map_err(|e| e.v())
         };
         let (vm, span) = ctx.into_parts();
         vm.end_host_span(span);
@@ -487,12 +562,14 @@ impl Vm {
             return Err(self.reference_error("No scope host installed"));
         };
         let span = self.host_span();
+        let round = self.scope_values.round();
         let mut ctx = HostCtx::new(self, span);
         let r = host
             .scope_set(&mut ctx, unit, scope, slot, Val::of(v))
-            .map_err(|e| e.v);
+            .map_err(|e| e.v());
         let (vm, span) = ctx.into_parts();
         vm.end_host_span(span);
+        vm.scope_values.wrote(round, (scope, unit, slot), Slot::pack(v));
         r
     }
     pub(crate) fn write_global_slot(&mut self, g: u32, v: Value) {
@@ -518,7 +595,8 @@ impl Vm {
 }
 
 impl<'a> HostCtx<'a> {
-    /// Tells from inside of [`ScopeHost::scope_get`], [`HostClass::get`](crate::HostClass::get) or
+    /// Tells from inside of [`ScopeHost::scope_get`], [`HostClass::get`](crate::HostClass::get),
+    /// [`HostClass::get_index`](crate::HostClass::get_index) or
     /// [`HostClass::call_target`](crate::HostClass::call_target) that it changes nothing the VM read before. With
     /// `again`, the VM may use the value the first two return again until other host code runs. Entering the VM again
     /// takes it back.
@@ -533,15 +611,22 @@ impl<'a> HostCtx<'a> {
         self.vm_mut().scope_values.keep = Keep::Target;
     }
 
-    /// Tells from inside of [`HostClass::set`](crate::HostClass::set) that it did no more than store a value that is no
-    /// object: the objects the VM read before are still the same.
+    /// Tells from inside of [`HostClass::set`](crate::HostClass::set) or [`ScopeHost::scope_set`] that it did no more than
+    /// store a value that is no object: the objects the VM read before are still the same.
     pub fn keep_scope_objects(&mut self) {
         self.vm_mut().scope_values.keep = Keep::Objects;
     }
 
-    /// Tells from inside of [`HostClass::get`](crate::HostClass::get) that the object gives the same value for the name
-    /// until the host calls [`Lasting::end`], and from inside of [`HostClass::call_target`](crate::HostClass::call_target)
-    /// that there is none until then. Else as `keep_scope_values`.
+    /// As [`Self::keep_scope_objects`], and a read would give the very value that was written.
+    pub fn keep_written(&mut self) {
+        self.vm_mut().scope_values.keep = Keep::Written;
+    }
+
+    /// Tells from inside of [`HostClass::get`](crate::HostClass::get) or [`ScopeHost::scope_get`] that the name gives the
+    /// same object, or the host has none of it, until the host calls [`Lasting::end`], and from inside of
+    /// [`HostClass::call_target`](crate::HostClass::call_target) that there is none until then. From inside of
+    /// [`HostClass::convert`](crate::HostClass::convert) the same holds of what it gives for this object, if that is the
+    /// object itself. Else as `keep_scope_values`.
     pub fn keep_always(&mut self) {
         self.vm_mut().scope_values.keep = Keep::Always;
     }
@@ -703,7 +788,7 @@ impl<'a> HostCtx<'a> {
     /// Leaves the functions of the file `f` is from out of every `stack`.
     pub fn hide_file_of(&mut self, f: Val<'a>) {
         let vm = self.vm_mut();
-        if let Value::Obj(id) = f.v
+        if let Value::Obj(id) = f.v()
             && let crate::object::Kind::Closure(c) = &vm.heap[id as usize].kind
         {
             let source = c.proto.source();
@@ -714,7 +799,7 @@ impl<'a> HostCtx<'a> {
     /// The file, line and column a function of a program is written at.
     pub fn function_place(&self, f: Val<'a>) -> Option<(String, u32, u32)> {
         let vm = self.vm();
-        let Value::Obj(id) = f.v else { return None };
+        let Value::Obj(id) = f.v() else { return None };
         let crate::object::Kind::Closure(c) = &vm.heap[id as usize].kind else {
             return None;
         };
@@ -727,7 +812,7 @@ impl<'a> HostCtx<'a> {
     /// The unit and scope the free names of the closure `f` are looked up in.
     pub fn closure_scope(&self, f: Val<'a>) -> Option<(u32, u64)> {
         use crate::bytecode::Op;
-        let Value::Obj(id) = f.v else { return None };
+        let Value::Obj(id) = f.v() else { return None };
         let crate::object::Kind::Closure(c) = &self.vm().heap[id as usize].kind else {
             return None;
         };
@@ -742,7 +827,7 @@ impl<'a> HostCtx<'a> {
     pub fn bare_closure(&self, set: &LoadedSet, f: Val<'a>) -> Option<usize> {
         use crate::bytecode::Op;
         let vm = self.vm();
-        let Value::Obj(id) = f.v else { return None };
+        let Value::Obj(id) = f.v() else { return None };
         let crate::object::Kind::Closure(c) = &vm.heap[id as usize].kind else {
             return None;
         };
@@ -805,7 +890,7 @@ impl<'a> HostCtx<'a> {
             Ok(f) => f,
             Err(e) => return (Err(e), false),
         };
-        let id = f.v.as_obj().expect("cached JS function");
+        let id = f.v().as_obj().expect("cached JS function");
         let vm = self.vm_mut();
         let suspendable = matches!(&vm.heap[id as usize].kind,
             crate::object::Kind::Closure(c) if c.proto.is_async || c.proto.is_generator);
@@ -821,7 +906,7 @@ impl<'a> HostCtx<'a> {
     }
 
     pub fn is_error(&self, v: Val<'a>) -> bool {
-        matches!(v.v, Value::Obj(id)
+        matches!(v.v(), Value::Obj(id)
             if matches!(self.vm().heap[id as usize].kind, crate::object::Kind::Error(_)))
     }
 
@@ -854,7 +939,7 @@ impl<'a> HostCtx<'a> {
     /// Line and UTF-16 column are one-based, or zero when no JS position exists.
     pub fn error_info(&mut self, error: Val<'a>) -> ErrorInfo {
         let vm = self.vm_mut();
-        let v = error.v;
+        let v = error.v();
         let mut site = vm
             .thrown
             .as_deref()
