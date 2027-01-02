@@ -7,9 +7,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use dux_sandbox::confine::{Confinement, SUPPORTED, confine_files, confine_syscalls};
 use rustix::io::Errno;
+use rustix::net::sockopt::{set_socket_linger, socket_linger};
 use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg};
 
 #[path = "calls.rs"]
@@ -107,8 +109,15 @@ fn confined(dir: &Path, ports: &[String]) -> i32 {
     }
     println!("done");
     for (port, name) in ports.iter().zip(["its proxy", "another"]) {
-        if TcpStream::connect((Ipv4Addr::LOCALHOST, *port)).is_ok() {
+        if let Ok(connection) = TcpStream::connect((Ipv4Addr::LOCALHOST, *port)) {
             println!("{name}");
+            set_socket_linger(&connection, Some(Duration::from_secs(60))).unwrap();
+            if socket_linger(&connection).unwrap().is_some() {
+                println!("it lingers");
+            }
+            // As any other option can be set.
+            connection.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+            assert!(connection.read_timeout().unwrap().is_some());
         }
     }
     0

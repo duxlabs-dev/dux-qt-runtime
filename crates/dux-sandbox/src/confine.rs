@@ -490,6 +490,15 @@ mod filter {
             rule.equals(TIOCLINUX, 0, 1);
             rule.deny(EPERM);
         });
+        // The shell closes what the worker sends it, and the last close of a socket that lingers waits for its peer. It can't
+        // be made to, which whoever asks doesn't need to know.
+        all.rule(libc::SYS_setsockopt, |rule| {
+            rule.load_argument(1);
+            rule.equals(libc::SOL_SOCKET as u32, 0, 3);
+            rule.load_argument(2);
+            rule.equals(libc::SO_LINGER as u32, 0, 1);
+            rule.deny(0);
+        });
         // Only the default execution domain, or asking which one is set.
         all.rule(libc::SYS_personality, |rule| {
             rule.load_argument(0);

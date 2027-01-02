@@ -28,6 +28,13 @@ use crate::program::{
 use crate::spawn::{CONTROL, PROGRAM, WAYLAND};
 
 const NAME_SERVERS: &str = "/etc/resolv.conf";
+/// Where that leads on most systems. The user can have it lead to another of them while the worker runs.
+const NAME_SERVERS_OF: [&str; 4] = [
+    "/run/systemd/resolve/stub-resolv.conf",
+    "/run/systemd/resolve/resolv.conf",
+    "/run/NetworkManager/resolv.conf",
+    "/run/resolvconf/resolv.conf",
+];
 const ZONE: &str = "/etc/localtime";
 /// What a worker can put in memory through files, in bytes.
 const TMP_SIZE: &str = "67108864";
@@ -781,10 +788,11 @@ fn plan_on(
     let read_paths = read_paths.filter(|path| !request.write_paths.contains(path));
     wanted.extend(read_paths.map(|path| shown(path, false)));
     wanted.extend(request.write_paths.iter().map(|path| shown(path, true)));
-    // One that may write all of the user's home reaches whatever a link of its would lead to anyway.
-    let mut granted = placed(wanted, &mut mounts, &links, writes_home)?;
+    let mut granted = placed(wanted, &mut mounts, &links, &writable_now.paths)?;
     // What is read only and in a folder that the worker writes is that there too, also if the folder has another name.
-    for writes in granted.clone().into_iter().filter(|mount| mount.writable) {
+    let its_home = request.home.iter().map(|real| Shown { path: home.clone(), ..shown(real, true) });
+    let writes = granted.iter().filter(|mount| mount.writable).cloned().chain(its_home).collect::<Vec<_>>();
+    for writes in writes {
         for mount in granted.clone().into_iter().filter(|mount| !mount.writable) {
             let inner = mount.from.strip_prefix(&writes.from).ok().filter(|inner| !inner.as_os_str().is_empty());
             let Some(path) = inner.map(|inner| writes.path.join(inner)) else { continue };
@@ -820,11 +828,13 @@ fn plan_on(
     }
     // With all of `/etc` shown, the host's own link is in the place of ours. The worker gets the copy where that leads.
     if let Some(file) = name_servers
-        && let Some(place) = lands(Path::new(NAME_SERVERS), |path| mounts.inside(path))
-        && !mounts.covers(&place)
-        && place != Path::new(NAME_SERVERS)
+        && mounts.covers(Path::new(NAME_SERVERS))
     {
-        all.add([&"--symlink", &file, &place]);
+        let mut places = Vec::from(NAME_SERVERS_OF.map(PathBuf::from));
+        places.extend(lands(Path::new(NAME_SERVERS), |path| mounts.inside(path)).filter(|at| !places.contains(at)));
+        for place in places.iter().filter(|place| !mounts.covers(place)) {
+            all.add([&"--symlink", &file, place]);
+        }
     }
     for mount in &request.mounts {
         // Bubblewrap can only make the place for it where the sandbox's own file system is, not inside something of the
@@ -970,7 +980,7 @@ fn placed(
     mut wanted: Vec<Shown>,
     mounts: &mut Mounts,
     links: &[PathBuf],
-    follows_all: bool,
+    writable: &[PathBuf],
 ) -> Result<Vec<Shown>, String> {
     // The outer ones first, as the others can be in them.
     wanted.sort_by_key(|mount| mount.path.as_os_str().len());
@@ -986,9 +996,9 @@ fn placed(
                 let file = links.iter().find(|link| *link == path).cloned().or_else(|| others.inside(path))?;
                 let is_written = || {
                     let dir = file.parent().and_then(|dir| dir.canonicalize().ok());
-                    dir.is_some_and(|dir| wanted.iter().any(|mount| mount.writable && dir.starts_with(&mount.from)))
+                    dir.is_some_and(|dir| writable.iter().any(|path| dir.starts_with(path)))
                 };
-                its_own.set(its_own.get() || (!follows_all && is_link(&file) && is_written()));
+                its_own.set(its_own.get() || (is_link(&file) && is_written()));
                 Some(file)
             };
             let path = lands(&mount.path, on_host).unwrap_or_else(|| mount.path.clone());
@@ -1003,8 +1013,8 @@ fn placed(
         }
     }
     // By another way it can be one that the worker writes, which is never executable.
-    let writable: Vec<_> = all.0.iter().filter(|mount| mount.writable).map(|mount| mount.path.clone()).collect();
-    all.0.retain(|mount| mount.writable || !writable.contains(&mount.path));
+    let written: Vec<_> = all.0.iter().filter(|mount| mount.writable).map(|mount| mount.path.clone()).collect();
+    all.0.retain(|mount| mount.writable || !written.contains(&mount.path));
     Ok(all.0)
 }
 
@@ -1123,6 +1133,15 @@ mod tests {
         let code = outer.join("a");
         let reads = place(&plan, ["--ro-bind".as_ref(), code.as_ref(), code.as_ref()]);
         assert!(writes.is_some() && reads > writes, "{writes:?} {reads:?}");
+        // The same where that folder is its home.
+        let kept = setting.plan(|request| {
+            request.entry = outer.join("a/shell.qml");
+            request.home = Some(outer.clone());
+        });
+        let (kept, home) = (kept.unwrap(), home());
+        let writes = place(&kept, ["--bind".as_ref(), outer.as_ref(), home.as_ref()]);
+        let reads = place(&kept, ["--ro-bind".as_ref(), code.as_ref(), home.join("a").as_ref()]);
+        assert!(writes.is_some() && reads > writes, "{writes:?} {reads:?}");
         // What is made in it is there for the host as well, which a named pipe could hold up.
         assert!(plan.fifo_paths.iter().any(|path| path == Path::new("/dev/shm")));
         assert!(!plan.fifo_paths.contains(outer));
@@ -1200,6 +1219,10 @@ mod tests {
             let mounts = plan.arguments.windows(3).filter(|a| a[0] == "--ro-bind" && a[2] == path).count();
             assert!(links + mounts <= 1, "{path} has two things in its place");
         }
+        // With all of `/etc` the system's own link is there, which can lead to another of its files later.
+        let all = setting.plan(|request| (request.network, request.read_paths) = (true, vec!["/etc".into()])).unwrap();
+        let has = |place: &str| all.arguments.windows(3).any(|a| a[0] == "--symlink" && a[2] == *place);
+        assert!(!Path::new(NAME_SERVERS).exists() || NAME_SERVERS_OF.iter().all(|place| has(place)));
 
         // As where a link in `/etc` leads to a folder in `/run` by way of another.
         let base = setting.base.join("system");
@@ -1282,6 +1305,13 @@ mod tests {
         assert!(moved().is_ok());
         symlink("/usr", other.join("shell")).unwrap();
         assert!(moved().unwrap_err().contains("could have made"));
+        // The same if that folder is its home, which it can read by its own name too.
+        let kept = setting.plan(|request| {
+            request.home = Some(other.clone());
+            request.read_paths = vec![base.join("more/shell"), other.clone()];
+            request.write_paths = vec![base.join("more/shell/moved")];
+        });
+        assert!(kept.unwrap_err().contains("could have made"));
         // Nothing that the worker writes runs by another name.
         let plan = setting.plan(|request| {
             let mount = |source: PathBuf, target: &str| Mount { source, target: target.into() };
