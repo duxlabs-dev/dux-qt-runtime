@@ -136,7 +136,7 @@ pub use labels::{
 };
 pub use builtins::date::qml_text_utc;
 pub use native_stack::with_stack;
-pub use live_session::{LiveSession, Look, Pinned, Root, SessionHandle, SharedSession, Waiting};
+pub use live_session::{Hold, LiveSession, Look, Pinned, Root, SessionHandle, SharedSession, Waiting};
 pub use mem_stats::AllocatedBytes;
 pub use module_bytes::DecodeError;
 pub use ops::{DEFAULT_MAX_ARRAY_LENGTH, MAX_JOINED_LEN};

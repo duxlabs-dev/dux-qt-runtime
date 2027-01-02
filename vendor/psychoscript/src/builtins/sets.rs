@@ -1029,15 +1029,6 @@ pub(super) fn weak_keep(vm: &mut Vm, map: Id, object: Id, value: Value) {
     weak_table(vm, map).set(at, entry, value);
 }
 
-/// A `WeakMap` of one entry, for a host that keeps `value` only as long as `key` is reachable.
-pub(crate) fn weak_pair(vm: &mut Vm, key: Id, value: Value) -> Value {
-    let proto = vm.realm.std.weak_map;
-    let id = vm.alloc(Obj::new(Some(proto), Kind::WeakMap(Box::default())));
-    vm.gc_new_weak(id);
-    weak_keep(vm, id, key, value);
-    Value::Obj(id)
-}
-
 fn weak_get(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     let id = weak_map_of(vm, &this, "get")?;
     let k = arg(args, 0);

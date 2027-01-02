@@ -3,11 +3,12 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use psychoscript::Hold;
+
 use crate::builtin::QT_OBJECT;
 use crate::class;
 use crate::error::Error;
 use crate::incubate::Mode;
-use crate::js::JsRef;
 use crate::model::Change;
 use crate::models::delegates::{Event, Instances, Listener, Listeners};
 use crate::models::item_model::int;
@@ -88,7 +89,7 @@ struct State {
 struct Row {
     object: Obj,
     /// Of what a script owns, which no view may show.
-    pin: Option<JsRef>,
+    pin: Option<Hold>,
     held: Cell<u32>,
 }
 
@@ -123,7 +124,7 @@ impl State {
     }
 }
 
-fn pin(o: &Obj, row: &Obj) -> Option<JsRef> {
+fn pin(o: &Obj, row: &Obj) -> Option<Hold> {
     if row.is_loose() { o.pin(row) } else { None }
 }
 

@@ -212,13 +212,46 @@ fn weak_identity_and_stable_atoms() {
         .unwrap();
     session.collect_garbage();
     assert_eq!(count.get(), 2);
+
+    // One that keeps the next, which keeps a third that leads back to the first.
+    let (first, mut kept) = session
+        .enter(|ctx| {
+            let [a, b, c] = [1, 2, 3].map(|h| ctx.host_object(class, h).unwrap());
+            let kept = [(b, c), (c, a), (a, b)].map(|(by, o)| ctx.keep_while(Some(by), o).unwrap());
+            assert!(ctx.keep_while(Some(a), Val::num(1.)).is_none());
+            (ctx.keep_while(None, a).unwrap(), Vec::from(kept))
+        })
+        .unwrap();
+    session.collect_garbage();
+    session.collect_garbage();
+    assert_eq!(count.get(), 2);
+    kept.remove(0);
+    session.collect_garbage();
+    assert_eq!(count.get(), 3);
+    drop(first);
+    session.collect_garbage();
+    assert_eq!(count.get(), 5);
+    // Those before it let go of nothing now: their places are taken.
+    let (last, _new) = session
+        .enter(|ctx| {
+            let [a, b] = [1, 2].map(|h| ctx.host_object(class, h).unwrap());
+            (ctx.root(a).unwrap(), ctx.keep_while(Some(a), b).unwrap())
+        })
+        .unwrap();
+    drop(kept);
+    session.collect_garbage();
+    assert_eq!(count.get(), 5);
+    session.enter(|ctx| ctx.unroot(last)).unwrap();
+    session.collect_garbage();
+    assert_eq!(count.get(), 7);
+
     session
         .enter(|ctx| {
             ctx.host_object(class, 1).unwrap();
         })
         .unwrap();
     drop(session);
-    assert_eq!(count.get(), 3);
+    assert_eq!(count.get(), 8);
     let mut second = rt
         .live_session("undefined;", &ProgramOptions::new())
         .unwrap();

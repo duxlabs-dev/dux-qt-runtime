@@ -8,6 +8,7 @@ use std::ops::Range;
 use std::rc::{Rc, Weak};
 
 use dux_qml::unit::Pos;
+use psychoscript::Hold;
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
@@ -1155,14 +1156,14 @@ enum Extra {
     Pin {
         slot: u32,
         /// See [`Obj::pin`].
-        _target: Option<crate::js::JsRef>,
+        _target: Option<Hold>,
     },
     /// See [`Obj::keep_for`].
     Held {
-        _by: crate::js::JsRef,
+        _by: Hold,
     },
     /// What a script owns in the list property of a slot, by its id: how often it is there, and its pin.
-    Listed(u32, Box<FxHashMap<u64, (u32, Option<crate::js::JsRef>)>>),
+    Listed(u32, Box<FxHashMap<u64, (u32, Option<Hold>)>>),
     /// The slot, its target, and the target's slot or `WHOLE`.
     Alias(u32, WeakObj, u32, Option<Atom>),
     Interceptor(u32, Obj),
@@ -3757,7 +3758,7 @@ impl Obj {
 
     /// Keeps the wrapper of what this object holds. What a script owns is kept only as long as a script has the nearest object
     /// from here up that a script owns too, if there is one: the two may know each other. That one itself needs nothing.
-    pub(crate) fn pin(&self, target: &Self) -> Option<crate::js::JsRef> {
+    pub(crate) fn pin(&self, target: &Self) -> Option<Hold> {
         self.note_holding();
         // Another target stays for good, unless a script owns this one itself: to look further would cost every object.
         let whole = if target.is_loose() { self.whole() } else { Some(self.clone()).filter(Self::is_script_owned) };
@@ -3781,11 +3782,7 @@ impl Obj {
         gone
     }
 
-    fn before_listed<'a>(
-        &self,
-        slot: Slot,
-        mut came: impl Iterator<Item = &'a Self>,
-    ) -> (bool, Option<crate::js::JsRef>) {
+    fn before_listed<'a>(&self, slot: Slot, mut came: impl Iterator<Item = &'a Self>) -> (bool, Option<Hold>) {
         let loose = came.any(Self::is_loose)
             && matches!(self.ty().props[slot].ty, PropTy::ListOf(_) | PropTy::Native(Ty::Seq(Ty::Var)));
         // A new wrapper of the whole renews the pins in it, which takes the list and its pins as they were. So it is made

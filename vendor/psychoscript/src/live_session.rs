@@ -545,6 +545,7 @@ pub struct Root {
 #[derive(Default, Debug)]
 pub(crate) struct Releases {
     roots: RefCell<Vec<Root>>,
+    kept: RefCell<Vec<(u32, u32)>>,
     waits: RefCell<Vec<u64>>,
     closed: std::cell::Cell<bool>,
 }
@@ -626,6 +627,103 @@ impl Pinned {
         self.0.host
     }
 }
+
+/// Keeps an object as long as another is reachable, see [`HostCtx::keep_while`]. Dropping it lets go.
+#[derive(Debug)]
+pub struct Hold {
+    place: (u32, u32),
+    queue: Rc<Releases>,
+}
+impl Drop for Hold {
+    fn drop(&mut self) {
+        if !self.queue.closed.get() {
+            self.queue.kept.borrow_mut().push(self.place);
+        }
+    }
+}
+
+/// The place of one [`Hold`]: `object` lives while `by` does, or until it is let go of.
+pub(crate) struct KeptSlot {
+    by: Option<Id>,
+    object: Id,
+    generation: u32,
+    used: bool,
+}
+
+/// What the host keeps by other objects. The collector goes through them as through the entries of a `WeakMap`.
+#[derive(Default)]
+pub(crate) struct KeptSlots {
+    all: Vec<KeptSlot>,
+    free: Vec<u32>,
+    /// For a new place, as one that was there before may still be let go of.
+    generation: u32,
+}
+impl KeptSlots {
+    fn insert(&mut self, by: Option<Id>, object: Id) -> Option<(u32, u32)> {
+        if let Some(at) = self.free.pop() {
+            let slot = &mut self.all[at as usize];
+            (slot.by, slot.object, slot.used) = (by, object, true);
+            return Some((at, slot.generation));
+        }
+        let at = u32::try_from(self.all.len()).ok()?;
+        let generation = self.generation;
+        self.all.push(KeptSlot { by, object, generation, used: true });
+        Some((at, generation))
+    }
+
+    /// Gives back the free places at the end. Between two cycles only.
+    pub(crate) fn trim(&mut self) {
+        let before = self.all.len();
+        while let Some(last) = self.all.pop_if(|s| !s.used && s.generation < u32::MAX) {
+            self.generation = self.generation.max(last.generation);
+        }
+        let now = self.all.len();
+        if now < before {
+            self.free.retain(|at| (*at as usize) < now);
+        }
+        if self.all.capacity() > 1024.max(now * 4) {
+            self.all.shrink_to(now * 2);
+            self.free.shrink_to(now * 2);
+        }
+    }
+
+    /// Nothing once the collector took the place back.
+    fn remove(&mut self, (at, generation): (u32, u32)) {
+        if let Some(slot) = self.all.get_mut(at as usize).filter(|s| s.used && s.generation == generation) {
+            slot.used = false;
+            // A place is given out until its numbers are used up.
+            if let Some(next) = generation.checked_add(1) {
+                slot.generation = next;
+                self.free.push(at);
+            }
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.all.len()
+    }
+
+    pub(crate) fn range(&self, from: usize, to: usize) -> impl Iterator<Item = (Id, Id)> + '_ {
+        let some = self.all.get(from..to).unwrap_or_default();
+        some.iter().filter(|s| s.used).filter_map(|s| Some((s.by?, s.object)))
+    }
+
+    fn roots(&self) -> impl Iterator<Item = Slot> + '_ {
+        let all = self.all.iter().filter(|s| s.used && s.by.is_none());
+        all.map(|s| Slot::pack(Value::Obj(s.object)))
+    }
+
+    /// Takes back those in a range whose `by` goes.
+    pub(crate) fn sweep(&mut self, from: usize, to: usize, lives: impl Fn(Id) -> bool) {
+        for at in from..to.min(self.all.len()) {
+            let slot = &self.all[at];
+            if slot.used && slot.by.is_some_and(|by| !lives(by)) {
+                self.remove((at as u32, slot.generation));
+            }
+        }
+    }
+}
+
 impl Vm {
     pub(crate) fn drain_releases(&mut self) {
         let Some(live) = self.live.as_deref_mut() else {
@@ -805,6 +903,31 @@ impl<'a> HostCtx<'a> {
         });
         Some(Pinned(Rc::new(Pin { root, object, host, queue })))
     }
+
+    /// Keeps `value` as long as `by` is reachable, where both may lead to each other, or for good without `by`. It ends
+    /// with what this gives: `None` unless both are objects.
+    pub fn keep_while(&mut self, by: Option<Val<'a>>, value: Val<'a>) -> Option<Hold> {
+        let Value::Obj(object) = value.v else { return None };
+        let by = match by.map(|by| by.v) {
+            None => None,
+            Some(Value::Obj(by)) => Some(by),
+            Some(_) => return None,
+        };
+        let vm = self.vm_mut();
+        // A cycle that runs already may be past it.
+        if vm.heap.marking {
+            vm.gc_shade_value(value.v);
+        }
+        vm.heap.weak |= by.is_some();
+        let live = vm.live.as_deref_mut()?;
+        let queue = with_releases(live.live_id, |queue| {
+            if queue.kept.borrow().len() >= RELEASES_HELD {
+                live.release(queue);
+            }
+            queue.clone()
+        })?;
+        Some(Hold { place: live.kept.insert(by, object)?, queue })
+    }
     /// Wrap the transition from a hook to native code that may need SessionHandle::with.
     /// The exclusive borrow prevents outstanding byte slices and strings from aliasing a nested VM call.
     pub fn with_reentry<R>(&mut self, f: impl FnOnce() -> R) -> R {
@@ -849,6 +972,7 @@ pub(crate) struct LiveRoots {
     pub(crate) roots_removed: bool,
     pinned: Vec<RootSlot>,
     free: Vec<u32>,
+    pub(crate) kept: KeptSlots,
     /// Free indices in `vm.host.functions` reclaimed from GC-swept `local_fn` objects.
     pub(crate) fn_free: Vec<usize>,
 }
@@ -875,6 +999,7 @@ impl LiveRoots {
             roots_removed: false,
             pinned: Vec::new(),
             free: Vec::new(),
+            kept: KeptSlots::default(),
             fn_free: Vec::new(),
         }
     }
@@ -883,6 +1008,7 @@ impl LiveRoots {
         self.pinned
             .iter()
             .filter_map(|s| (!s.val.is_tombstone()).then_some(s.val))
+            .chain(self.kept.roots())
     }
 
     fn insert(&mut self, v: Value) -> Option<Root> {
@@ -923,6 +1049,10 @@ impl LiveRoots {
     fn release(&mut self, queue: &Releases) {
         for root in queue.roots.borrow_mut().drain(..) {
             self.remove(root);
+        }
+        for place in queue.kept.borrow_mut().drain(..) {
+            self.kept.remove(place);
+            self.roots_removed = true;
         }
     }
 
@@ -1048,6 +1178,8 @@ impl LiveRoots {
                 ),
             )
             .saturating_add(crate::mem_stats::vec_bytes(&self.pinned))
+            .saturating_add(crate::mem_stats::vec_bytes(&self.kept.all))
+            .saturating_add(crate::mem_stats::vec_bytes(&self.kept.free))
             .saturating_add(crate::mem_stats::vec_bytes(&self.free))
             .saturating_add(crate::mem_stats::vec_bytes(&self.fn_free))
     }

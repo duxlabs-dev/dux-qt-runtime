@@ -9,7 +9,7 @@ use std::slice::from_ref;
 use dux_qml::unit::{FunctionKind, Pos};
 
 use psychoscript::{
-    Args, CompiledFunctions, Detached, FunctionSpec, HostClass, HostClassId, HostCtx, HostFrame, LiteralField,
+    Args, CompiledFunctions, Detached, FunctionSpec, Hold, HostClass, HostClassId, HostCtx, HostFrame, LiteralField,
     LiveSession, LoadedSet, Parent, Pinned, PrimitiveHint, ProgramOptions, PropKey, Resolution, Runtime, ScopeHost,
     Seen, SessionHandle, SharedSession, Val, Waiting, compile_functions,
 };
@@ -919,15 +919,11 @@ impl Js {
     }
 
     /// For good, or only as long as scripts have the source.
-    pub(crate) fn pin_object(&self, source: Option<&Obj>, o: &Obj) -> Option<JsRef> {
+    pub(crate) fn pin_object(&self, source: Option<&Obj>, o: &Obj) -> Option<Hold> {
         self.with(|ctx| {
-            let mut v = self.wrap_object(ctx, o);
-            if let Some(source) = source {
-                let source = self.wrap_object(ctx, source);
-                // The target stays only as long as its script-owned source is reachable.
-                v = ctx.weak_pair(source, v)?;
-            }
-            self.keep(ctx, v)
+            let v = self.wrap_object(ctx, o);
+            let source = source.map(|source| self.wrap_object(ctx, source));
+            ctx.keep_while(source, v)
         })
     }
 
