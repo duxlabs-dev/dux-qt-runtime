@@ -84,7 +84,8 @@ impl Types {
     }
 
     /// Of the result with 0, and then of each parameter.
-    fn at(self, i: usize) -> Option<Fit> {
+    #[inline(always)]
+    pub(crate) fn at(self, i: usize) -> Option<Fit> {
         let bits = self.0.checked_shr(4 * i as u32).unwrap_or(0) & 15;
         [Fit::Ask, Fit::Any, Fit::Number, Fit::Int, Fit::String, Fit::Bool, Fit::Undefined]
             .into_iter()
@@ -586,6 +587,25 @@ impl Vm {
             self.frames[at].kind = FrameKind::Typed(id, result);
         }
         Ok(true)
+    }
+
+    /// Whether a call of `id` with these only has to check its result, as its types take the arguments as they are.
+    #[inline]
+    pub(crate) fn takes_as_is(&self, id: Id, target: &Target, args: std::ops::Range<usize>) -> bool {
+        let args = &self.stack[args];
+        let (Kind::HostObject(obj), Kind::Closure(c)) =
+            (&self.heap[id as usize].kind, &self.heap[target.callee as usize].kind)
+        else {
+            return false;
+        };
+        let fits = |(i, v): (usize, &Slot)| {
+            let known = || v.obj().is_some_and(|v| self.scope_values.fits(*obj, Some(i), v));
+            target.types.at(i + 1).is_some_and(|fit| fit.takes(*v) || known())
+        };
+        target.types.at(args.len() + 1).is_none()
+            && !c.proto.is_async
+            && !c.proto.is_generator
+            && args.iter().enumerate().all(fits)
     }
 
     fn host_convert(&mut self, obj: HostObject, param: Option<usize>, v: Value) -> Result<Value, Value> {

@@ -348,7 +348,8 @@ Changes in this copy are listed here.
   and an object that `HostClass::convert` gave back as it was, until the host calls `Lasting::end` or a collection begins.
   `HostCtx::keep_names` lets it say that a write or a call changed nothing that it answered for names of scopes.
 - That a host object has none of a name is kept in the same way, and the short loop then finds the method of its class.
-- The short loop reads and writes properties of host objects itself, and reads them by index.
+- The short loop reads and writes properties of host objects itself, and reads them by index. It also enters and leaves
+  functions with types whose arguments fit as they are (`takes_as_is`).
 - `for (const x of list)` over a list of the host makes no result objects, as with an array.
 - `Val` holds its value packed in a word, so that it is passed in registers.
 - Patterns of characters and classes in a row are matched in ASCII text by `src/builtins/regexp_simple.rs`. `replace`

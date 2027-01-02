@@ -15,6 +15,7 @@ use super::{
 };
 use crate::builtins::array::{call_arguments, next_call};
 use crate::bytecode::{self as bc, Arith, FuncProto, Op};
+use crate::host_object::Target;
 use crate::native::NativeOp;
 use crate::object::*;
 use crate::shape::ShapeTable;
@@ -779,6 +780,31 @@ impl Vm {
         frame.yield_pc = NO_YIELD;
         self.frames.push(frame);
         Some(locals)
+    }
+
+    /// The same for a function with types that take the arguments as they are.
+    #[inline(never)]
+    fn call_typed_plain(
+        &mut self,
+        id: Id,
+        target: &Target,
+        fi: usize,
+        pc: usize,
+        fpos: usize,
+        argc: usize,
+    ) -> Option<usize> {
+        if !self.takes_as_is(id, target, fpos + 2..fpos + 2 + argc) {
+            return None;
+        }
+        let called = (self.stack[fpos], self.stack[fpos + 1]);
+        (self.stack[fpos], self.stack[fpos + 1]) = (Slot::pack(Value::Obj(target.callee)), target.this);
+        let locals = self.call_plain(target.callee, fi, pc, fpos, argc);
+        if locals.is_none() {
+            (self.stack[fpos], self.stack[fpos + 1]) = called;
+        } else if let Some(result) = target.types.at(0) {
+            self.frames[fi + 1].kind = FrameKind::Typed(id, result);
+        }
+        locals
     }
 
     /// Returns `v` from the frame `fi`, which bytecode called, to the one below. Gives how many locals and operands
@@ -1930,13 +1956,15 @@ impl Vm {
                         } else if let Some(id) = st[at].obj()
                             && let Kind::HostObject(_) = self.heap[id as usize].kind
                             && let Some(Some(target)) = self.scope_values.target(id, st[at + 1])
-                            && !target.types.is_some()
                         {
                             // A function of the program that the host keeps.
-                            (st[at], st[at + 1]) = (Slot::pack(Value::Obj(target.callee)), target.this);
-                            if let Some(locals) =
+                            let locals = if target.types.is_some() {
+                                self.call_typed_plain(id, &target, fi, pc!(), base + at, argc)
+                            } else {
+                                (st[at], st[at + 1]) = (Slot::pack(Value::Obj(target.callee)), target.this);
                                 self.call_plain(target.callee, fi, pc!(), base + at, argc)
-                            {
+                            };
+                            if let Some(locals) = locals {
                                 (fi, sp) = (fi + 1, locals);
                                 continue 'frame;
                             }
@@ -1994,7 +2022,16 @@ impl Vm {
                             }
                             next_frame!();
                         }
-                        if matches!(f.kind, FrameKind::Typed(..)) {
+                        if let FrameKind::Typed(_, result) = f.kind {
+                            if result.takes(v)
+                                && !f.is_base
+                                && fi > 0
+                                && !matches!(self.frames[fi - 1].kind, FrameKind::Native(..))
+                            {
+                                sp = self.return_plain(fi, v);
+                                fi -= 1;
+                                continue 'frame;
+                            }
                             self.stack.truncate(base + sp - 1);
                             let v = self.end_typed(v)?;
                             self.stack.push(v);
