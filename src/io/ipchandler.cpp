@@ -528,18 +528,28 @@ std::function<void(const QVector<WireTargetDefinition>&)> IpcHandlerRegistry::ta
 QVector<IpcRemoteTargets::Entry> IpcRemoteTargets::entries;
 // NOLINTEND
 
-void IpcRemoteTargets::set(const QObject* owner, QVector<WireTargetDefinition> targets, Call call) {
-	if (targets.isEmpty()) {
-		IpcRemoteTargets::remove(owner);
-		return;
-	}
+void IpcRemoteTargets::set(
+    const QObject* owner,
+    QVector<WireTargetDefinition> targets,
+    const Call& call
+) {
+	IpcRemoteTargets::entries.removeIf([&](const Entry& entry) {
+		if (entry.owner != owner) return false;
+		return std::ranges::none_of(targets, [&](const auto& target) {
+			return target.name == entry.target.name;
+		});
+	});
 
-	// A name is the first one's to take it, and the next one's once that is gone. An owner that lists
-	// its targets again stays where it is.
-	auto entry = Entry {.owner = owner, .targets = std::move(targets), .call = std::move(call)};
-	const auto before = std::ranges::find(IpcRemoteTargets::entries, owner, &Entry::owner);
-	if (before == IpcRemoteTargets::entries.end()) IpcRemoteTargets::entries.append(std::move(entry));
-	else *before = std::move(entry);
+	for (auto& target: targets) {
+		const auto before = std::ranges::find_if(IpcRemoteTargets::entries, [&](const Entry& entry) {
+			return entry.owner == owner && entry.target.name == target.name;
+		});
+
+		auto entry = Entry {.owner = owner, .target = std::move(target), .call = call};
+		// One that is listed again keeps its place.
+		if (before != IpcRemoteTargets::entries.end()) *before = std::move(entry);
+		else IpcRemoteTargets::entries.append(std::move(entry));
+	}
 }
 
 void IpcRemoteTargets::remove(const QObject* owner) {
@@ -550,9 +560,7 @@ const WireTargetDefinition* IpcRemoteTargets::find(const QString& target) {
 	if (LOCAL_TARGETS.contains(target)) return nullptr;
 
 	for (const auto& entry: IpcRemoteTargets::entries) {
-		for (const auto& definition: entry.targets) {
-			if (definition.name == target) return &definition;
-		}
+		if (entry.target.name == target) return &entry.target;
 	}
 
 	return nullptr;
@@ -562,9 +570,7 @@ QVector<WireTargetDefinition> IpcRemoteTargets::all() {
 	QVector<WireTargetDefinition> targets;
 
 	for (const auto& entry: IpcRemoteTargets::entries) {
-		for (const auto& definition: entry.targets) {
-			if (IpcRemoteTargets::find(definition.name) == &definition) targets += definition;
-		}
+		if (IpcRemoteTargets::find(entry.target.name) == &entry.target) targets += entry.target;
 	}
 
 	return targets;
@@ -578,11 +584,11 @@ void IpcRemoteTargets::call(
 	if (LOCAL_TARGETS.contains(target)) return;
 
 	for (const auto& entry: IpcRemoteTargets::entries) {
-		for (const auto& definition: entry.targets) {
-			if (definition.name != target) continue;
-			entry.call(target, function, arguments);
-			return;
-		}
+		if (entry.target.name != target) continue;
+		// Called as a copy: it can have the targets listed again.
+		const auto call = entry.call;
+		call(target, function, arguments);
+		return;
 	}
 }
 

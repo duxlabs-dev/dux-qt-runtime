@@ -325,7 +325,7 @@ public:
 	    void(const QString& target, const QString& function, const QVector<QString>& arguments)>;
 
 	// Replaces what the owner listed before.
-	static void set(const QObject* owner, QVector<WireTargetDefinition> targets, Call call);
+	static void set(const QObject* owner, QVector<WireTargetDefinition> targets, const Call& call);
 	static void remove(const QObject* owner);
 
 	[[nodiscard]] static const WireTargetDefinition* find(const QString& target);
@@ -336,10 +336,11 @@ public:
 private:
 	struct Entry {
 		const QObject* owner;
-		QVector<WireTargetDefinition> targets;
+		WireTargetDefinition target;
 		Call call;
 	};
 
+	// A name is the first one's to take it, and the next one's once that gives it up.
 	static QVector<Entry> entries; // NOLINT
 };
 
