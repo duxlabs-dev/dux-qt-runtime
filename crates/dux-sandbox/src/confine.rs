@@ -32,6 +32,8 @@ pub struct Confinement {
     /// The writable ones where a named pipe can be made: only the worker opens files there. A program outside that opened
     /// one would wait on the worker.
     pub fifo_paths: Vec<PathBuf>,
+    /// The readable ones that hold what can be written by another path, so that nothing in them may be run.
+    pub data_paths: Vec<PathBuf>,
     pub network: bool,
     /// The port on the worker's own loopback that leads to the shell's proxy. It is the one place a worker without the
     /// network can connect to.
@@ -277,7 +279,8 @@ mod landlock {
         let add = || {
             for path in &confinement.read_paths {
                 // A right to a directory reaches everything beneath it, a writable path among that.
-                let holds_writable = confinement.write_paths.iter().any(|writable| writable.starts_with(path));
+                let holds_writable = confinement.write_paths.iter().any(|writable| writable.starts_with(path))
+                    || confinement.data_paths.contains(path);
                 rules.allow_path(path, READ & handled & if holds_writable { !EXECUTE } else { !0 })?;
             }
             for path in &confinement.write_paths {

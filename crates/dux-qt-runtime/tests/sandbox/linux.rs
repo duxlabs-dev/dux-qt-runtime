@@ -290,21 +290,23 @@ base=$(dirname "$(dirname "$(dirname "$(dirname "$0")")")")
 for at in config/shell/worker store/worker; do
     echo x 2>/dev/null > "$base/$at/run.sh" && echo "changed itself in $at"
 done
-for at in config/shell/worker config/shell store; do
-    echo x 2>/dev/null > "$base/$at/data/new" && echo "wrote in $at"
+for at in config/shell/worker/data config/shell/data config/shell/away store/data; do
+    echo x 2>/dev/null > "$base/$at/new" && echo "wrote in $at"
 done
 echo done
 "#;
     let cases = [
-        (&["config"][..], "config/shell/worker/data", "wrote in config/shell/worker"),
-        (&["config/shell"], "config/shell/worker/data", "wrote in config/shell/worker"),
-        (&[], "config/shell", "wrote in config/shell"),
-        (&[], "store", "wrote in store"),
+        (&["config"][..], "config/shell/worker/data", "wrote in config/shell/worker/data"),
+        (&["config/shell"], "config/shell/worker/data", "wrote in config/shell/worker/data"),
+        (&["config/shell"], "config/shell/away", "wrote in config/shell/away"),
+        (&[], "config/shell", "wrote in config/shell/data"),
+        (&[], "store", "wrote in store/data"),
     ];
     for (read, write, expected) in cases {
         let mut plugin = Plugin::running(script, |at, request| {
             fs::create_dir_all(at.join("store/data")).unwrap();
-            fs::create_dir(at.join("config")).unwrap();
+            ["config", "state"].into_iter().for_each(|name| fs::create_dir(at.join(name)).unwrap());
+            std::os::unix::fs::symlink("../state", at.join("store/away")).unwrap();
             fs::rename(at.join("plugin"), at.join("store/worker")).unwrap();
             fs::create_dir(at.join("store/worker/data")).unwrap();
             std::os::unix::fs::symlink("../store", at.join("config/shell")).unwrap();
@@ -313,6 +315,7 @@ echo done
             request.write_paths = vec![at.join(write)];
         });
         assert_eq!(plugin.printed(), [expected, "done"], "with {read:?} and {write}");
+        assert_eq!(plugin.at("state/new").exists(), write.ends_with("away"));
     }
 }
 

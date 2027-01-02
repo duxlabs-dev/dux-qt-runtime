@@ -124,6 +124,7 @@ fn prepare(request: &LaunchRequest, gpu: Option<&Gpu>, context: &Value) -> Resul
         "readPaths": plan.read_paths,
         "writePaths": plan.write_paths,
         "fifoPaths": plan.fifo_paths,
+        "dataPaths": plan.data_paths,
         "network": request.network,
         "memoryLimit": request.memory_limit,
         // Where no systemd scope counts its processes, the worker limits itself.

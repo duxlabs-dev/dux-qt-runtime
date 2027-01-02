@@ -93,6 +93,7 @@ fn confine(
         read_paths: paths("readPaths"),
         write_paths: paths("writePaths"),
         fifo_paths: paths("fifoPaths"),
+        data_paths: paths("dataPaths"),
         network: is("network"),
         proxy_port: port,
         memory_limit: count("memoryLimit"),
