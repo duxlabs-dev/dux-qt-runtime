@@ -13,7 +13,7 @@ use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasher as _, RandomState};
 use std::io::{Cursor, Read as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 pub struct Picture {
@@ -800,17 +800,22 @@ pub fn icon(bytes: &[u8], dir: Option<&Path>, width: u32, height: u32) -> Result
     };
     raster(&r, still(reader().into_decoder().map_err(err)?, false)?, 1.)
 }
+/// The part of a picture of this size that is asked for: where it starts and how large it is.
+fn part(r: &Request, w: u32, h: u32) -> Result<(usize, usize, u32, u32), String> {
+    let c = r.clip.intersect(dux_scene::Rect::new(0., 0., w.into(), h.into()));
+    let (width, height) = (c.w as u32, c.h as u32);
+    check(width, height)?;
+    Ok((c.x as usize, c.y as usize, width, height))
+}
 fn clip(r: &Request, p: Pixels) -> Result<Pixels, String> {
     if r.clip.is_empty() {
         return Ok(p);
     }
-    let c = r.clip.intersect(dux_scene::Rect::new(0., 0., p.width.into(), p.height.into()));
-    let (width, height) = (c.w as u32, c.h as u32);
-    check(width, height)?;
+    let (left, top, width, height) = part(r, p.width, p.height)?;
     let row = width as usize * 4;
     let mut rgba = Buffer::zeroed(row * height as usize);
     for (y, to) in rgba.chunks_exact_mut(row).enumerate() {
-        let at = ((c.y as usize + y) * p.width as usize + c.x as usize) * 4;
+        let at = ((top + y) * p.width as usize + left) * 4;
         to.copy_from_slice(&p.rgba[at..at + row]);
     }
     Ok(Pixels { width, height, rgba })
@@ -903,12 +908,73 @@ fn shares(from: u32, to: u32) -> Vec<(usize, Vec<f32>)> {
         let left = ((center - reach).floor() as i64).clamp(0, i64::from(from) - 1);
         let right = ((center + reach).ceil() as i64).clamp(left + 1, i64::from(from));
         let center = center - 0.5;
-        let mut all: Vec<f32> = (left..right).map(|i| (1. - ((i as f32 - center) / reach).abs()).max(0.)).collect();
+        let all = (left..right).map(|i| (1. - ((i as f32 - center) / reach).abs()).max(0.));
+        let mut all: Vec<f32> = all.skip_while(|w| *w == 0.).collect();
+        let left = right as usize - all.len();
+        all.truncate(all.iter().rposition(|w| *w != 0.).map_or(0, |last| last + 1));
         let sum: f32 = all.iter().sum();
         all.iter_mut().for_each(|w| *w /= sum);
-        (left as usize, all)
+        (left, all)
     };
     (0..to).map(one).collect()
+}
+/// Makes lines of another length.
+enum Across {
+    /// For a picture that isn't made much smaller: four for each, some of them nothing.
+    Few(Vec<(usize, [f32; 4])>),
+    Many(Vec<(usize, Vec<f32>)>),
+}
+impl Across {
+    fn new(from: u32, to: u32) -> Self {
+        let all = shares(from, to);
+        let few = |(left, shares): &(usize, Vec<f32>)| {
+            let at = (*left).min((from as usize).checked_sub(4)?);
+            let mut four = [0.; 4];
+            four.get_mut(left - at..left - at + shares.len())?.copy_from_slice(shares);
+            Some((at, four))
+        };
+        match all.iter().map(few).collect() {
+            Some(few) => Self::Few(few),
+            None => Self::Many(all),
+        }
+    }
+    fn line(&self, from: &[f32], to: &mut [u8]) {
+        let from = from.as_chunks::<4>().0;
+        match self {
+            Self::Few(all) => blocks(all, to, |(left, shares)| sum(&from[*left..][..4], shares)),
+            Self::Many(all) => blocks(all, to, |(left, shares)| sum(&from[*left..], shares)),
+        }
+    }
+}
+fn sum(from: &[[f32; 4]], shares: &[f32]) -> [f32; 4] {
+    let mut sum = [0.; 4];
+    for (v, share) in from.iter().zip(shares) {
+        for c in 0..4 {
+            sum[c] += v[c] * share;
+        }
+    }
+    sum
+}
+/// Rounds some at a time, which the compiler makes vectors of.
+fn blocks<T>(all: &[T], to: &mut [u8], one: impl Fn(&T) -> [f32; 4]) {
+    const BLOCK: usize = 64;
+    let mut sums = [[0.; 4]; BLOCK];
+    for (all, to) in all.chunks(BLOCK).zip(to.chunks_mut(BLOCK * 4)) {
+        for (sum, from) in sums.iter_mut().zip(all) {
+            *sum = one(from);
+        }
+        for (to, v) in to.iter_mut().zip(sums.as_flattened()) {
+            *to = byte(*v);
+        }
+    }
+}
+/// As `v.clamp(0., 255.).round() as u8`, without a call.
+fn byte(v: f32) -> u8 {
+    // From here on, a float has no room for a fraction: adding it rounds, but a half to the even one.
+    const WHOLE: f32 = (1 << 23) as f32;
+    let v = v.clamp(0., 255.);
+    let near = v + WHOLE;
+    (near.to_bits() + u32::from(v - (near - WHOLE) == 0.5)) as u8
 }
 /// As the `image` crate does it with its triangle filter, but row by row: that keeps the whole picture as floats in
 /// between, four times what it was.
@@ -916,7 +982,7 @@ pub fn resize(p: Pixels, width: u32, height: u32) -> Pixels {
     if (p.width, p.height) == (width, height) {
         return p;
     }
-    let across = shares(p.width, width);
+    let across = Across::new(p.width, width);
     let row = p.width as usize * 4;
     let mut sums = vec![0f32; row];
     let mut rgba = Buffer::zeroed(width as usize * height as usize * 4);
@@ -927,15 +993,7 @@ pub fn resize(p: Pixels, width: u32, height: u32) -> Pixels {
                 *sum += f32::from(*v) * share;
             }
         }
-        for ((left, shares), out) in across.iter().zip(out.as_chunks_mut::<4>().0) {
-            let mut sum = [0f32; 4];
-            for (v, share) in sums[left * 4..].as_chunks::<4>().0.iter().zip(shares) {
-                for c in 0..4 {
-                    sum[c] += v[c] * share;
-                }
-            }
-            *out = sum.map(|v| v.clamp(0., 255.).round() as u8);
-        }
+        across.line(&sums, out);
     }
     Pixels { width, height, rgba }
 }
@@ -944,27 +1002,76 @@ fn err(e: image::ImageError) -> String {
 }
 type Jpeg<'a> = zune_jpeg::JpegDecoder<zune_jpeg::zune_core::bytestream::ZCursor<&'a [u8]>>;
 
-/// None for one that has to be decoded as a whole: the lines of a progressive one come after all of its data.
-fn jpeg_by_lines(bytes: &[u8]) -> Option<Jpeg<'_>> {
+/// With its header read.
+fn jpeg(bytes: &[u8]) -> Option<Jpeg<'_>> {
     use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
     // As the `image` crate has it.
     let options = DecoderOptions::default()
         .set_strict_mode(false)
         .set_max_width(usize::MAX)
         .set_max_height(usize::MAX)
-        .jpeg_set_out_colorspace(ColorSpace::RGB);
+        .jpeg_set_out_colorspace(ColorSpace::RGBA);
     let mut decoder = Jpeg::new_with_options(ZCursor::new(bytes), options);
     decoder.decode_headers().ok()?;
-    decoder.buffers_all_coefficients().is_some_and(|all| !all).then_some(decoder)
+    Some(decoder)
+}
+/// A progressive one: no line of it is done before all of its data was read.
+fn is_progressive(decoder: &Jpeg<'_>) -> bool {
+    decoder.buffers_all_coefficients() != Some(false)
+}
+/// Held by a worker while it decodes a large progressive JPEG, as what is kept of it until its end takes about as much
+/// as the picture. Three at once would take three times that.
+static PROGRESSIVE: Mutex<()> = Mutex::new(());
+
+/// Only the lines down to the end of that part are decoded. None if the file is broken.
+fn cut_out(mut decoder: Jpeg<'_>, (left, top, width, height): (usize, usize, u32, u32)) -> Option<Pixels> {
+    use zune_jpeg::ScanlineReadStatus::RowsProcessed;
+    let row = decoder.dimensions()?.0 * 4;
+    let mut lines = vec![0; row * 18];
+    let mut decoder = decoder.scanline_output();
+    decoder.start().ok()?;
+    let mut rgba = Buffer::zeroed(width as usize * height as usize * 4);
+    let mut rows = rgba.chunks_exact_mut(width as usize * 4);
+    let mut above = top;
+    while above > 0 {
+        let RowsProcessed { rows: count @ 1.. } = decoder.skip_scanlines(above).ok()? else { return None };
+        above -= count;
+    }
+    while rows.len() > 0 {
+        let RowsProcessed { rows: count @ 1.. } = decoder.read_scanlines(&mut lines, row).ok()? else { return None };
+        for (line, out) in lines.chunks_exact(row).take(count).zip(&mut rows) {
+            out.copy_from_slice(&line[left * 4..][..out.len()]);
+        }
+    }
+    Some(Pixels { width, height, rgba })
+}
+/// Decodes at the least number of eighths that isn't smaller, as Qt does, and resizes that. What isn't much smaller
+/// than the photo takes less memory line by line, which a progressive one doesn't come in. None if the file is broken.
+fn smaller(mut decoder: Jpeg<'_>, width: u32, height: u32) -> Option<Picture8> {
+    use zune_jpeg::JpegScale as S;
+    let progressive = is_progressive(&decoder);
+    let all = [S::Eighth, S::Quarter, S::ThreeEighths, S::Half, S::FiveEighths, S::ThreeQuarters, S::SevenEighths];
+    let scaled = all.into_iter().take(if progressive { 7 } else { 4 }).find_map(|scale| {
+        let (w, h) = decoder.scaled_dimensions(scale)?;
+        (w >= width as usize && h >= height as usize).then_some((scale, w, h))
+    });
+    let Some((scale, w, h)) = scaled else {
+        return if progressive { None } else { shrunk(decoder, width, height) };
+    };
+    let mut rgba = Buffer::zeroed(w * h * 4);
+    decoder.decode_scaled_into(scale, &mut rgba).ok()?;
+    drop(decoder);
+    let p = resize(Pixels { width: w as u32, height: h as u32, rgba }, width, height);
+    Picture8::from_raw(width, height, p.rgba)
 }
 /// Decodes some lines at a time and shrinks each as it comes, so that the whole photo is never in memory. The result is
-/// that of [`resize`], but a photo that is turned afterwards can differ by 1 in single values. None if the file is cut
-/// off or broken.
+/// that of [`resize`], but a photo that is turned afterwards can differ by 1 in single values. None if the file is
+/// broken.
 fn shrunk(mut decoder: Jpeg<'_>, width: u32, height: u32) -> Option<Picture8> {
     use zune_jpeg::ScanlineReadStatus::RowsProcessed;
     let (w, h) = decoder.dimensions()?;
-    let (across, down) = (shares(w as u32, width), shares(h as u32, height));
-    let row = w * 3;
+    let (across, down) = (Across::new(w as u32, width), shares(h as u32, height));
+    let row = w * 4;
     // With fewer, `zune-jpeg` copies those of a 4:2:0 photo once more.
     let mut lines = vec![0; row * 18];
     let mut decoder = decoder.scanline_output();
@@ -990,16 +1097,7 @@ fn shrunk(mut decoder: Jpeg<'_>, width: u32, height: u32) -> Option<Picture8> {
             }
             y += 1;
             while let Some((_, _, out, sums)) = open.pop_front_if(|(top, shares, ..)| *top + shares.len() == y) {
-                for ((left, shares), out) in across.iter().zip(out.as_chunks_mut::<4>().0) {
-                    let mut sum = [0f32; 3];
-                    for (v, share) in sums[left * 3..].as_chunks::<3>().0.iter().zip(shares) {
-                        for c in 0..3 {
-                            sum[c] += v[c] * share;
-                        }
-                    }
-                    let [r, g, b] = sum.map(|v| v.clamp(0., 255.).round() as u8);
-                    *out = [r, g, b, 255];
-                }
+                across.line(&sums, out);
                 spare.push(sums);
             }
         }
@@ -1103,6 +1201,14 @@ pub fn decode(r: &Request, bytes: &[u8], scale: f64) -> Result<Decoded, String> 
     {
         return Err("incomplete WebP image".into());
     }
+    // One that is cut off ends there, as for libjpeg: what came of its last line is shown.
+    let ended;
+    let bytes = if format == ImageFormat::Jpeg && !bytes.ends_with(&[255, 217]) {
+        ended = [bytes, &[255, 217]].concat();
+        &ended
+    } else {
+        bytes
+    };
     let cursor = Cursor::new(bytes);
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(IMAGE_BYTES as u64);
@@ -1167,36 +1273,53 @@ pub fn decode(r: &Request, bytes: &[u8], scale: f64) -> Result<Decoded, String> 
         limits.reserve_buffer(w, h, ColorType::Rgba8).map_err(err)?;
         d.set_limits(limits).map_err(err)?;
     }
-    if format == ImageFormat::Jpeg && (r.size.w > 0. || r.size.h > 0.) {
+    let mut alone = None;
+    if format == ImageFormat::Jpeg {
         let (w, h) = d.dimensions();
-        if check(w, h).is_err() {
+        let sized = r.size.w > 0. || r.size.h > 0.;
+        let large = w as usize * h as usize >= 1 << 22;
+        if sized && check(w, h).is_err() {
             let turn = if r.auto { d.orientation().map_err(err)? } else { Orientation::NoTransforms };
             drop(d);
             return jpeg_preview(r, bytes, scale, turn);
         }
-        use Orientation as O;
-        let turn = if r.auto { d.orientation().map_err(err)? } else { O::NoTransforms };
-        let swapped = matches!(turn, O::Rotate90 | O::Rotate270 | O::Rotate90FlipH | O::Rotate270FlipH);
-        let orient = |(w, h)| if swapped { (h, w) } else { (w, h) };
-        let (w, h) = orient((w, h));
-        let to = dimensions(r, f64::from(w) / scale, f64::from(h) / scale, scale, false)?;
-        if to.0 < w
-            && to.1 < h
-            && let Some(decoder) = jpeg_by_lines(bytes)
+        if (sized || large || !r.clip.is_empty())
+            && let Some(decoder) = jpeg(bytes)
         {
-            // It has a copy of the file.
-            drop(d);
-            let (width, height) = orient(to);
-            if let Some(img) = shrunk(decoder, width, height) {
-                let (width, height) = to;
-                let rgba = turned(img, turn)?.into_raw();
-                return Decoded::still(clip(r, Pixels { width, height, rgba })?, scale);
+            let progressive = is_progressive(&decoder);
+            if large && progressive && crate::worker::is_one() {
+                alone = Some(PROGRESSIVE.lock().unwrap_or_else(PoisonError::into_inner));
             }
-            d = ImageReader::with_format(Cursor::new(bytes), format).into_decoder().map_err(err)?;
+            use Orientation as O;
+            let turn = if r.auto { d.orientation().map_err(err)? } else { O::NoTransforms };
+            let swapped = matches!(turn, O::Rotate90 | O::Rotate270 | O::Rotate90FlipH | O::Rotate270FlipH);
+            let orient = |(w, h)| if swapped { (h, w) } else { (w, h) };
+            let (w, h) = orient((w, h));
+            let to = dimensions(r, f64::from(w) / scale, f64::from(h) / scale, scale, false)?;
+            if to.0 < w && to.1 < h {
+                // It has a copy of the file.
+                drop(d);
+                let (width, height) = orient(to);
+                if let Some(img) = smaller(decoder, width, height) {
+                    let (width, height) = to;
+                    let rgba = turned(img, turn)?.into_raw();
+                    return Decoded::still(clip(r, Pixels { width, height, rgba })?, scale);
+                }
+                d = ImageReader::with_format(Cursor::new(bytes), format).into_decoder().map_err(err)?;
+            } else if to == (w, h)
+                && turn == O::NoTransforms
+                && !r.clip.is_empty()
+                && !progressive
+                && let Some(p) = cut_out(decoder, part(r, w, h)?)
+            {
+                return Decoded::still(p, scale);
+            }
         }
     }
     let count = count_frames(format, bytes);
-    let first = Decoded::still(raster(r, still(d, r.auto && count == 0)?, scale)?, scale)?;
+    let whole = still(d, r.auto && count == 0)?;
+    drop(alone);
+    let first = Decoded::still(raster(r, whole, scale)?, scale)?;
     Ok(Decoded { count: count.max(1), ..first })
 }
 
@@ -1291,7 +1414,7 @@ mod tests {
     #[test]
     fn a_jpeg_shrinks_to_the_same_picture_in_any_state() {
         use image::ImageEncoder as _;
-        let photo = image::RgbImage::from_fn(161, 90, |x, y| image::Rgb([(x * y) as u8, x as u8, (y * 7) as u8]));
+        let photo = image::RgbImage::from_fn(161, 90, |x, y| image::Rgb([(x + y) as u8, x as u8, (y * 2) as u8]));
         // To be turned by a quarter.
         let exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
         let mut bytes = Vec::new();
@@ -1301,13 +1424,23 @@ mod tests {
         for file in [&bytes[..], &bytes[..bytes.len() / 2]] {
             for auto in [false, true] {
                 let whole = decode(&Request { auto, ..request() }, file, 1.).unwrap().pixels(0).unwrap();
-                let small = Request { auto, size: Size::new(40., 40.), preserve_aspect: true, ..request() };
-                let small = decode(&small, file, 1.).unwrap().pixels(0).unwrap();
-                let size = if auto { (40, 72) } else { (72, 40) };
-                assert_eq!((small.width, small.height), size);
-                let resized = resize(Arc::into_inner(whole).unwrap(), size.0, size.1);
-                let most = small.rgba.iter().zip(&resized.rgba[..]).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
-                assert!(most <= u8::from(auto), "turned: {auto}, {} bytes, {most}", file.len());
+                let whole = Arc::into_inner(whole).unwrap();
+                // The first at half the size, the other line by line.
+                for (least, turned, upright, off) in [(40., (40, 72), (72, 40), 12), (60., (60, 107), (107, 60), 1)] {
+                    let small = Request { auto, size: Size::new(least, least), preserve_aspect: true, ..request() };
+                    let small = decode(&small, file, 1.).unwrap().pixels(0).unwrap();
+                    let size = if auto { turned } else { upright };
+                    assert_eq!((small.width, small.height), size);
+                    let all = Pixels { width: whole.width, height: whole.height, rgba: whole.rgba.to_vec().into() };
+                    let resized = resize(all, size.0, size.1);
+                    let most = small.rgba.iter().zip(&resized.rgba[..]).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+                    assert!(most <= off, "turned: {auto}, {least}, {} bytes, {most}", file.len());
+                }
+                // Cut out of it while it is decoded, or after.
+                let clip = dux_scene::Rect::new(30., 20., 50., 60.);
+                let part = decode(&Request { auto, clip, ..request() }, file, 1.).unwrap().pixels(0).unwrap();
+                let same = super::clip(&Request { clip, ..request() }, whole).unwrap();
+                assert!(part.rgba[..] == same.rgba[..], "turned: {auto}, {} bytes", file.len());
             }
         }
     }

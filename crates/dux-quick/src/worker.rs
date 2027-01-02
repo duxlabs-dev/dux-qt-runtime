@@ -35,6 +35,11 @@ fn wait() {
     work();
 }
 
+/// Whether this is a thread that may wait for the others.
+pub fn is_one() -> bool {
+    std::thread::current().name() == Some("quick-worker")
+}
+
 /// Runs a job on one of a few threads, which end when nothing is left to do.
 pub fn submit(job: impl FnOnce() + Send + 'static) {
     if let Err((_, job)) = schedule(Box::new(job)) {
