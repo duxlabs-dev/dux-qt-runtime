@@ -28,6 +28,9 @@ QDEBUG : qmltestrunner::DialogParts::test_order() qml: 4 Help,Cancel -1
 QDEBUG : qmltestrunner::DialogParts::test_order() qml: 4 Close,Save* 1
 QDEBUG : qmltestrunner::DialogParts::test_order() qml: r1,r5,r-1 2
 PASS   : qmltestrunner::DialogParts::test_order()
+QDEBUG : qmltestrunner::DialogParts::test_placeholder() qml: true, true, true, true
+QDEBUG : qmltestrunner::DialogParts::test_placeholder() qml: true, true, true, true
+PASS   : qmltestrunner::DialogParts::test_placeholder()
 QDEBUG : qmltestrunner::DialogParts::test_room() qml: 0 true true true true true false false 0 true
 QDEBUG : qmltestrunner::DialogParts::test_room() qml: 1 false false false true false true false 0 true
 QDEBUG : qmltestrunner::DialogParts::test_room() qml: 2 false true false false false true false 0 true
@@ -38,4 +41,4 @@ PASS   : qmltestrunner::DialogParts::test_room()
 QDEBUG : qmltestrunner::DialogParts::test_scroll_view() qml: mine 80 80 300 40
 PASS   : qmltestrunner::DialogParts::test_scroll_view()
 PASS   : qmltestrunner::DialogParts::cleanupTestCase()
-Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted
+Totals: 9 passed, 0 failed, 0 skipped, 0 blacklisted
