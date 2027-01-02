@@ -635,6 +635,8 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
         "/etc/alternatives",
         "/etc/drirc",
         "/etc/static",
+        // Where `/etc/localtime` leads on NixOS.
+        "/etc/zoneinfo",
         "/nix/store",
         "/gnu/store",
         "/run/current-system",
@@ -652,7 +654,14 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
 
     // Certificates, for a worker that makes TLS connections of its own.
     if request.network || !request.network_hosts.is_empty() {
-        for path in ["/etc/ssl", "/etc/pki", "/etc/ca-certificates", "/etc/crypto-policies"] {
+        for path in [
+            "/etc/ssl",
+            "/etc/pki",
+            "/etc/ca-certificates",
+            "/etc/crypto-policies",
+            // Where the links in `/etc/ssl` lead on openSUSE.
+            "/var/lib/ca-certificates",
+        ] {
             mounts.read(path);
         }
     }
