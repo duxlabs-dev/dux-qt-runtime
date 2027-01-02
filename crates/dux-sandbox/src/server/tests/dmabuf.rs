@@ -181,6 +181,26 @@ fn a_picture_is_shown_once_it_is_drawn_and_the_buffer_returned_once_nobody_has_i
 }
 
 #[test]
+fn a_popup_goes_with_a_window_that_was_never_drawn() {
+    let Some(file) = dmabuf(SIZE) else { return };
+    let (mut peer, shell) = Peer::with_shell(with_gpu());
+    let dmabufs = peer.bind("zwp_linux_dmabuf_v1", 4);
+    let owner = peer.window(&shell, "gpu");
+    let picture = buffer(&mut peer, dmabufs, &[plane(&file)], (SIDE, SIDE), ARGB);
+    let _never_done = work();
+    peer.attach(owner.surface, picture);
+    peer.commit(owner.surface);
+    let positioner = peer.positioner(&shell, 60, 40);
+    let popup = peer.popup(&shell, owner.window, positioner);
+    peer.configured(popup);
+    peer.draw(&shell, popup.surface, 60, 40);
+    peer.attach(owner.surface, 0);
+    peer.commit(owner.surface);
+    peer.sync();
+    assert_eq!(peer.take(popup.role, xdg_popup::EVT_POPUP_DONE_OPCODE).len(), 1);
+}
+
+#[test]
 fn a_picture_from_memory_after_one_that_was_never_drawn_is_new_all_over() {
     let Some(file) = dmabuf(SIZE) else { return };
     let (mut peer, shell) = Peer::with_shell(with_gpu());

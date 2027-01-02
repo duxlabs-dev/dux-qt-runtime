@@ -160,6 +160,10 @@ pub(super) fn bind(o: &Obj, to: Option<(Rc<Session>, Rc<Window>)>) {
             let popups = hosted_popups(o, &s, &window);
             for popup in &popups {
                 if let Some(host) = popup.host.take().upgrade() {
+                    // The press that one answers was on this item.
+                    if host.flag(crate::window::popup::GRAB) {
+                        s.dismiss(popup)
+                    }
                     popup.surface.viewers().iter().for_each(|v| unbind(v, popup));
                     host.destroy_later();
                 }
@@ -172,16 +176,21 @@ pub(super) fn bind(o: &Obj, to: Option<(Rc<Session>, Rc<Window>)>) {
         scene::set_cursor(o, None);
     }
     item.bound.take();
-    // Another item can show them.
+    match to.filter(|_| !o.is_ending()) {
+        Some((s, w)) => bind_to(o, item, s, w),
+        None => {
+            if let Some(scene) = scene::of(o) {
+                scene.forget_frames(o)
+            }
+            content_changed(o)
+        }
+    }
+    // Another item can show them. Last, as what the shell draws on them can change what this one shows.
     if let Some((s, popups)) = left {
         popups.iter().for_each(|popup| popups::added(&s, popup))
     }
-    let Some((s, w)) = to.filter(|_| !o.is_ending()) else {
-        if let Some(scene) = scene::of(o) {
-            scene.forget_frames(o)
-        }
-        return content_changed(o);
-    };
+}
+fn bind_to(o: &Obj, item: &Item, s: Rc<Session>, w: Rc<Window>) {
     item.bound.replace(Some(Bound { session: Rc::downgrade(&s), window: w.clone() }));
     w.surface.viewers.borrow_mut().push(o.downgrade());
     follow_frames(o);
@@ -217,6 +226,12 @@ pub(super) fn content_changed(o: &Obj) {
         // Who heard of the size may have stopped the worker.
         let was_mapped = o.flag(own::MAPPED);
         o.set(own::MAPPED, picture(o).is_some());
+        // The mouse is over it from now on, or over what is below.
+        if o.flag(own::MAPPED) != was_mapped
+            && let Some(scene) = scene::of(o)
+        {
+            scene.look_again()
+        }
         match o.flag(own::MAPPED) {
             _ if o.is_ending() => {}
             true if !was_mapped => focus_again(o),
@@ -496,6 +511,9 @@ fn leave_keyboard(o: &Obj) {
 
 struct Forward;
 impl Input for Forward {
+    fn hover_at(&self, o: &Obj, _: Point) -> bool {
+        o.flag(own::MAPPED)
+    }
     fn hover(&self, o: &Obj, e: &Pointer, how: Hover) {
         let (Some(item), Some((s, w))) = (state(o), bound(o)) else { return };
         match how {
@@ -557,7 +575,8 @@ impl Input for Forward {
         true
     }
     fn key(&self, o: &Obj, e: &KeyEvent) -> bool {
-        let window = bound(o).filter(|_| o.flag(own::MAPPED));
+        // An item that is hidden can keep the focus.
+        let window = bound(o).filter(|_| o.flag(own::MAPPED) && is_showing(o));
         let (Some((s, w)), Some(code)) = (window, input::code(e)) else { return false };
         // The worker repeats held keys itself.
         if !e.repeat {

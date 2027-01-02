@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 pub use self::prepare::prepare;
 use crate::channel::Stream;
 use crate::host::RemoteTarget;
-use crate::process::{Finished, Streams};
+use crate::process::{Finished, InputState, Streams};
 
 /// The number of a call that no other has.
 pub fn next_call() -> u64 {
@@ -58,7 +58,7 @@ pub enum ProcessReport {
         stream: Stream,
         bytes: Vec<u8>,
     },
-    InputWanted(bool),
+    Input(InputState),
     /// Last. An error if it was refused or couldn't start.
     Finished(Result<Finished, String>),
 }

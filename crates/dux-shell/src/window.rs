@@ -665,6 +665,13 @@ struct Popup {
     parent: RefCell<Option<(WeakObj, u64)>>,
     keyboard: RefCell<Option<(WeakScene, u64, bool)>>,
     press: Cell<Option<u64>>,
+    /// Whether the platform's window takes the keyboard, and the press that is for.
+    opened: Cell<(bool, Option<u64>)>,
+}
+impl Popup {
+    fn grab(&self, o: &Obj) -> (bool, Option<u64>) {
+        (o.flag(popup::GRAB), self.press.get())
+    }
 }
 
 /// The press that the popup has its grab from, in the platform's numbers. Without it, it is the last there was.
@@ -1078,6 +1085,14 @@ pub(super) fn present(o: &Obj) {
         return;
     }
     b.scene.set_visibility(if o.is_class(&FLOATING) { visibility(window_state(o)) } else { 2 });
+    if let Some(p) = o.state::<Popup>()
+        && !b.shown.get()
+        && p.opened.replace(p.grab(o)) != p.grab(o)
+        && let Some(window) = b.handle.take()
+    {
+        // It is only asked for when a window is opened.
+        window.close()
+    }
     if handle(o).is_none() {
         if o.is_class(&HOSTED) {
             return;

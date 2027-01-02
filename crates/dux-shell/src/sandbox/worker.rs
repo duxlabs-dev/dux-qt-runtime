@@ -6,7 +6,7 @@ use crate::child::Event;
 use crate::process;
 use dux_sandbox::channel::Stream;
 use dux_sandbox::host::{RemoteFunction, RemoteTarget, Wake};
-use dux_sandbox::process::{Finished, INPUT_STEP, Streams};
+use dux_sandbox::process::{Finished, INPUT_STEP, InputState, Streams};
 use dux_sandbox::worker::{
     Connection, Notice, ProcessOrder, ProcessReport, ProcessRequest, Request, connection, next_call,
 };
@@ -177,8 +177,11 @@ impl Shell {
                 }
                 process::happened(&o, Event::Output)
             }
-            ProcessReport::InputWanted(wanted) => {
-                asked.input.borrow_mut().is_held = !wanted;
+            ProcessReport::Input(InputState::Closed) => {
+                asked.input.replace(Input { is_closed: true, ..Input::default() });
+            }
+            ProcessReport::Input(state) => {
+                asked.input.borrow_mut().is_held = state == InputState::Held;
                 asked.input.borrow_mut().given = 0;
                 asked.feed()
             }
@@ -216,7 +219,10 @@ struct Input {
     /// Since the shell last said whether it wants more.
     given: usize,
     is_held: bool,
+    /// Once the rest is sent.
     ends: bool,
+    /// Nothing more is taken, from either side.
+    is_closed: bool,
 }
 impl Asked {
     fn order(&self, order: ProcessOrder) {
@@ -232,12 +238,16 @@ impl Asked {
         self.order(ProcessOrder::Signal(number))
     }
     pub fn write(&self, bytes: &[u8]) {
-        self.input.borrow_mut().waiting.extend(bytes);
-        self.feed()
+        if !self.input.borrow().is_closed {
+            self.input.borrow_mut().waiting.extend(bytes);
+            self.feed()
+        }
     }
     pub fn end_input(&self) {
-        self.input.borrow_mut().ends = true;
-        self.feed()
+        if !std::mem::replace(&mut self.input.borrow_mut().is_closed, true) {
+            self.input.borrow_mut().ends = true;
+            self.feed()
+        }
     }
     fn feed(&self) {
         let mut input = self.input.borrow_mut();

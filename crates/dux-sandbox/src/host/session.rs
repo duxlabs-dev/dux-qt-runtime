@@ -25,7 +25,7 @@ use super::{
 use crate::channel::{Channel, Closed, Message, Rate, Stream};
 use crate::follow::{Copy, Follower};
 use crate::launch::{LaunchRequest, MAX_TASKS, is_host_program, limits_enforced, plan};
-use crate::process::{MAX_QUEUED, ProcessEvent, Processes, Streams};
+use crate::process::{InputState, MAX_QUEUED, ProcessEvent, Processes, Streams};
 use crate::proxy::Proxy;
 use crate::reactor::{Interest, Key, Owner, Reactor, Scope, Timer, Watched, What};
 use crate::server::{Disconnected, Server, ServerEvent, Settings};
@@ -672,9 +672,10 @@ impl Session {
                     let Some(its) = its(&call) else { continue };
                     self.tell(json!({ "t": "proc.started", "id": its, "pid": pid }));
                 }
-                ProcessEvent::InputWanted { call, wanted } => {
+                ProcessEvent::Input { call, state } => {
                     let Some(its) = its(&call) else { continue };
-                    self.tell(json!({ "t": "proc.input", "id": its, "wanted": wanted }));
+                    let (wanted, closed) = (state == InputState::Wanted, state == InputState::Closed);
+                    self.tell(json!({ "t": "proc.input", "id": its, "wanted": wanted, "closed": closed }));
                 }
                 ProcessEvent::Output { call, stream, bytes } => {
                     let Some(call) = its(&call) else { continue };

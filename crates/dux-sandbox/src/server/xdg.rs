@@ -504,7 +504,12 @@ impl Server {
         if std::mem::replace(&mut window.shown, attached) && !attached {
             // Taking the buffer away takes the surface back to before its first configure.
             window.configures = Configures::default();
+            if let Some(Part::Toplevel(key)) = window.part {
+                // They have nothing to be on any more, also if what it had was never drawn to its end.
+                self.dismiss_popups(Some(key));
+            }
         }
+        let Some(window) = self.windows.get_mut(&key) else { return Ok(()) };
         let first = !attached && !window.configures.sent;
         match window.part {
             Some(Part::Toplevel(key)) => {
@@ -614,10 +619,6 @@ impl Server {
         }
         if self.toplevels.get(&key).is_some_and(|toplevel| toplevel.floating) && has && changes {
             self.count(limits::COMMITS_PER_WINDOW)?;
-        }
-        if !has {
-            // They have nothing to be on any more.
-            self.dismiss_popups(Some(key));
         }
         self.tell_content(surface);
         if changes {

@@ -20,7 +20,7 @@ use rustix::io::{Errno, read, retry_on_intr, write};
 use rustix::process::Signal;
 
 use crate::channel::Stream;
-use crate::process::Streams;
+use crate::process::{InputState, Streams};
 use crate::program::{
     FRAME_EXIT, FRAME_HEAD, FRAME_INPUT, FRAME_INPUT_END, FRAME_INPUT_WANTED, FRAME_MAX, FRAME_STDERR, FRAME_STDOUT,
     FRAME_TAKEN, RELAY_CALL_LENGTH, RELAY_CALL_PREFIX, RELAY_DIR, RELAY_PIPE, RELAY_SIGNAL_LENGTH, frame_head,
@@ -70,7 +70,7 @@ pub struct Relay {
 }
 
 /// Counts input that goes to the shell, which closes the connection of a worker that sends too much at once.
-struct Window {
+pub struct Window {
     /// Runs while what was sent since it started counts.
     end: Timer,
     runs: bool,
@@ -79,7 +79,16 @@ struct Window {
 }
 
 impl Window {
-    fn count(&mut self, bytes: usize) {
+    pub fn new(scope: &Scope) -> Self {
+        Self { end: scope.timer(), runs: false, bytes: 0, messages: 0 }
+    }
+
+    /// Its timer went off.
+    pub fn ended(&mut self) {
+        self.runs = false;
+    }
+
+    pub fn count(&mut self, bytes: usize) {
         if !self.runs {
             (self.runs, self.bytes, self.messages) = (true, 0, 0);
             self.end.set(Some(Instant::now() + INPUT_WINDOW));
@@ -88,7 +97,7 @@ impl Window {
         self.messages += 1;
     }
 
-    fn takes_input(&self) -> bool {
+    pub fn takes_input(&self) -> bool {
         !self.runs || (self.bytes < WINDOW_BYTES && self.messages < WINDOW_MESSAGES)
     }
 }
@@ -129,7 +138,7 @@ impl Relay {
         // Open for writing as well, so that it doesn't end with the first program that is done.
         let pipe = open_file(&folder, RELAY_PIPE, OFlags::RDWR, FileType::Fifo)?;
         let pipe = scope.watch(pipe, Interest::READ)?;
-        let window = Window { end: scope.timer(), runs: false, bytes: 0, messages: 0 };
+        let window = Window::new(&scope);
         Ok(Self { scope, folder, pipe, line: Vec::new(), calls: Vec::new(), window })
     }
 
@@ -137,7 +146,7 @@ impl Relay {
         if key == self.pipe.key() {
             self.read_requests(events);
         } else if key == self.window.end.key() {
-            self.window.runs = false;
+            self.window.ended();
         } else if let Some(at) = self.calls.iter().position(|call| call.input.key() == key || call.output.key() == key)
         {
             let call = &mut self.calls[at];
@@ -312,7 +321,7 @@ impl Call {
                     self.send(FRAME_INPUT_WANTED, &[], events)?;
                 }
             }
-            ProcessReport::InputWanted(wanted) => self.input_wanted = *wanted,
+            ProcessReport::Input(state) => self.input_wanted = *state == InputState::Wanted,
             ProcessReport::Output { stream, bytes } => {
                 let kind = if *stream == Stream::Errors { FRAME_STDERR } else { FRAME_STDOUT };
                 for piece in bytes.chunks(FRAME_MAX) {
@@ -570,7 +579,7 @@ mod tests {
                             (call, ProcessReport::Started { pid })
                         }
                         ProcessEvent::Output { call, stream, bytes } => (call, ProcessReport::Output { stream, bytes }),
-                        ProcessEvent::InputWanted { call, wanted } => (call, ProcessReport::InputWanted(wanted)),
+                        ProcessEvent::Input { call, state } => (call, ProcessReport::Input(state)),
                         ProcessEvent::Finished { call, result } => (call, ProcessReport::Finished(result)),
                         ProcessEvent::TrackedEnded { .. } => continue,
                     };

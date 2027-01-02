@@ -12,15 +12,16 @@ use serde_json::{Map, Value, json};
 use super::{Notice, ProcessOrder, ProcessReport, ProcessRequest, Request};
 use crate::channel::{Channel, Closed, MAX_QUEUED, Message, Stream};
 use crate::host::{RemoteTarget, Wake};
-use crate::process::Finished;
+use crate::process::{Finished, InputState};
 use crate::proxy::ProxyRelay;
 use crate::reactor::{Listener, Owner, Reactor, Teller, What};
-use crate::relay::{Relay, RelayEvent};
+use crate::relay::{Relay, RelayEvent, Window};
 
 const MAIN: u8 = 0;
 const CONTROL: u8 = 1;
 const RELAY: u8 = 2;
 const PROXY: u8 = 3;
+const INPUT: u8 = 4;
 
 /// With more than this to take, the shell has to wait.
 const MAX_TO_TAKE: usize = 1 << 20;
@@ -177,11 +178,25 @@ enum Asker {
     Nobody,
 }
 
+/// What the plugin writes to its programs. However small the pieces are, the shell gets no more messages than it takes.
+struct Inputs {
+    window: Window,
+    /// Those with some that has to wait, the next one first.
+    waiting: VecDeque<Waiting>,
+}
+
+struct Waiting {
+    call: u64,
+    bytes: VecDeque<u8>,
+    ends: bool,
+}
+
 struct Near {
     listener: Listener,
     channel: Option<Channel>,
     relay: Option<Relay>,
     proxy: Option<ProxyRelay>,
+    inputs: Inputs,
     /// Programs whose end wasn't told yet.
     programs: HashMap<u64, Asker>,
     context: Arc<Mutex<Map<String, Value>>>,
@@ -209,6 +224,7 @@ pub fn start(
                 channel: Some(Channel::new(&scope(CONTROL), control, None)?),
                 relay: if scripts { Relay::new(scope(RELAY)).ok() } else { None },
                 proxy: proxy.map(|(listener, ours)| ProxyRelay::new(scope(PROXY), listener, ours)).transpose()?,
+                inputs: Inputs { window: Window::new(&scope(INPUT)), waiting: VecDeque::new() },
                 programs: HashMap::new(),
                 context,
                 inbox,
@@ -248,6 +264,10 @@ impl Near {
                 }
                 CONTROL => self.channel_ready(happened.what),
                 RELAY => self.with_relay(|relay, events| relay.happened(happened.key, happened.what, events)),
+                INPUT => {
+                    self.inputs.window.ended();
+                    self.give_input();
+                }
                 _ => {
                     if let Some(proxy) = &mut self.proxy {
                         proxy.happened(happened.key, happened.what);
@@ -386,7 +406,17 @@ impl Near {
 
     fn order(&mut self, call: u64, order: ProcessOrder) {
         let Some(asker) = self.programs.get_mut(&call).filter(|asker| **asker != Asker::Nobody) else { return };
+        let waiting = self.inputs.waiting.iter_mut().find(|waiting| waiting.call == call);
         match order {
+            // What the scripts have for theirs was counted when it was read.
+            ProcessOrder::Write(bytes) if *asker == Asker::Qml => {
+                match waiting {
+                    Some(waiting) => waiting.bytes.extend(bytes),
+                    None => self.inputs.waiting.push_back(Waiting { call, bytes: bytes.into(), ends: false }),
+                }
+                self.give_input();
+            }
+            ProcessOrder::EndInput if let Some(waiting) = waiting => waiting.ends = true,
             ProcessOrder::Write(bytes) => {
                 for piece in bytes.chunks(PIECE) {
                     self.send(&Message::Bytes { call, stream: Stream::Input, bytes: piece.to_vec() });
@@ -401,7 +431,24 @@ impl Near {
             }
             ProcessOrder::Forget => {
                 *asker = Asker::Nobody;
+                self.inputs.waiting.retain(|waiting| waiting.call != call);
                 self.tell(json!({ "t": "proc.forget", "id": call }));
+            }
+        }
+    }
+
+    /// A piece for each in turn, for as long as the shell takes more.
+    fn give_input(&mut self) {
+        while self.inputs.window.takes_input()
+            && let Some(mut next) = self.inputs.waiting.pop_front()
+        {
+            let bytes: Vec<u8> = next.bytes.drain(..next.bytes.len().min(PIECE)).collect();
+            self.inputs.window.count(bytes.len());
+            self.send(&Message::Bytes { call: next.call, stream: Stream::Input, bytes });
+            if !next.bytes.is_empty() {
+                self.inputs.waiting.push_back(next);
+            } else if next.ends {
+                self.tell(json!({ "t": "proc.eof", "id": next.call }));
             }
         }
     }
@@ -422,6 +469,7 @@ impl Near {
         let asker = self.programs.get(&call).copied();
         if matches!(report, ProcessReport::Finished(_)) {
             self.programs.remove(&call);
+            self.inputs.waiting.retain(|waiting| waiting.call != call);
         }
         match asker {
             Some(Asker::Qml) => self.notify(Notice::OfProcess { call, report }, bytes),
@@ -461,7 +509,12 @@ impl Near {
                 self.report(id, ProcessReport::Started { pid }, size);
             }
             "proc.input" => {
-                self.report(id, ProcessReport::InputWanted(take("wanted").as_bool().unwrap_or(false)), size);
+                let state = match (take("closed") == true, take("wanted") == true) {
+                    (true, _) => InputState::Closed,
+                    (_, true) => InputState::Wanted,
+                    _ => InputState::Held,
+                };
+                self.report(id, ProcessReport::Input(state), size);
             }
             "reply" => {
                 let error = match text(take("error")) {
@@ -490,4 +543,40 @@ fn target(target: &RemoteTarget) -> Value {
         json!({ "name": function.name, "arguments": arguments.collect::<Vec<_>>() })
     };
     json!({ "name": target.name, "functions": target.functions.iter().map(function).collect::<Vec<_>>() })
+}
+
+#[cfg(test)]
+mod tests {
+    use rustix::net::{AddressFamily, SocketFlags, SocketType, socketpair};
+
+    use super::*;
+    use crate::channel::Rate;
+
+    #[test]
+    fn many_small_writes_to_a_program_are_few_messages() {
+        let (near, shell) = socketpair(AddressFamily::UNIX, SocketType::STREAM, SocketFlags::CLOEXEC, None).unwrap();
+        let far = start(near, Map::new(), false, None).unwrap();
+        far.send(Request::Process { call: 1, request: ProcessRequest::default() });
+        let mut expected: Vec<u8> = Vec::new();
+        for number in 0..5000 {
+            let line = format!("{number}\n").into_bytes();
+            expected.extend(&line);
+            far.send(Request::ToProcess { call: 1, order: ProcessOrder::Write(line) });
+        }
+        far.send(Request::ToProcess { call: 1, order: ProcessOrder::EndInput });
+
+        let mut reactor = Reactor::new().unwrap();
+        let rate = Rate { bytes: 1 << 20, messages: 1000, values: 1000 };
+        let mut channel = Channel::new(&reactor.scope(Owner { worker: 1, part: 0 }), shell, Some(rate)).unwrap();
+        let mut got = Vec::new();
+        loop {
+            reactor.wait().unwrap();
+            match channel.take().unwrap() {
+                Some((Message::Bytes { bytes, .. }, _)) => got.extend(bytes),
+                Some((Message::Json(object), _)) if object["t"] == "proc.eof" => break,
+                _ => {}
+            }
+        }
+        assert!(got == expected);
+    }
 }

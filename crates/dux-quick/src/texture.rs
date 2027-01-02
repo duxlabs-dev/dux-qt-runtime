@@ -257,7 +257,11 @@ impl Source {
         // An effect samples the layer before the effect itself is applied.
         let def = if self.layer_input.get() {
             let layer = enabled(&src)?;
-            layer.state::<Layer>()?.texture.define(item::contents(&src), &opt)
+            let texture = &layer.state::<Layer>()?.texture;
+            if scheduled {
+                texture.raw.take();
+            }
+            texture.define(item::contents(&src), &opt)
         } else {
             self.capturing.set(true);
             // ShaderEffectSource captures the item itself. Its layer effect
@@ -622,6 +626,18 @@ Item {
         // Another program draws in it, which nothing here hears of.
         grab.engine().invoke(&grab, "scheduleUpdate", &[]).unwrap().unwrap();
         assert!(revision(&grab) > first);
+
+        // The same for what the effect of a layer gets.
+        let o = create(
+            "import QtQuick\nRectangle { width: 9; height: 9; layer { enabled: true; live: false; effect: Item {} } }",
+        );
+        let input =
+            o.obj(base::LAYER).unwrap().state::<Layer>().unwrap().effect.borrow().as_ref().unwrap().input.clone();
+        let revision = || input.state::<Source>().unwrap().capture(&input).unwrap().0.revision & !TextureDef::FROZEN;
+        let first = revision();
+        assert_eq!(revision(), first);
+        input.engine().invoke(&input, "scheduleUpdate", &[]).unwrap().unwrap();
+        assert!(revision() > first);
     }
     #[test]
     fn hidden_source_captures_visible_descendants() {

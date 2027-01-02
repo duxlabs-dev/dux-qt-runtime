@@ -64,10 +64,10 @@ pub enum ProcessEvent {
         stream: Stream,
         bytes: Vec<u8>,
     },
-    /// Whether it keeps up with its input. False before [`ProcessEvent::Started`] for one that gets none.
-    InputWanted {
+    /// What becomes of its input. Before [`ProcessEvent::Started`] for one that gets none.
+    Input {
         call: u64,
-        wanted: bool,
+        state: InputState,
     },
     /// Last for this call.
     Finished {
@@ -78,6 +78,16 @@ pub enum ProcessEvent {
     TrackedEnded {
         call: u64,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputState {
+    /// The program keeps up with it.
+    Wanted,
+    /// It is to get no more for now.
+    Held,
+    /// Nor ever again.
+    Closed,
 }
 
 /// The exit code of one that crashed is the signal that ended it.
@@ -125,7 +135,7 @@ struct Program {
     /// For that, or the end of its grace if it comes first.
     deadline: Timer,
     /// Yet to be told, in this order.
-    input_wanted: Option<bool>,
+    input_state: Option<InputState>,
     started: bool,
     /// The worker was told to wait with input.
     input_held: bool,
@@ -393,7 +403,7 @@ impl Program {
             process,
             outputs,
             // Before its start is told, so that a script's input isn't read for a program that gets none.
-            input_wanted: input.is_none().then_some(false),
+            input_state: input.is_none().then_some(InputState::Closed),
             input,
             limit,
             deadline,
@@ -481,12 +491,13 @@ impl Program {
     /// [`INPUT_STEP`].
     fn feed(&mut self, events: &mut Vec<ProcessEvent>) {
         self.write_waiting();
-        let Some(waiting) = self.input.as_ref().map(|input| input.waiting.len()) else { return };
+        let Some(waiting) = self.input.as_ref().map(|input| input.waiting.len()) else { return self.tell(events) };
         let held = if self.input_held { waiting > HOLD_BACKLOG / 2 } else { waiting >= HOLD_BACKLOG };
         if held != self.input_held || (!held && self.input_given >= INPUT_STEP) {
             // Its start comes before all else of it.
             self.tell(events);
-            (self.input_held, self.input_given, self.input_wanted) = (held, 0, Some(!held));
+            (self.input_held, self.input_given) = (held, 0);
+            self.input_state = Some(if held { InputState::Held } else { InputState::Wanted });
             self.tell(events);
         }
     }
@@ -502,9 +513,11 @@ impl Program {
             }
         }
         let waits = !input.waiting.is_empty();
-        open &= waits || !input.ends;
-        if !open || input.file.wait_for(if waits { Interest::WRITE } else { Interest::NONE }).is_err() {
+        if open && !waits && input.ends {
             self.input = None;
+        } else if !open || input.file.wait_for(if waits { Interest::WRITE } else { Interest::NONE }).is_err() {
+            // The program doesn't read it any more.
+            (self.input, self.input_state) = (None, Some(InputState::Closed));
         } else if !waits {
             input.waiting.shrink_to(CHUNK);
         }
@@ -538,8 +551,8 @@ impl Program {
 
     fn tell(&mut self, events: &mut Vec<ProcessEvent>) {
         let Kind::Called(call) = self.kind else { return };
-        if let Some(wanted) = self.input_wanted.take() {
-            events.push(ProcessEvent::InputWanted { call, wanted });
+        if let Some(state) = self.input_state.take() {
+            events.push(ProcessEvent::Input { call, state });
         }
         if !std::mem::replace(&mut self.started, true) {
             events.push(ProcessEvent::Started { call, pid: self.pid });
@@ -655,7 +668,7 @@ mod tests {
         output: BTreeMap<u64, [String; 2]>,
         finished: BTreeMap<u64, Finished>,
         pids: BTreeMap<u64, u32>,
-        wanted: Vec<bool>,
+        inputs: Vec<InputState>,
         tracked_ended: usize,
     }
 
@@ -664,7 +677,7 @@ mod tests {
             let reactor = Reactor::new().unwrap();
             let processes = Processes::new(reactor.scope(Owner { worker: 1, part: 1 }));
             let (output, finished, pids) = Default::default();
-            Self { reactor, processes, output, finished, pids, wanted: Vec::new(), tracked_ended: 0 }
+            Self { reactor, processes, output, finished, pids, inputs: Vec::new(), tracked_ended: 0 }
         }
 
         fn turn(&mut self) {
@@ -682,7 +695,7 @@ mod tests {
                         let at = usize::from(stream == Stream::Errors);
                         self.output.entry(call).or_default()[at] += str::from_utf8(&bytes).unwrap();
                     }
-                    ProcessEvent::InputWanted { wanted, .. } => self.wanted.push(wanted),
+                    ProcessEvent::Input { state, .. } => self.inputs.push(state),
                     ProcessEvent::Finished { call, result } => drop(self.finished.insert(call, result.unwrap())),
                     ProcessEvent::TrackedEnded { .. } => self.tracked_ended += 1,
                 }
@@ -769,11 +782,11 @@ mod tests {
             "{lines}"
         );
 
-        shell.wanted.clear();
+        shell.inputs.clear();
         shell.processes.spawn(2, SpawnOptions { input: false, ..options(&["cat"]) }, ALL).unwrap();
         shell.write(2, b"nobody reads this");
         assert_eq!(shell.finish(2).0, "");
-        assert_eq!(shell.wanted, [false]);
+        assert_eq!(shell.inputs, [InputState::Closed]);
         assert!(shell.processes.spawn(3, options(&["no-such-program"]), ALL).is_err());
         assert!(shell.processes.is_empty());
     }
@@ -802,30 +815,30 @@ mod tests {
         let piece = vec![b'x'; 1 << 20];
         shell.write(1, &piece);
         shell.write(1, &piece);
-        assert_eq!((shell.wanted.last(), shell.pids.len()), (Some(&false), 1));
+        assert_eq!((shell.inputs.last(), shell.pids.len()), (Some(&InputState::Held), 1));
         for _ in 0..8 {
             shell.write(1, &piece);
         }
         assert!(shell.finish(1).2.crashed);
 
-        shell.wanted.clear();
+        shell.inputs.clear();
         shell.shell(2, "sleep 0.2; wc -c");
         shell.write(2, &piece);
         shell.write(2, &piece);
-        shell.until(|shell| shell.wanted.ends_with(&[false, true]));
+        shell.until(|shell| shell.inputs.ends_with(&[InputState::Held, InputState::Wanted]));
         shell.processes.end_input(2);
         assert_eq!(shell.finish(2).0.trim(), (2 << 20).to_string());
 
         // Also if it takes the last of it just when the worker sends more.
-        shell.wanted.clear();
+        shell.inputs.clear();
         shell.shell(3, "exec cat > /dev/null");
         shell.processes.signal(3, libc::SIGSTOP);
         shell.write(3, &piece);
         shell.write(3, &piece);
-        assert_eq!(shell.wanted.last(), Some(&false));
+        assert_eq!(shell.inputs.last(), Some(&InputState::Held));
         shell.processes.signal(3, libc::SIGCONT);
         let end = Instant::now() + Duration::from_secs(20);
-        while !shell.wanted.ends_with(&[false, true]) {
+        while !shell.inputs.ends_with(&[InputState::Held, InputState::Wanted]) {
             shell.write(3, b"");
             assert!(Instant::now() < end, "the worker waits for ever");
             std::thread::sleep(Duration::from_millis(1));
@@ -834,14 +847,21 @@ mod tests {
         shell.finish(3);
 
         // A worker that waits after each step hears that it can go on.
-        shell.wanted.clear();
+        shell.inputs.clear();
         shell.shell(4, "exec cat > /dev/null");
         for steps in 1..4 {
             (0..4).for_each(|_| shell.write(4, &piece[..INPUT_STEP / 4]));
-            shell.until(|shell| shell.wanted == vec![true; steps]);
+            shell.until(|shell| shell.inputs == vec![InputState::Wanted; steps]);
         }
         shell.processes.stop(4);
         shell.finish(4);
+
+        // One that reads no more and goes on is given no more.
+        shell.inputs.clear();
+        shell.shell(5, "exec <&-; echo closed; exec sleep 30");
+        shell.until(|shell| shell.output.contains_key(&5));
+        shell.write(5, b"late");
+        assert_eq!(shell.inputs, [InputState::Closed]);
     }
 
     #[test]

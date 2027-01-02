@@ -5,7 +5,7 @@ use super::*;
 use dux_engine::{Atom, SigId};
 use dux_sandbox::channel::Stream;
 use dux_sandbox::host::{Event, Order, RemoteFunction, RemoteTarget, Start, Taken, Wake};
-use dux_sandbox::process::Finished;
+use dux_sandbox::process::{Finished, InputState};
 use dux_sandbox::window::{self as wire, Area, Input, Key, WindowEvent, WindowOrder};
 use dux_sandbox::worker::{Notice, ProcessOrder, ProcessReport, ProcessRequest, Request};
 use dux_scene::{
@@ -727,6 +727,48 @@ fn a_window_without_contents_gets_no_input() {
 }
 
 #[test]
+fn what_is_around_an_item_that_shows_nothing_gets_the_input() {
+    let handler = "id: item\n Keys.onEscapePressed: {}";
+    let stage = shown_as(
+        &SHOWN
+            .replace("id: item", handler)
+            .replace("property bool hides", "property string heard\nproperty bool hides")
+            .replace(
+                "        SandboxSurface {\n            id: item",
+                "        MouseArea {
+                    anchors.fill: parent; hoverEnabled: true
+                    onEntered: heard += \"enter \"; onExited: heard += \"leave \"
+                }
+                Item { Keys.onPressed: heard += \"key \"; focus: true
+                SandboxSurface {\n            id: item",
+            )
+            .replace("reopens }\n        }", "reopens }\n        } }"),
+    );
+    let glass = stage.glass()[0].clone();
+    glass.handler.event(dux_scene::WindowEvent::ActiveChanged(true));
+    let (pos, modifiers, time_ms) = (Point::new(15., 30.), Modifiers(0), 1);
+    glass.handler.input(InputEvent::PointerMove { pos, modifiers, time_ms });
+    let heard = || {
+        glass.handler.frame(std::time::Instant::now());
+        let heard = stage.text("heard");
+        set(&stage.root, "heard", "");
+        heard
+    };
+    assert_eq!(heard(), "enter ");
+    stage.windows(named(1, "main"));
+    assert_eq!(heard(), "leave ");
+    assert!(stage.given().iter().any(|i| matches!(i, Input::PointerEnter(..))));
+    press(&glass, 15., 30.);
+    key(&glass, 'A', 0);
+    assert_eq!(heard(), "");
+    set(&stage.surface(), "visible", false);
+    stage.given();
+    key(&glass, 'A', 0);
+    assert!(heard().contains("key"));
+    assert_eq!(stage.given(), []);
+}
+
+#[test]
 fn a_window_has_the_pointer_only_while_the_mouse_is_over_it_or_a_button_is_down() {
     let (modifiers, button, time_ms) = (Modifiers(0), Button::LEFT, 1);
     let (inside, outside) = (Point::new(15., 30.), Point::new(200., 150.));
@@ -1176,6 +1218,54 @@ fn a_popup_that_its_worker_took_off_can_come_back() {
 }
 
 #[test]
+fn a_popup_that_answers_a_press_goes_with_the_item_that_was_pressed() {
+    let stage = shown();
+    set(&stage.root.get_named("other").unwrap().as_object().unwrap(), "name", "main");
+    stage.windows(named(1, "main"));
+    press(&stage.glass()[0], 15., 30.);
+    let press_of = |i: &Input| if let Input::Button { pressed: true, press, .. } = i { Some(*press) } else { None };
+    let number = stage.given().iter().find_map(press_of);
+    stage.windows([
+        popup(2, 1),
+        WindowEvent::PopupGrab { window: Key(2), press: number },
+        drawn(102, (20, 20)),
+        WindowEvent::Mapped { window: Key(2), mapped: true },
+    ]);
+    assert_eq!(stage.glass().len(), 2);
+    set(&stage.surface(), "name", "");
+    stage.turn();
+    assert_eq!(stage.glass().len(), 1);
+    assert!(stage.told().contains(&"Window(Close { window: Key(2) })".to_owned()));
+}
+
+#[test]
+fn what_is_drawn_on_a_popup_can_change_the_window_the_item_shows() {
+    let stage = shown_as(
+        &SHOWN
+            .replace("running: true }", "running: true; layerSurfaces: true; layerMark: mark }")
+            .replace("property bool hides", "property bool moves\nproperty bool hides")
+            .replace(
+                "    FloatingWindow {\n        id: frame",
+                "    Component { id: mark; Item { Component.onCompleted: if (moves) item.name = \"third\" } }
+                FloatingWindow {\n        id: frame",
+            ),
+    );
+    let item = |name: &str| stage.root.get_named(name).unwrap().as_object().unwrap();
+    set(&item("other"), "name", "main");
+    stage.windows([named(1, "main"), named(3, "second"), named(4, "third")].into_iter().flatten());
+    press(&stage.glass()[0], 15., 30.);
+    stage.windows([popup(2, 1), drawn(102, (20, 20)), WindowEvent::Mapped { window: Key(2), mapped: true }]);
+    set(&stage.root, "moves", true);
+    set(&item("surface"), "name", "second");
+    stage.turn();
+    assert_eq!(&*item("surface").get_named("name").unwrap().text(), "third");
+    stage.told();
+    press(&stage.glass()[0], 16., 30.);
+    let entered = stage.told().into_iter().find(|o| o.contains("PointerEnter")).unwrap();
+    assert!(entered.contains("Key(104)"), "{entered}");
+}
+
+#[test]
 fn a_popup_takes_the_keyboard_only_for_the_last_press_there_was() {
     for is_last in [true, false] {
         let stage = shown();
@@ -1197,6 +1287,15 @@ fn a_popup_takes_the_keyboard_only_for_the_last_press_there_was() {
         let opened = stage.glass().last().unwrap().spec.role.clone();
         let WindowRole::Popup { grab, press, .. } = opened else { panic!("{opened:?}") };
         assert_eq!((grab, press), if is_last { (true, Some(7)) } else { (false, None) });
+        // Shown a second time it answers no press.
+        stage.windows(taken_off(2));
+        stage.windows([
+            WindowEvent::PopupGrab { window: Key(2), press: None },
+            drawn(102, (20, 20)),
+            WindowEvent::Mapped { window: Key(2), mapped: true },
+        ]);
+        let opened = stage.glass().last().unwrap().spec.role.clone();
+        assert!(matches!(opened, WindowRole::Popup { grab: false, press: None, .. }), "{opened:?}");
     }
 }
 
@@ -1545,7 +1644,7 @@ fn a_process_gets_its_input_as_fast_as_it_takes_it() {
         r#"Scope {
             property var process: Process {
                 command: ["slow"]; running: true; stdinEnabled: true
-                onStarted: { write("x".repeat(1000000)); write("y"); stdinEnabled = false }
+                onStarted: { write("x".repeat(1000000)); write("y"); stdinEnabled = false; write("late") }
             }
         }"#,
     );
@@ -1557,11 +1656,27 @@ fn a_process_gets_its_input_as_fast_as_it_takes_it() {
     };
     let step = dux_sandbox::process::INPUT_STEP;
     assert_eq!(hears(ProcessReport::Started { pid: 9 }), [step]);
-    assert!(hears(ProcessReport::InputWanted(false)).is_empty());
-    assert_eq!(hears(ProcessReport::InputWanted(true)), [step]);
-    assert_eq!(hears(ProcessReport::InputWanted(true)), [step]);
+    assert!(hears(ProcessReport::Input(InputState::Held)).is_empty());
+    assert_eq!(hears(ProcessReport::Input(InputState::Wanted)), [step]);
+    assert_eq!(hears(ProcessReport::Input(InputState::Wanted)), [step]);
     // The last of it, and that there is no more.
-    assert_eq!(hears(ProcessReport::InputWanted(true)), [1_000_001 - 3 * step, 0]);
+    assert_eq!(hears(ProcessReport::Input(InputState::Wanted)), [1_000_001 - 3 * step, 0]);
+
+    // One that reads no more gets no more, and nothing is kept for it.
+    let worker = Worker::new(
+        r#"Scope {
+            property var process: Process {
+                command: ["deaf"]; running: true; stdinEnabled: true
+                onStarted: write("x".repeat(1000000))
+            }
+        }"#,
+    );
+    let (call, _) = worker.process();
+    let report = |report| Notice::OfProcess { call, report };
+    worker.hears([report(ProcessReport::Started { pid: 9 })]);
+    worker.orders();
+    worker.hears([InputState::Closed, InputState::Wanted].map(|state| report(ProcessReport::Input(state))));
+    assert!(worker.orders().is_empty());
 }
 
 #[test]
