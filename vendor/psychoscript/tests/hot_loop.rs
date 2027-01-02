@@ -21,6 +21,11 @@ const CASES: &[(&str, &str)] = &[
         "const r=[],full=(a,b,c)=>{const x=a+1,y=b+1,z=c+1;return x+y+z},bare=function(a,b,c){var x,y,z;return [a,b,c,x,y,z,arguments.length]},o={k:7,m(a){const f=b=>this.k+a+(b===undefined?100:b);return f()+f(1,2,3)}},down=n=>{let t;if(n===0)throw new Error('end');try{t=n;down(n-1)}finally{r.push(t)}return t},sum=(n,...m)=>n?sum(n-1,n,...m):m.length;for(let i=0;i<3;i++){r.push(full(1,2,3),bare(),bare(1,2,3,4),o.m(i));try{down(3)}catch(e){r.push(e.message,bare(i))}r.push(sum(5),[3,1,2].sort((a,b)=>full(a,0,0)-full(b,0,0)))}return r",
         r#"[9,[null,null,null,null,null,null,0],[1,2,3,null,null,null,4],115,1,2,3,"end",[0,null,null,null,null,null,1],5,[1,2,3],9,[null,null,null,null,null,null,0],[1,2,3,null,null,null,4],117,1,2,3,"end",[1,null,null,null,null,null,1],5,[1,2,3],9,[null,null,null,null,null,null,0],[1,2,3,null,null,null,4],119,1,2,3,"end",[2,null,null,null,null,null,1],5,[1,2,3]]"#,
     ),
+    // A function goes on where it first needs more than its stack, and does nothing twice.
+    (
+        "let c=0;const r=[],o={v:2},up=x=>{c++;if(x>1)return [c];return c},bad=x=>{c++;return x.y.z},deep=n=>{c++;return n?deep(n-1):c},mix=x=>{let t=x;t++;c+=t;return x>=200?x+'s':t};for(let i=0;i<4;i++){r.push(up(i),deep(3),mix(i));try{bad(o)}catch(e){r.push(e.name,c)}}for(let i=0;i<250;i++)mix(i);r.push(mix(3),mix(200),c);return r",
+        r#"[1,5,1,"TypeError",7,8,12,2,"TypeError",15,[16],20,3,"TypeError",24,[25],29,4,"TypeError",34,4,"200s",31614]"#,
+    ),
     // `x++` whose value nobody uses, and loops up to a constant.
     (
         "const r=[],o={v:1,get x(){r.push('get');return {valueOf(){r.push('of');return 5}}},set x(v){r.push('set',v)}},a=['7',null,undefined,true];let c='3',b={valueOf(){r.push('b');return 9}},s=Symbol();const f=()=>{c++;b--;c++};f();o.x++;--o.x;o['v']++;a[0]++;a[1]--;a[2]++;a[3]++;r.push(c,b,o.v,a.map(String));for(const g of [()=>{s++},()=>{o.q.z++},()=>{f.p.q--}])try{g()}catch(e){r.push(e.name)}for(let i=0;i<6;i++){if(i===1){i++;continue}if(i===4)break;r.push(i)}for(let i='1';i<=3;i++){for(let j=0;j<2;j++)r.push(i+j)}for(let i=5;i<5;i++)r.push('never');let n=0;for(let i=0;i<-1;i++)n++;for(var q=0;q<3;q++);r.push(n,q);return r",

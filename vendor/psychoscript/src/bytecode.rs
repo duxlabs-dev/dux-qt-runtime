@@ -938,6 +938,47 @@ impl Ic {
     }
 }
 
+/// How a function is called: 0 until it is first looked at, one of the two below, else one more than how many calls on
+/// end, up to `MOST`, found out on their way that they need a frame.
+#[derive(Debug, Default)]
+pub(crate) struct Framed(std::sync::atomic::AtomicU8);
+
+/// What to do with a call of a function.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum How {
+    /// It may end without a frame.
+    Light,
+    /// It gets its frame at once.
+    Framed,
+    /// The short loop doesn't call it: a class, or an async function.
+    Apart,
+}
+
+impl Framed {
+    const MOST: u8 = 100;
+    const ALWAYS: u8 = u8::MAX;
+    const APART: u8 = u8::MAX - 1;
+
+    #[inline(always)]
+    pub(crate) fn note(&self, needed: bool) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let n = self.0.load(Relaxed);
+        if !needed {
+            if n != 1 {
+                self.0.store(1, Relaxed);
+            }
+        } else {
+            self.0.store(if n >= Self::MOST { Self::ALWAYS } else { n + 1 }, Relaxed);
+        }
+    }
+}
+
+impl Clone for Framed {
+    fn clone(&self) -> Framed {
+        Framed::default()
+    }
+}
+
 impl Clone for Ic {
     fn clone(&self) -> Ic {
         Ic::default()
@@ -1248,9 +1289,34 @@ pub struct FuncProto {
     pub home: bool,
     /// Keeps arguments beyond `nparams` for rest parameters and `arguments`.
     pub needs_extra: bool,
+    pub(crate) framed: Framed,
 }
 
 impl FuncProto {
+    #[inline(always)]
+    pub(crate) fn how(&self) -> How {
+        match self.framed.0.load(std::sync::atomic::Ordering::Relaxed) {
+            Framed::ALWAYS => How::Framed,
+            0 => self.look(),
+            Framed::APART => How::Apart,
+            _ => How::Light,
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn look(&self) -> How {
+        let (how, state) = if self.class != 0 || self.is_async {
+            (How::Apart, Framed::APART)
+        } else if crate::vm::may_end_light(&self.code) {
+            (How::Light, 1)
+        } else {
+            (How::Framed, Framed::ALWAYS)
+        };
+        self.framed.0.store(state, std::sync::atomic::Ordering::Relaxed);
+        how
+    }
+
     /// Returns this function's inline-cache slots, allocating them lazily on first access.
     #[inline(always)]
     pub(crate) fn ic_slots(&self) -> &[std::sync::atomic::AtomicU32] {

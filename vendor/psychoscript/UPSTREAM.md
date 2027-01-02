@@ -322,6 +322,9 @@ Changes in this copy are listed here.
   `run_frames`. The step budget and the fuel count the same in both. A new instruction needs nothing there.
 - The short loop calls plain closures and returns from them itself (`call_plain`, `return_plain`). The stack may then be
   longer than the operands; what lies beyond them is readable and means nothing.
+- A called closure first runs without a frame (`run_light`): as far as its instructions can't throw, call nothing and
+  make nothing. It gets its frame at the first other one. Functions that can't end without one (`may_end_light`) get it
+  at once, others after 100 calls on end that needed theirs.
 - It also calls a function that a name of a scope of the host stands for, once the host said that the answer holds
   (`scope_values`). `method_known` finds a method on the object, its prototype or the one above without a search.
 - `write_known` writes a property of a record where the last one was, and `GetPropW` reads there what `o.x++` is about to

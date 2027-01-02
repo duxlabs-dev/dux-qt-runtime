@@ -1217,6 +1217,7 @@ fn build_from_async(atoms: &mut crate::strings::Strings) -> crate::bytecode::Pro
     let ic_len = assign_ic_slots(&mut e.code);
     let proto = FuncProto {
         ic: Ic::default(),
+        framed: Default::default(),
         code: std::sync::Arc::from(e.code),
         meta: std::sync::Arc::new(ProtoMeta {
             sites: SiteTable {

@@ -104,7 +104,7 @@ fn mutual_recursion_callbacks_and_getters_pause_and_resume() {
         &format!("{FIB} return [26, 25, 27].map(f)"),
         &format!("{FIB} return [24, 21, 25, 22, 23].sort((x, y) => f(x) - f(y))"),
         "class F { constructor(n) { this.n = n } get v() { return this.n < 2 ? this.n : new F(this.n - 1).v + new F(this.n - 2).v } } return new F(25).v",
-        &format!("{FIB} const o = {{ get v() {{ return f(27) }} }}; return o.v + 1"),
+        &format!("{FIB} const o = {{ get v() {{ return f(29) }} }}; return o.v + 1"),
     ] {
         pause_and_resume(code, Limits::default());
     }

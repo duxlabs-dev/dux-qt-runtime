@@ -1607,6 +1607,7 @@ fn read_program(
 
         protos.push(Arc::new(FuncProto {
             ic: Ic::default(),
+            framed: Default::default(),
             code: Arc::from(code_ops),
             meta: Arc::new(ProtoMeta {
                 sites,

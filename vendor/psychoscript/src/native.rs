@@ -182,6 +182,7 @@ pub enum Step {
 pub fn proto() -> FuncProto {
     FuncProto {
         ic: crate::bytecode::Ic::default(),
+        framed: Default::default(),
         code: std::sync::Arc::from(vec![Op::Nop; 4]),
         meta: crate::bytecode::ProtoMeta::empty(),
         name: 0,

@@ -22,6 +22,7 @@ use crate::value::{Id, Slot, Value};
 use crate::{DiagnosticKind, Limits};
 
 mod hot;
+pub(crate) use hot::may_end_light;
 
 pub type Res = Result<Value, Value>;
 

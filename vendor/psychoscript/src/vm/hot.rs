@@ -10,12 +10,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use super::{
-    FrameKind, HINT_MASK, Handler, Heap, MAX_DEPTH, NATIVE_FUEL, NO_YIELD, PROTO_HINT_BIT, Vm,
-    arith_num, compare, fast_index, spare_frame, to_i32,
+    Frame, FrameKind, HINT_MASK, Handler, Heap, MAX_DEPTH, NATIVE_FUEL, NO_YIELD, PROTO_HINT_BIT,
+    Vm, arith_num, compare, fast_index, spare_frame, to_i32,
 };
 use crate::builtins::array::{call_arguments, next_call};
-use crate::bytecode::{self as bc, Arith, FuncProto, Op};
-use crate::host_object::Target;
+use crate::bytecode::{self as bc, Arith, FuncProto, How, Op};
+use crate::host_object::{Fit, Target};
 use crate::native::NativeOp;
 use crate::object::*;
 use crate::shape::ShapeTable;
@@ -28,6 +28,99 @@ const ROOM: usize = 16;
 #[inline(always)]
 fn make_room(stack: &mut Vec<Slot>) {
     stack.extend_from_slice(&[Slot::UNDEF; ROOM]);
+}
+
+#[cold]
+fn new_frame(func: &Arc<FuncProto>, upvals: &Arc<[u32]>) -> Box<Frame> {
+    Box::new(Frame {
+        func: func.clone(),
+        pc: 0,
+        base: 0,
+        upvals: upvals.clone(),
+        hbase: 0,
+        extra: Box::default(),
+        argc: 0,
+        kind: FrameKind::Normal,
+        is_base: false,
+        yield_pc: NO_YIELD,
+        depth: 0,
+    })
+}
+
+/// What came of a call.
+enum Call {
+    /// It ended without a frame, and its result is on the stack where the function was.
+    Done,
+    /// Its frame is the innermost now, with so many locals and operands.
+    Runs(usize),
+}
+
+/// How far a function got without a frame of its own.
+enum Light {
+    Returned(Slot),
+    /// The instruction at `pc` needs one, where so many locals and operands are there.
+    Stopped {
+        pc: usize,
+        sp: usize,
+    },
+}
+
+/// Whether a function may come to its end in `run_light`: no loop, and nothing on the way that always needs a frame.
+/// Long ones aren't looked through for it.
+pub(crate) fn may_end_light(code: &[Op]) -> bool {
+    if code.len() > 2000 {
+        return false;
+    }
+    let (mut seen, mut rest) = (vec![false; code.len()], vec![0]);
+    while let Some(pc) = rest.pop() {
+        if pc >= code.len() || std::mem::replace(&mut seen[pc], true) {
+            continue;
+        }
+        let (on, to) = match code[pc] {
+            Op::Return => return true,
+            Op::Jump(t) => (false, Some(t)),
+            Op::JumpIfFalse(t) | Op::JumpIfTrue(t) | Op::JumpUnless(_, t) | Op::JumpUnlessI(_, _, t) => (true, Some(t)),
+            Op::Pop
+            | Op::Undef
+            | Op::Null
+            | Op::True
+            | Op::False
+            | Op::Int(_)
+            | Op::Const(_)
+            | Op::This
+            | Op::GetLocal(_)
+            | Op::GetLocal2(..)
+            | Op::SetLocal(_)
+            | Op::GetUpval(_)
+            | Op::GetUpvalChk(..)
+            | Op::SetUpval(_)
+            | Op::ScopeGet(..)
+            | Op::GetProp(..)
+            | Op::GetPropLocal(..)
+            | Op::Add
+            | Op::Sub
+            | Op::Mul
+            | Op::Lt
+            | Op::Le
+            | Op::Gt
+            | Op::Ge
+            | Op::StrictEq
+            | Op::StrictNe
+            | Op::AddI(_)
+            | Op::SubI(_)
+            | Op::MulI(_)
+            | Op::Inc
+            | Op::Dec
+            | Op::ToNumber
+            | Op::ToNumeric
+            | Op::ArithLocals(..)
+            | Op::Not => (true, None),
+            _ => (false, None),
+        };
+        rest.extend(on.then_some(pc + 1));
+        rest.extend(to.map(|t| t as usize).filter(|t| *t > pc));
+    }
+    false
 }
 
 /// Why the loop ended.
@@ -742,9 +835,7 @@ impl Vm {
             return None;
         };
         let (proto, params) = (&*c.proto, c.proto.nparams as usize);
-        if proto.class != 0
-            || proto.is_async
-            || proto.needs_extra && argc > params
+        if proto.needs_extra && argc > params
             || self.budget.get() <= 1
             || self.frames.len() >= MAX_DEPTH
         {
@@ -769,11 +860,12 @@ impl Vm {
             cold_path();
             self.stack.resize(base + locals + ROOM, Slot::UNDEF);
         }
+        let called = &mut self.stack[fpos + 1..base + locals];
         if proto.is_arrow {
-            self.stack[fpos + 1] = c.this;
+            called[0] = c.this;
         }
         // Few, mostly: no call for them.
-        for local in &mut self.stack[base + argc.min(params)..base + locals] {
+        for local in &mut called[1 + argc.min(params)..] {
             *local = Slot::UNDEF;
         }
         if !Arc::ptr_eq(&frame.upvals, &c.upvals)
@@ -792,6 +884,104 @@ impl Vm {
         Some(locals)
     }
 
+    /// The same for one that may come to its end without a frame ([`FuncProto::framed`]): then its result is where the
+    /// function was. Gets its frame where it first needs one. A result has to fit `result`.
+    #[inline(never)]
+    fn call_light(
+        &mut self,
+        id: Id,
+        fi: usize,
+        pc: usize,
+        fpos: usize,
+        argc: usize,
+        result: Option<Fit>,
+    ) -> Option<Call> {
+        let Kind::Closure(c) = &self.heap[id as usize].kind else {
+            cold_path();
+            return None;
+        };
+        let (proto, params) = (&*c.proto, c.proto.nparams as usize);
+        if proto.needs_extra && argc > params
+            || self.budget.get() <= 1
+            || self.frames.len() >= MAX_DEPTH
+        {
+            cold_path();
+            return None;
+        }
+        *self.budget.get_mut() -= 1;
+        let (base, locals) = (fpos + 2, proto.nlocals as usize);
+        if self.stack.len() < base + locals + ROOM {
+            cold_path();
+            self.stack.resize(base + locals + ROOM, Slot::UNDEF);
+        }
+        let called = &mut self.stack[fpos + 1..base + locals];
+        if proto.is_arrow {
+            called[0] = c.this;
+        }
+        // Few, mostly: no call for them.
+        for local in &mut called[1 + argc.min(params)..] {
+            *local = Slot::UNDEF;
+        }
+        let (at, sp) = match self.run_light(id, base, locals, result) {
+            Light::Returned(v) => {
+                self.stack[fpos] = v;
+                return Some(Call::Done);
+            }
+            Light::Stopped { pc, sp } => (pc, sp),
+        };
+        let Kind::Closure(c) = &self.heap[id as usize].kind else {
+            return None;
+        };
+        let (func, upvals) = (&c.proto, &c.upvals);
+        let mut frame = match self.spare_frames.pop_if(|f| Arc::ptr_eq(&f.func, func)) {
+            Some(frame) => frame,
+            None => {
+                cold_path();
+                let mut frame = spare_frame(&mut self.spare_frames, func)
+                    .unwrap_or_else(|| new_frame(func, upvals));
+                if !Arc::ptr_eq(&frame.func, func) {
+                    frame.func = func.clone();
+                }
+                frame
+            }
+        };
+        if !Arc::ptr_eq(&frame.upvals, upvals) && !(frame.upvals.is_empty() && upvals.is_empty())
+        {
+            frame.upvals = upvals.clone();
+        }
+        self.frames[fi].pc = pc;
+        frame.pc = at;
+        frame.base = base;
+        frame.hbase = self.handlers.len() as u32;
+        frame.argc = argc as u32;
+        frame.kind = FrameKind::Normal;
+        frame.is_base = false;
+        frame.yield_pc = NO_YIELD;
+        self.frames.push(frame);
+        Some(Call::Runs(sp))
+    }
+
+    /// Calls the closure `id` the one way or the other.
+    #[inline(always)]
+    fn call_closure(
+        &mut self,
+        id: Id,
+        fi: usize,
+        pc: usize,
+        fpos: usize,
+        argc: usize,
+        result: Option<Fit>,
+    ) -> Option<Call> {
+        let Kind::Closure(c) = &self.heap[id as usize].kind else {
+            return None;
+        };
+        match c.proto.how() {
+            How::Framed => self.call_plain(id, fi, pc, fpos, argc).map(Call::Runs),
+            How::Light => self.call_light(id, fi, pc, fpos, argc, result),
+            How::Apart => None,
+        }
+    }
+
     /// The same for a function with types that take the arguments as they are.
     #[inline(never)]
     fn call_typed_plain(
@@ -802,19 +992,233 @@ impl Vm {
         pc: usize,
         fpos: usize,
         argc: usize,
-    ) -> Option<usize> {
+    ) -> Option<Call> {
         if !self.takes_as_is(id, target, fpos + 2..fpos + 2 + argc) {
             return None;
         }
         let called = (self.stack[fpos], self.stack[fpos + 1]);
         (self.stack[fpos], self.stack[fpos + 1]) = (Slot::pack(Value::Obj(target.callee)), target.this);
-        let locals = self.call_plain(target.callee, fi, pc, fpos, argc);
-        if locals.is_none() {
-            (self.stack[fpos], self.stack[fpos + 1]) = called;
-        } else if let Some(result) = target.types.at(0) {
-            self.frames[fi + 1].kind = FrameKind::Typed(id, result);
+        let result = target.types.at(0);
+        let call = self.call_closure(target.callee, fi, pc, fpos, argc, result);
+        match (&call, result) {
+            (None, _) => (self.stack[fpos], self.stack[fpos + 1]) = called,
+            (Some(Call::Runs(_)), Some(result)) => self.frames[fi + 1].kind = FrameKind::Typed(id, result),
+            _ => {}
         }
-        locals
+        call
+    }
+
+    /// Runs the closure `id` as far as it goes without a frame: each instruction here does what it does in the loop
+    /// below, can't throw, calls nothing and makes nothing. Most short functions come to their end like that.
+    #[inline(always)]
+    fn run_light(&mut self, id: Id, base: usize, locals: usize, result: Option<Fit>) -> Light {
+        let Kind::Closure(c) = &self.heap[id as usize].kind else {
+            return Light::Stopped { pc: 0, sp: locals };
+        };
+        let (func, code) = (&*c.proto, &c.proto.code[..]);
+        let this = self.stack[base - 1];
+        let st = &mut self.stack[base..base + locals + ROOM];
+        let (mut pc, mut sp) = (0, locals);
+        macro_rules! put {
+            ($v:expr) => {{
+                let v = $v;
+                if let Some(top) = st.get_mut(sp) {
+                    *top = v;
+                    sp += 1;
+                    continue;
+                }
+            }};
+        }
+        macro_rules! local {
+            ($i:expr) => {{
+                let v = st[$i as usize];
+                if v.is_str() {
+                    self.atoms.clear_builder(v.payload());
+                }
+                v
+            }};
+        }
+        macro_rules! numbers {
+            ($x:ident, $y:ident => $r:expr) => {{
+                let (a, b) = (st[sp - 2], st[sp - 1]);
+                if a.is_num() && b.is_num() {
+                    let ($x, $y) = (a.f(), b.f());
+                    st[sp - 2] = $r;
+                    sp -= 1;
+                    continue;
+                }
+            }};
+        }
+        macro_rules! number {
+            ($x:ident => $r:expr) => {{
+                let a = st[sp - 1];
+                if a.is_num() {
+                    let $x = a.f();
+                    st[sp - 1] = $r;
+                    continue;
+                }
+            }};
+        }
+        // What an object has itself, and what the host said of its own.
+        macro_rules! read {
+            ($o:expr, $slot:expr, $key:expr) => {
+                $o.obj().and_then(|id| {
+                    let (o, ic) = (&self.heap[id as usize], &func.ic_slots()[$slot as usize]);
+                    match o.kind {
+                        Kind::Ordinary if id != self.realm.global_this => {
+                            plain_at(&self.shapes, o, $key, ic.load(Relaxed))
+                        }
+                        Kind::HostObject(host) => self
+                            .scope_values
+                            .answer(host, $key)
+                            .filter(|v| !v.is_uninit()),
+                        _ => None,
+                    }
+                })
+            };
+        }
+        // Only on: a jump back is a place to stop at.
+        macro_rules! branch {
+            ($r:expr, $t:expr) => {{
+                if !$r {
+                    pc = $t as usize;
+                }
+                continue;
+            }};
+        }
+        loop {
+            let Some(op) = code.get(pc) else {
+                return Light::Stopped { pc, sp };
+            };
+            pc += 1;
+            match *op {
+                Op::Pop => {
+                    sp -= 1;
+                    continue;
+                }
+                Op::Undef => put!(Slot::UNDEF),
+                Op::Null => put!(Slot::NULL),
+                Op::True => put!(Slot::TRUE),
+                Op::False => put!(Slot::FALSE),
+                Op::Int(i) => put!(Slot::finite(i as f64)),
+                Op::Const(i) => put!(self.consts[i as usize]),
+                Op::This => put!(this),
+                Op::GetLocal(i) => put!(local!(i)),
+                Op::GetLocal2(a, b) => {
+                    if sp + 2 <= st.len() {
+                        st[sp] = local!(a);
+                        st[sp + 1] = local!(b);
+                        sp += 2;
+                        continue;
+                    }
+                }
+                Op::SetLocal(i) => {
+                    sp -= 1;
+                    st[i as usize] = st[sp];
+                    continue;
+                }
+                Op::GetUpval(i) => put!(self.cells[c.upvals[i as usize] as usize]),
+                Op::GetUpvalChk(i, _) => {
+                    let v = self.cells[c.upvals[i as usize] as usize];
+                    if !v.is_uninit() {
+                        put!(v);
+                    }
+                }
+                Op::SetUpval(i) => {
+                    if !self.heap.marking {
+                        sp -= 1;
+                        self.cells[c.upvals[i as usize] as usize] = st[sp];
+                        continue;
+                    }
+                }
+                Op::ScopeGet(slot, unit) => {
+                    if let Some(v) = self.scope_values.get(unit, c.scope, slot) {
+                        put!(v);
+                    }
+                }
+                Op::GetProp(a, slot) => {
+                    if let Some(v) = read!(st[sp - 1], slot, a) {
+                        st[sp - 1] = v;
+                        continue;
+                    }
+                }
+                Op::GetPropLocal(packed, a) => {
+                    if let Some(v) = read!(st[(packed & 0xffff) as usize], packed >> 16, a) {
+                        put!(v);
+                    }
+                }
+                Op::Add => numbers!(x, y => Slot::num(x + y)),
+                Op::Sub => numbers!(x, y => Slot::num(x - y)),
+                Op::Mul => numbers!(x, y => Slot::num(x * y)),
+                Op::Lt => numbers!(x, y => Slot::bool(x < y)),
+                Op::Le => numbers!(x, y => Slot::bool(x <= y)),
+                Op::Gt => numbers!(x, y => Slot::bool(x > y)),
+                Op::Ge => numbers!(x, y => Slot::bool(x >= y)),
+                Op::StrictEq => numbers!(x, y => Slot::bool(x == y)),
+                Op::StrictNe => numbers!(x, y => Slot::bool(x != y)),
+                Op::AddI(k) => number!(x => Slot::num(x + f64::from(k))),
+                Op::SubI(k) => number!(x => Slot::num(x - f64::from(k))),
+                Op::MulI(k) => number!(x => Slot::num(x * f64::from(k))),
+                Op::Inc => number!(x => Slot::num(x + 1.0)),
+                Op::Dec => number!(x => Slot::num(x - 1.0)),
+                Op::ToNumber | Op::ToNumeric => number!(x => Slot::num(x)),
+                Op::ArithLocals(op, a, b) => {
+                    let (a, b) = (st[a as usize], st[b as usize]);
+                    if a.is_num() && b.is_num() {
+                        put!(arith_num(op, a.f(), b.f()));
+                    }
+                }
+                Op::Not => {
+                    if let Some(r) = truth(st[sp - 1]) {
+                        st[sp - 1] = Slot::bool(!r);
+                        continue;
+                    }
+                }
+                Op::Jump(t) if t as usize >= pc => {
+                    pc = t as usize;
+                    continue;
+                }
+                Op::JumpIfFalse(t) if t as usize >= pc => {
+                    if let Some(r) = truth(st[sp - 1]) {
+                        sp -= 1;
+                        branch!(r, t);
+                    }
+                }
+                Op::JumpIfTrue(t) if t as usize >= pc => {
+                    if let Some(r) = truth(st[sp - 1]) {
+                        sp -= 1;
+                        branch!(!r, t);
+                    }
+                }
+                Op::JumpUnless(cmp, t) if t as usize >= pc => {
+                    let (a, b) = (st[sp - 2], st[sp - 1]);
+                    if a.is_num() && b.is_num() {
+                        sp -= 2;
+                        branch!(compare(cmp, a.f(), b.f()), t);
+                    }
+                }
+                Op::JumpUnlessI(cmp, k, t) if t as usize >= pc => {
+                    let a = st[sp - 1];
+                    if a.is_num() {
+                        sp -= 1;
+                        branch!(compare(cmp, a.f(), f64::from(k)), t);
+                    }
+                }
+                Op::Return => {
+                    let v = st[sp - 1];
+                    if result.is_none_or(|result| result.takes(v)) {
+                        func.framed.note(false);
+                        return Light::Returned(v);
+                    }
+                }
+                _ => {}
+            }
+            // While a collection marks, no answer of the host is kept and no captured variable is written here.
+            if !self.heap.marking {
+                func.framed.note(true);
+            }
+            return Light::Stopped { pc: pc - 1, sp };
+        }
     }
 
     /// Returns `v` from the frame `fi`, which bytecode called, to the one below. Gives how many locals and operands
@@ -906,7 +1310,25 @@ impl Vm {
                     r
                 }};
             }
-            // The same for what calls something. The compiler is told that it is rare, so that it keeps the place in
+            // Goes on in the function called, or after it where its result is at `$at`, or here if it was no call for this.
+            macro_rules! called {
+                ($call:expr, $at:expr) => {{
+                    match $call {
+                        Some(Call::Runs(filled)) => {
+                            (fi, sp) = (fi + 1, filled);
+                            continue 'frame;
+                        }
+                        done => {
+                            st = &mut self.stack[base..];
+                            if done.is_some() {
+                                sp = $at + 1;
+                                continue;
+                            }
+                        }
+                    }
+                }};
+            }
+            // `near!` for what calls something. The compiler is told that it is rare, so that it keeps the place in
             // the code and in the stack in registers and saves them here, not around every instruction.
             macro_rules! vm {
                 ($e:expr) => {{
@@ -1929,10 +2351,7 @@ impl Vm {
                         if let Some(id) = st[at].obj()
                             && let Kind::Closure(_) = self.heap[id as usize].kind
                         {
-                            if let Some(locals) = self.call_plain(id, fi, pc!(), base + at, argc) {
-                                (fi, sp) = (fi + 1, locals);
-                                continue 'frame;
-                            }
+                            called!(self.call_closure(id, fi, pc!(), base + at, argc, None), at);
                         } else if self.budget.get() > NATIVE_FUEL
                             && let Some(id) = st[at].obj()
                             && let Kind::Native { fast, .. } = self.heap[id as usize].kind
@@ -1972,16 +2391,15 @@ impl Vm {
                             && let Some(Some(target)) = self.scope_values.target(id, st[at + 1])
                         {
                             // A function of the program that the host keeps.
-                            let locals = if target.types.is_some() {
-                                self.call_typed_plain(id, &target, fi, pc!(), base + at, argc)
-                            } else {
-                                (st[at], st[at + 1]) = (Slot::pack(Value::Obj(target.callee)), target.this);
-                                self.call_plain(target.callee, fi, pc!(), base + at, argc)
-                            };
-                            if let Some(locals) = locals {
-                                (fi, sp) = (fi + 1, locals);
-                                continue 'frame;
-                            }
+                            called!(
+                                if target.types.is_some() {
+                                    self.call_typed_plain(id, &target, fi, pc!(), base + at, argc)
+                                } else {
+                                    (st[at], st[at + 1]) = (Slot::pack(Value::Obj(target.callee)), target.this);
+                                    self.call_closure(target.callee, fi, pc!(), base + at, argc, None)
+                                },
+                                at
+                            );
                         }
                         cold_path();
                         self.frames[fi].pc = pc!();

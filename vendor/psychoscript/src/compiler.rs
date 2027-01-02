@@ -3418,6 +3418,7 @@ impl<'a, 's> Compiler<'a, 's> {
             0,
             FuncProto {
                 ic: crate::bytecode::Ic::default(),
+                framed: Default::default(),
                 code: std::sync::Arc::from(f.code),
                 meta: std::sync::Arc::new(ProtoMeta {
                     sites: SiteTable {
@@ -3782,6 +3783,7 @@ impl<'a, 's> Compiler<'a, 's> {
         let ic_len = assign_ic_slots(&mut f.code);
         self.protos.push(FuncProto {
             ic: crate::bytecode::Ic::default(),
+            framed: Default::default(),
             code: std::sync::Arc::from(f.code),
             meta: std::sync::Arc::new(ProtoMeta {
                 sites: SiteTable {

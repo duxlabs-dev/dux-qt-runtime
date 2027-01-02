@@ -75,6 +75,7 @@ impl Compiled {
         let name = atoms.intern("");
         let proto = FuncProto {
             ic: crate::bytecode::Ic::default(),
+            framed: Default::default(),
             code: Arc::from([Op::Undef, Op::Return]),
             meta: Arc::new(ProtoMeta {
                 sites: SiteTable {
