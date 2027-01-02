@@ -120,6 +120,8 @@ Changes in this copy are listed here.
   `ctx.function_value(&set, index, scope)`. All four APIs are fallible. The three `ScopeHost`
   methods take context, u32 unit, u64 scope and u32 slot in that order. The setter also takes a Val.
   `scope_type_of` returns a representative Val, defaulting to undefined on lookup error.
+  `scope_get` is also told whether the name itself is called (`f(1)`, `f?.(1)`, `(f)(1)`, not with spread arguments), as
+  only then a function of Qt's comes with its `this`.
 - Added `ctx.error_info(error)`, integration tests and the `functions` benchmark example.
 
 ## Live entry and QML value types

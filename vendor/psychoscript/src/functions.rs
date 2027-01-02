@@ -27,7 +27,8 @@ pub struct HostFrame {
     pub column: u32,
 }
 
-/// Hooks may reenter the session. A failed typeof lookup produces undefined.
+/// Hooks may reenter the session. A failed typeof lookup produces undefined. `called` tells that the name itself is
+/// called, so that its function can come with its `this`.
 pub trait ScopeHost: 'static {
     /// The host's functions in progress, the innermost last.
     fn frames(&self) -> Vec<HostFrame> {
@@ -39,6 +40,7 @@ pub trait ScopeHost: 'static {
         unit: u32,
         scope: u64,
         slot: u32,
+        called: bool,
     ) -> Result<Val<'a>, Val<'a>>;
     fn scope_set<'a>(
         &self,
@@ -56,13 +58,34 @@ pub trait ScopeHost: 'static {
         scope: u64,
         slot: u32,
     ) -> Val<'a> {
-        self.scope_get(ctx, unit, scope, slot)
+        self.scope_get(ctx, unit, scope, slot, false)
             .unwrap_or_else(|_| Val::undefined())
     }
 }
 
 /// The scope, unit and slot of a name.
 type Name = (u64, u32, u32);
+
+/// In `ProtoMeta::callees`, until the names are resolved: this reads a name that is called.
+pub(crate) const CALLED: &str = "()";
+/// The same in the slot of an [`Op::ScopeGet`](crate::bytecode::Op::ScopeGet).
+pub(crate) const CALLED_BIT: u32 = 1 << 31;
+/// In the slot of what is kept of a called name with a `this`.
+const ON_BIT: u32 = 1 << 30;
+/// The same of that `this`. It is kept at another place.
+const THIS_BITS: u32 = 1 << 29 | 16;
+
+/// Takes the marks of names that are called out again: where those are read.
+pub(crate) fn take_called(meta: &mut crate::bytecode::ProtoMeta) -> Vec<u32> {
+    if !meta.sites.get().callees.iter().any(|(_, name)| &**name == CALLED) {
+        return Vec::new();
+    }
+    let callees = &mut meta.sites.make_mut().callees;
+    let (marks, others): (Vec<_>, Vec<_>) =
+        std::mem::take(callees).into_iter().partition(|(_, name)| &**name == CALLED);
+    *callees = others.into();
+    marks.into_iter().map(|(pc, _)| pc).collect()
+}
 
 /// The last names read from the host that it let the VM keep, mostly until host code runs again.
 pub(crate) struct ScopeValues {
@@ -82,6 +105,8 @@ pub(crate) struct ScopeValues {
     members_round: u64,
     last: u64,
     keep: Keep,
+    /// What the function is called on that a called name gave, where the host says so.
+    on: Value,
 }
 
 #[derive(Clone, Copy)]
@@ -185,6 +210,7 @@ impl Default for ScopeValues {
             members_round: 1,
             last: 1,
             keep: Keep::Nothing,
+            on: Value::Undef,
         }
     }
 }
@@ -220,6 +246,21 @@ impl ScopeValues {
             && kept.name == name
             && (kept.writes == self.writes || kept.value.obj().is_some()))
         .then_some(kept.value)
+    }
+
+    /// Writes a called name's function and its `this`, if it has one.
+    #[inline(never)]
+    pub fn called(&self, unit: u32, scope: u64, slot: u32, to: &mut [Slot]) -> bool {
+        if slot & CALLED_BIT != 0
+            && let [f, on, ..] = to
+            && let slot = slot | ON_BIT
+            && let Some(known) = self.get(unit, scope, slot)
+            && let Some(known_on) = self.get(unit, scope, slot ^ THIS_BITS)
+        {
+            (*f, *on) = (known, known_on);
+            return true;
+        }
+        false
     }
 
     #[inline(always)]
@@ -352,14 +393,18 @@ impl ScopeValues {
     fn read(&mut self, round: Round, name: Name, v: &Value) {
         let keep = self.resume(round);
         if matches!(keep, Keep::All | Keep::Always) {
-            self.kept[Self::place(name)] = Kept {
-                round: round.names,
-                lasting: if keep == Keep::Always { self.lasting.now() } else { 0 },
-                name,
-                value: Slot::pack(*v),
-                writes: self.writes,
-            };
+            self.hold(name, v, keep == Keep::Always);
         }
+    }
+
+    fn hold(&mut self, name: Name, v: &Value, always: bool) {
+        self.kept[Self::place(name)] = Kept {
+            round: self.round,
+            lasting: if always { self.lasting.now() } else { 0 },
+            name,
+            value: Slot::pack(*v),
+            writes: self.writes,
+        };
     }
 }
 
@@ -533,7 +578,8 @@ impl Vm {
         let r = if ty {
             Ok(host.scope_type_of(&mut ctx, unit, scope, slot).v())
         } else {
-            host.scope_get(&mut ctx, unit, scope, slot)
+            let called = slot & CALLED_BIT != 0;
+            host.scope_get(&mut ctx, unit, scope, slot & !CALLED_BIT, called)
                 .map(|v| v.v())
                 .map_err(|e| e.v())
         };
@@ -543,9 +589,35 @@ impl Vm {
         if let Ok(v) = &r
             && !vm.heap.marking
         {
-            vm.scope_values.read(round, (scope, unit, slot), v);
+            let on = vm.scope_values.on;
+            if matches!(on, Value::Undef) {
+                vm.scope_values.read(round, (scope, unit, slot), v);
+            } else if matches!(vm.scope_values.resume(round), Keep::All | Keep::Always) {
+                let slot = slot | ON_BIT;
+                vm.scope_values.hold((scope, unit, slot), v, false);
+                vm.scope_values.hold((scope, unit, slot ^ THIS_BITS), &on, false);
+            }
         }
         r
+    }
+
+    /// Puts the value of a name on the stack, for a function that has one with its `this`, which is `true` then.
+    #[inline(never)]
+    pub(crate) fn read_scope_top(&mut self, unit: u32, scope: u64, slot: u32) -> Result<bool, Value> {
+        let mut both = [Slot::UNDEF; 2];
+        if self.scope_values.called(unit, scope, slot, &mut both) {
+            self.stack.extend(both);
+            return Ok(true);
+        }
+        let v = self.read_scope(unit, scope, slot, false);
+        let on = std::mem::take(&mut self.scope_values.on);
+        self.stack.push(Slot::pack(v?));
+        // Each called name has the instruction for no `this` next.
+        let is_on = !matches!(on, Value::Undef);
+        if is_on {
+            self.stack.push(Slot::pack(on));
+        }
+        Ok(is_on)
     }
     pub(crate) fn write_scope(
         &mut self,
@@ -629,6 +701,11 @@ impl<'a> HostCtx<'a> {
     /// object itself. Else as `keep_scope_values`.
     pub fn keep_always(&mut self) {
         self.vm_mut().scope_values.keep = Keep::Always;
+    }
+
+    /// Tells from inside of [`ScopeHost::scope_get`] that the function of a called name is called on `this`.
+    pub fn call_on(&mut self, this: Val<'a>) {
+        self.vm_mut().scope_values.on = this.v();
     }
 
     /// Tells from inside of any method of [`HostClass`](crate::HostClass) that of all the VM read before only properties of
@@ -1037,6 +1114,7 @@ mod compile {
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Resolution {
         Global,
+        /// Below `1 << 29`.
         HostSlot(u32),
         Reject,
     }
@@ -1288,6 +1366,7 @@ mod compile {
             if indices[index] == i && !specs[index].name.is_empty() {
                 proto.name = atoms.intern(specs[index].name)
             }
+            let called = take_called(meta);
             for (pc, op) in Arc::make_mut(&mut proto.code).iter_mut().enumerate() {
                 if !part.sloppy {
                     *op = match *op {
@@ -1323,6 +1402,7 @@ mod compile {
                     )),
                     Resolution::HostSlot(slot) => {
                         *op = match op {
+                            Op::GetGlobal(_) if called.contains(&(pc as u32)) => Op::ScopeGet(slot | CALLED_BIT, 0),
                             Op::GetGlobal(_) => Op::ScopeGet(slot, 0),
                             Op::StoreGlobal(_) | Op::StoreSloppy(_) => Op::ScopeSet(slot, 0),
                             _ => Op::ScopeTypeof(slot, 0),

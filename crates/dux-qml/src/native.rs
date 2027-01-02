@@ -1858,7 +1858,7 @@ pub(crate) mod compile {
             let start = it.span.start;
             // A property that is a date has setters, which only work on the property right there.
             let hold = |name: &str| name.starts_with("set") || has_effects(&it.arguments);
-            let op = match &it.callee {
+            let op = match it.callee.without_parentheses() {
                 Expression::Identifier(callee)
                     if callee.name == "String" && count == 1 && self.local("String").is_none() =>
                 {
@@ -1906,6 +1906,10 @@ pub(crate) mod compile {
                 }
                 Expression::ComputedMemberExpression(_) => {
                     self.reason = "call of a computed member";
+                    return None;
+                }
+                Expression::SequenceExpression(_) => {
+                    self.reason = "call of the last of several";
                     return None;
                 }
                 callee => {

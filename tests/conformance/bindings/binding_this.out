@@ -1,2 +1,17 @@
 6
 10
+root root object root root object childobjectchild root child
+[root,root,root,root,root,object,object,object,root,root,root]
+[object,object,object,object,object,object,object,object,object,object,object,object,object]
+[root,root,object,object,object,object]
+root child [root,child,child,child] child root true true
+handler root root
+told object
+handler root root
+told child
+[root,root,root,root,root,child,root,root,root,object,root,object,child]
+ childrootroot childrootroot childrootroot
+ child child root root child child child root root child TypeError TypeError TypeError TypeError child 1 1 1 1 child child child root root child child child root root child
+rootrootrootrootrootrootroot
+sort object
+told object

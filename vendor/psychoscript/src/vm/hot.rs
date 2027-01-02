@@ -1190,17 +1190,16 @@ impl Vm {
                             method_of!(v);
                             put!(v);
                         }
-                        if sp < st.len() {
-                            self.frames[fi].pc = pc!();
-                            plain = false;
-                            match synced!(self.read_scope(unit, scope, slot, false)) {
-                                Ok(v) => put!(Slot::pack(v)),
-                                Err(e) => {
-                                    self.stack.truncate(base + sp);
-                                    return Err(e);
-                                }
-                            }
+                        cold_path();
+                        if self.scope_values.called(unit, scope, slot, &mut st[sp..]) {
+                            sp += 2;
+                            ahead.next();
+                            continue;
                         }
+                        if host!(self.read_scope_top(unit, scope, slot)) {
+                            ahead.next();
+                        }
+                        continue;
                     }
                     Op::GetGlobal(g) => {
                         let v = Slot::pack(self.globals[g as usize]);

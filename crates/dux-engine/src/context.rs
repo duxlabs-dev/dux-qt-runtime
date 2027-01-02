@@ -505,7 +505,7 @@ impl Scope {
             Some(Direct::Scope(s)) => (self.obj.upgrade(), s),
             Some(Direct::Root(s)) => (self.ctx.root(), s),
             Some(Direct::Param(i)) => return Ok(self.engine()?.parameter(self.handle(), i.into())),
-            None => return self.get_from(name).map(|(v, _)| v),
+            None => return self.get_from(name, false).map(|(v, _)| v),
         };
         Ok(obj.map_or(Value::Undefined, |o| o.read(slot.into())))
     }
@@ -529,12 +529,13 @@ impl Scope {
         TypeValue::Type { ty: ty.clone(), on: self.obj.clone() }.get(member)
     }
 
-    /// The same, with the property it came from: a value type keeps to it.
-    pub fn get_from(self: &Rc<Self>, name: u32) -> Result<(Value, Option<(Obj, usize)>), Error> {
+    /// The same, with the property it came from: a value type keeps to it. Only where the name itself is `called` does
+    /// a function come with the object it is of.
+    pub fn get_from(self: &Rc<Self>, name: u32, called: bool) -> Result<(Value, Option<(Obj, usize)>), Error> {
         let read = |o: Obj, m: Member| {
             let v = match m {
                 Member::Prop(slot) => o.read(slot),
-                m => o.engine().js().free_function(&o, m),
+                m => o.engine().js().function(&o, m, called),
             };
             let plain = matches!(v, Value::Number(_) | Value::Object(_) | Value::String(_) | Value::Bool(_));
             let from = if let Member::Prop(s) = m { (!plain).then_some((o, s)) } else { None };

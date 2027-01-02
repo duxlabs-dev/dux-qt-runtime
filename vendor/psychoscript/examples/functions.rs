@@ -11,6 +11,7 @@ fn main() {
             _: u32,
             scope: u64,
             _: u32,
+            _: bool,
         ) -> Result<Val<'a>, Val<'a>> {
             Ok(Val::num(black_box(scope) as f64))
         }

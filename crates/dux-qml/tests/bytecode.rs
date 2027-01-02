@@ -18,7 +18,14 @@ struct Scope {
 }
 
 impl ScopeHost for Scope {
-    fn scope_get<'a>(&self, ctx: &mut HostCtx<'a>, unit: u32, scope: u64, slot: u32) -> Result<Val<'a>, Val<'a>> {
+    fn scope_get<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        unit: u32,
+        scope: u64,
+        slot: u32,
+        _: bool,
+    ) -> Result<Val<'a>, Val<'a>> {
         assert_eq!((unit, scope), (5, SCOPE));
         let name = &self.names[slot as usize];
         let env = ctx.get_root(self.env).unwrap();

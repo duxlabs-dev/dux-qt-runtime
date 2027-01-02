@@ -88,7 +88,8 @@ impl Vm {
                     .extend((0..cells.len() as u32).map(|j| Capture::Upval(parent_counts[i] + j)));
                 meta.captures = captures.into_boxed_slice();
             }
-            for op in Arc::make_mut(&mut p.code).iter_mut() {
+            let called = crate::functions::take_called(Arc::make_mut(&mut p.meta));
+            for (pc, op) in Arc::make_mut(&mut p.code).iter_mut().enumerate() {
                 let (Op::GetGlobal(g)
                 | Op::StoreGlobal(g)
                 | Op::StoreSloppy(g)
@@ -106,6 +107,9 @@ impl Vm {
                     };
                 } else if let Some(&slot) = hosts.get(&name) {
                     *op = match *op {
+                        Op::GetGlobal(_) if called.contains(&(pc as u32)) => {
+                            Op::ScopeGet(slot | crate::functions::CALLED_BIT, unit)
+                        }
                         Op::GetGlobal(_) => Op::ScopeGet(slot, unit),
                         Op::TypeofGlobal(_) => Op::ScopeTypeof(slot, unit),
                         _ => Op::ScopeSet(slot, unit),

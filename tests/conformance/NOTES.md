@@ -45,6 +45,10 @@ even when the order is not specified by the public API.
 - [field_binding](bindings/field_binding.qml) writes one point field and
   detaches the binding for the whole point.
 
+- A function of an item has the item as `this` where its name alone is called (`f(1)`, `(f)(1)`, `f?.(1)`), also in an
+  arrow function, and one that a property holds has the item of that property. As a value, for `map`, `call` or `bind`,
+  it has none of its own ([binding_this](bindings/binding_this.qml)). Differs: in a method of a `class` a name that is
+  called gives no `this` in Qt.
 - A write to a `list<var>` tells of a change whatever it holds, other lists only when they differ
   ([list_written_again](bindings/list_written_again.qml)).
 
