@@ -1635,6 +1635,27 @@ impl Strings {
         self.lookup_hashed(s, hash_str(s))
     }
 
+    /// `lookup` for a string's text, which is hashed once for the strings that were keys lately.
+    #[inline]
+    pub(crate) fn lookup_id(&mut self, id: StrId) -> Option<Atom> {
+        if let Some(keys) = &self.keys
+            && let (known, a) = keys[id as usize % KEYS]
+            && known == id
+        {
+            return Some(a);
+        }
+        let a = self.lookup(self.get(id))?;
+        if !self.is_builder(id) {
+            self.remember_key(id, a);
+        }
+        Some(a)
+    }
+
+    fn remember_key(&mut self, id: StrId, a: Atom) {
+        self.keys
+            .get_or_insert_with(|| Box::new([(NO_ATOM, 0); KEYS]))[id as usize % KEYS] = (id, a);
+    }
+
     /// The atom for `s` if one was ever made, with the interner's barrier as `intern` gives an atom it finds.
     #[inline]
     pub(crate) fn lookup_found(&mut self, s: &str) -> Option<Atom> {
@@ -1668,8 +1689,7 @@ impl Strings {
         let grows = self.is_builder(id);
         let a = self.hash_id(id);
         if !grows {
-            self.keys
-                .get_or_insert_with(|| Box::new([(NO_ATOM, 0); KEYS]))[id as usize % KEYS] = (id, a);
+            self.remember_key(id, a);
         }
         a
     }

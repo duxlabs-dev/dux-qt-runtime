@@ -3637,15 +3637,18 @@ impl Vm {
     }
 
     #[inline(always)]
-    fn lookup_map_key_slot(&self, s: Slot) -> Option<crate::object::MapKey> {
+    fn lookup_map_key_slot(&mut self, s: Slot) -> Option<MapKey> {
         if s.is_num() {
             let n = s.f();
             let n = if n == 0.0 { 0.0 } else { n };
-            return Some(crate::object::MapKey::Num(if n.is_nan() {
+            return Some(MapKey::Num(if n.is_nan() {
                 f64::NAN.to_bits()
             } else {
                 n.to_bits()
             }));
+        }
+        if s.is_str() {
+            return self.atoms.lookup_id(s.payload()).map(MapKey::Str);
         }
         self.lookup_map_key(&s.get())
     }
@@ -3693,7 +3696,7 @@ impl Vm {
 
     /// What a built-in gives for the receiver and arguments on the stack from `fpos + 1`, when they are what it
     /// usually gets: `String.prototype.charCodeAt`, `Math`'s on numbers, `Array.isArray`,
-    /// `Array.prototype.{push,pop}`, `Map.prototype.{get,has}` and `Set.prototype.has`. The caller spends
+    /// `Array.prototype.{push,pop}`, and the lookups and inserts of the collections. The caller spends
     /// `NATIVE_FUEL`, which covers what `push` charges for an element (100 B >= `ELEMENT_BYTES`).
     #[inline(never)]
     fn fast_native(&mut self, fast: FastMath, fpos: usize, argc: usize) -> Option<Slot> {
@@ -3824,28 +3827,83 @@ impl Vm {
                 Some(items.pop().filter(|s| !s.is_uninit()).unwrap_or(Slot::UNDEF))
             }
             FastMath::MapGet => {
+                let key = self.lookup_map_key_slot(a);
                 let Kind::Map(m) = &self.heap[this.obj()? as usize].kind else {
                     return None;
                 };
-                let key = self.lookup_map_key_slot(a);
                 Some(key.and_then(|key| m.get_slot(key)).unwrap_or(Slot::UNDEF))
             }
             FastMath::MapHas => {
+                let key = self.lookup_map_key_slot(a);
                 let Kind::Map(m) = &self.heap[this.obj()? as usize].kind else {
                     return None;
                 };
-                let key = self.lookup_map_key_slot(a);
                 Some(Slot::bool(key.is_some_and(|key| m.has(key))))
             }
             FastMath::SetHas => {
+                let key = self.lookup_map_key_slot(a);
                 let Kind::Set(s) = &self.heap[this.obj()? as usize].kind else {
                     return None;
                 };
-                let key = self.lookup_map_key_slot(a);
                 Some(Slot::bool(key.is_some_and(|key| s.has(key))))
+            }
+            FastMath::WeakGet if !self.heap.marking && !a.is_lbl() => {
+                let Kind::WeakMap(m) = &self.heap[this.obj()? as usize].kind else {
+                    return None;
+                };
+                Some(a.obj().and_then(|k| m.get_slot(MapKey::Obj(k))).unwrap_or(Slot::UNDEF))
+            }
+            FastMath::WeakHas if !a.is_lbl() => {
+                let table = &self.heap[this.obj()? as usize].kind;
+                Some(Slot::bool(match (a.obj().map(MapKey::Obj), table) {
+                    (Some(key), Kind::WeakMap(m)) => m.has(key),
+                    (Some(key), Kind::WeakSet(s)) => s.has(key),
+                    (None, Kind::WeakMap(_) | Kind::WeakSet(_)) => false,
+                    _ => return None,
+                }))
+            }
+            FastMath::MapSet | FastMath::SetAdd | FastMath::WeakSet if !self.heap.marking => {
+                let v = if argc > 1 { self.stack[fpos + 3] } else { Slot::UNDEF };
+                self.insert_known(fast, this, a, v)
             }
             _ => None,
         }
+    }
+
+    /// Puts an entry into a Map, Set or WeakMap while no collection marks.
+    fn insert_known(&mut self, fast: FastMath, this: Slot, k: Slot, v: Slot) -> Option<Slot> {
+        let id = this.obj()?;
+        if k.is_lbl() || v.is_lbl() {
+            return None;
+        }
+        if fast == FastMath::WeakSet {
+            let held = k.obj()?;
+            if matches!(self.heap[held as usize].kind, Kind::Namespace(_)) {
+                return None;
+            }
+            let Kind::WeakMap(m) = &mut self.heap[id as usize].kind else {
+                return None;
+            };
+            m.compact_before_growing();
+            m.set(MapKey::Obj(held), k.get(), v.get());
+            return Some(this);
+        }
+        let is = match self.heap[id as usize].kind {
+            Kind::Map(_) => FastMath::MapSet,
+            Kind::Set(_) => FastMath::SetAdd,
+            _ => return None,
+        };
+        if is != fast {
+            return None;
+        }
+        let key = self.map_key(&k.get());
+        let entry_key = self.map_entry_key(key, k.get());
+        match &mut self.heap[id as usize].kind {
+            Kind::Map(m) => m.set(key, entry_key, v.get()),
+            Kind::Set(s) => s.add(key, entry_key),
+            _ => return None,
+        }
+        Some(this)
     }
 
     /// Outlined from `call_op` so bound-function argument splicing and its loop do not cause LLVM
@@ -5445,7 +5503,7 @@ impl Vm {
                 key != self.names.name && key != self.names.length
             }
             Kind::Map(_) | Kind::Set(_) => key != self.names.size,
-            Kind::Date(_) => true,
+            Kind::Date(_) | Kind::WeakMap(_) | Kind::WeakSet(_) => true,
             _ => false,
         }
     }
@@ -10717,5 +10775,7 @@ mod string_ic_tests {
         check_tag(vm.realm.map_proto, "get", FastMath::MapGet);
         check_tag(vm.realm.map_proto, "has", FastMath::MapHas);
         check_tag(vm.realm.set_proto, "has", FastMath::SetHas);
+        check_tag(vm.realm.map_proto, "set", FastMath::MapSet);
+        check_tag(vm.realm.set_proto, "add", FastMath::SetAdd);
     }
 }

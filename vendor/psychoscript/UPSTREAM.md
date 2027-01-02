@@ -331,6 +331,8 @@ Changes in this copy are listed here.
   until the turn of the event loop is over (`src/wide.rs`), so a loop over one doesn't walk it again for every character.
   `indexOf` and its like look in the UTF-8 where both texts have one, and a search with a regular expression no longer
   copies its text.
+- Reading and writing an entry of a `Map`, `Set` or `WeakMap` is answered by `Vm::fast_native` too. A string key's atom is
+  remembered (`Strings::lookup_id`).
 - `HostCtx::keep_scope_values` lets a host say that what it answered for a name of a scope holds until other host code
   runs.
   `HostCtx::keep_scope_objects` says the same of a write, after which only the objects that were read still count.

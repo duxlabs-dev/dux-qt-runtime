@@ -34,13 +34,13 @@ pub fn setup(vm: &mut Vm) {
     let wmp = vm.plain(op);
     vm.realm.std.weak_map = wmp;
     vm.ctor("WeakMap", 0, weak_map_ctor, wmp, Value::Undef);
+    vm.fast_method(wmp, "get", 1, weak_get, FastMath::WeakGet);
+    vm.fast_method(wmp, "has", 1, weak_has, FastMath::WeakHas);
+    vm.method(wmp, "delete", 1, weak_delete);
+    vm.fast_method(wmp, "set", 2, weak_set, FastMath::WeakSet);
     vm.methods(
         wmp,
         &[
-            ("get", 1, weak_get),
-            ("has", 1, weak_has),
-            ("delete", 1, weak_delete),
-            ("set", 2, weak_set),
             ("getOrInsert", 2, weak_get_or_insert),
             ("getOrInsertComputed", 2, weak_get_or_insert_computed),
         ],
@@ -48,14 +48,28 @@ pub fn setup(vm: &mut Vm) {
     let wsp = vm.plain(op);
     vm.realm.std.weak_set = wsp;
     vm.ctor("WeakSet", 0, weak_set_ctor, wsp, Value::Undef);
+    vm.fast_method(wsp, "has", 1, weak_has, FastMath::WeakHas);
     vm.methods(
         wsp,
         &[
-            ("has", 1, weak_has),
             ("delete", 1, weak_delete),
             ("add", 1, weak_add),
         ],
     );
+}
+
+/// The tag of a method that is set up here.
+pub(super) fn fast_math_of(f: crate::vm::NativeFn) -> FastMath {
+    let is = |g: crate::vm::NativeFn| std::ptr::fn_addr_eq(f, g);
+    if is(weak_get) {
+        FastMath::WeakGet
+    } else if is(weak_has) {
+        FastMath::WeakHas
+    } else if is(weak_set) {
+        FastMath::WeakSet
+    } else {
+        FastMath::None
+    }
 }
 
 fn table(vm: &mut Vm, id: Id) -> &mut OrderedMap {
@@ -1011,9 +1025,10 @@ fn weak_set_ctor(vm: &mut Vm, this: Value, args: &[Value], callee: Id) -> Res {
 }
 
 fn weak_map_of(vm: &mut Vm, this: &Value, name: &str) -> Result<Id, Value> {
-    receiver(vm, this, &format!("WeakMap.prototype.{name}"), |k| {
-        matches!(k, Kind::WeakMap(_))
-    })
+    match this {
+        Value::Obj(id) if matches!(vm.heap[*id as usize].kind, Kind::WeakMap(_)) => Ok(*id),
+        _ => Err(incompatible(vm, &format!("WeakMap.prototype.{name}"), this)),
+    }
 }
 
 /// What a `WeakMap` of the host has for an object.
@@ -1058,12 +1073,14 @@ fn weak_set(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
 }
 
 fn weak_either(vm: &mut Vm, this: &Value, name: &str) -> Result<Id, Value> {
-    let is_map =
-        matches!(this, Value::Obj(id) if matches!(vm.heap[*id as usize].kind, Kind::WeakMap(_)));
-    let what = if is_map { "WeakMap" } else { "WeakSet" };
-    receiver(vm, this, &format!("{what}.prototype.{name}"), |k| {
-        matches!(k, Kind::WeakMap(_) | Kind::WeakSet(_))
-    })
+    match this {
+        Value::Obj(id)
+            if matches!(vm.heap[*id as usize].kind, Kind::WeakMap(_) | Kind::WeakSet(_)) =>
+        {
+            Ok(*id)
+        }
+        _ => Err(incompatible(vm, &format!("WeakSet.prototype.{name}"), this)),
+    }
 }
 
 fn weak_has(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {

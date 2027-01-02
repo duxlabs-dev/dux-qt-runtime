@@ -14,10 +14,10 @@ pub fn setup(vm: &mut Vm) {
     super::accessors(vm, mp, &["size"]);
     vm.fast_method(mp, "get", 1, map_get, FastMath::MapGet);
     vm.fast_method(mp, "has", 1, map_has::<false>, FastMath::MapHas);
+    vm.fast_method(mp, "set", 2, map_set, FastMath::MapSet);
     vm.methods(
         mp,
         &[
-            ("set", 2, map_set),
             ("getOrInsert", 2, super::sets::map_get_or_insert),
             (
                 "getOrInsertComputed",
@@ -40,10 +40,10 @@ pub fn setup(vm: &mut Vm) {
     vm.ctor("Set", 0, set_ctor, sp, Value::Undef);
     super::accessors(vm, sp, &["size"]);
     vm.fast_method(sp, "has", 1, map_has::<true>, FastMath::SetHas);
+    vm.fast_method(sp, "add", 1, set_add, FastMath::SetAdd);
     vm.methods(
         sp,
         &[
-            ("add", 1, set_add),
             ("delete", 1, map_delete::<true>),
             ("clear", 0, map_clear::<true>),
         ],
@@ -272,10 +272,12 @@ fn set_add(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     Ok(this)
 }
 
-/// `Set.prototype.has`, `Map.prototype.has`, and `Map.prototype.get` (used by `sets::builtin_has` and `fast_math_of`).
+/// Methods by what they are (used by `sets::builtin_has` and `fast_math_of`).
 pub(crate) const SET_HAS: crate::vm::NativeFn = map_has::<true>;
 pub(crate) const MAP_HAS: crate::vm::NativeFn = map_has::<false>;
 pub(crate) const MAP_GET: crate::vm::NativeFn = map_get;
+pub(crate) const MAP_SET: crate::vm::NativeFn = map_set;
+pub(crate) const SET_ADD: crate::vm::NativeFn = set_add;
 
 fn map_has<const SET: bool>(vm: &mut Vm, this: Value, args: &[Value], _: Id) -> Res {
     let id = map_of::<SET>(vm, &this, "has")?;

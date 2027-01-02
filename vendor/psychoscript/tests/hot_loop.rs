@@ -26,6 +26,11 @@ const CASES: &[(&str, &str)] = &[
         "const r=[],o={v:1,get x(){r.push('get');return {valueOf(){r.push('of');return 5}}},set x(v){r.push('set',v)}},a=['7',null,undefined,true];let c='3',b={valueOf(){r.push('b');return 9}},s=Symbol();const f=()=>{c++;b--;c++};f();o.x++;--o.x;o['v']++;a[0]++;a[1]--;a[2]++;a[3]++;r.push(c,b,o.v,a.map(String));for(const g of [()=>{s++},()=>{o.q.z++},()=>{f.p.q--}])try{g()}catch(e){r.push(e.name)}for(let i=0;i<6;i++){if(i===1){i++;continue}if(i===4)break;r.push(i)}for(let i='1';i<=3;i++){for(let j=0;j<2;j++)r.push(i+j)}for(let i=5;i<5;i++)r.push('never');let n=0;for(let i=0;i<-1;i++)n++;for(var q=0;q<3;q++);r.push(n,q);return r",
         r#"["b","get","of","set",6,"get","of","set",4,5,8,2,["8","-1","NaN","2"],"TypeError","TypeError","TypeError",0,3,"10","11",2,3,3,4,0,3]"#,
     ),
+    // Keys and receivers of the collections.
+    (
+        "const r=[],m=new Map(),s=new Set(),w=new WeakMap(),o={},f=()=>{};for(let i=0;i<3;i++){for(const k of [0,-0,NaN,'1','a'+i,undefined,null,true,o,f]){r.push(m.set(k,i)===m,s.add(k)===s);r.push(m.get(k))}w.set(o,i);w.set(f,w);r.push(w.get(o),w.get(f)===w,w.has(f),w.has({}),w.get('a'),w.has(1),w.get())}r.push(m.size,s.size,m.get('a'+1),m.get('a9'),m.has('a'+2),s.has('b'),m.get(-0),m.get(NaN),m.get(1),[...s].length);for(const g of [()=>w.set(1,2),()=>w.set('a',2),()=>m.set.call(s,1,2),()=>s.add.call(m,1),()=>w.get.call(m,o),()=>w.set.call({},o,1)])try{g();r.push('no')}catch(e){r.push(e.name)}m.set('k');r.push(m.has('k'),m.get('k'),m.delete('k'),m.get('k'));return r",
+        r#"[true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,true,true,0,0,true,true,false,null,false,null,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,true,true,1,1,true,true,false,null,false,null,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,true,true,2,2,true,true,false,null,false,null,11,11,1,null,true,false,2,2,null,11,"TypeError","TypeError","TypeError","TypeError","TypeError","TypeError",true,null,true,null]"#,
+    ),
     // Qt visits the added `d` as well.
     (
         "const o={a:1,b:2,c:3,2:0,1:0},r=[];for(const k in o){r.push(k);if(k==='a'){delete o.b;o.d=4}}return r",
