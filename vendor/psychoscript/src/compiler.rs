@@ -3138,6 +3138,18 @@ impl<'a, 's> Compiler<'a, 's> {
         }
     }
 
+    /// The local that holds the limit of `for (...; i < limit; i++)`: a plain one, or the next one to be made for a
+    /// constant, which is given too.
+    fn for_loop_limit(&mut self, limit: &Expression) -> Option<(u8, Option<i32>)> {
+        if let Expression::Identifier(id) = limit.without_parentheses()
+            && let Some(l) = self.plain_local_read(id)
+        {
+            return Some((u8::try_from(l).ok()?, None));
+        }
+        let k = self.i32_const(limit)?;
+        Some((u8::try_from(self.f().nlocals).ok()?, Some(k)))
+    }
+
     /// Exact constant integer fitting in `i32` (excluding `-0.0`), for `AddLocalI`/`SubLocalI`/`LocalStore`.
     fn i32_const(&self, e: &Expression) -> Option<i32> {
         let ConstPrim::Num(v) = self.eval_const_expr(e)? else {
@@ -3875,6 +3887,10 @@ impl<'a, 's> Compiler<'a, 's> {
             });
             return Ok(());
         }
+        if let Expression::UpdateExpression(u) = e {
+            self.pos = u.span.start;
+            return self.update(u, false);
+        }
         if let Expression::AssignmentExpression(a) = e
             && a.operator == AssignmentOperator::Assign
             && let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left
@@ -4303,21 +4319,25 @@ impl<'a, 's> Compiler<'a, 's> {
                 _ => None,
             }
             && let Expression::Identifier(lhs_id) = b.left.without_parentheses()
-            && let Expression::Identifier(rhs_id) = b.right.without_parentheses()
             && let Some(u) = &f.update
             && let Some(idx_u32) = self.for_loop_inc_local(f, u)
             && let Ok(idx) = u8::try_from(idx_u32)
             && self.plain_local_read(lhs_id) == Some(idx_u32)
-            && let Some(lim) = self
-                .plain_local_read(rhs_id)
-                .and_then(|l| u8::try_from(l).ok())
+            && let Some((lim, constant)) = self.for_loop_limit(&b.right)
             && idx != lim
         {
             self.pos = t.span().start;
             self.expr(t)?;
             let exit = self.emit(Op::JumpIfFalse(0));
+            if let Some(k) = constant {
+                // Once the loop is known to run.
+                let l = self.new_local()?;
+                self.emit(Op::Int(k));
+                self.emit(Op::SetLocal(l));
+            }
             let body_start = self.here();
             self.push_loop(labels, None);
+                debug_assert_eq!(l, u32::from(lim), "the test made a local");
             self.stmt(&f.body)?;
             let cont = self.here();
             let breaks = self.pop_loop_continues(cont);
@@ -5081,7 +5101,7 @@ impl<'a, 's> Compiler<'a, 's> {
                 self.patch(end);
             }
             Expression::AssignmentExpression(a) => self.assignment(a)?,
-            Expression::UpdateExpression(u) => self.update(u)?,
+            Expression::UpdateExpression(u) => self.update(u, true)?,
             Expression::SequenceExpression(s) => {
                 let n = s.expressions.len();
                 for (i, x) in s.expressions.iter().enumerate() {
@@ -6022,15 +6042,21 @@ impl<'a, 's> Compiler<'a, 's> {
         }
     }
 
-    fn update(&mut self, u: &'a UpdateExpression<'a>) -> R<()> {
+    /// `x++` and its like. Leaves the value it has if `used`, and what that was before only then.
+    fn update(&mut self, u: &'a UpdateExpression<'a>, used: bool) -> R<()> {
         let step = if u.operator == UpdateOperator::Increment {
             Op::Inc
         } else {
             Op::Dec
         };
+        let new = u.prefix || !used;
         match unwrap_simple_target(&u.argument, self.typescript) {
             Some(UnwrappedTarget::Ident(id)) => {
                 self.load_ident(id)?;
+                if !used {
+                    self.emit(step);
+                    return self.store_ident(id);
+                }
                 if u.prefix {
                     self.emit(step);
                     self.emit(Op::Dup);
@@ -6039,17 +6065,17 @@ impl<'a, 's> Compiler<'a, 's> {
                     self.emit(Op::Dup);
                     self.emit(step);
                 }
-                self.store_ident(id)
+                return self.store_ident(id);
             }
             Some(UnwrappedTarget::Member(m)) if Self::super_member(Some(m)).is_some() => {
-                self.super_update(m, u)
+                self.super_update(m, u)?;
             }
             Some(UnwrappedTarget::Member(MemberExpression::StaticMemberExpression(m))) => {
                 let at = self.atom(m.property.name.as_str());
                 self.expr(&m.object)?;
                 self.emit(Op::Dup);
                 self.emit_member(Op::GetPropW(at), &m.object, None);
-                if u.prefix {
+                if new {
                     self.emit(step);
                     self.emit_member(Op::SetProp(at, 0), &m.object, None);
                 } else {
@@ -6060,7 +6086,6 @@ impl<'a, 's> Compiler<'a, 's> {
                     self.emit_member(Op::SetProp(at, 0), &m.object, None);
                     self.emit(Op::Pop);
                 }
-                Ok(())
             }
             Some(UnwrappedTarget::Member(MemberExpression::PrivateFieldExpression(m))) => {
                 self.expr(&m.object)?;
@@ -6068,7 +6093,7 @@ impl<'a, 's> Compiler<'a, 's> {
                 self.emit_member(Op::WriteKey, &m.object, None);
                 self.emit(Op::Dup2);
                 self.emit_member(Op::GetElem, &m.object, None);
-                if u.prefix {
+                if new {
                     self.emit(step);
                     self.emit_member(Op::SetElem, &m.object, None);
                 } else {
@@ -6081,7 +6106,6 @@ impl<'a, 's> Compiler<'a, 's> {
                     self.emit(Op::Pop);
                     self.emit(Op::GetLocal(t));
                 }
-                Ok(())
             }
             Some(UnwrappedTarget::Member(MemberExpression::ComputedMemberExpression(m))) => {
                 self.expr(&m.object)?;
@@ -6089,7 +6113,7 @@ impl<'a, 's> Compiler<'a, 's> {
                 self.emit_member(Op::WriteKey, &m.object, Some(&m.expression));
                 self.emit(Op::Dup2);
                 self.emit_member(Op::GetElem, &m.object, Some(&m.expression));
-                if u.prefix {
+                if new {
                     self.emit(step);
                     self.emit_member(Op::SetElem, &m.object, Some(&m.expression));
                 } else {
@@ -6102,10 +6126,13 @@ impl<'a, 's> Compiler<'a, 's> {
                     self.emit(Op::Pop);
                     self.emit(Op::GetLocal(t));
                 }
-                Ok(())
             }
-            _ => Err(unsupported("This update target", u.argument.span())),
+            _ => return Err(unsupported("This update target", u.argument.span())),
         }
+        if !used {
+            self.emit(Op::Pop);
+        }
+        Ok(())
     }
 }
 

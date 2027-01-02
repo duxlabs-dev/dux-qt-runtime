@@ -319,6 +319,8 @@ Changes in this copy are listed here.
 - The short loop calls plain closures and returns from them itself (`call_plain`, `return_plain`). The stack may then be
   longer than the operands; what lies beyond them is readable and means nothing.
 - A callback of `map`, `filter`, `sort`, `reduce` and their like that returns is called again in the same frame.
+- `for (...; i < 10; i++)` keeps its constant limit in a local, so that it ends in `ForLoopLt` as one with a variable does.
+  `x++` whose value nobody uses doesn't keep what `x` was.
 - `Vm::fast_native` answers `Math`, string searches, `Date.prototype.getTime` and a few more without a native call. The
   functions are tagged (`FastMath`), so a program that replaces one gets its own.
 - `Object.assign` and spread copy the shape and the values of a record whole when no key can meet a setter
