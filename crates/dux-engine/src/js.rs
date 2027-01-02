@@ -2970,6 +2970,9 @@ impl HostClass for Bridge {
                         Err(v) => v,
                     };
                 }
+                if o.is_alone() {
+                    ctx.keep_names();
+                }
                 let r = ctx.with_reentry(|| match member {
                     Some(Member::Prop(slot)) => js.assign(&o, slot, v),
                     Some(_) => Err(Error::new(format!("TypeError: Cannot assign to read-only property \"{name}\""))),
@@ -3410,6 +3413,9 @@ impl HostClass for Bridge {
                 many = (0..args.len()).map(|i| js.from_js(ctx, args.get(i))).collect();
                 &many[..]
             };
+            if o.is_alone() {
+                ctx.keep_names();
+            }
             return match ctx.with_reentry(|| f(&o, these)) {
                 // What draws gives the object it is called on.
                 Ok(Value::Object(x)) if x == o && js.is_wrapper(ctx, &o, args.this()) => Ok(args.this()),

@@ -381,6 +381,79 @@ fn call_targets_follow_the_receiver_and_expire_on_host_access() {
 }
 
 #[test]
+fn what_the_host_says_lasts_is_asked_for_once_until_it_ends() {
+    struct Kept(Rc<Cell<u32>>);
+
+    impl HostClass for Kept {
+        fn get<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, key: PropKey) -> Result<Option<Val<'a>>, Val<'a>> {
+            let name = ctx.prop_name(key);
+            if name.as_deref() == Some("fails") {
+                return Err(ctx.type_error("no read"));
+            }
+            self.0.set(self.0.get() + 1);
+            if name.as_deref() == Some("always") {
+                ctx.keep_always();
+            } else {
+                ctx.keep_scope_values(true);
+            }
+            Ok(Some(Val::num(f64::from(self.0.get()))))
+        }
+
+        fn set<'a>(&self, ctx: &mut HostCtx<'a>, _: u64, key: PropKey, v: Val<'a>) -> Result<bool, Val<'a>> {
+            match ctx.prop_name(key).as_deref() {
+                Some("fails") => Err(ctx.type_error("no write")),
+                Some("fixed") => Ok(false),
+                _ => {
+                    // The names stay, what was read of objects doesn't.
+                    ctx.keep_names();
+                    self.0.set(v.as_f64().unwrap() as u32);
+                    Ok(true)
+                }
+            }
+        }
+    }
+
+    let mut session = Runtime::make().live_session("undefined;", &ProgramOptions::new()).unwrap();
+    session
+        .enter(|ctx| {
+            let count = Rc::new(Cell::new(0));
+            let class = ctx.register_host_class(Kept(count.clone())).unwrap();
+            let o = ctx.host_object(class, 1).unwrap();
+            let run = ctx
+                .eval_module(
+                    "return function(o) {
+                        const r = [];
+                        for (let i = 0; i < 2; i++) {
+                            r.push(o.always, o.n, o.n, o.always);
+                            o.n = 10 * (i + 1);
+                            r.push(o.always, o.n);
+                            for (const f of [() => o.fails, () => { o.fails = 1 }, () => { o.fixed = 1 }])
+                                r.push(1 + (() => { try { return f() } catch (e) { return e.message } })());
+                        }
+                        return r.join();
+                    }",
+                    "kept.js",
+                )
+                .unwrap();
+            let mut results = Vec::new();
+            for end in [false, false, true] {
+                if end {
+                    ctx.lasting().end();
+                }
+                count.set(0);
+                let out = ctx.call(run, Val::undefined(), &[o]).unwrap();
+                results.push(ctx.text(out).unwrap().to_string());
+            }
+            let errors = "1no read,1no write,1Host property is not writable";
+            let once = |always: u32, first: u32| {
+                format!("{always},{first},{first},{always},{always},11,{errors},{always},12,12,{always},{always},21,{errors}")
+            };
+            assert_eq!(results, [once(1, 2), once(1, 1), once(1, 2)]);
+        })
+        .unwrap();
+}
+
+#[test]
 fn closing_an_inner_session_finalizes_its_own_class() {
     let rt = Runtime::make();
     let session = || psychoscript::LiveSession::start_boot_only(&rt, &ProgramOptions::new()).unwrap();

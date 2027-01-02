@@ -244,6 +244,9 @@ pub struct Class {
     pub freed: &'static [&'static str],
     /// Asks for [`Native::announced`]: the type has a signal that follows those of its properties.
     pub tells: bool,
+    /// Only code has to do with such an object: no document names its properties, and neither a write to one that nobody
+    /// listens to nor a method of it runs other code or changes what else code can read.
+    pub alone: bool,
     /// Handler-only attachments have no work at completion or destruction.
     /// Their event source looks them up with attached_if before dispatch.
     pub defer_handlers: bool,
@@ -659,6 +662,8 @@ pub struct Type {
     pub singleton: bool,
     /// Of any class in the chain: [`Class::tells`].
     pub(crate) tells: bool,
+    /// [`Class::alone`].
+    pub(crate) alone: bool,
     pub creating: Cell<bool>,
     pub(crate) slot_bucket: Cell<Option<usize>>,
     pub(crate) factories: Rc<[StateFactory]>,
@@ -866,6 +871,7 @@ impl Type {
             required: Vec::new(),
             singleton: false,
             tells: class.chain().any(|c| c.tells),
+            alone: class.alone,
             instance: OnceCell::new(),
             creating: Cell::new(false),
             printed: OnceCell::new(),
@@ -1206,6 +1212,7 @@ macro_rules! class {
             $(fixed: [$($fixed:literal),* $(,)?];)?
             $(freed: [$($freed:literal),* $(,)?];)?
             $(tells: $tells:expr;)?
+            $(alone: $alone:expr;)?
             $(defer_handlers: $defer:expr;)?
             $(props { $($p:ident $pname:literal: $ty:expr $(, $flags:expr)? $(=> $def:expr)?;)* })?
             $(signals { $($s:ident $sname:literal $(($($param:literal),* $(,)?))?;)* })?
@@ -1249,6 +1256,7 @@ macro_rules! class {
                 fixed: &[$($($fixed),*)?],
                 freed: &[$($($freed),*)?],
                 tells: $crate::class!(@bool $($tells)?),
+                alone: $crate::class!(@bool $($alone)?),
                 defer_handlers: $crate::class!(@bool $($defer)?),
             }
         };

@@ -327,7 +327,8 @@ Changes in this copy are listed here.
   runs.
   `HostCtx::keep_scope_objects` says the same of a write, after which only the objects that were read still count.
 - `HostCtx::keep_always` does so for a member of a host object, and for a callable that has no `call_target`, until the
-  host calls `Lasting::end` or a collection begins.
+  host calls `Lasting::end` or a collection begins. `HostCtx::keep_names` lets it say that a write or a call changed
+  nothing that it answered for names of scopes.
 - The short loop reads and writes properties of host objects itself.
 - Patterns of characters and classes in a row are matched in ASCII text by `src/builtins/regexp_simple.rs`. `replace`
   hands its callback the arguments without an array for each match, and pieces of one character are the shared

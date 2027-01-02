@@ -2567,6 +2567,12 @@ impl Obj {
             })
     }
 
+    /// Whether what code does with the object only changes the object: see [`Class::alone`](crate::types::Class::alone).
+    pub(crate) fn is_alone(&self) -> bool {
+        let unheard = |m: &Members| m.bindings.borrow().is_empty() && m.listeners.borrow().is_empty();
+        self.0.ty.alone && self.0.members.get().is_none_or(unheard) && self.extras(<[_]>::is_empty)
+    }
+
     /// A numeric loop can preflight an assignment without performing even a same-value write.
     pub(crate) fn silent_number(&self, slot: Slot) -> bool {
         self.is_unheard(slot) && self.coerce_number(slot, 0.).is_some() && self.untracked_number(slot).is_some()

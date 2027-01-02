@@ -146,6 +146,7 @@ macro_rules! styled_class {
             fixed: &[],
             freed: &[],
             tells: false,
+            alone: false,
             defer_handlers: false,
             state: Some(|_| std::rc::Rc::new($crate::Styled($crate::Style::$style))),
             filters: None,

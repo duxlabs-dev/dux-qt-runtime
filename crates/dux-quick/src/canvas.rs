@@ -254,6 +254,7 @@ impl Visual for Draw {
 class! {
     CONTEXT "Context2D",mod ctx{
         state: |_|Rc::new(Context::default());
+        alone: true;
         props{
             FILL "fillStyle":Ty::Var=>Def::Str("#000000");
             STROKE "strokeStyle":Ty::Var=>Def::Str("#000000");
@@ -1038,6 +1039,46 @@ Canvas {{
                 });
             }
         }
+    }
+    /// What a script knows of its names and of the context while it draws, as Qt 6.12.1 has it.
+    #[test]
+    fn a_script_reads_what_it_changes_while_it_draws() {
+        let o = create(
+            r#"import QtQuick
+Canvas {
+    id: cv
+    width: 64; height: 48
+    property int k: 0
+    property int twice: k * 2
+    property var read: []
+    onPaint: {
+        const c = getContext("2d"), r = [];
+        for (let i = 0; i < 3; i++) {
+            r.push(k, twice, c.lineWidth, c.globalAlpha);
+            k++;
+            c.save();
+            c.lineWidth = i + 2;
+            c.globalAlpha = 0.5;
+            r.push(k, twice, c.lineWidth, c.globalAlpha);
+            c.fillRect(i, 0, 4, 4);
+            c.restore();
+            r.push(k, c.lineWidth, c.globalAlpha);
+            c.lineWidth = { valueOf() { cv.k += 10; c.miterLimit = 3 + i; return 7 } };
+            r.push(k, twice, c.lineWidth, c.miterLimit);
+            r.push(k, twice);
+            c.reset();
+            r.push(c.lineWidth, c.miterLimit, c.fillStyle);
+        }
+        read = r.join();
+    }
+}"#,
+        );
+        o.engine().poll();
+        assert_eq!(
+            o.get_named("read").unwrap().to_string(),
+            "0,0,1,1,1,2,2,0.5,1,1,1,11,22,7,3,11,22,1,10,#000000,11,22,1,1,12,24,3,0.5,12,1,1,\
+             22,44,7,4,22,44,1,10,#000000,22,44,1,1,23,46,4,0.5,23,1,1,33,66,7,5,33,66,1,10,#000000"
+        );
     }
     /// Whatever is left out or drawn into a picture, scripts read the same as if each operation had just been drawn.
     #[test]
