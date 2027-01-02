@@ -4,7 +4,6 @@
 #include <cstddef>
 
 #include <fcntl.h>
-#include <poll.h>
 #include <qbytearray.h>
 #include <qendian.h>
 #include <qjsondocument.h>
@@ -15,6 +14,7 @@
 #include <qsocketnotifier.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
+#include <sys/poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 

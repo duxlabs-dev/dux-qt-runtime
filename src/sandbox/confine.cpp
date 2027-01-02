@@ -409,9 +409,9 @@ bool applySeccomp(const Confinement& confinement, QString& error) {
 	// for its peer. None can be made to, which whoever asks does not need to know.
 	filter.forSyscall(SYS_setsockopt, 5);
 	filter.loadArg(1);
-	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, SOL_SOCKET, 0, 3);
+	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, SOL_SOCKET, 0, 3); // NOLINT(misc-include-cleaner)
 	filter.loadArg(2);
-	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, SO_LINGER, 0, 1);
+	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, SO_LINGER, 0, 1); // NOLINT(misc-include-cleaner)
 	filter.deny(0);
 
 	// Only the default execution domain, or asking which one is set.

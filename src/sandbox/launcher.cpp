@@ -1,6 +1,7 @@
 #include "launcher.hpp"
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 #include <dlfcn.h>
 #include <qbytearray.h>
@@ -144,7 +145,7 @@ struct Mount {
 	QString path;
 	bool writable = false;
 	// Where it is on the host, if that is somewhere else.
-	QString source = {};
+	QString source;
 };
 
 class Mounts {

@@ -14,7 +14,7 @@ struct SurfaceViewer {
 	// If it is on a screen, which one, and the scale there.
 	bool showing = false;
 	qreal scale = 1.0;
-	QPointer<QScreen> screen = {};
+	QPointer<QScreen> screen;
 };
 
 } // namespace qs::sandbox

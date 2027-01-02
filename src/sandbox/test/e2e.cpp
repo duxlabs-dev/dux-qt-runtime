@@ -1,4 +1,5 @@
 #include "e2e.hpp"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
@@ -8,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -283,6 +285,7 @@ void TestSandbox::pressTakenAway() {
 	QCOMPARE(this->recorder.count("pressed"), 0);
 
 	// A finger is not above it once it is lifted.
+	// NOLINTNEXTLINE(misc-include-cleaner)
 	const std::unique_ptr<QPointingDevice> finger(QTest::createTouchDevice());
 	QTest::mouseMove(this->window, QPoint(5, 5));
 	this->recorder.clear();
@@ -2009,8 +2012,9 @@ int probeSyscalls() {
 	linger waits = {.l_onoff = 1, .l_linger = 3600};
 	socklen_t size = sizeof(waits);
 	socketpair(AF_UNIX, SOCK_STREAM, 0, pair.data());
-	const auto set = setsockopt(pair[0], SOL_SOCKET, SO_LINGER, &waits, size);
-	getsockopt(pair[0], SOL_SOCKET, SO_LINGER, &waits, &size);
+	const auto set =
+	    setsockopt(pair[0], SOL_SOCKET, SO_LINGER, &waits, size); // NOLINT(misc-include-cleaner)
+	getsockopt(pair[0], SOL_SOCKET, SO_LINGER, &waits, &size);    // NOLINT(misc-include-cleaner)
 	printf("linger: %s\n", set == 0 && waits.l_onoff == 0 ? "ignored" : "set");
 
 	report("datagram pair", socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, pair.data()));

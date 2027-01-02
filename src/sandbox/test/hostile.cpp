@@ -714,7 +714,7 @@ void TestHostileClient::viewers() {
 
 // The window is on a screen before the client knows of that.
 void TestHostileClient::lateOutput() {
-	std::atomic<int> entered = 0;
+	std::atomic<int> entered = 0; // NOLINT(misc-const-correctness)
 
 	const auto result = run([&](Client& client) {
 		static const wl_surface_listener listener = [] {
@@ -746,13 +746,14 @@ void TestHostileClient::lateOutput() {
 
 // Slow enough, a finger moves less than a pixel. Qt says so with an angle alone.
 void TestHostileClient::fingerScroll() {
+	// NOLINTNEXTLINE(misc-const-correctness)
 	struct Axis {
 		std::atomic<int> sources = 0;
 		std::atomic<int> moved = 0;
 		std::atomic<uint32_t> source = 99;
 	} axis;
 
-	std::atomic<bool> mapped = false;
+	std::atomic<bool> mapped = false; // NOLINT(misc-const-correctness)
 	auto scrolled = false;
 
 	const auto result = run(

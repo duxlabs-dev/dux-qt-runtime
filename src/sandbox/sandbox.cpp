@@ -32,6 +32,7 @@
 #include <qregularexpression.h>
 #include <qsocketnotifier.h>
 #include <qstring.h>
+#include <qtclasshelpermacros.h>
 #include <qtimer.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
@@ -42,6 +43,7 @@
 #include <unistd.h>
 
 #include "../core/logcat.hpp"
+#include "../core/reload.hpp"
 #include "../io/ipc.hpp"
 #include "../io/ipchandler.hpp"
 #include "channel.hpp"

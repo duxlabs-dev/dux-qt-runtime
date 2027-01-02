@@ -14,7 +14,7 @@ private slots:
 	static void sparsePool();
 	static void limits_data(); // NOLINT(readability-identifier-naming)
 	static void limits();
-	static void withinLimits_data();
+	static void withinLimits_data(); // NOLINT(readability-identifier-naming)
 	static void withinLimits();
 	static void viewers();
 	static void lateOutput();
