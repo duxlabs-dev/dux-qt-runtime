@@ -31,10 +31,16 @@ struct Confinement {
 // True if the syscall filter exists for this architecture and operating system.
 [[nodiscard]] bool confinementSupported();
 
+// Limits how many watchers of files the worker has and how much they watch, for its own user
+// namespace. The kernel counts both for all of the user's programs together, and they could watch
+// nothing any more once it had taken all. Takes the capability that bubblewrap starts it with for
+// that, without which, as where AppArmor takes it away, there is no limit.
+void limitWatchers();
+
 // The two halves of confining the calling process, for good. Each returns false, with a
 // reason, if it could not be applied; the caller must then not go on to load anything.
 //
-// The first drops the ability to gain privileges, caps memory and applies Landlock, which
+// The first drops all capabilities and the ability to gain privileges, caps memory and applies Landlock, which
 // reports its ABI version, 0 when the kernel has none. Landlock only binds the calling
 // thread and what it starts afterwards.
 [[nodiscard]] bool confineFiles(const Confinement& confinement, int& landlockAbi, QString& error);

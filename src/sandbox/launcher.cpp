@@ -204,6 +204,8 @@ QString probe(const QString& bwrap) {
 	        "--unshare-pid",
 	        "--unshare-ipc",
 	        "--unshare-net",
+	        "--cap-add",
+	        "CAP_SYS_RESOURCE",
 	        "--ro-bind",
 	        "/",
 	        "/",
@@ -639,7 +641,10 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	};
 
 	if (!request.network) args.append("--unshare-net");
+	// The worker limits its own user namespace with the one it gets, and then drops it. One that
+	// runs as root would have it again with the next program it starts.
 	if (geteuid() == 0) args.append({"--cap-drop", "ALL"});
+	else args.append({"--cap-add", "CAP_SYS_RESOURCE"});
 
 	// Files in a tmpfs are memory, so each has a size.
 	args.append({"--proc", "/proc", "--dev", "/dev"});

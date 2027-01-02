@@ -17,6 +17,7 @@
 
 #include <fcntl.h>
 #include <linux/bpf_common.h>
+#include <linux/fanotify.h>
 #include <linux/filter.h>
 #include <linux/prctl.h>
 #include <linux/seccomp.h>
@@ -818,9 +819,9 @@ QString deniedSyscalls(int tcpError) {
 	};
 
 	return line("unshare", EPERM) + line("clone", EPERM) + line("clone3", ENOSYS)
-	     + line("io_uring", EPERM) + line("ptrace", EPERM) + line("tiocsti", EPERM)
-	     + line("unix", EAFNOSUPPORT) + "linger: ignored\n" + line("datagram pair", EAFNOSUPPORT)
-	     + line("udp", EAFNOSUPPORT) + line("tcp", tcpError);
+	     + line("io_uring", EPERM) + line("ptrace", EPERM) + line("fanotify", EPERM)
+	     + line("tiocsti", EPERM) + line("unix", EAFNOSUPPORT) + "linger: ignored\n"
+	     + line("datagram pair", EAFNOSUPPORT) + line("udp", EAFNOSUPPORT) + line("tcp", tcpError);
 }
 
 int landlockVersion() {
@@ -839,6 +840,14 @@ void TestSandbox::confinement() {
 	QCOMPARE(this->probe(self + " --probe-syscalls"), deniedSyscalls(EAFNOSUPPORT));
 
 	QCOMPARE(this->probe("ulimit -Hn"), "512\n");
+	QCOMPARE(this->probe("awk '/pending signals/ && $5 > 1024' /proc/self/limits"), "");
+	// It limited itself with the one it was started with, which Ubuntu's AppArmor takes away.
+	if (!this->probe("cat /proc/self/attr/current 2>&1").contains("unpriv_bwrap")) {
+		QCOMPARE(this->probe("cat /proc/sys/user/max_inotify_instances"), "32\n");
+		QCOMPARE(this->probe("cat /proc/sys/user/max_inotify_watches"), "2048\n");
+	}
+
+	QCOMPARE(this->probe("grep -h '^Cap[IPEA]' /proc/$PPID/status | grep -v '\\s0*$'"), "");
 
 	// The copy that follows the host's.
 	const auto zone = QFileInfo("/etc/localtime");
@@ -2206,6 +2215,8 @@ int probeSyscalls() {
 	report("clone3", syscall(SYS_clone3, nullptr, 0));
 	report("io_uring", syscall(SYS_io_uring_setup, 0, nullptr));
 	report("ptrace", ptrace(PTRACE_ATTACH, 0, nullptr, nullptr));
+	// For files by their number, which needs no privileges.
+	report("fanotify", syscall(SYS_fanotify_init, FAN_REPORT_FID, 0));
 	report("tiocsti", ioctl(STDIN_FILENO, TIOCSTI, "x")); // NOLINT(misc-include-cleaner)
 	report("unix", socket(AF_UNIX, SOCK_STREAM, 0));
 	std::array<int, 2> pair {};

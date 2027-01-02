@@ -11,11 +11,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include <fcntl.h>
 #include <linux/audit.h>
 #include <linux/bpf_common.h>
+#include <linux/capability.h>
 #include <linux/filter.h>
 #include <linux/prctl.h>
 #include <linux/seccomp.h>
@@ -280,6 +282,21 @@ constexpr uint32_t argOffset(int index) {
 #endif
 }
 
+bool dropCapabilities() {
+	__user_cap_header_struct header = {.version = _LINUX_CAPABILITY_VERSION_3, .pid = 0};
+	std::array<__user_cap_data_struct, _LINUX_CAPABILITY_U32S_3> sets = {};
+	if (syscall(SYS_capget, &header, sets.data()) == -1) return false;
+
+	const auto isEmpty = [](const auto& set) {
+		return set.effective == 0 && set.permitted == 0 && set.inheritable == 0;
+	};
+
+	// Some containers refuse to set them, even to what they are.
+	if (std::ranges::all_of(sets, isEmpty)) return true;
+	sets = {};
+	return syscall(SYS_capset, &header, sets.data()) == 0;
+}
+
 class Filter {
 public:
 	void stmt(uint16_t code, uint32_t k) { this->program.push_back(BPF_STMT(code, k)); }
@@ -345,6 +362,8 @@ bool applySeccomp(const Confinement& confinement, QString& error) {
 	    SYS_bpf,
 	    SYS_perf_event_open,
 	    SYS_userfaultfd,
+	    // Counted for all of the user's programs together.
+	    SYS_fanotify_init,
 	    SYS_kexec_load,
 	    SYS_init_module,
 	    SYS_finit_module,
@@ -492,7 +511,22 @@ bool applySeccomp(const Confinement& confinement, QString& error) {
 
 bool confinementSupported() { return true; }
 
+void limitWatchers() {
+	// Each FileView that watches has one.
+	const std::array limits = {std::pair("instances", "32"), std::pair("watches", "2048")};
+
+	for (const auto& [of, most]: limits) {
+		auto file = QFile(QStringLiteral("/proc/sys/user/max_inotify_%1").arg(QString::fromLatin1(of)));
+		if (file.open(QFile::WriteOnly | QFile::Unbuffered)) file.write(most);
+	}
+}
+
 bool confineFiles(const Confinement& confinement, int& landlockAbi, QString& error) {
+	if (!dropCapabilities()) {
+		error = QStringLiteral("capabilities: %1").arg(QString::fromLocal8Bit(strerror(errno)));
+		return false;
+	}
+
 	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == -1) {
 		error = QStringLiteral("no_new_privs: %1").arg(QString::fromLocal8Bit(strerror(errno)));
 		return false;
@@ -500,6 +534,13 @@ bool confineFiles(const Confinement& confinement, int& landlockAbi, QString& err
 
 	const rlimit noCore = {.rlim_cur = 0, .rlim_max = 0};
 	setrlimit(RLIMIT_CORE, &noCore);
+
+	// Of these too there are only so many for all of the user's programs: signals that wait, and
+	// with them timers, and messages in queues.
+	const rlimit fewSignals = {.rlim_cur = 1024, .rlim_max = 1024};
+	setrlimit(RLIMIT_SIGPENDING, &fewSignals);
+	const rlimit noQueues = {.rlim_cur = 0, .rlim_max = 0};
+	setrlimit(RLIMIT_MSGQUEUE, &noQueues);
 
 	// The kernel counts the files on their way through sockets for all of the user's programs
 	// together, and lets none of them send more once there are as many as its own limit, which is
@@ -563,6 +604,7 @@ int threadCount() {
 #else // DQB_AUDIT_ARCH
 
 bool confinementSupported() { return false; }
+void limitWatchers() {}
 
 bool confineFiles(const Confinement& /*confinement*/, int& /*landlockAbi*/, QString& error) {
 	error = QStringLiteral("no syscall filter for this architecture");
@@ -585,6 +627,7 @@ int threadCount() { return 1; }
 namespace qs::sandbox {
 
 bool confinementSupported() { return false; }
+void limitWatchers() {}
 
 bool confineFiles(const Confinement& /*confinement*/, int& /*landlockAbi*/, QString& error) {
 	error = QStringLiteral("sandboxing is only implemented for Linux");

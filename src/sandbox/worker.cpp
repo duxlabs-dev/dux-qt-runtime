@@ -172,6 +172,8 @@ int prepareWorker(int argc, char** argv, QString& entry) {
 	QString error;
 	auto landlockAbi = 0;
 
+	limitWatchers();
+
 	if (!confineFiles(confinement, landlockAbi, error)) {
 		return fail(controlFd, QStringLiteral("could not confine the worker: %1").arg(error));
 	}
