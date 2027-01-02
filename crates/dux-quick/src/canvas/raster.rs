@@ -25,13 +25,18 @@ const TIMES: f64 = 24.;
 const FEW: f64 = 2e6;
 /// What even the smallest counts as, for the pass that draws it.
 const LEAST: f64 = 16384.;
+/// What a clip with its textures costs more than one drawn into a picture, in pixels of a canvas's picture, if it is small.
+/// Each pixel of it takes some off.
+const CLIP: f64 = 5000.;
+const CLIP_PIXEL: f64 = 1.5;
 /// Clips and blend modes, each of which reads what is in the one before.
 const DEEP: usize = 32;
 /// Looks at an operation for what a paint may take off, as thousands of rectangles have nothing in common.
-const LOOKS: usize = 1 << 18;
+const LOOKS: usize = 1 << 17;
 /// The least any GPU takes, across and down.
 const SIDE: f64 = 8192.;
 
+#[derive(Clone, Copy)]
 pub(super) struct Shadow {
     pub color: Color,
     pub offset: Point,
@@ -48,6 +53,13 @@ pub(super) struct Op {
     pub reach: Rect,
     /// Of [`Context::turn`].
     pub turn: u32,
+}
+/// What is shown for some operations.
+enum Built {
+    List(Vec<Cmd>),
+    /// They would take too many textures, or a picture of them takes less time.
+    Large,
+    Slow,
 }
 /// What some operations come to.
 #[derive(Clone)]
@@ -261,10 +273,10 @@ impl Context {
             return clears;
         }
         let mut ops = self.ops.borrow_mut();
-        let old = ops.partition_point(|o| o.turn != op.turn);
-        if old == 0 && !clears {
+        if !clears && ops.first().is_none_or(|o| o.turn == op.turn) {
             return false;
         }
+        let old = ops.partition_point(|o| o.turn != op.turn);
         let looks = self.looks.get() + if clears { ops.len() } else { old };
         if looks > LOOKS {
             return false;
@@ -284,6 +296,8 @@ impl Context {
                 r.upto -= ops[..r.upto].iter().filter(|o| hidden(o)).count();
             }
             ops.retain(|o| !hidden(o));
+            // All after it have moved.
+            self.looks.set(looks + before * 4);
         }
         if !clears || !self.base.borrow().is_empty() {
             return false;
@@ -363,19 +377,21 @@ impl Context {
         let area = area(o);
         let scale = density(o, area);
         self.settle(o, area, scale, true);
+        let n = self.ops.borrow().len();
         let list = match self.build(o, area, scale)? {
-            Some(list) => list,
-            None => {
-                let n = self.ops.borrow().len();
+            Built::List(list) => list,
+            // What every paint draws anew is no use as a picture to draw over.
+            Built::Large if self.ops.borrow().first().is_some_and(|op| op.turn != self.turn.get()) => {
                 self.fold(o, n)?;
-                self.build(o, area, scale)?.unwrap_or_default()
+                vec![image_cmd(&self.render(o, 0, scale)?)]
             }
+            // Another scale needs the operations again.
+            Built::Large | Built::Slow => vec![image_cmd(&self.render(o, n, scale)?)],
         };
         self.turn_over();
         Ok(list)
     }
-    /// `None` where it would take too many textures.
-    fn build(&self, o: &Obj, area: Rect, scale: f64) -> Result<Option<Vec<Cmd>>, Error> {
+    fn build(&self, o: &Obj, area: Rect, scale: f64) -> Result<Built, Error> {
         // Texture composition covers the full canvas. Qt's painter only replaces
         // pixels under the shape, even in copy and source-in modes.
         let is_forced = |op: &Op| {
@@ -389,7 +405,7 @@ impl Context {
             out.push(image_cmd(&r));
         }
         let most = (area.w * area.h * scale * scale * TIMES).clamp(FEW, TEXTURES);
-        let (mut texels, mut depth) = (0., 0);
+        let (mut texels, mut depth, mut lost) = (0., 0, 0.);
         let mut take = |r: Rect| texels += 2. * (r.w * r.h * scale * scale).max(LEAST);
         let ops = self.ops.borrow();
         let mut rest = ops[prefix..].iter().peekable();
@@ -430,6 +446,8 @@ impl Context {
                         continue;
                     }
                     take(part);
+                    let seen = reach.intersect(area);
+                    lost += CLIP - CLIP_PIXEL * seen.w * seen.h * scale * scale;
                     masks += 1;
                     src = composite::compose(vec![Cmd::from(clip.clone())], src, "source-in", part)
                         .map_err(Error::new)?;
@@ -446,10 +464,18 @@ impl Context {
                 out.extend(src);
             }
             if depth + masks > DEEP {
-                return Ok(None);
+                return Ok(Built::Large);
             }
         }
-        Ok((texels <= most).then_some(out))
+        // Only the GPU has them.
+        let has_mipmaps = |op: &Op| matches!(&op.command, Cmd::Image(i) if i.sampling.mipmap);
+        Ok(if texels > most {
+            Built::Large
+        } else if lost <= area.w * area.h * scale * scale || ops[prefix..].iter().any(has_mipmaps) {
+            Built::List(out)
+        } else {
+            Built::Slow
+        })
     }
     /// What the operations are drawn over, as sharp as it is there.
     fn below(&self, scale: f64) -> Option<Raster> {
@@ -466,12 +492,23 @@ impl Context {
         let side = |v: f64| (v * scale - 1e-9).ceil() as u32;
         let (width, height) = (side(r.w), side(r.h));
         let dims = size(width, height)?;
-        let fits = |r: &Raster| r.scale == scale && r.upto <= n && r.pixels.width == width && r.pixels.height == height;
+        let is_sized = |r: &Raster| r.scale == scale && r.pixels.width == width && r.pixels.height == height;
+        let fits = |r: &Raster| is_sized(r) && r.upto <= n;
         let below = self.below(scale);
         // Those of a scale it was seen at before are of no use.
         let seen = density(o, r);
-        self.rasters.borrow_mut().retain(|r| r.scale == 1. || r.scale == seen);
-        let cached = self.rasters.borrow_mut().extract_if(.., |r| r.scale == scale).find(fits);
+        let cached = {
+            let mut rasters = self.rasters.borrow_mut();
+            rasters.retain(|r| (r.scale == 1. || r.scale == seen) && (r.scale != scale || is_sized(r)));
+            let last = (0..rasters.len()).filter(|i| fits(&rasters[*i])).max_by_key(|i| rasters[*i].upto);
+            let cached = last.map(|i| rasters.remove(i));
+            if cached.is_none() {
+                // One of more operations stays next to it, for when those are drawn again.
+                let most = rasters.iter().filter(|r| r.scale == scale).map(|r| r.upto).max();
+                rasters.retain(|r| r.scale != scale || Some(r.upto) == most);
+            }
+            cached
+        };
         let (start, mut dst) = match cached.or_else(|| below.clone().filter(fits)) {
             Some(r) if r.upto == n => {
                 self.rasters.borrow_mut().push(r.clone());
@@ -484,27 +521,118 @@ impl Context {
             None => {
                 let mut dst = Pixmap::new(width, height).unwrap();
                 if let Some(r) = below {
-                    draw(&image_cmd(&r), 1., &mut dst, Affine::scale(scale, scale), None, SourceOver);
+                    draw(&image_cmd(&r), 1., &mut dst.as_mut(), Affine::scale(scale, scale), None, SourceOver);
                 }
                 (0, dst)
             }
         };
         let ops = self.ops.borrow();
-        let mut mask: Option<(&Op, Option<Mask>)> = None;
-        for op in &ops[start..n] {
-            if mask.as_ref().is_none_or(|(of, _)| !same_clips(&of.clips, &op.clips)) {
-                mask = Some((op, op.mask(width, height, scale)));
-            }
-            let mask = mask.as_ref().and_then(|m| m.1.as_ref());
-            if let Some(shadow) = &op.shadow {
-                op.cast(shadow, &mut dst, mask, scale);
-            }
-            draw(&op.command, op.alpha, &mut dst, Affine::scale(scale, scale).then_inner(op.transform), mask, op.mode);
+        let mut stencil = Stencil::default();
+        for part in ops[start..n].chunk_by(|a, b| same_clips(&a.clips, &b.clips)) {
+            clipped(part, &mut dst, scale, &mut stencil);
         }
         let r = Raster { upto: n, scale, pixels: Rc::new(Pixels { width, height, rgba: dst.take().into() }) };
         self.rasters.borrow_mut().push(r.clone());
         Ok(r)
     }
+}
+/// Draws operations that have the same clips.
+fn clipped(ops: &[Op], dst: &mut Pixmap, scale: f64, stencil: &mut Stencil) {
+    let clips = &ops[0].clips;
+    let (width, height) = (dst.width(), dst.height());
+    if clips.is_empty() {
+        ops.iter().for_each(|op| op.draw(&mut dst.as_mut(), Affine::default(), None, scale));
+        return;
+    }
+    // A mask has the size of what is drawn to, which is why that is just the part where something shows.
+    let reach = ops.iter().fold(Rect::default(), |r, op| r.union(op.reach));
+    let reach = Affine::scale(scale, scale).map_rect(reach);
+    let whole = |v: f64, most: u32| v.clamp(0., most.into()) as u32;
+    let (x, y) = (whole(reach.x.floor(), width), whole(reach.y.floor(), height));
+    let (w, h) = (whole(reach.right().ceil(), width) - x, whole(reach.bottom().ceil(), height) - y);
+    if w == 0 || h == 0 {
+        return;
+    }
+    let row = width as usize * 4;
+    let rows = &mut dst.data_mut()[y as usize * row..(y + h) as usize * row];
+    // Whole lines need no copy.
+    if w * 2 >= width {
+        let to = Affine::translate(0., -f64::from(y));
+        let mask = Some(stencil.cut(clips, width, h, to, scale));
+        let mut dst = sk::PixmapMut::from_bytes(rows, width, h).unwrap();
+        ops.iter().for_each(|op| op.draw(&mut dst, to, mask, scale));
+        return;
+    }
+    let to = Affine::translate(-f64::from(x), -f64::from(y));
+    let mask = Some(stencil.cut(clips, w, h, to, scale));
+    let mut own = Pixmap::new(w, h).unwrap();
+    let (x, w) = (x as usize * 4, w as usize * 4);
+    for (own, row) in own.data_mut().chunks_exact_mut(w).zip(rows.chunks_exact(row)) {
+        own.copy_from_slice(&row[x..x + w]);
+    }
+    ops.iter().for_each(|op| op.draw(&mut own.as_mut(), to, mask, scale));
+    for (own, row) in own.data().chunks_exact(w).zip(rows.chunks_exact_mut(row)) {
+        row[x..x + w].copy_from_slice(own);
+    }
+}
+/// The mask made last, as the cells of a table or a row of pictures each have one of the same shape.
+#[derive(Default)]
+struct Stencil {
+    clips: Rc<Vec<PathCmd>>,
+    /// Those of `clips`, in pixels of the mask.
+    paths: Vec<Path>,
+    mask: Option<Mask>,
+}
+impl Stencil {
+    fn cut(&mut self, clips: &Rc<Vec<PathCmd>>, w: u32, h: u32, to: Affine, scale: f64) -> &Mask {
+        let t = to.then_inner(Affine::scale(scale, scale));
+        let mut paths: Vec<Path> = clips.iter().map(|c| (*c.path).clone()).collect();
+        paths.iter_mut().for_each(|p| path::map(p, t));
+        let known = self.mask.take().filter(|m| {
+            let same = |(a, b): (&PathCmd, &PathCmd)| a.fill == b.fill && a.stroke == b.stroke;
+            (m.width(), m.height(), clips.len()) == (w, h, self.clips.len())
+                && self.clips.iter().zip(clips.iter()).all(same)
+                && self.paths.iter().zip(&paths).all(|(a, b)| alike(a, b))
+        });
+        self.clips = clips.clone();
+        let mask = known.unwrap_or_else(|| mask(clips, &paths, w, h, scale));
+        self.paths = paths;
+        self.mask.insert(mask)
+    }
+}
+/// Equal but for what another place leaves of rounding.
+fn alike(a: &Path, b: &Path) -> bool {
+    let near = |a: Point, b: Point| (a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6;
+    a.0.len() == b.0.len()
+        && a.0.iter().zip(&b.0).all(|pair| match pair {
+            (PathEl::Move(a), PathEl::Move(b)) | (PathEl::Line(a), PathEl::Line(b)) => near(*a, *b),
+            (PathEl::Quad(a, p), PathEl::Quad(b, q)) => near(*a, *b) && near(*p, *q),
+            (PathEl::Cubic(a, c, p), PathEl::Cubic(b, d, q)) => near(*a, *b) && near(*c, *d) && near(*p, *q),
+            (a, b) => matches!((a, b), (PathEl::Close, PathEl::Close)),
+        })
+}
+/// `paths` are those of `clips` in pixels, and `scale` is what made them that.
+fn mask(clips: &[PathCmd], paths: &[Path], w: u32, h: u32, scale: f64) -> Mask {
+    let mut mask = Mask::new(w, h).unwrap();
+    for (i, (clip, path)) in clips.iter().zip(paths).enumerate() {
+        let path = shape(path).and_then(|path| match (&clip.stroke, &clip.fill) {
+            (Some((_, stroke)), _) => {
+                let stroke = Stroke { width: stroke.width * scale, ..stroke.clone() };
+                Some((path.stroke(&pen(&stroke), 1.)?, sk::FillRule::Winding))
+            }
+            (None, fill) => Some((path, rule(fill.as_ref()?.1))),
+        });
+        let Some((path, rule)) = path else {
+            mask.clear();
+            break;
+        };
+        if i == 0 {
+            mask.fill_path(&path, rule, clip.antialias, Transform::identity());
+        } else {
+            mask.intersect_path(&path, rule, clip.antialias, Transform::identity());
+        }
+    }
+    mask
 }
 /// Half of Qt's radius.
 fn sigma(blur: f64, scale: f64) -> f32 {
@@ -560,8 +688,11 @@ fn pen(s: &Stroke) -> sk::Stroke {
 fn rule(r: FillRule) -> sk::FillRule {
     if r == FillRule::OddEven { sk::FillRule::EvenOdd } else { sk::FillRule::Winding }
 }
+fn upright(r: Rect) -> Option<sk::Rect> {
+    sk::Rect::from_xywh(r.x as f32, r.y as f32, r.w as f32, r.h as f32)
+}
 fn rect_path(r: Rect) -> Option<sk::Path> {
-    Some(sk::PathBuilder::from_rect(sk::Rect::from_xywh(r.x as f32, r.y as f32, r.w as f32, r.h as f32)?))
+    Some(sk::PathBuilder::from_rect(upright(r)?))
 }
 fn brush(p: &Paint) -> Option<sk::Shader<'static>> {
     let stops = |s: &Stops| s.0.iter().map(|(x, c)| sk::GradientStop::new(*x, ink(*c))).collect();
@@ -588,33 +719,17 @@ fn brush(p: &Paint) -> Option<sk::Shader<'static>> {
     }
 }
 impl Op {
-    fn mask(&self, w: u32, h: u32, scale: f64) -> Option<Mask> {
-        let t = transform(Affine::scale(scale, scale));
-        if self.clips.is_empty() {
-            return None;
+    /// `to` moves the canvas in `dst`, in device pixels.
+    fn draw(&self, dst: &mut sk::PixmapMut, to: Affine, mask: Option<&Mask>, scale: f64) {
+        let place = to.then_inner(Affine::scale(scale, scale));
+        if let Some(shadow) = &self.shadow {
+            self.cast(shadow, dst, mask, place, scale);
         }
-        let mut mask = Mask::new(w, h)?;
-        mask.data_mut().fill(255);
-        for clip in self.clips.iter() {
-            let Some(path) = shape(&clip.path) else {
-                mask.data_mut().fill(0);
-                break;
-            };
-            if let Some((_, stroke)) = &clip.stroke {
-                if let Some(outline) = path.stroke(&pen(stroke), scale as f32) {
-                    mask.intersect_path(&outline, sk::FillRule::Winding, clip.antialias, t);
-                } else {
-                    mask.data_mut().fill(0)
-                }
-            } else if let Some((_, r)) = clip.fill.as_ref() {
-                mask.intersect_path(&path, rule(*r), clip.antialias, t);
-            }
-        }
-        Some(mask)
+        draw(&self.command, self.alpha, dst, place.then_inner(self.transform), mask, self.mode);
     }
     /// Draws the shadow of all of the shape, also of what is beside the canvas. Costs what the shape does, not the canvas.
-    fn cast(&self, s: &Shadow, dst: &mut Pixmap, mask: Option<&Mask>, scale: f64) {
-        let shape = Affine::scale(scale, scale).map_rect(self.shape());
+    fn cast(&self, s: &Shadow, dst: &mut sk::PixmapMut, mask: Option<&Mask>, place: Affine, scale: f64) {
+        let shape = place.map_rect(self.shape());
         let (dx, dy) = ((s.offset.x * scale).round(), (s.offset.y * scale).round());
         let by = spread(s.blur, scale) as f64;
         let seen = Rect::new(-dx, -dy, dst.width().into(), dst.height().into());
@@ -626,8 +741,8 @@ impl Op {
             return;
         }
         let mut src = Pixmap::new(w, h).unwrap();
-        let place = Affine::translate(-x, -y).then_inner(Affine::scale(scale, scale)).then_inner(self.transform);
-        draw(&self.command, self.alpha, &mut src, place, None, SourceOver);
+        let place = Affine::translate(-x, -y).then_inner(place).then_inner(self.transform);
+        draw(&self.command, self.alpha, &mut src.as_mut(), place, None, SourceOver);
         let alpha = src.pixels().iter().map(|p| p.alpha()).collect();
         let mut alpha = ::image::GrayImage::from_raw(w, h, alpha).unwrap();
         if s.blur > 0. {
@@ -666,7 +781,7 @@ pub(super) fn clearing(command: Cmd) -> Cmd {
         other => other,
     }
 }
-fn draw(command: &Cmd, alpha: f32, dst: &mut Pixmap, place: Affine, mask: Option<&Mask>, mode: BlendMode) {
+fn draw(command: &Cmd, alpha: f32, dst: &mut sk::PixmapMut, place: Affine, mask: Option<&Mask>, mode: BlendMode) {
     let t = transform(place);
     // tiny-skia's own also clears beside a mask. So do its Source, SourceIn, SourceOut, DestinationIn and
     // DestinationAtop, which nothing stands in for yet.
@@ -677,7 +792,21 @@ fn draw(command: &Cmd, alpha: f32, dst: &mut Pixmap, place: Affine, mask: Option
     }
     match command {
         Cmd::Rect(r) => {
-            if let (Some(p), Some(b)) = (rect_path(r.rect), brush(&r.fill)) {
+            // tiny-skia has a much shorter way for upright rectangles, but not under a transform.
+            if let Paint::Solid(c) = &r.fill
+                && place.is_axis_aligned()
+            {
+                // Nothing has to be read where nothing stays.
+                let (c, mode) = if mode == DestinationOut && mask.is_none() && c.a * alpha >= 1. {
+                    (Color::TRANSPARENT, Source)
+                } else {
+                    (*c, mode)
+                };
+                if let Some(rect) = upright(place.map_rect(r.rect)) {
+                    let brush = sk::Shader::SolidColor(ink(c));
+                    dst.fill_rect(rect, &paint(brush, r.antialias, mode, alpha), Transform::identity(), mask);
+                }
+            } else if let (Some(p), Some(b)) = (rect_path(r.rect), brush(&r.fill)) {
                 dst.fill_path(&p, &paint(b, r.antialias, mode, alpha), sk::FillRule::Winding, t, mask);
             }
         }
@@ -868,7 +997,7 @@ pub(super) fn save_file(o: &Obj, a: &[Value]) -> R {
 pub(super) mod tests {
     use super::*;
 
-    /// Works out each operation at once, from what tiny-skia covers of a shape but with blending of its own.
+    /// Works out each operation at once, from what tiny-skia covers of a path but with blending of its own.
     pub struct Reference(u32, Vec<[f32; 4]>);
     impl Reference {
         pub fn new(w: u32, h: u32) -> Self {
@@ -884,7 +1013,14 @@ pub(super) mod tests {
             let (white, t) = (sk::Paint { anti_alias: true, ..Default::default() }, transform(place));
             match command {
                 Cmd::Rect(r) => {
-                    rect_path(r.rect).inspect(|p| all.fill_path(p, &white, sk::FillRule::Winding, t, None));
+                    // Upright, and covers its exact share of each pixel.
+                    let r = place.map_rect(r.rect);
+                    let within = |from: f64, to: f64, at: u32| {
+                        ((to.min(f64::from(at) + 1.) - from.max(at.into())) as f32).clamp(0., 1.)
+                    };
+                    let rows = (0..all.height()).map(|y| within(r.y, r.bottom(), y));
+                    let row = |h: f32| (0..self.0).map(move |x| within(r.x, r.right(), x) * h);
+                    return rows.flat_map(row).collect();
                 }
                 Cmd::Path(p) => {
                     let path = shape(&p.path).unwrap();

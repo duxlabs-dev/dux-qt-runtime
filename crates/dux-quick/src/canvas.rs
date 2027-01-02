@@ -134,9 +134,15 @@ fn request(o: &Obj, r: Rect) {
                 f(ctx.state().unwrap())
             }
         };
-        drawing(&o, &Context::turn_over);
+        drawing(&o, &|s| {
+            s.turn_over();
+            s.busy.set(true)
+        });
         o.emit(canvas::PAINT, &[Value::rect(r)]);
-        drawing(&o, &|s| s.painted(&o));
+        drawing(&o, &|s| {
+            s.busy.set(false);
+            s.painted(&o)
+        });
         item::update(&o);
         o.emit(canvas::PAINTED, &[])
     })
@@ -319,9 +325,23 @@ struct Context {
     matrix: Cell<Affine>,
     clips: RefCell<Rc<Vec<PathCmd>>>,
     stack: RefCell<Vec<Saved>>,
+    /// In a paint, which ends with an update.
+    busy: Cell<bool>,
+    /// Until one of its properties changes, as thousands of shapes can be drawn with the same.
+    look: Cell<Option<Look>>,
+    /// The last names of colours that code gave.
+    colors: RefCell<Vec<(Rc<str>, Color)>>,
+}
+/// What the properties say of each shape, but its paint.
+#[derive(Clone, Copy)]
+struct Look {
+    mode: BlendMode,
+    alpha: f32,
+    shadow: Option<Shadow>,
 }
 struct Saved {
-    style: Vec<Value>,
+    /// The properties that have changed since, as they were.
+    style: Vec<(Slot, Value)>,
     matrix: Affine,
     clips: Rc<Vec<PathCmd>>,
 }
@@ -340,7 +360,7 @@ impl Native for Context {
             {
                 None
             }
-            ctx::FILL | ctx::STROKE | ctx::SHADOW if v.as_object().is_none() => color(&v).map(Value::Color),
+            ctx::FILL | ctx::STROKE | ctx::SHADOW if v.as_object().is_none() => self.color(&v).map(Value::Color),
             _ => Some(v),
         }
     }
@@ -348,7 +368,16 @@ impl Native for Context {
     fn read(&self, o: &Obj, s: Slot) -> Value {
         if s == ctx::CANVAS { Value::object(o.parent()) } else { Value::Undefined }
     }
-    fn changed(&self, o: &Obj, s: Slot, _: &Value) {
+    fn changed(&self, o: &Obj, s: Slot, old: &Value) {
+        if s < ctx::PATH
+            && let Some(saved) = self.stack.borrow_mut().last_mut()
+            && saved.style.iter().all(|(slot, _)| *slot != s)
+        {
+            saved.style.push((s, old.clone()));
+        }
+        if matches!(s, ctx::ALPHA | ctx::MODE | ctx::SHADOW | ctx::BLUR | ctx::DX | ctx::DY) {
+            self.look.take();
+        }
         if s == ctx::PATH {
             match crate::svgpath::parse(&o.string(s)) {
                 Ok(mut p) => {
@@ -358,6 +387,36 @@ impl Native for Context {
                 Err(e) => o.warn(&format!("invalid canvas path at {}", e.offset)),
             }
         }
+    }
+}
+impl Context {
+    fn color(&self, v: &Value) -> Option<Color> {
+        let Value::String(name) = v else { return color(v) };
+        let mut known = self.colors.borrow_mut();
+        if let Some((_, c)) = known.iter().find(|(n, _)| n == name) {
+            return Some(*c);
+        }
+        let c = color(v)?;
+        known.truncate(3);
+        known.insert(0, (name.clone(), c));
+        Some(c)
+    }
+    fn look(&self, o: &Obj) -> Look {
+        self.look.get().unwrap_or_else(|| {
+            let color = o.get(ctx::SHADOW).as_color().unwrap_or_default();
+            let (offset, blur) = (Point::new(o.num(ctx::DX), o.num(ctx::DY)), o.num(ctx::BLUR));
+            let look = Look {
+                mode: blend(&o.string(ctx::MODE)).unwrap_or_default(),
+                alpha: o.num(ctx::ALPHA).clamp(0., 1.) as f32,
+                shadow: (color.a > 0. && (offset != Point::default() || blur > 0.)).then_some(Shadow {
+                    color,
+                    offset,
+                    blur,
+                }),
+            };
+            self.look.set(Some(look));
+            look
+        })
     }
 }
 fn state(o: &Obj) -> &Context {
@@ -387,6 +446,7 @@ fn reset(o: &Obj, _: &[Value]) -> R {
     s.clear();
     s.path.take();
     s.clips.take();
+    s.look.take();
     for i in 0..ctx::PATH {
         o.set_quiet(i, dux_engine::types::initial_for(o, i, &o.ty().props[i]))
     }
@@ -394,11 +454,7 @@ fn reset(o: &Obj, _: &[Value]) -> R {
 }
 fn save(o: &Obj, _: &[Value]) -> R {
     let s = state(o);
-    let saved = Saved {
-        style: (0..ctx::PATH).map(|i| o.get(i)).collect(),
-        matrix: s.matrix.get(),
-        clips: s.clips.borrow().clone(),
-    };
+    let saved = Saved { style: Vec::new(), matrix: s.matrix.get(), clips: s.clips.borrow().clone() };
     s.stack.borrow_mut().push(saved);
     ok(o)
 }
@@ -406,8 +462,9 @@ fn restore(o: &Obj, _: &[Value]) -> R {
     let s = state(o);
     let saved = s.stack.borrow_mut().pop();
     if let Some(v) = saved {
-        for (i, p) in v.style.into_iter().enumerate() {
-            o.set_quiet(i, p)
+        for (i, p) in v.style {
+            o.set_quiet(i, p);
+            s.look.take();
         }
         s.matrix.set(v.matrix);
         *s.clips.borrow_mut() = v.clips;
@@ -532,20 +589,19 @@ fn clip(o: &Obj, _: &[Value]) -> R {
     drop(clips);
     ok(o)
 }
-fn emit(o: &Obj, command: Cmd, transform: Affine, clear: bool) -> R {
+fn emit(o: &Obj, mut command: Cmd, transform: Affine, clear: bool) -> R {
     let Some(canvas) = o.parent() else { return ok(o) };
     let s = state(o);
-    let mode = if clear { BlendMode::Clear } else { blend(&o.string(ctx::MODE)).unwrap_or_default() };
-    let clears = mode == BlendMode::Clear;
-    let alpha = if clears { 1. } else { o.num(ctx::ALPHA).clamp(0., 1.) as f32 };
-    let command = if clears && !clear { raster::clearing(command) } else { command };
-    let shadow = Shadow {
-        color: o.get(ctx::SHADOW).as_color().unwrap_or_default(),
-        offset: Point::new(o.num(ctx::DX), o.num(ctx::DY)),
-        blur: o.num(ctx::BLUR),
-    };
-    let shadow =
-        (!clear && shadow.color.a > 0. && (shadow.offset != Point::default() || shadow.blur > 0.)).then_some(shadow);
+    let Look { mut mode, mut alpha, mut shadow } = s.look(o);
+    if clear {
+        (mode, shadow) = (BlendMode::Clear, None);
+    }
+    if mode == BlendMode::Clear {
+        alpha = 1.;
+        if !clear {
+            command = raster::clearing(command);
+        }
+    }
     let (clips, turn) = (s.clips.borrow().clone(), s.turn.get());
     let op = Op { command, transform, alpha, mode, clips, shadow, reach: Rect::default(), turn };
     let Some(op) = op.measure() else { return ok(o) };
@@ -556,7 +612,9 @@ fn emit(o: &Obj, command: Cmd, transform: Affine, clear: bool) -> R {
             s.painting(&canvas);
         }
     }
-    item::update(&canvas);
+    if !s.busy.get() {
+        item::update(&canvas);
+    }
     ok(o)
 }
 fn dash(o: &Obj, a: &[Value]) -> R {
@@ -642,7 +700,7 @@ fn draw_path(o: &Obj, pen: bool) -> R {
     }
     path::map(&mut p, inverse);
     let p = Rc::new(p);
-    let c = paint(o, pen)?;
+    let c = paint(&o.get(if pen { ctx::STROKE } else { ctx::FILL }))?;
     let (fill, stroke) = if pen { (None, Some((c, stroke(o)))) } else { (Some((c, rule(o))), None) };
     emit(o, Cmd::from(PathCmd { path: p, fill, stroke, antialias: true }), matrix, false)
 }
@@ -672,12 +730,6 @@ fn draw_rect(o: &Obj, a: &[Value], mode: u8) -> R {
     let r = rect(a);
     let r = Rect::new(r.x.min(r.right()), r.y.min(r.bottom()), r.w.abs(), r.h.abs());
     let s = state(o);
-    if mode == 0
-        && let Some(p) = o.obj(ctx::FILL)
-        && p.is_class(&PATTERN)
-    {
-        return tile(o, &p, r);
-    }
     if mode == 1 {
         let saved = s.path.take();
         rectangle(o, a)?;
@@ -685,7 +737,11 @@ fn draw_rect(o: &Obj, a: &[Value], mode: u8) -> R {
         *s.path.borrow_mut() = saved;
         return result;
     }
-    let fill = if mode == 2 { Paint::Solid(Color::WHITE) } else { paint(o, false)? };
+    let fill = match (mode == 0).then(|| o.get(ctx::FILL)) {
+        None => Paint::Solid(Color::WHITE),
+        Some(Value::Object(p)) if p.is_class(&PATTERN) => return tile(o, &p, r),
+        Some(v) => paint(&v)?,
+    };
     emit(
         o,
         Cmd::from(RectCmd {
@@ -726,8 +782,7 @@ fn stop(o: &Obj, a: &[Value]) -> R {
     stops.sort_by(|a, b| a.0.total_cmp(&b.0));
     ok(o)
 }
-fn paint(o: &Obj, pen: bool) -> Result<Paint, Error> {
-    let v = o.get(if pen { ctx::STROKE } else { ctx::FILL });
+fn paint(v: &Value) -> Result<Paint, Error> {
     if let Some(c) = v.as_color() {
         return Ok(Paint::Solid(c));
     }
@@ -905,7 +960,7 @@ Canvas {
         let o = create(
             r#"import QtQuick
 Canvas {
-    width: 64; height: 32
+    width: 160; height: 80
     onPaint: {
         const c = getContext("2d")
         c.beginPath()
@@ -924,7 +979,7 @@ Canvas {
         s.ops.borrow_mut().pop();
         assert!(matches!(s.display(&o).unwrap().last(), Some(Cmd::Shader(_))));
         s.clips.take();
-        draw_rect(&ctx, &[0.into(), 0.into(), 64.into(), 32.into()], 0).unwrap();
+        draw_rect(&ctx, &[0.into(), 0.into(), 160.into(), 80.into()], 0).unwrap();
         assert!(matches!(s.display(&o).unwrap().last(), Some(Cmd::Shader(_))))
     }
     /// Commands, those in textures too, and the most textures inside each other.
@@ -1016,7 +1071,9 @@ Canvas {{
                 // tiny-skia lets this one change half covered pixels beside its mask.
                 let leaks = !clear && &*ctx.string(ctx::MODE) == "copy";
                 if roll(5) == 0 && !leaks {
-                    arc(&ctx, &[x.into(), y.into(), 15.into(), 0.into(), 7.into()], false).unwrap();
+                    // Of straight lines: how tiny-skia covers the edge of a curve depends on how much of it is there.
+                    let corners = [(x, y - 15.), (x + 15., y), (x, y + 15.), (x - 15., y)];
+                    corners.iter().for_each(|(x, y)| drop(add(&ctx, Element::Line(Point::new(*x, *y)))));
                     clip(&ctx, &[]).unwrap();
                 }
                 let cmd = if clear || roll(2) == 0 {
