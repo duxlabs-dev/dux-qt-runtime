@@ -476,8 +476,10 @@ impl Dispatch<WlKeyboard, ()> for State {
             }
             E::Key { serial, time, key, state: WEnum::Value(now) } => {
                 seat.note_input(serial, k.entering.get().or(k.focus.get()));
-                if now == KeyState::Pressed {
-                    seat.note_press(platform, serial);
+                match now {
+                    KeyState::Pressed => seat.note_press(platform, serial, Some(key)),
+                    KeyState::Released => seat.note_key_release(serial, key),
+                    _ => {}
                 }
                 k.arrive();
                 if let Some(w) = platform.typed_into().filter(|w| !w.is_active()) {

@@ -14,6 +14,7 @@ use rustix::net::{SendFlags, send};
 use serde_json::{Map, Value};
 
 use crate::reactor::{Interest, Key, Scope, Watched};
+use crate::socket::{Socket, Unread};
 
 pub const MAX_MESSAGE: usize = 4 << 20;
 /// What may wait for the other side to take it.
@@ -65,7 +66,7 @@ pub struct Rate {
 
 pub struct Channel {
     scope: Scope,
-    file: Watched<OwnedFd>,
+    file: Watched<Socket>,
     received: Vec<u8>,
     /// Where in `received` the next message begins.
     from: usize,
@@ -82,6 +83,7 @@ pub struct Channel {
 
 impl Channel {
     pub fn new(scope: &Scope, file: OwnedFd, rate: Option<Rate>) -> io::Result<Self> {
+        let file = Socket::from(file);
         rustix::io::ioctl_fionbio(&file, true)?;
         fcntl_setfd(&file, FdFlags::CLOEXEC)?;
         Ok(Self {
@@ -182,11 +184,11 @@ impl Channel {
     fn receive(&mut self) -> Result<(), Closed> {
         self.compact();
         let mut chunk = [0; CHUNK];
-        let count = match retry_on_intr(|| read(&*self.file, &mut chunk)) {
-            Ok(0) => return Err(Closed::Gone),
+        let count = match self.file.read(&mut chunk) {
             Ok(count) => count,
-            Err(Errno::AGAIN) => return Ok(()),
-            Err(_) => return Err(Closed::Gone),
+            Err(Unread::NotYet) => return Ok(()),
+            Err(Unread::Gone) => return Err(Closed::Gone),
+            Err(Unread::Files) => return Err(Closed::Broken("files with a message")),
         };
         self.received.extend_from_slice(&chunk[..count]);
         let now = Instant::now();
@@ -355,6 +357,7 @@ mod tests {
 
     use super::*;
     use crate::reactor::{Owner, Reactor};
+    use crate::socket::tests::{at_once, send_with, slow_file};
 
     fn pair(rate: Option<Rate>) -> (Reactor, Channel, OwnedFd) {
         let reactor = Reactor::new().unwrap();
@@ -387,6 +390,14 @@ mod tests {
             rustix::io::write(&peer, &length.to_le_bytes()).unwrap();
             assert!(matches!(channel.take(), Err(Closed::Broken(_))), "{length}");
         }
+    }
+
+    #[test]
+    fn a_message_with_files_closes_the_channel() {
+        let (_reactor, mut channel, peer) = pair(None);
+        let (_other, file) = slow_file();
+        send_with(&peer, &encode(&message("one")).unwrap(), file);
+        assert!(matches!(at_once(|| channel.take()), Err(Closed::Broken(_))));
     }
 
     #[test]

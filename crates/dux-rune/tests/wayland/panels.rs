@@ -613,6 +613,8 @@ fn a_menu_grabs_with_the_press_it_was_asked_for_with(name: &str) {
     let (v, p, q, r) = (Kept::default(), Kept::default(), Kept::default(), Kept::default());
     let noted: Rc<Cell<Option<u64>>> = Rc::default();
     let (first, second, again) = (noted.clone(), noted.clone(), noted.clone());
+    let typed: Rc<Cell<u32>> = Rc::default();
+    let release = typed.clone();
     let keys = |v: &View| v.inputs.borrow().iter().filter(|e| matches!(e, InputEvent::Key(..))).count();
     run(
         name,
@@ -644,9 +646,9 @@ fn a_menu_grabs_with_the_press_it_was_asked_for_with(name: &str) {
             act(&p, "close both", |_, p| p.window().hide()),
             act(&q, "close both", |_, q| q.window().hide()),
             closed("popup0"),
-            act(&v, "press a key", |t, v| {
+            act(&v, "press a key", move |t, v| {
                 v.inputs.take();
-                p_key(t);
+                typed.set(p_key(t));
             }),
             until(&v, "it arrives", move |_, v| keys(v) == 2),
             popup_for(&r, &v, &noted),
@@ -664,7 +666,9 @@ fn a_menu_grabs_with_the_press_it_was_asked_for_with(name: &str) {
                 r.window().set_popup_grab(true, noted.get());
                 r.window().show()
             }),
-            is("popup0", "it grabs", |s| s.frames > 0 && s.grabs.len() == 1),
+            is("popup0", "it grabs, as the key is up again with that", move |s| {
+                s.frames > 0 && s.grabs == [("popup", release.get(), 0)]
+            }),
             act(&r, "close it", |_, r| r.window().hide()),
             closed("popup0"),
             act(&r, "show it for nothing", |_, r| {

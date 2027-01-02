@@ -38,6 +38,7 @@ use self::surface::Surface;
 use self::wire::{Arg, Broken, Input, Output as Unsent, Request};
 use self::xdg::{Popup, Toplevel, Window};
 use crate::reactor::{Interest, Key, Scope, Timer, Watched, What};
+use crate::socket::Socket;
 use crate::window::{self, Gpu, GpuBuffer, Keyboard, Placement, Screen, WindowEvent, WindowOrder};
 
 /// What a worker gets done before others have their turn.
@@ -204,7 +205,7 @@ const TOO_FAST: &str = "committing faster than frames can be shown";
 
 pub struct Server {
     scope: Scope,
-    socket: Watched<OwnedFd>,
+    socket: Watched<Socket>,
     input: Input,
     out: Unsent,
     /// A turn was asked for, for requests that are read but not done.
@@ -257,7 +258,7 @@ pub struct Server {
 
 impl Server {
     pub fn new(scope: Scope, socket: OwnedFd, settings: Settings) -> io::Result<Self> {
-        let socket = scope.watch(socket, Interest::READ)?;
+        let socket = scope.watch(Socket::from(socket), Interest::READ)?;
         let uses = Uses::new(scope.listen());
         let mut server = Self {
             timer: scope.timer(),
@@ -393,7 +394,7 @@ impl Server {
         }
         self.more = false;
         if matches!(what, What::Ready { readable: true, .. }) {
-            self.input.receive(&*self.socket)?;
+            self.input.receive(&self.socket)?;
         }
         self.copied = 0;
         for _ in 0..REQUESTS {

@@ -1,22 +1,22 @@
 //! Messages on the socket of one worker, as `libwayland` has them, and how much of them waits on either side.
 
 use std::collections::VecDeque;
-use std::io::{IoSlice, IoSliceMut};
+use std::io::IoSlice;
 use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 
 use rune_wayland::__bindings::ArgType;
+use rustix::fs::fcntl_get_seals;
 use rustix::io::{Errno, retry_on_intr};
-use rustix::net::{
-    RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags, SendAncillaryBuffer, SendAncillaryMessage,
-    SendFlags, recvmsg, sendmsg,
-};
+use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg};
+use rustix::pipe::fcntl_getpipe_size;
+
+use super::fence::is_dmabuf;
+use crate::socket::Socket;
 
 /// Of one message, and of what is read at a time.
 pub const MESSAGE: usize = 4096;
-/// Files read at a time, as many as `libwayland` sends with one call.
-const FILES: usize = 28;
 /// Files that wait for the request they are for.
 const WAITING_FILES: usize = 32;
 /// Events the worker has yet to read.
@@ -51,6 +51,11 @@ pub enum Arg {
     File(OwnedFd),
 }
 
+/// Whether a file is of a kind that a request can be for: memory, a pipe or a buffer of the GPU. They are closed at once.
+fn is_taken(file: &OwnedFd) -> bool {
+    fcntl_get_seals(file).is_ok() || fcntl_getpipe_size(file).is_ok() || is_dmabuf(file)
+}
+
 /// What came from the worker.
 #[derive(Default)]
 pub struct Input {
@@ -60,23 +65,15 @@ pub struct Input {
 
 impl Input {
     /// Reads once, without waiting. Only to be called when no whole request is left, so that what is kept stays small.
-    pub fn receive(&mut self, socket: impl AsFd) -> Result<(), Broken> {
+    pub fn receive(&mut self, socket: &Socket) -> Result<(), Broken> {
         let mut bytes = [0; MESSAGE];
-        let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(FILES))];
-        let mut ancillary = RecvAncillaryBuffer::new(&mut space);
-        let flags = RecvFlags::DONTWAIT | RecvFlags::CMSG_CLOEXEC;
-        let got = retry_on_intr(|| recvmsg(&socket, &mut [IoSliceMut::new(&mut bytes)], &mut ancillary, flags));
-        let got = match got {
+        let got = match socket.receive(&mut bytes) {
             Ok(got) => got,
             Err(Errno::AGAIN) => return Ok(()),
             Err(_) => return Err(Broken::Gone),
         };
-        for message in ancillary.drain() {
-            if let RecvAncillaryMessage::ScmRights(files) = message {
-                self.files.extend(files);
-            }
-        }
-        if got.flags.contains(ReturnFlags::CTRUNC) || self.files.len() > WAITING_FILES {
+        self.files.extend(got.files.all(is_taken).ok_or(Broken::Rule("a file that is neither memory nor a pipe"))?);
+        if got.is_cut || self.files.len() > WAITING_FILES {
             return Err(Broken::Rule("too many files with a message"));
         }
         if got.bytes == 0 {

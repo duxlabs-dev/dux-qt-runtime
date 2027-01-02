@@ -46,7 +46,7 @@ fn own_arguments() -> Vec<String> {
 
 /// Does what a command line says, on the main thread. The first argument is the name of the program.
 pub fn run(arguments: &[String]) -> i32 {
-    launch(App::new(), arguments)
+    App::new().run_args(arguments)
 }
 
 /// Says what this machine draws with, for people who are about to use the library.

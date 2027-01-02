@@ -19,6 +19,7 @@ pub mod proxy;
 pub mod reactor;
 pub mod relay;
 pub mod server;
+mod socket;
 pub mod spawn;
 pub mod window;
 pub mod worker;

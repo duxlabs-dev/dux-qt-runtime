@@ -86,19 +86,18 @@ fn a_worker_hears_of_formats_the_shell_can_show_and_without_a_gpu_of_none() {
 #[test]
 fn a_buffer_that_is_not_what_the_worker_says_is_refused() {
     let Some(file) = dmabuf(SIZE) else { return };
-    let (null, disk) = (std::fs::File::open("/dev/null").unwrap().into(), memory(SIZE as usize, 0));
+    let memory = memory(SIZE as usize, 0);
     let whole = (SIDE, SIDE);
     let second = |plane| Plane { index: 1, ..plane };
-    let cases: [(&str, Vec<Plane>, (i32, i32), u32); 12] = [
+    let cases: [(&str, Vec<Plane>, (i32, i32), u32); 11] = [
         ("format or flags", vec![plane(&file)], whole, u32::from_le_bytes(*b"NV12")),
         ("does not fit", vec![plane(&file)], (SIDE, SIDE + 1), ARGB),
         ("does not fit", vec![Plane { offset: 4, ..plane(&file) }], whole, ARGB),
         ("does not fit", vec![Plane { stride: SIDE as u32 * 4 - 1, ..plane(&file) }], whole, ARGB),
         ("does not fit", vec![Plane { stride: u32::MAX, offset: u32::MAX, ..plane(&file) }], whole, ARGB),
-        ("does not fit", vec![plane(&null)], whole, ARGB),
-        ("does not fit", vec![plane(&disk)], whole, ARGB),
+        ("does not fit", vec![plane(&memory)], whole, ARGB),
         ("does not fit", vec![plane(&file), second(Plane { offset: SIZE as u32, ..plane(&file) })], whole, ARGB),
-        ("does not fit", vec![plane(&file), second(plane(&null))], whole, ARGB),
+        ("does not fit", vec![plane(&file), second(plane(&memory))], whole, ARGB),
         ("size out of range", vec![plane(&file)], (limits::BUFFER_AXIS + 1, 1), ARGB),
         ("a plane is missing", vec![second(plane(&file))], whole, ARGB),
         ("differ in modifier", vec![plane(&file), second(Plane { modifier: 7, ..plane(&file) })], whole, ARGB),

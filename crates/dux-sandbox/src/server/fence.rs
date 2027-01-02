@@ -36,7 +36,13 @@ pub fn export(buffer: &OwnedFd) -> Result<OwnedFd, Errno> {
 
 /// Whether a file is a dmabuf, without asking the file itself: one on a disk far away could take its time to answer.
 pub fn is_dmabuf(file: &OwnedFd) -> bool {
-    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", file.as_raw_fd()));
+    let number = file.as_raw_fd();
+    // A graphics card takes its time to tell about itself below, and has another name.
+    let name = std::fs::read_link(format!("/proc/self/fd/{number}"));
+    if !name.is_ok_and(|name| name.as_os_str().as_encoded_bytes().starts_with(b"/dmabuf:")) {
+        return false;
+    }
+    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{number}"));
     info.is_ok_and(|info| info.lines().any(|line| line.starts_with("exp_name:")))
 }
 

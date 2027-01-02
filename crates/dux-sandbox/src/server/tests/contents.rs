@@ -150,8 +150,8 @@ fn a_buffer_outside_of_its_memory_is_refused() {
 
     // Reading from it could make the shell wait.
     let (mut peer, shell) = Peer::with_shell(settings());
-    let zero = std::fs::File::open("/dev/zero").unwrap();
-    peer.make(shell.shm, wl_shm::REQ_CREATE_POOL_OPCODE, &[F(zero.as_fd()), I(4096)]);
+    let (pipe, _) = std::io::pipe().unwrap();
+    peer.make(shell.shm, wl_shm::REQ_CREATE_POOL_OPCODE, &[F(pipe.as_fd()), I(4096)]);
     peer.assert_over("not a pool the shell can read");
 
     // The file is shorter than the worker said.

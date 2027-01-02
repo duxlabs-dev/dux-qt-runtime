@@ -4,6 +4,7 @@ use rune_wayland::__bindings::all::*;
 
 use super::peer::*;
 use crate::server::objects;
+use crate::socket::tests::{at_once, send_with, slow_file};
 
 const SYNC: u16 = wl_display::REQ_SYNC_OPCODE;
 
@@ -42,6 +43,14 @@ fn files_that_no_request_takes_pile_up_to_a_limit() {
     assert_eq!(peer.over, None);
     peer.raw(&message(1, SYNC, &[U(peer.next)]), &[file]);
     peer.assert_over("too many files");
+}
+
+#[test]
+fn a_file_that_can_be_slow_to_close_ends_the_worker_and_holds_up_nobody() {
+    let mut peer = Peer::new(settings());
+    let (_other, file) = slow_file();
+    send_with(peer.socket.as_ref().unwrap(), &message(1, SYNC, &[U(peer.next)]), file);
+    at_once(|| peer.assert_over("neither memory nor a pipe"));
 }
 
 #[test]

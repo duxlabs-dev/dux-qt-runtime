@@ -20,16 +20,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rustix::buffer::spare_capacity;
-use rustix::io::{Errno, read, retry_on_intr};
+use rustix::io::{Errno, retry_on_intr};
 use rustix::net::{
     AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer, SendAncillaryMessage,
-    SendFlags, Shutdown, SocketFlags, SocketType, accept_with, connect, recv, recvmsg, send, sendmsg, shutdown,
-    socket_with, socketpair, sockopt,
+    SendFlags, SocketFlags, SocketType, accept_with, connect, recv, recvmsg, send, sendmsg, socket_with, socketpair,
+    sockopt,
 };
 
 use crate::files::files_left;
 use crate::reactor::{Interest, Key, Listener, Scope, Teller, Timer, Watched, What};
+use crate::socket::{Socket, Unread};
 
 const MAX_CONNECTIONS: usize = 32;
 /// Of these the worker's end opens, and lets others wait. Fewer, as the shell can hear of the end of one only after it was
@@ -317,7 +317,7 @@ fn add_lookup(lookups: &Arc<Mutex<Lookups>>, teller: Teller, number: u64, host: 
 
 /// One of two sockets that are joined.
 struct Side {
-    file: Watched<OwnedFd>,
+    file: Watched<Socket>,
     /// For it to take.
     waiting: VecDeque<u8>,
     /// It takes nothing more.
@@ -325,7 +325,7 @@ struct Side {
 }
 
 impl Side {
-    fn new(file: Watched<OwnedFd>) -> Self {
+    fn new(file: Watched<Socket>) -> Self {
         Self { file, waiting: VecDeque::new(), broken: false }
     }
 
@@ -353,29 +353,31 @@ impl Joint {
         self.0.iter().any(|side| side.file.key() == key)
     }
 
-    /// Whether it goes on.
-    fn happened(&mut self, key: Key, what: What) -> bool {
+    /// An error once it is over.
+    fn happened(&mut self, key: Key, what: What) -> Result<(), Unread> {
         let [one, two] = &mut self.0;
         let (this, other) = if one.file.key() == key { (one, two) } else { (two, one) };
-        let What::Ready { readable, writable, gone } = what else { return true };
+        let What::Ready { readable, writable, gone } = what else { return Ok(()) };
         if writable || gone {
             this.take();
         }
         if (readable || gone) && other.waiting.is_empty() {
-            let mut bytes = Vec::with_capacity(CHUNK);
-            match retry_on_intr(|| read(&*this.file, spare_capacity(&mut bytes))) {
-                Ok(1..) if other.broken => {}
-                Ok(1..) => {
+            let mut bytes = vec![0; CHUNK];
+            match this.file.read(&mut bytes) {
+                Ok(_) if other.broken => {}
+                Ok(count) => {
+                    bytes.truncate(count);
                     other.waiting = bytes.into();
                     other.take();
                 }
-                Err(Errno::AGAIN) if !gone => {}
-                _ => return false,
+                Err(Unread::NotYet) if !gone => {}
+                Err(error) => return Err(error),
             }
         }
-        self.update()
+        if self.update() { Ok(()) } else { Err(Unread::Gone) }
     }
 
+    /// Whether it goes on.
     fn update(&mut self) -> bool {
         let [one, two] = &mut self.0;
         let reads = [two.waiting.is_empty(), one.waiting.is_empty()];
@@ -389,7 +391,7 @@ impl Joint {
 /// The shell's end.
 pub struct Proxy {
     scope: Scope,
-    requests: Option<Watched<OwnedFd>>,
+    requests: Option<Watched<Socket>>,
     hosts: Vec<String>,
     connections: Vec<Connection>,
     lookups: Arc<Mutex<Lookups>>,
@@ -417,20 +419,22 @@ struct Connection {
     deadline: Timer,
     /// When it has to be joined.
     setup_ends: Instant,
+    /// The worker sent files over it.
+    has_files: bool,
 }
 
 enum State {
     Asking {
-        worker: Watched<OwnedFd>,
+        worker: Watched<Socket>,
         request: Vec<u8>,
     },
     LookingUp {
-        worker: Watched<OwnedFd>,
+        worker: Watched<Socket>,
     },
     /// The first of these that answers is the one.
     Connecting {
-        worker: Watched<OwnedFd>,
-        remotes: Vec<Watched<OwnedFd>>,
+        worker: Watched<Socket>,
+        remotes: Vec<Watched<Socket>>,
         others: VecDeque<SocketAddr>,
     },
     Joined(Joint),
@@ -439,6 +443,7 @@ enum State {
 
 impl Proxy {
     pub fn new(scope: Scope, requests: OwnedFd, hosts: Vec<String>) -> io::Result<Self> {
+        let requests = Socket::from(requests);
         rustix::io::ioctl_fionbio(&requests, true)?;
         let (requests, looked_up) = (Some(scope.watch(requests, Interest::READ)?), scope.listen());
         let pause = scope.timer();
@@ -487,6 +492,9 @@ impl Proxy {
     }
 
     fn settle(&mut self, at: usize) {
+        if self.connections[at].has_files {
+            return self.end();
+        }
         if matches!(self.connections[at].state, State::Over) {
             let number = self.connections.swap_remove(at).number;
             // Only what is being looked up now can't be called off.
@@ -494,10 +502,11 @@ impl Proxy {
         }
     }
 
-    fn hang_up(&mut self) {
-        if let Some(requests) = self.requests.take() {
-            let _ = shutdown(&*requests, Shutdown::Both);
-        }
+    /// For a worker that does what none does by mistake.
+    fn end(&mut self) {
+        self.requests = None;
+        self.connections.clear();
+        self.lookups.lock().unwrap_or_else(PoisonError::into_inner).names.clear();
     }
 
     fn listen(&mut self, interest: Interest) {
@@ -510,11 +519,11 @@ impl Proxy {
 
     fn read_request(&mut self) {
         let Some(requests) = &self.requests else { return };
-        // Files that come with the byte are not asked for, and the kernel closes them.
-        match retry_on_intr(|| recv(&**requests, &mut [0; 1][..], RecvFlags::DONTWAIT)) {
-            Ok((1.., _)) => {}
-            Err(Errno::AGAIN) => return,
-            _ => return self.requests = None,
+        match requests.read(&mut [0]) {
+            Ok(_) => {}
+            Err(Unread::NotYet) => return,
+            Err(Unread::Gone) => return self.requests = None,
+            Err(Unread::Files) => return self.end(),
         }
         let now = Instant::now();
         if self.minute.is_none_or(|start| now - start >= MINUTE) {
@@ -524,14 +533,14 @@ impl Proxy {
         // opening connections.
         self.messages += 1;
         if self.messages > MAX_CONNECTIONS_PER_MINUTE * 4 {
-            return self.hang_up();
+            return self.requests = None;
         }
         // No more connections than a plugin has use for. One over that is answered with no socket.
         let allowed = self.connections.len() < MAX_CONNECTIONS && files_left();
         let made = if allowed { self.connection() } else { Err(io::ErrorKind::QuotaExceeded.into()) };
         let (connection, theirs) = made.map_or((None, None), |(connection, theirs)| (Some(connection), Some(theirs)));
         if !answer(&**requests, theirs.as_ref()) {
-            return self.hang_up();
+            return self.requests = None;
         }
         if let Some(connection) = connection {
             self.last = connection.number;
@@ -549,12 +558,12 @@ impl Proxy {
         let (ours, theirs) = socketpair(AddressFamily::UNIX, SocketType::STREAM, SocketFlags::CLOEXEC, None)?;
         // Of this end only.
         rustix::io::ioctl_fionbio(&ours, true)?;
-        let worker = self.scope.watch(ours, Interest::READ)?;
+        let worker = self.scope.watch(ours.into(), Interest::READ)?;
         let mut deadline = self.scope.timer();
         let setup_ends = Instant::now() + SETUP_TIMEOUT;
         deadline.set(Some(setup_ends));
         let state = State::Asking { worker, request: Vec::new() };
-        Ok((Connection { number: self.last + 1, state, deadline, setup_ends }, theirs))
+        Ok((Connection { number: self.last + 1, state, deadline, setup_ends, has_files: false }, theirs))
     }
 }
 
@@ -616,25 +625,29 @@ impl Connection {
                     }
                 }
             }
-            State::Joined(mut joint) => {
-                if joint.happened(key, what) {
+            State::Joined(mut joint) => match joint.happened(key, what) {
+                Ok(()) => {
                     self.state = State::Joined(joint);
                     self.deadline.set(Some(Instant::now() + IDLE_TIMEOUT));
                 }
-            }
+                Err(error) => self.has_files = error == Unread::Files,
+            },
             // Only waited for until the worker has closed its end.
             _ => {}
         }
         None
     }
 
-    fn read_request(&mut self, mut worker: Watched<OwnedFd>, mut request: Vec<u8>, hosts: &[String]) -> Option<String> {
+    fn read_request(&mut self, mut worker: Watched<Socket>, mut request: Vec<u8>, hosts: &[String]) -> Option<String> {
         let mut bytes = [0; MAX_REQUEST];
         let room = MAX_REQUEST - request.len();
-        match retry_on_intr(|| read(&*worker, &mut bytes[..room])) {
-            Ok(count @ 1..) => request.extend(&bytes[..count]),
-            Err(Errno::AGAIN) => {}
-            _ => return None,
+        match worker.read(&mut bytes[..room]) {
+            Ok(count) => request.extend(&bytes[..count]),
+            Err(Unread::NotYet) => {}
+            Err(error) => {
+                self.has_files = error == Unread::Files;
+                return None;
+            }
         }
         let end = request.windows(4).position(|part| part == b"\r\n\r\n");
         let (connect, is_all, is_full) =
@@ -679,8 +692,8 @@ impl Connection {
     fn connect(
         &mut self,
         scope: &Scope,
-        worker: Watched<OwnedFd>,
-        mut remotes: Vec<Watched<OwnedFd>>,
+        worker: Watched<Socket>,
+        mut remotes: Vec<Watched<Socket>>,
         mut others: VecDeque<SocketAddr>,
     ) {
         while (remotes.is_empty() || files_left())
@@ -700,7 +713,7 @@ impl Connection {
         self.state = State::Connecting { worker, remotes, others };
     }
 
-    fn join(&mut self, worker: Watched<OwnedFd>, remote: Watched<OwnedFd>) {
+    fn join(&mut self, worker: Watched<Socket>, remote: Watched<Socket>) {
         let _ = sockopt::set_tcp_nodelay(&*remote, true);
         let mut joint = Joint([Side::new(worker), Side::new(remote)]);
         joint.0[0].waiting.extend(b"HTTP/1.1 200 Connection established\r\n\r\n");
@@ -713,11 +726,11 @@ impl Connection {
 }
 
 /// Connects without waiting for it. It can be written to once it is, or has failed.
-fn begin(scope: &Scope, address: SocketAddr) -> io::Result<Watched<OwnedFd>> {
+fn begin(scope: &Scope, address: SocketAddr) -> io::Result<Watched<Socket>> {
     let family = if address.is_ipv4() { AddressFamily::INET } else { AddressFamily::INET6 };
     let remote = socket_with(family, SocketType::STREAM, SocketFlags::CLOEXEC | SocketFlags::NONBLOCK, None)?;
     match connect(&remote, &address) {
-        Ok(()) | Err(Errno::INPROGRESS) => scope.watch(remote, Interest::WRITE),
+        Ok(()) | Err(Errno::INPROGRESS) => scope.watch(remote.into(), Interest::WRITE),
         Err(error) => Err(error.into()),
     }
 }
@@ -726,7 +739,7 @@ fn begin(scope: &Scope, address: SocketAddr) -> io::Result<Watched<OwnedFd>> {
 pub struct ProxyRelay {
     scope: Scope,
     listener: Option<Watched<TcpListener>>,
-    requests: Option<Watched<OwnedFd>>,
+    requests: Option<Watched<Socket>>,
     /// Given up to take a connection, and close it, when there are too many files open.
     spare: Option<OwnedFd>,
     /// The ones that wait for the shell's answer, in the order it was asked.
@@ -740,7 +753,7 @@ impl ProxyRelay {
         rustix::io::ioctl_fionbio(&requests, true)?;
         let spare = Some(requests.try_clone()?);
         let listener = Some(scope.watch(listener, Interest::READ)?);
-        let requests = Some(scope.watch(requests, Interest::READ)?);
+        let requests = Some(scope.watch(Socket::from(requests), Interest::READ)?);
         Ok(Self { scope, listener, requests, spare, waiting: VecDeque::new(), joined: Vec::new() })
     }
 
@@ -750,7 +763,7 @@ impl ProxyRelay {
         } else if self.requests.as_ref().is_some_and(|requests| requests.key() == key) {
             self.read_answer();
         } else if let Some(at) = self.joined.iter().position(|joint| joint.has(key))
-            && !self.joined[at].happened(key, what)
+            && self.joined[at].happened(key, what).is_err()
         {
             self.joined.swap_remove(at);
         }
@@ -776,7 +789,7 @@ impl ProxyRelay {
             }
             Err(Errno::MFILE | Errno::NFILE) if self.spare.take().is_some() => {
                 drop(accept());
-                self.spare = self.requests.as_ref().and_then(|requests| requests.try_clone().ok());
+                self.spare = self.requests.as_ref().and_then(|requests| requests.as_fd().try_clone_to_owned().ok());
             }
             Err(Errno::MFILE | Errno::NFILE | Errno::NOMEM | Errno::NOBUFS) => self.listener = None,
             Err(_) => {}
@@ -813,7 +826,7 @@ impl ProxyRelay {
         if let (Some(client), Some(shell)) = (self.waiting.pop_front(), socket) {
             let _ = sockopt::set_tcp_nodelay(&client, true);
             let _ = rustix::io::ioctl_fionbio(&shell, true);
-            let watch = |file| self.scope.watch(file, Interest::READ).map(Side::new);
+            let watch = |file: OwnedFd| self.scope.watch(file.into(), Interest::READ).map(Side::new);
             if let (Ok(client), Ok(shell)) = (watch(client), watch(shell)) {
                 self.joined.push(Joint([client, shell]));
             }
@@ -829,6 +842,7 @@ mod tests {
 
     use super::*;
     use crate::reactor::{Owner, Reactor};
+    use crate::socket::tests::{at_once, send_with, slow_file};
 
     fn names(hosts: &[&str]) -> Vec<String> {
         hosts.iter().map(|&host| host.to_owned()).collect()
@@ -1050,15 +1064,23 @@ mod tests {
     }
 
     #[test]
-    fn a_socket_of_the_worker_is_not_used() {
+    fn a_worker_that_sends_files_is_cut_off() {
+        // With the request for a connection, or over one.
+        for over_one in [false, true] {
+            let mut setting = setting(&["example.com"]);
+            let sockets = [setting.ask().unwrap(), setting.ask().unwrap()];
+            let (_other, file) = slow_file();
+            let to = if over_one { sockets[0].as_fd() } else { setting.requests.as_fd() };
+            send_with(to, b"x", file);
+            at_once(|| setting.during(|| sockets.iter().for_each(|socket| assert!(read_all(socket).is_empty()))));
+            assert!(setting.proxy.requests.is_none());
+        }
+    }
+
+    #[test]
+    fn a_worker_cannot_make_the_sockets_of_the_shell_wait() {
         let mut setting = setting(&["example.com"]);
-        let (mut own, given) = UnixStream::pair().unwrap();
-        assert!(answer(&setting.requests, Some(&given.into())));
-        let requests = setting.requests.try_clone().unwrap();
-        let socket = setting.during(move || answer_of(&requests)).unwrap();
-        // The shell has closed it.
-        assert_eq!(own.read(&mut [0]).unwrap(), 0);
-        // A worker that makes its own end a blocking one leaves the shell's as it is.
+        let socket = setting.ask().unwrap();
         socket.set_nonblocking(false).unwrap();
         let State::Asking { worker, .. } = &setting.proxy.connections[0].state else { panic!() };
         assert!(rustix::fs::fcntl_getfl(&**worker).unwrap().contains(rustix::fs::OFlags::NONBLOCK));

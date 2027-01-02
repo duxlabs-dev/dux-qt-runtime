@@ -38,6 +38,15 @@ const ANGLE: f64 = 12.0;
 const LEFT: u32 = 0x110;
 const RIGHT: u32 = 0x111;
 
+#[derive(Clone, Copy)]
+pub struct Press {
+    /// In this process.
+    pub number: u64,
+    /// Of a key that is up again it is the release's. GNOME takes no other by then.
+    pub serial: u32,
+    key: Option<u32>,
+}
+
 pub(crate) struct Seat {
     pub id: u32,
     pub wl: WlSeat,
@@ -48,8 +57,8 @@ pub(crate) struct Seat {
     pub activation_serial: Cell<Option<u32>>,
     /// Of the last button or touch, which moves, resizes and drags go on from.
     pub press: Cell<Option<u32>>,
-    /// The last press of a key, a button or a finger: its number in this process and its serial.
-    pub last_press: Cell<Option<(u64, u32)>>,
+    /// Of a key, a button or a finger.
+    pub last_press: Cell<Option<Press>>,
     pub pointer: Pointer,
     pub keyboard: Keyboard,
     pub text: TextInput,
@@ -140,10 +149,16 @@ impl Seat {
         self.activation_serial.set(Some(serial));
     }
 
-    pub fn note_press(&self, platform: &RunePlatform, serial: u32) {
+    pub fn note_press(&self, platform: &RunePlatform, serial: u32, key: Option<u32>) {
         let number = platform.presses.get() + 1;
         platform.presses.set(number);
-        self.last_press.set(Some((number, serial)));
+        self.last_press.set(Some(Press { number, serial, key }));
+    }
+
+    pub fn note_key_release(&self, serial: u32, key: u32) {
+        if let Some(press) = self.last_press.get().filter(|press| press.key == Some(key)) {
+            self.last_press.set(Some(Press { serial, ..press }));
+        }
     }
 
     /// The input that another application is started by, and its window. Before any, the pointer's arrival will do.
@@ -489,7 +504,7 @@ impl Dispatch<WlPointer, ()> for State {
             return;
         }
         if let E::Button { serial, state: WEnum::Value(ButtonState::Pressed), .. } = &event {
-            seat.note_press(platform, *serial);
+            seat.note_press(platform, *serial, None);
         }
         let over = || p.over.get().and_then(|of| platform.alive(&of));
         // The compositor knows the menu by the next move, and says when the mouse is on it.
@@ -621,7 +636,7 @@ impl Dispatch<WlTouch, ()> for State {
         match event {
             E::Down { serial, time, surface, id, x, y } => {
                 seat.note_input(serial, Of::surface(&surface));
-                seat.note_press(platform, serial);
+                seat.note_press(platform, serial, None);
                 seat.press.set(Some(serial));
                 let Some(of) = Of::surface(&surface) else { return };
                 let Some(w) = platform.alive(&of) else { return };

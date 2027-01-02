@@ -377,7 +377,7 @@ impl Platform for RunePlatform {
 
     fn last_press(&self) -> Option<u64> {
         let seat = self.seat()?;
-        seat.keyboard.late_press().unwrap_or_else(|| seat.last_press.get().map(|(number, _)| number))
+        seat.keyboard.late_press().unwrap_or_else(|| seat.last_press.get().map(|press| press.number))
     }
 
     fn graphics_api(&self) -> dux_scene::GraphicsApi {
