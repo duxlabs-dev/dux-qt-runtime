@@ -138,5 +138,8 @@ public slots:
 	void postReload();
 
 protected:
+	// If one that is made while the old generation goes has to wait until it is gone.
+	[[nodiscard]] virtual bool waitsForOldGeneration() const { return false; }
+
 	bool isPostReload = false;
 };

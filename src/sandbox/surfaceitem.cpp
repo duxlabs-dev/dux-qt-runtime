@@ -261,6 +261,8 @@ void SandboxSurface::setLayerSurface(LayerSurface* layer) {
 // The item shows one window of the worker: a toplevel found by its name, or a popup or a
 // layer surface it was handed.
 void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer) {
+	const auto binding = ++this->bindings;
+
 	if (auto* surface = this->boundSurface.data()) {
 		this->viewer.serial = 0;
 		surface->removeViewer(&this->viewer);
@@ -309,6 +311,18 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 		window->deleteLater();
 	}
 
+	const auto letOthersOpen = [&] {
+		for (const auto& open: std::as_const(left)) {
+			if (open && leftBy && !open->isDismissed()) emit leftBy->added(open);
+		}
+	};
+
+	// What heard of a popup that closed gave the item another window already.
+	if (binding != this->bindings) {
+		letOthersOpen();
+		return;
+	}
+
 	this->toplevel = toplevel;
 	this->popup = popup;
 	this->layer = layer;
@@ -325,6 +339,10 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 		    this,
 		    &SandboxSurface::updateRequestedSize
 		);
+
+		QObject::connect(toplevel, &Toplevel::seen, this, [this] {
+			if (this->mFill && !this->showing()) this->updateRequestedSize();
+		});
 	}
 
 	if (popup) {
@@ -360,15 +378,13 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 
 		this->updateScale();
 		this->updateRequestedSize();
+		if (this->toplevel && this->showing()) emit this->toplevel->seen();
 		if (surface->hasFrameCallbacks()) this->scheduleFrame();
 	}
 
 	this->onContentChanged();
 	this->updateShown();
-
-	for (const auto& open: std::as_const(left)) {
-		if (open && leftBy && !open->isDismissed()) emit leftBy->added(open);
-	}
+	letOthersOpen();
 }
 
 namespace {
@@ -578,7 +594,12 @@ void SandboxSurface::updateShown() {
 		}
 	} else if (const auto* popups = this->popupSet()) {
 		const auto open = popups->list();
-		for (auto* popup: open) this->onPopupAdded(popup);
+
+		for (auto* popup: open) {
+			this->onPopupAdded(popup);
+			// What heard of it can have given the item another window.
+			if (this->popupSet() != popups) break;
+		}
 	}
 }
 
@@ -714,6 +735,7 @@ void SandboxSurface::onShowingChanged() {
 		this->updateRequestedSize();
 	}
 
+	if (this->toplevel && this->showing()) emit this->toplevel->seen();
 	this->updateShown();
 }
 

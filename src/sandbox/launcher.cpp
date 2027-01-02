@@ -897,7 +897,7 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 			const auto path = folder.path + real.sliced(folder.real.size());
 
 			// One of these has something else in its place.
-			const auto known = std::ranges::any_of(granted, [&](const Mount& other) {
+			const auto known = std::ranges::any_of(granted + mounts.mounts, [&](const Mount& other) {
 				return other.path == path
 				    || (other.source.isEmpty() && other.path != folder.path
 				        && isBeneath(other.path, folder.path) && isBeneath(path, other.path));

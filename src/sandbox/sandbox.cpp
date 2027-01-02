@@ -419,9 +419,18 @@ QList<QString> Sandbox::writtenPaths() const {
 
 QList<QString> Sandbox::givenPaths() const {
 	auto paths = this->writtenPaths();
+	auto read = this->mReadPaths;
+	auto entryMounted = false;
+
+	for (const auto& mount: this->mMounts) {
+		const auto map = mount.toMap();
+		read.append(map.value("source").toString());
+		const auto target = map.value("target").toString();
+		entryMounted = entryMounted || this->mEntry == target || this->mEntry.startsWith(target + '/');
+	}
+
 	// The folder of the entry is the worker's to read as well.
-	auto read = this->mReadPaths + QList({this->mEntry, QFileInfo(this->mEntry).absolutePath()});
-	for (const auto& mount: this->mMounts) read.append(mount.toMap().value("source").toString());
+	if (!entryMounted) read.append({this->mEntry, QFileInfo(this->mEntry).absolutePath()});
 
 	for (const auto& path: read) {
 		if (path.isEmpty()) continue;
@@ -651,6 +660,8 @@ void Sandbox::start() {
 		return;
 	}
 
+	this->hadProcessId = true;
+
 #ifdef QS_SANDBOX_PROXY
 	if (proxied) {
 		this->proxy = new NetProxy(proxy.at(0), this->mNetworkHosts, this);
@@ -770,7 +781,7 @@ void Sandbox::stop(const QString& error, std::optional<int> exitCode) {
 	if (hadTracked) emit this->trackedProgramsChanged();
 	if (wasReady) emit this->readyChanged();
 	if (wasGpuActive) emit this->gpuActiveChanged();
-	emit this->processIdChanged();
+	if (std::exchange(this->hadProcessId, false)) emit this->processIdChanged();
 	emit this->runningChanged();
 	if (exitCode) emit this->exited(*exitCode);
 	this->stopping = false;

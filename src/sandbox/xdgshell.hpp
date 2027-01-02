@@ -280,6 +280,8 @@ signals:
 	void mappedChanged();
 	// The item that gave the window its size no longer does. Another may, right away.
 	void requestedSizeReleased();
+	// An item that shows the window can be seen. One that cannot gives it no size any more.
+	void seen();
 	void toplevelDestroyed();
 
 protected:

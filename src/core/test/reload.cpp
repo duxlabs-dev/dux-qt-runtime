@@ -18,6 +18,11 @@ public:
 	bool ran = false;
 };
 
+class PatientHook: public Hook {
+protected:
+	[[nodiscard]] bool waitsForOldGeneration() const override { return true; }
+};
+
 EngineGeneration* makeGeneration() {
 	const auto directory = QDir(QDir::tempPath());
 	auto* generation = new EngineGeneration(directory, QmlScanner(directory), QString());
@@ -26,12 +31,12 @@ EngineGeneration* makeGeneration() {
 }
 } // namespace
 
-// What is made from onReloadCompleted waits for the old configuration to be gone, as the rest does.
+// What is made from onReloadCompleted can wait for the old configuration to be gone.
 void TestReload::hookMadeWhileReloading() {
 	auto* before = makeGeneration();
 	before->onReload(nullptr);
 
-	auto hook = Hook();
+	auto hook = PatientHook();
 	auto ranEarly = false;
 	QObject::connect(before, &QObject::destroyed, &hook, [&] { ranEarly = hook.ran; });
 
@@ -39,11 +44,15 @@ void TestReload::hookMadeWhileReloading() {
 	after->onReload(before, true);
 	QQmlEngine::setContextForObject(&hook, after->engine->rootContext());
 
-	auto late = Hook();
+	auto other = Hook();
+	QQmlEngine::setContextForObject(&other, after->engine->rootContext());
+	auto late = PatientHook();
 	QQmlEngine::setContextForObject(&late, after->engine->rootContext());
 
 	hook.componentComplete();
 	QVERIFY(!hook.ran);
+	other.componentComplete();
+	QVERIFY(other.ran);
 	QTRY_VERIFY(hook.ran);
 	QVERIFY(!ranEarly);
 

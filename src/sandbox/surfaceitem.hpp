@@ -168,6 +168,8 @@ private:
 	bool mFocusOnPress = true;
 	Qt::MouseButtons pressedButtons;
 	SurfaceViewer viewer;
+	// Counts bind(), which can lead to another.
+	int bindings = 0;
 	// What this item gave the window, and no other item that shows it: only that is taken back.
 	bool gavePointer = false;
 	bool gaveKeyboard = false;

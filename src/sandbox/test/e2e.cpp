@@ -49,6 +49,7 @@
 #include <qregularexpression.h>
 #include <qscopeguard.h>
 #include <qsgrendererinterface.h>
+#include <qsignalspy.h>
 #include <qsize.h>
 #include <qstandardpaths.h>
 #include <qstring.h>
@@ -76,12 +77,14 @@
 #include "../confine.hpp"
 #include "../launcher.hpp"
 #include "../sandbox.hpp"
+#include "../surfaceitem.hpp"
 #include "support.hpp"
 
 using qs::sandbox::Launcher;
 using qs::sandbox::LaunchPlan;
 using qs::sandbox::LaunchRequest;
 using qs::sandbox::Sandbox;
+using qs::sandbox::SandboxSurface;
 
 namespace {
 bool isAlive(qint64 pid) {
@@ -372,6 +375,13 @@ void TestSandbox::hiddenSurface() {
 	QCOMPARE(second->property("surfaceSize").toSize().height(), 80);
 	item->setVisible(true);
 	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(230, 90));
+
+	// Also if that one comes to show it only then.
+	second->setProperty("name", "second");
+	item->setVisible(false);
+	second->setProperty("name", "main");
+	QTRY_COMPARE(second->property("surfaceSize").toSize().height(), 80);
+	item->setVisible(true);
 	second->setProperty("name", "second");
 	item->setProperty("fill", false);
 	item->resetWidth();
@@ -399,6 +409,22 @@ void TestSandbox::popupGrab() {
 	// The next press of another button closes it.
 	QTest::mouseClick(this->window, Qt::LeftButton, {}, at);
 	QTRY_VERIFY(popup() == nullptr);
+
+	// It closes with the window, and what hears of that can give the item none at all.
+	QTest::mousePress(this->window, Qt::MiddleButton, {}, at);
+	QTRY_VERIFY(popup() != nullptr);
+	auto* content = popup()->findChild<SandboxSurface*>("content");
+	QTRY_VERIFY(content->isMapped());
+	QTest::mouseRelease(this->window, Qt::MiddleButton, {}, at);
+	auto* item = this->surface;
+	const auto takeAway = [item] { item->setProperty("name", ""); };
+	const auto connection = QObject::connect(content, &SandboxSurface::mappedChanged, item, takeAway);
+	QVERIFY(connection);
+	item->setProperty("name", "second");
+	QCOMPARE(item->property("name").toString(), "");
+	QVERIFY(!item->property("mapped").toBool());
+	item->setProperty("name", "main");
+	QTRY_VERIFY(popup() == nullptr && item->property("mapped").toBool());
 
 	// Of two items that show the window, the one that was pressed opens it.
 	auto* second = this->window->findChild<QObject*>("second");
@@ -694,8 +720,10 @@ void TestSandbox::failedFork() {
 	QCOMPARE(getrlimit(RLIMIT_NPROC, &before), 0);
 	const rlimit none = {.rlim_cur = 0, .rlim_max = before.rlim_max};
 	QCOMPARE(setrlimit(RLIMIT_NPROC, &none), 0);
+	const QSignalSpy processIds(qobject_cast<Sandbox*>(relay), &Sandbox::processIdChanged);
 	relay->setProperty("running", true);
 	QCOMPARE(setrlimit(RLIMIT_NPROC, &before), 0);
+	QCOMPARE(processIds.count(), 0);
 
 	QVERIFY(!relay->property("running").toBool());
 	QCOMPARE(relay->property("error").toString(), "bubblewrap failed to start");
@@ -810,8 +838,9 @@ void TestSandbox::confinement() {
 	QCOMPARE(this->probe("ulimit -Hn"), "512\n");
 
 	// The copy that follows the host's.
-	const auto zone = QFileInfo("/etc/localtime").canonicalFilePath();
-	QCOMPARE(this->probe("readlink -f /etc/localtime"), zone + '\n');
+	const auto zone = QFileInfo("/etc/localtime");
+	const auto ofWorker = this->probe("readlink -f /etc/localtime");
+	if (zone.isSymLink()) QCOMPARE(ofWorker, zone.canonicalFilePath() + '\n');
 
 	// Mounted at /app, and not at their own path.
 	QCOMPARE(this->probe("ls /app"), "fields.qml\nnet.qml\nrelay.qml\nshell.qml\n");
@@ -1069,6 +1098,12 @@ void TestSandbox::writtenByWorker() {
 	request.readPaths = {project, kept + "/project/settings"};
 	QVERIFY2(makePlan(), qPrintable(error));
 	QVERIFY(!has(QString("--ro-bind %1/project/settings %2/settings").arg(kept, project)));
+
+	const QString theme = "/.local/share/icons/theme";
+	QVERIFY(QDir().mkpath(QDir::homePath() + theme) && QDir().mkpath(kept + theme));
+	request.readPaths = {kept + theme};
+	QVERIFY2(makePlan(), qPrintable(error));
+	QVERIFY(!has(QString("--ro-bind %1 %2").arg(kept + theme, QDir::homePath() + theme)));
 	request.readPaths.clear();
 
 	// The worker's own would be loaded if it put a link where the shell's is shown.

@@ -626,18 +626,16 @@ void TestHostileClient::withinLimits_data() {
 		return true;
 	});
 
-	row("closed windows", [](Client& client) {
+	const auto closesWindows = [](Client& client, int times, qsizetype left) {
 		QList<Client::Window> windows;
+		const auto second = Compositor::time() / 1000;
+		while (Compositor::time() / 1000 == second) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
 
 		for (auto i = 0; i < 8; i++) {
 			windows.append(client.createWindow("busy"));
 			client.draw(windows.last(), 8, 8);
-		}
-
-		if (!client.roundtrip()) return false;
-		const auto second = Compositor::time() / 1000;
-		while (Compositor::time() / 1000 == second) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		}
 
 		const auto draw = [&](int times) {
@@ -648,9 +646,9 @@ void TestHostileClient::withinLimits_data() {
 			return client.roundtrip();
 		};
 
-		if (!draw(220)) return false;
+		if (!draw(times)) return false;
 
-		while (windows.size() > 5) {
+		while (windows.size() > left) {
 			const auto window = windows.takeLast();
 			xdg_toplevel_destroy(window.toplevel);
 			xdg_surface_destroy(window.xdgSurface);
@@ -658,7 +656,10 @@ void TestHostileClient::withinLimits_data() {
 		}
 
 		return draw(50);
-	});
+	};
+
+	row("some windows closed", [=](Client& client) { return closesWindows(client, 220, 5); });
+	row("most windows closed", [=](Client& client) { return closesWindows(client, 120, 3); });
 
 	row("round mask", [](Client& client) {
 		constexpr auto radius = 540;

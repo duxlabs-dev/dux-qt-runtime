@@ -222,7 +222,8 @@ Clipboard::Clipboard(ClientSession* session): QObject(session), session(session)
 void Clipboard::onHostChanged() {
 	if (!this->source) return;
 	const auto* host = QGuiApplication::clipboard();
-	if (host->ownsClipboard() && host->text() == this->lastCopied) return;
+	const auto isSame = !this->lastCopied.isEmpty() && host->text() == this->lastCopied;
+	if (host->ownsClipboard() && isSame) return;
 	this->sourceAge.invalidate();
 }
 
@@ -283,6 +284,7 @@ void Clipboard::setSource(DataSource* source) {
 	}
 
 	this->source = source;
+	this->lastCopied.clear();
 	if (!source) return;
 	source->clipboard = this;
 	this->sourceAge.start();

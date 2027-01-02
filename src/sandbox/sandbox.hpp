@@ -412,6 +412,8 @@ public:
 
 	// Later than the worker of the configuration before is stopped.
 	void onPostReload() override;
+	// Its worker and that of the old one would write to the same files.
+	[[nodiscard]] bool waitsForOldGeneration() const override { return true; }
 
 	/// Send a message to the worker, received as @@SandboxHost.message(s).
 	Q_INVOKABLE void send(const QString& name, const QJsonValue& data = QJsonValue());
@@ -606,6 +608,8 @@ private:
 	bool targetRunning = false;
 	// For one that was stopped to be gone.
 	bool waiting = false;
+	// The worker of `process` was started, and has one.
+	bool hadProcessId = false;
 	// While all are told that the worker is gone.
 	bool stopping = false;
 	bool mReady = false;

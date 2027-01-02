@@ -168,11 +168,15 @@ int ClientSession::windowsWithContent() const {
 	return count;
 }
 
+void ClientSession::windowMapped() {
+	this->startWindow();
+	this->mostWindows = std::max(this->mostWindows, this->windowsWithContent());
+}
+
 bool ClientSession::countCommit() {
 	this->startWindow();
 	if (++this->commits <= limits::MAX_COMMITS_PER_SECOND) return true;
 
-	this->mostWindows = std::max(this->mostWindows, this->windowsWithContent());
 	const auto windows = std::min(this->mostWindows, limits::MAX_BUSY_WINDOWS);
 	if (this->commits <= windows * limits::MAX_COMMITS_PER_WINDOW) return true;
 	this->kick("committing faster than frames can be shown");

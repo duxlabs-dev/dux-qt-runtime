@@ -138,6 +138,8 @@ public:
 	bool adjustSurfaces(int delta);
 	bool adjustRegions(int delta);
 	bool countCommit();
+	// A window has content now, and may draw more for the rest of the second.
+	void windowMapped();
 	// Counts what costs the shell as much as that many commits.
 	bool countCost(int commits);
 
@@ -176,7 +178,7 @@ private:
 	// and after the worker is gone.
 	std::shared_ptr<std::atomic<int>> mBufferFds = std::make_shared<std::atomic<int>>(0);
 	[[nodiscard]] int windowsWithContent() const;
-	// The most there were in this second, as far as is known. One that was closed has drawn too.
+	// The most there were in this second. One that was closed has drawn too.
 	int mostWindows = 0;
 	void startWindow();
 

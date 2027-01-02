@@ -8,6 +8,7 @@
 #include <qfileinfo.h>
 #include <qfilesystemwatcher.h>
 #include <qlist.h>
+#include <qnamespace.h>
 #include <qobject.h>
 #include <qsavefile.h>
 #include <qstandardpaths.h>
@@ -57,22 +58,30 @@ HostFile* HostFile::timeZone() {
 
 QString HostFile::copyName() const { return QFileInfo(this->mPath).fileName(); }
 
-// Each directory on the way to it, in which something can take its place, and the file itself, which
-// can be written as it is. All anew, so that none stays that is no longer on the way.
+// Each directory on the way to it in which a link can lead elsewhere, and the file itself, which can
+// be written as it is. All anew, so that none stays that is no longer on the way.
 void HostFile::follow() {
 	const auto before = this->watcher.directories() + this->watcher.files();
 	if (!before.isEmpty()) this->watcher.removePaths(before);
-	auto path = this->mPath;
 
-	for (auto links = 0; links < 8; links++) {
-		const auto info = QFileInfo(path);
-		auto directory = info.absolutePath();
-		// For one that is not there, where it will be made.
-		while (!QFileInfo::exists(directory)) directory = QFileInfo(directory).absolutePath();
-		this->watcher.addPath(directory);
+	auto rest = this->mPath.split('/', Qt::SkipEmptyParts);
+	QString directory = "/";
+	auto links = 0;
 
-		if (!info.isSymLink()) break;
-		path = info.symLinkTarget();
+	while (!rest.isEmpty()) {
+		const auto info = QFileInfo(QDir(directory).filePath(rest.takeFirst()));
+
+		if (info.isSymLink() && links++ < 32) {
+			this->watcher.addPath(directory);
+			rest = info.symLinkTarget().split('/', Qt::SkipEmptyParts) + rest;
+			directory = "/";
+		} else if (rest.isEmpty() || !info.isDir()) {
+			// It is in this one, or what it is in will be made there.
+			this->watcher.addPath(directory);
+			break;
+		} else {
+			directory = info.filePath();
+		}
 	}
 
 	if (QFileInfo::exists(this->mPath)) this->watcher.addPath(this->mPath);

@@ -398,6 +398,7 @@ void Toplevel::setMapped(bool mapped) {
 
 	if (mapped) {
 		if (auto* surface = this->surface()) surface->enterOutput();
+		if (this->session) this->session->windowMapped();
 	}
 
 	emit this->mappedChanged();
@@ -564,6 +565,8 @@ void Popup::setMapped(bool mapped) {
 	}
 
 	this->mMapped = mapped;
+	auto* surface = this->surface();
+	if (mapped && surface && surface->session()) surface->session()->windowMapped();
 	emit this->mappedChanged();
 }
 

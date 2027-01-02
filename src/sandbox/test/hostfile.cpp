@@ -100,6 +100,24 @@ void TestHostFile::timeZone() {
 	QCOMPARE(read(zones + "/Paris"), "Paris");
 }
 
+// As a service with a directory for each version of its files does it.
+void TestHostFile::linkOnTheWay() {
+	const QTemporaryDir base;
+	const auto etc = base.filePath("resolv.conf");
+	for (const auto* name: {"1", "2"}) {
+		QVERIFY(QDir(base.path()).mkdir(name));
+		write(base.filePath(name) + "/resolv.conf", name);
+	}
+
+	QVERIFY(QFile::link("1", base.filePath("current")));
+	QVERIFY(QFile::link("current/resolv.conf", etc));
+	const HostFile file(etc, base.filePath("copy"), HostFile::Kind::Text);
+	QCOMPARE(read(base.filePath("copy/resolv.conf")), "1");
+
+	QVERIFY(QFile::remove(base.filePath("current")) && QFile::link("2", base.filePath("current")));
+	QTRY_COMPARE(read(base.filePath("copy/resolv.conf")), "2");
+}
+
 // A worker that can write beside it could have put one there.
 void TestHostFile::directoryIsLink() {
 	const QTemporaryDir base;

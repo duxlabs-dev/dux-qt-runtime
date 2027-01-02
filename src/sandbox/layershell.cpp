@@ -327,6 +327,7 @@ void LayerSurface::setMapped(bool mapped) {
 	this->mMapped = mapped;
 	if (!mapped) this->mPopups.dismissAll();
 	if (mapped && this->mSurface) this->mSurface->enterOutput(this->mScreen);
+	if (mapped && this->session) this->session->windowMapped();
 	emit this->mappedChanged();
 }
 
