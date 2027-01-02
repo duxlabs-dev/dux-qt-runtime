@@ -10,14 +10,14 @@ pub(super) fn register(_: &Engine) {}
 
 #[derive(Default)]
 pub struct Sandbox {
-    context: RefCell<Option<Value>>,
+    context: RefCell<serde_json::Map<String, Json>>,
     wanted: Cell<bool>,
     is_complete: Cell<bool>,
 }
 impl Native for Sandbox {
     fn read(&self, o: &Obj, slot: Slot) -> Value {
         match slot {
-            own::CONTEXT => self.context.borrow().clone().unwrap_or_else(|| json::decode(o, &serde_json::json!({}))),
+            own::CONTEXT => json::decode(o, &Json::Object(self.context.borrow().clone())),
             own::REASON => REASON.into(),
             own::PID => 0.into(),
             _ => false.into(),
@@ -26,8 +26,14 @@ impl Native for Sandbox {
     fn filter(&self, o: &Obj, slot: Slot, value: Value) -> Option<Value> {
         match slot {
             own::CONTEXT => {
-                self.context.replace(Some(value));
-                o.announce(own::CONTEXT);
+                match json::encode_set(o, value) {
+                    Json::Object(new) if *self.context.borrow() != new => {
+                        self.context.replace(new);
+                        o.announce(own::CONTEXT)
+                    }
+                    Json::Object(_) => {}
+                    _ => o.warn("The context of a Sandbox has to be an object."),
+                }
                 None
             }
             own::RUNNING => {

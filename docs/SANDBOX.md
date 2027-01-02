@@ -74,6 +74,6 @@ worker can't hold up the shell. One that goes over them is ended.
 ## What it doesn't stop
 
 A worker can read all of a granted path and use up its share of the processor,
-memory and GPU. A GPU driver is a large surface for a worker to call into. Drag
-and drop, touch, tablets and input methods don't reach workers, and neither do
-X11 windows or sound.
+memory and GPU. A GPU driver is a large surface for a worker to call into. A tap
+arrives as a click. Other touch input, drag and drop, tablets and input methods
+don't reach workers, and neither do X11 windows or sound.

@@ -144,8 +144,8 @@ pub(super) fn bind(o: &Obj, to: Option<(Rc<Session>, Rc<Window>)>) {
     if let Some(Bound { session, window }) = before {
         window.surface.viewers.borrow_mut().retain(|v| !v.is(o));
         if let Some(s) = session.upgrade().filter(|s| !s.has_ended()) {
-            release_buttons(o);
-            leave_pointer(o);
+            window.surface.viewers().iter().for_each(take_scale);
+            take_pointer_back(o);
             leave_keyboard(o);
             s.release_size(&window, o);
             // The popups that go with the window go with the item that shows it. Not at once: this can be the answer to a
@@ -213,10 +213,10 @@ pub(super) fn is_showing(o: &Obj) -> bool {
 /// The item shows now, or doesn't any more. The size and the popups of its window may have waited for that.
 pub(super) fn showing_changed(o: &Obj) {
     let Some((s, w)) = bound(o) else { return };
+    tell_scale(&s, &w);
     if !is_showing(o) {
         // The scene of a window that goes keeps its focus and who has the mouse, and so the item isn't told.
-        release_buttons(o);
-        leave_pointer(o);
+        take_pointer_back(o);
         leave_keyboard(o);
         return s.pass_size_on(&w, o);
     }
@@ -288,10 +288,22 @@ fn scene_changed(o: &Obj) {
     showing_changed(o);
 }
 fn take_scale(o: &Obj) {
-    let (Some((s, w)), Some(scene)) = (bound(o), scene::of(o)) else { return };
-    let surface = w.surface.key;
-    s.order_window(WindowOrder::Entered { surface, screen: session::screen_name(o, scene.screen()) });
-    s.order_window(WindowOrder::Scale { surface, scale: scene.scale() });
+    let Some((s, w)) = bound(o) else { return };
+    if let Some(scene) = scene::of(o) {
+        let screen = session::screen_name(o, scene.screen());
+        s.order_window(WindowOrder::Entered { surface: w.surface.key, screen });
+    }
+    tell_scale(&s, &w)
+}
+/// Sharp wherever it is shown, or will be if it is nowhere now.
+fn tell_scale(s: &Session, w: &Window) {
+    let of = |viewer: &Obj| Some((is_showing(viewer), scene::of(viewer)?.scale()));
+    let scales = w.surface.viewers().iter().filter_map(of).collect::<Vec<_>>();
+    let is_shown = scales.iter().any(|(shows, _)| *shows);
+    let scale = scales.into_iter().filter(|(shows, _)| *shows == is_shown).map(|(_, scale)| scale).reduce(f64::max);
+    if let Some(scale) = scale {
+        s.order_window(WindowOrder::Scale { surface: w.surface.key, scale });
+    }
 }
 
 /// Nothing says when something around the item moved it, as scrolling does. A frame that drew it between two pixels is
@@ -400,8 +412,13 @@ fn button(o: &Obj, button: u32, is_pressed: bool) {
     }
     s.button(o.engine(), w.surface.key, code, is_pressed);
 }
-fn release_buttons(o: &Obj) {
-    BUTTONS.iter().for_each(|(qt, _)| button(o, *qt, false));
+/// Without a release: one over the window would be a click, which the user didn't make. A window that the pointer leaves
+/// takes what was down as canceled.
+fn take_pointer_back(o: &Obj) {
+    if let Some(item) = state(o) {
+        item.pressed.set(0);
+    }
+    leave_pointer(o)
 }
 
 /// Gives the window the keyboard if the item has it.
@@ -485,7 +502,9 @@ impl Input for Forward {
         leave_unless_over(o, (!e.is_touch()).then_some(at))
     }
     fn canceled_point(&self, o: &Obj, id: u64) {
-        release_buttons(o);
+        if state(o).is_some_and(|item| item.pressed.get() != 0) {
+            return take_pointer_back(o);
+        }
         // Whoever took the mouse can have seen it leave first.
         let mouse = scene::of(o).filter(|_| id == 0).and_then(|s| s.pointer());
         leave_unless_over(o, mouse.map(|at| dux_quick::pointer::to_local(o, at)))

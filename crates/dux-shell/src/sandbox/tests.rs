@@ -660,11 +660,14 @@ fn a_window_has_the_pointer_only_while_the_mouse_is_over_it_or_a_button_is_down(
     let up = |pos| InputEvent::PointerRelease { pos, button, modifiers, time_ms };
     let finger = |phase| InputEvent::Touch { id: 0, phase, pos: inside, pressure: 1., time_ms };
     let (held, left) = (["enter", "down"].as_slice(), ["enter", "down", "up", "leave"].as_slice());
+    // With an "up" it would be a click.
+    let taken = ["enter", "down", "leave"].as_slice();
     let cases = [
         ("a click", vec![to(inside), down(inside), up(inside)], ["enter", "down", "up"].as_slice()),
         ("held outside", vec![to(inside), down(inside), to(outside)], held),
         ("let go outside", vec![to(inside), down(inside), to(outside), up(outside)], left),
-        ("taken away outside", vec![to(inside), down(inside), to(outside), InputEvent::PointerCancel], left),
+        ("taken away outside", vec![to(inside), down(inside), to(outside), InputEvent::PointerCancel], taken),
+        ("taken away inside", vec![to(inside), down(inside), InputEvent::PointerCancel], taken),
         ("a finger that is down", vec![finger(TouchPhase::Begin), InputEvent::TouchFrame], held),
         (
             "a tap",
@@ -674,7 +677,7 @@ fn a_window_has_the_pointer_only_while_the_mouse_is_over_it_or_a_button_is_down(
         (
             "a finger that is taken away",
             vec![finger(TouchPhase::Begin), InputEvent::TouchFrame, finger(TouchPhase::Cancel), InputEvent::TouchFrame],
-            left,
+            taken,
         ),
     ];
     let heard = |stage: &Stage| {
@@ -696,7 +699,7 @@ fn a_window_has_the_pointer_only_while_the_mouse_is_over_it_or_a_button_is_down(
             // The shell's window goes while it is down.
             set(&stage.root.get_named("window").unwrap().as_object().unwrap(), "visible", false);
             stage.turn();
-            assert_eq!(heard(&stage), ["up", "leave"], "{what}, and hidden");
+            assert_eq!(heard(&stage), ["leave"], "{what}, and hidden");
             let frame = || InputEvent::TouchFrame;
             let on = if what.contains("finger") {
                 vec![finger(TouchPhase::Update), frame(), finger(TouchPhase::End), frame()]
@@ -774,7 +777,8 @@ fn a_window_has_the_pointer_only_while_the_mouse_is_over_it_or_a_button_is_down(
         let glass = stage.glass()[0].clone();
         let tap = [finger(TouchPhase::Begin), InputEvent::TouchFrame, finger(end), InputEvent::TouchFrame];
         [to(Point::new(12., 22.))].into_iter().chain(tap).for_each(|e| _ = glass.handler.input(e));
-        assert_eq!(heard(&stage), left, "a tap beside the mouse, {end:?}");
+        let expected = if end == TouchPhase::End { left } else { taken };
+        assert_eq!(heard(&stage), expected, "a tap beside the mouse, {end:?}");
     }
 
     let handler = "id: item\n Item { width: 40; height: 30; HoverHandler { onHoveredChanged: frame.visible = false } }";
@@ -852,6 +856,34 @@ fn a_window_in_two_items_is_as_large_as_one_that_shows() {
     two.destroy_later();
     stage.turn();
     assert_eq!(last().unwrap(), "Some((200, 90)) })");
+}
+
+#[test]
+fn a_window_on_two_screens_is_drawn_for_the_sharper_one() {
+    let stage = shown_as(
+        r#"Scope {
+            property Sandbox sandbox: Sandbox { entry: "/app/shell.qml"; running: true }
+            property SandboxSurface surface: one
+            property SandboxSurface other: two
+            FloatingWindow { SandboxSurface { id: one; name: "main" } }
+            FloatingWindow { SandboxSurface { id: two; name: "main" } }
+        }"#,
+    );
+    stage.windows([toplevel(1, "main")]);
+    let last = || {
+        let told = stage.told().into_iter().rfind(|o| o.contains("Scale"));
+        told.map(|o| o.split_once("scale: ").unwrap().1.to_owned())
+    };
+    stage.glass()[1].tell(dux_scene::WindowEvent::ScaleChanged(2.));
+    stage.glass()[0].tell(dux_scene::WindowEvent::ScaleChanged(1.25));
+    assert_eq!(last().unwrap(), "2.0 })");
+    let other = stage.root.get_named("other").unwrap().as_object().unwrap();
+    set(&other, "visible", false);
+    assert_eq!(last().unwrap(), "1.25 })");
+    set(&other, "visible", true);
+    assert_eq!(last().unwrap(), "2.0 })");
+    set(&other, "name", "");
+    assert_eq!(last().unwrap(), "1.25 })");
 }
 
 #[test]
@@ -1346,7 +1378,7 @@ fn a_worker_calls_the_shell_and_hears_of_it() {
             property string color: SandboxHost.context.color ?? "none"
             Connections { target: SandboxHost; function onMessage(name, data) { heard += name + data } }
             Component.onCompleted: {
-                SandboxHost.call("a", { n: 1 }, (result, error) => heard += result + " " + error + " ")
+                SandboxHost.call("a", { n: 1, unset: undefined, run: () => 1, all: [undefined] }, (result, error) => heard += result + " " + error + " ")
                 SandboxHost.call("b", null, (result, error) => heard += result + " " + error + " ")
             }
         }"#,
@@ -1355,7 +1387,7 @@ fn a_worker_calls_the_shell_and_hears_of_it() {
     let [Request::Call { call: a, arguments, .. }, Request::Call { call: b, .. }, ..] = &calls[..] else {
         panic!("{calls:?}")
     };
-    assert_eq!(arguments, &json!({ "n": 1 }));
+    assert_eq!(arguments, &json!({ "n": 1, "all": [null] }));
     let context = json!({ "color": "red" }).as_object().unwrap().clone();
     worker.shell.context.replace(context.clone());
     worker.hears([

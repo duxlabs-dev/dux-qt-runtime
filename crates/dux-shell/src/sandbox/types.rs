@@ -301,7 +301,7 @@ class! {
             // exits or fails to start. Changes to the other properties apply the next time the worker starts.
             RUNNING "running": Ty::Bool, flag::COMPUTED;
             // The process id of the worker's bubblewrap, which everything in the sandbox runs under. 0 if the worker is
-            // not running.
+            // not running, and for a moment after `running` turns true, until the process has started.
             PID "processId": Ty::Int, flag::READONLY | flag::COMPUTED;
             // If the worker has confined itself and loaded its entry.
             READY "ready": Ty::Bool, flag::READONLY;

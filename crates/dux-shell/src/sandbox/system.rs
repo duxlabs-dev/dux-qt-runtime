@@ -125,7 +125,7 @@ impl Native for Sandbox {
 }
 
 fn set_context(o: &Obj, sandbox: &Sandbox, value: Value) {
-    let Json::Object(new) = json::encode(o, value, 0) else {
+    let Json::Object(new) = json::encode_set(o, value) else {
         return o.warn("The context of a Sandbox has to be an object.");
     };
     if *sandbox.context.borrow() == new {
@@ -393,7 +393,7 @@ fn happened(o: &Obj, s: &Rc<Session>, event: Event) {
 
 pub(super) fn send(o: &Obj, name: &str, data: Value) {
     if let Some(s) = session(o) {
-        s.order(Order::Send { name: name.into(), data: json::encode(o, data, 0) })
+        s.order(Order::Send { name: name.into(), data: json::encode_set(o, data) })
     }
 }
 
@@ -447,7 +447,7 @@ fn finish(r: &Obj, result: Result<Json, String>) {
     r.destroy_later();
 }
 pub(super) fn reply(r: &Obj, result: Value) {
-    finish(r, Ok(json::encode(r, result, 0)))
+    finish(r, Ok(json::encode_set(r, result)))
 }
 pub(super) fn fail(r: &Obj, error: &str) {
     finish(r, Err(error.into()))

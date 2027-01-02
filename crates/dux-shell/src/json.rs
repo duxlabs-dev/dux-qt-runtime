@@ -110,20 +110,29 @@ fn listen_once(root: &Obj, o: &Obj) {
     }
 }
 pub fn encode(o: &Obj, v: Value, depth: u32) -> Json {
+    encode_if(o, v, depth, &|_| true)
+}
+/// Leaves out the members of objects that are undefined or functions, as Qt does where it takes a `QJsonValue`.
+pub fn encode_set(o: &Obj, v: Value) -> Json {
+    encode_if(o, v, 0, &|v| !matches!(v, Value::Undefined) && !o.engine().js().is_function(v))
+}
+fn encode_if(o: &Obj, v: Value, depth: u32, is_kept: &dyn Fn(&Value) -> bool) -> Json {
     if depth > 64 {
         return Json::Null;
     }
-    let enc = |v| encode(o, v, depth + 1);
+    let enc = |v| encode_if(o, v, depth + 1, is_kept);
     match v {
         Value::Bool(b) => b.into(),
         Value::Number(n) if n.fract() == 0. && n.abs() < 9e15 => (n as i64).into(),
         Value::Number(n) => n.into(),
         Value::Null | Value::Undefined => Json::Null,
         Value::Object(c) => {
-            Json::Object(c.ty().declared().map(|s| (c.ty().props[s].name.to_string(), enc(c.get(s)))).collect())
+            let all = c.ty().declared().map(|s| (c.ty().props[s].name.to_string(), c.get(s)));
+            Json::Object(all.filter(|(_, v)| is_kept(v)).map(|(k, v)| (k, enc(v))).collect())
         }
         Value::Js(ref r) if !o.engine().js().is_array(r) => {
-            Json::Object(o.engine().js().entries(r).into_iter().map(|(k, v)| (k.to_string(), enc(v))).collect())
+            let entries = o.engine().js().entries(r).into_iter().filter(|(_, v)| is_kept(v));
+            Json::Object(entries.map(|(k, v)| (k.to_string(), enc(v))).collect())
         }
         Value::Array(_) | Value::Js(_) | Value::List(_) => Json::Array(values(o, &v).into_iter().map(enc).collect()),
         _ => Json::String(v.text().to_string()),

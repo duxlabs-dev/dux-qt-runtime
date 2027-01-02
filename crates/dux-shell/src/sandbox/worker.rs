@@ -389,11 +389,11 @@ pub(super) fn call(o: &Obj, name: &str, arguments: Value, callback: &Value) {
     if let Some(f) = callback {
         shell.calls.borrow_mut().insert(call, Waiting::Function(f));
     }
-    let arguments = json::encode(o, arguments, 0);
+    let arguments = json::encode_set(o, arguments);
     shell.line.send(Request::Call { call, name: name.into(), arguments })
 }
 pub(super) fn tell(o: &Obj, name: &str, data: Value) {
     if let Some(shell) = shell(o.engine()) {
-        shell.line.send(Request::Message { name: name.into(), data: json::encode(o, data, 0) })
+        shell.line.send(Request::Message { name: name.into(), data: json::encode_set(o, data) })
     }
 }
