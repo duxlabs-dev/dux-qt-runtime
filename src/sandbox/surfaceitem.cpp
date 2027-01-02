@@ -246,7 +246,7 @@ void SandboxSurface::rebind() {
 }
 
 void SandboxSurface::setToplevel(Toplevel* toplevel) {
-	if (toplevel != this->toplevel) this->bind(toplevel, nullptr, nullptr);
+	if (this->unbinding || toplevel != this->toplevel) this->bind(toplevel, nullptr, nullptr);
 }
 
 void SandboxSurface::setPopup(Popup* popup, QSize most) {
@@ -295,6 +295,8 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 	QList<QPointer<Popup>> left;
 	const QPointer<PopupSet> leftBy = this->popupSet();
 
+	this->unbinding = true;
+
 	// Not at once: this can be the answer to a click on something of the shell's in one of them.
 	for (auto* window: std::exchange(this->hostPopups, {})) {
 		auto* content = window->findChild<SandboxSurface*>(QStringLiteral("content"));
@@ -310,6 +312,8 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 		content->setPopup(nullptr, QSize());
 		window->deleteLater();
 	}
+
+	this->unbinding = false;
 
 	const auto letOthersOpen = [&] {
 		for (const auto& open: std::as_const(left)) {

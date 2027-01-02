@@ -103,18 +103,20 @@ void TestHostFile::timeZone() {
 // As a service with a directory for each version of its files does it.
 void TestHostFile::linkOnTheWay() {
 	const QTemporaryDir base;
-	const auto etc = base.filePath("resolv.conf");
+	const auto etc = base.filePath("etc/resolv.conf");
+	const auto current = base.filePath("run/current");
+	QVERIFY(QDir(base.path()).mkdir("etc"));
 	for (const auto* name: {"1", "2"}) {
-		QVERIFY(QDir(base.path()).mkdir(name));
-		write(base.filePath(name) + "/resolv.conf", name);
+		QVERIFY(QDir(base.path()).mkpath(QString("run/%1").arg(name)));
+		write(base.filePath(QString("run/%1/resolv.conf").arg(name)), name);
 	}
 
-	QVERIFY(QFile::link("1", base.filePath("current")));
-	QVERIFY(QFile::link("current/resolv.conf", etc));
+	QVERIFY(QFile::link("1", current));
+	QVERIFY(QFile::link("../run/current/resolv.conf", etc));
 	const HostFile file(etc, base.filePath("copy"), HostFile::Kind::Text);
 	QCOMPARE(read(base.filePath("copy/resolv.conf")), "1");
 
-	QVERIFY(QFile::remove(base.filePath("current")) && QFile::link("2", base.filePath("current")));
+	QVERIFY(QFile::remove(current) && QFile::link("2", current));
 	QTRY_COMPARE(read(base.filePath("copy/resolv.conf")), "2");
 }
 

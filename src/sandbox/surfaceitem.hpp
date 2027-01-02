@@ -2,6 +2,7 @@
 
 #include <qevent.h>
 #include <qlist.h>
+#include <qnamespace.h>
 #include <qobject.h>
 #include <qpoint.h>
 #include <qpointer.h>
@@ -13,7 +14,6 @@
 #include <qstring.h>
 #include <qtclasshelpermacros.h>
 #include <qtmetamacros.h>
-#include <qtypes.h>
 
 #include "surfaceviewer.hpp"
 
@@ -170,6 +170,8 @@ private:
 	SurfaceViewer viewer;
 	// Counts bind(), which can lead to another.
 	int bindings = 0;
+	// It gives up its window, and is to have even the same one anew.
+	bool unbinding = false;
 	// What this item gave the window, and no other item that shows it: only that is taken back.
 	bool gavePointer = false;
 	bool gaveKeyboard = false;

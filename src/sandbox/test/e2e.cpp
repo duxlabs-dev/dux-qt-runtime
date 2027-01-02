@@ -411,21 +411,23 @@ void TestSandbox::popupGrab() {
 	QTest::mouseClick(this->window, Qt::LeftButton, {}, at);
 	QTRY_VERIFY(popup() == nullptr);
 
-	// It closes with the window, and what hears of that can give the item none at all.
-	QTest::mousePress(this->window, Qt::MiddleButton, {}, at);
-	QTRY_VERIFY(popup() != nullptr);
-	auto* content = popup()->findChild<SandboxSurface*>("content");
-	QTRY_VERIFY(content->isMapped());
-	QTest::mouseRelease(this->window, Qt::MiddleButton, {}, at);
+	// It closes with the window, and what hears of that can give the item none at all, or the same.
 	auto* item = this->surface;
-	const auto takeAway = [item] { item->setProperty("name", ""); };
-	const auto connection = QObject::connect(content, &SandboxSurface::mappedChanged, item, takeAway);
-	QVERIFY(connection);
-	item->setProperty("name", "second");
-	QCOMPARE(item->property("name").toString(), "");
-	QVERIFY(!item->property("mapped").toBool());
-	item->setProperty("name", "main");
-	QTRY_VERIFY(popup() == nullptr && item->property("mapped").toBool());
+
+	for (const auto* name: {"", "main"}) {
+		QTest::mousePress(this->window, Qt::MiddleButton, {}, at);
+		QTRY_VERIFY(popup() != nullptr);
+		auto* content = popup()->findChild<SandboxSurface*>("content");
+		QTRY_VERIFY(content->isMapped());
+		QTest::mouseRelease(this->window, Qt::MiddleButton, {}, at);
+		const auto rename = [item, name] { item->setProperty("name", name); };
+		QObject::connect(content, &SandboxSurface::mappedChanged, item, rename);
+		item->setProperty("name", "second");
+		QCOMPARE(item->property("name").toString(), name);
+		QCOMPARE(item->property("surfaceSize").toSize().height(), *name == '\0' ? 0 : 80);
+		item->setProperty("name", "main");
+		QTRY_VERIFY(popup() == nullptr && item->property("mapped").toBool());
+	}
 
 	// Of two items that show the window, the one that was pressed opens it.
 	auto* second = this->window->findChild<QObject*>("second");

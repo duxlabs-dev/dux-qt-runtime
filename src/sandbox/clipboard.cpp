@@ -222,8 +222,9 @@ Clipboard::Clipboard(ClientSession* session): QObject(session), session(session)
 void Clipboard::onHostChanged() {
 	if (!this->source) return;
 	const auto* host = QGuiApplication::clipboard();
-	const auto isSame = !this->lastCopied.isEmpty() && host->text() == this->lastCopied;
-	if (host->ownsClipboard() && isSame) return;
+	// Another program's text is only fetched to paste it, as that can take its time.
+	const auto canBeSame = host->ownsClipboard() && !this->lastCopied.isEmpty();
+	if (canBeSame && host->text() == this->lastCopied) return;
 	this->sourceAge.invalidate();
 }
 
