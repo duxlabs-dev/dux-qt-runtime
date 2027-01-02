@@ -3,7 +3,7 @@
 
 use std::any::Any;
 use std::slice::ChunksMut;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use dux_scene::{Planar, PlanarFormat, PlanarPlane, VideoMemory};
 use rune_gpu as gpu;
@@ -20,6 +20,16 @@ pub(crate) struct Memory {
     deep: bool,
     /// Mapped, and of the size of the latest picture.
     free: Arc<Mutex<Vec<gpu::Buffer>>>,
+}
+
+/// Of a [`Memory`], which can be gone by the time its last picture is shown.
+#[derive(Default)]
+pub(crate) struct Mark(Weak<Mutex<Vec<gpu::Buffer>>>);
+
+impl Mark {
+    pub fn is_on(&self, picture: &Filled) -> bool {
+        std::ptr::eq(self.0.as_ptr(), Arc::as_ptr(&picture.free))
+    }
 }
 
 /// Where the planes of a picture are in a buffer, as the GPU wants them.
@@ -85,8 +95,9 @@ impl Memory {
         Self { device: device.clone(), deep, free: Arc::default() }
     }
 
-    pub fn is_of(&self, picture: &Filled) -> bool {
-        Arc::ptr_eq(&self.free, &picture.free)
+    /// What tells its pictures from others'.
+    pub fn mark(&self) -> Mark {
+        Mark(Arc::downgrade(&self.free))
     }
 
     /// Lets go of what waits for the next pictures.
@@ -496,17 +507,17 @@ mod tests {
         let before = memory.take(&picture).unwrap();
         off.lose_gpu();
         for picture in [memory.take(&picture).unwrap(), before] {
-            assert!(memory.is_of(&picture));
+            assert!(memory.mark().is_on(&picture));
             _ = Shown::default().put((&device, &queue), picture);
         }
         // The next GPU has nothing to do with them.
         let next = off.with(|p| Memory::new(&p.gpu.device)).unwrap();
-        assert!(!next.is_of(&memory.take(&picture).unwrap()));
+        assert!(!next.mark().is_on(&memory.take(&picture).unwrap()));
         assert!(next.take(&picture).unwrap().buffer.is_some());
         // One for which there was no memory.
         let mut empty = next.take(&picture).unwrap();
         empty.buffer = None;
-        assert!(next.is_of(&empty) && Shown::default().put((&device, &queue), empty).is_err());
+        assert!(next.mark().is_on(&empty) && Shown::default().put((&device, &queue), empty).is_err());
     }
 
     /// `cargo test --release -p dux-rune --lib what_4k_costs -- --ignored --nocapture`

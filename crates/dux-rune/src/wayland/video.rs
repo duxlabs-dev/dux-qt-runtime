@@ -14,7 +14,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use super::desktop::fresh;
 use super::export::Exporter;
 use super::{RunePlatform, Wake};
-use crate::render::memory::{Filled, Memory, Shown, extent, texture};
+use crate::render::memory::{Filled, Mark, Memory, Shown, extent, texture};
 use crate::render::planes::{Depth, Planes, planes_of};
 
 /// A decoder's buffers take turns, and one that is known isn't imported anew. No codec needs more of them.
@@ -36,8 +36,10 @@ struct Pictures {
     buffers: Vec<(Key, [gpu::Texture; 2])>,
     /// What is drawn.
     copy: Option<[gpu::Texture; 2]>,
-    /// For those that came from ordinary memory, and what is drawn of them.
-    memory: Option<Arc<Memory>>,
+    /// For those that come from ordinary memory, and what is drawn of them. The decoder has it: it holds on to the GPU, which
+    /// is let go of when nothing draws.
+    memory: std::sync::Weak<Memory>,
+    mark: Mark,
     shown: Shown,
 }
 
@@ -164,7 +166,7 @@ impl Video {
             Err(other) => {
                 let picture = other.downcast::<Filled>().map_err(|_| "it isn't a picture")?;
                 (pictures.buffers, pictures.copy) = Default::default();
-                if !pictures.memory.as_ref().is_some_and(|m| m.is_of(&picture)) {
+                if !pictures.mark.is_on(&picture) {
                     return Err("it was for another GPU".into());
                 }
                 pictures.shown.put(on, *picture)?
@@ -193,7 +195,11 @@ impl VideoSurface for Video {
     fn clear(&self) {
         {
             let mut pictures = self.pictures.borrow_mut();
-            *pictures = Pictures { memory: pictures.memory.take(), ..Default::default() };
+            *pictures = Pictures {
+                memory: std::mem::take(&mut pictures.memory),
+                mark: std::mem::take(&mut pictures.mark),
+                ..Default::default()
+            };
         }
         self.take_away()
     }
@@ -210,12 +216,13 @@ impl VideoSurface for Video {
         let p = self.platform.upgrade()?;
         let device = p.draw.with(|painter| painter.gpu.device.clone()).ok()?;
         let mut pictures = self.pictures(&p);
-        let make = || {
-            let memory = Arc::new(Memory::new(&device));
-            p.videos.borrow_mut().push(Arc::downgrade(&memory));
-            memory
-        };
-        Some(pictures.memory.get_or_insert_with(make).clone())
+        if let Some(memory) = pictures.memory.upgrade() {
+            return Some(memory);
+        }
+        let memory = Arc::new(Memory::new(&device));
+        (pictures.memory, pictures.mark) = (Arc::downgrade(&memory), memory.mark());
+        p.videos.borrow_mut().push(pictures.memory.clone());
+        Some(memory)
     }
 }
 
