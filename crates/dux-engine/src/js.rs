@@ -1227,7 +1227,13 @@ impl Js {
         self.from_js(ctx, v)
     }
 
+    #[inline]
     pub fn from_js<'a>(&self, ctx: &mut HostCtx<'a>, v: Val<'a>) -> Value {
+        // Most are numbers.
+        if let Some(n) = v.as_f64() { Value::Number(n) } else { self.convert_js(ctx, v) }
+    }
+
+    fn convert_js<'a>(&self, ctx: &mut HostCtx<'a>, v: Val<'a>) -> Value {
         if v.is_undefined() {
             return Value::Undefined;
         }
@@ -1236,9 +1242,6 @@ impl Js {
         }
         if let Some(b) = v.as_bool() {
             return Value::Bool(b);
-        }
-        if let Some(n) = v.as_f64() {
-            return Value::Number(n);
         }
         if let Some(s) = ctx.text(v) {
             if s.len() < texts::LONG {
@@ -2522,6 +2525,24 @@ impl Js {
         self.wrap(ctx, class, h)
     }
 
+    /// A function in Rust of an object that is there, if it takes what it is given as it is.
+    fn native_method(&self, handle: u64) -> Option<(Obj, crate::types::NativeFn)> {
+        let all = self.0.functions.all.borrow();
+        let Some(Some(Method { obj: Some(o), member: Member::Method(i), .. })) = all.get(handle as usize) else {
+            return None;
+        };
+        let MethodInfo::Native { of, .. } = o.ty().methods[*i as usize] else { return None };
+        // `Qt.callLater` keeps the wrappers it gets.
+        let plain = !of.name.ends_with(')') && of.name != "callLater";
+        (plain && !o.is_destroyed()).then(|| (o.clone(), of.f))
+    }
+
+    /// Whether `v` is the object as code has it.
+    fn is_wrapper<'a>(&self, ctx: &HostCtx<'a>, o: &Obj, v: Val<'a>) -> bool {
+        let known = o.js_handle().get();
+        known > 0 && !o.is_destroyed() && ctx.as_host_object(v) == Some((self.classes().object, u64::from(known) - 1))
+    }
+
     pub fn member_function(&self, o: &Obj, m: Member) -> Value {
         self.function(o, m, false)
     }
@@ -3372,6 +3393,30 @@ impl HostClass for Bridge {
 
     fn call<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, args: Args<'a>) -> Js2<'a, Val<'a>> {
         let js = self.js(ctx)?;
+        if let Some((o, f)) = js.native_method(handle) {
+            // Each is made where it goes: to move a `Value` costs more than all that is done with a number here.
+            let mut few: [Value; 6] = Default::default();
+            let many: Vec<Value>;
+            let these = if let Some(few) = few.get_mut(..args.len()) {
+                for (i, to) in few.iter_mut().enumerate() {
+                    let v = args.get(i);
+                    match v.as_f64() {
+                        Some(n) => *to = Value::Number(n),
+                        None => *to = js.convert_js(ctx, v),
+                    }
+                }
+                few
+            } else {
+                many = (0..args.len()).map(|i| js.from_js(ctx, args.get(i))).collect();
+                &many[..]
+            };
+            return match ctx.with_reentry(|| f(&o, these)) {
+                // What draws gives the object it is called on.
+                Ok(Value::Object(x)) if x == o && js.is_wrapper(ctx, &o, args.this()) => Ok(args.this()),
+                Ok(v) => Ok(js.to_js(ctx, &v)),
+                Err(e) => Err(js.throw(ctx, &e)),
+            };
+        }
         let Some(Method { obj, ty, member: m, free, .. }) = js.0.functions.get(handle) else {
             return Ok(Val::undefined());
         };
