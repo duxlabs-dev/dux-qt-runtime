@@ -1785,6 +1785,11 @@ impl Doc {
         Ok(known.get_or_init(|| Box::new(Signature { params, returns, void })))
     }
 
+    /// The same, if it was asked for before.
+    pub(crate) fn known_signature(&self, func: u32) -> Option<&Signature> {
+        self.function(func).signature.get().map(|s| &**s)
+    }
+
     /// What a function gives, as the type it is annotated with.
     pub(crate) fn coerce_result_if_typed(&self, engine: &Engine, func: u32, v: Value) -> R<Value> {
         if self.function(func).typed_result { self.coerce_result(engine, func, v) } else { Ok(v) }

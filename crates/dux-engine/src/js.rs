@@ -25,7 +25,7 @@ use crate::link::{Doc, WeakDoc};
 use crate::object::{Handler, Obj, WeakObj};
 use crate::suspend::Ran;
 use crate::texts::{self, Texts};
-use crate::types::{Ends, Member, MethodInfo, PropTy, SigId, Slot, Ty, Type, flag};
+use crate::types::{Ends, Member, MethodInfo, ObjTy, PropTy, SigId, Slot, Ty, Type, flag};
 use crate::value::{Items, ObjList, TypeValue, Value};
 use crate::valuetype;
 
@@ -1185,6 +1185,28 @@ impl Js {
         self.passed_from_js(ctx, v)
     }
 
+    /// Whether [`Self::passed_from_js`], the conversion to the type and [`Self::to_js`] would give `v` itself.
+    fn fits_as_is<'a>(&self, ctx: &HostCtx<'a>, v: Val<'a>, ty: Option<&PropTy>) -> bool {
+        let is = |want: Option<ObjTy>| {
+            let Some((class, h)) = ctx.as_host_object(v) else { return want.is_none() };
+            let c = self.classes();
+            if class == c.object {
+                let o = self.0.objects.get(h).flatten().filter(|o| !o.is_destroyed());
+                return o.is_some_and(|o| want.is_none_or(|want| Type::accepts(want, o.ty())));
+            }
+            want.is_none() && ![c.value, c.list, c.seq, c.ty].contains(&class)
+        };
+        match ty {
+            None | Some(PropTy::Native(Ty::Var)) => is(None),
+            Some(PropTy::Object(want)) => is(Some(*want)),
+            Some(PropTy::Native(Ty::String)) => ctx.type_of(v) == "string",
+            Some(PropTy::Native(Ty::Bool)) => v.as_bool().is_some(),
+            Some(PropTy::Native(Ty::Real)) => v.as_f64().is_some(),
+            Some(PropTy::Native(Ty::Int)) => v.as_f64().is_some_and(|n| f64::from(n as i32).to_bits() == n.to_bits()),
+            _ => false,
+        }
+    }
+
     /// A value for a typed function, or from one. They copy all but lists.
     fn passed_from_js<'a>(&self, ctx: &mut HostCtx<'a>, v: Val<'a>) -> Value {
         if let Some((class, h)) = ctx.as_host_object(v)
@@ -2160,10 +2182,23 @@ impl Js {
             args
         };
         let args: smallvec::SmallVec<[Val<'a>; 4]> = args.iter().map(|v| self.to_js(ctx, v)).collect();
+        self.run_typed(ctx, e, scope, func, this, &args)
+    }
+
+    /// Runs a function with arguments that are of its types.
+    fn run_typed<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        e: &Engine,
+        scope: &Rc<Scope>,
+        func: u32,
+        this: Val<'a>,
+        args: &[Val<'a>],
+    ) -> (Js2<'a, Val<'a>>, bool) {
         if ctx.can_suspend() {
-            return (self.run_waiting(ctx, e, scope, func, this, &args), true);
+            return (self.run_waiting(ctx, e, scope, func, this, args), true);
         }
-        let (r, kept) = self.run_loaded(ctx, scope, func, this, &args);
+        let (r, kept) = self.run_loaded(ctx, scope, func, this, args);
         (r.and_then(|v| self.typed_result(ctx, e, scope, func, v)), kept)
     }
 
@@ -2180,6 +2215,10 @@ impl Js {
             return Ok(v);
         }
         let doc = scope.ctx.doc();
+        let returns = doc.known_signature(func).filter(|s| !s.void).and_then(|s| s.returns.as_ref());
+        if returns.is_some_and(|ty| self.fits_as_is(ctx, v, Some(ty))) {
+            return Ok(v);
+        }
         if ctx.with_reentry(|| doc.is_void(e, func)) {
             if !v.is_undefined() {
                 self.warn_of_void(ctx, e, v);
@@ -3351,6 +3390,13 @@ impl HostClass for Bridge {
                         return js.run_waiting(ctx, o.engine(), &scope, func, this, &these);
                     }
                     return js.run_loaded(ctx, &scope, func, this, &these).0;
+                }
+                let params = doc.known_signature(func).map(|s| &s.params).filter(|p| p.len() == args.len());
+                if params
+                    .is_some_and(|p| p.iter().enumerate().all(|(i, ty)| js.fits_as_is(ctx, args.get(i), ty.as_ref())))
+                {
+                    let these: smallvec::SmallVec<[Val<'a>; 4]> = (0..args.len()).map(|i| args.get(i)).collect();
+                    return js.run_typed(ctx, o.engine(), &scope, func, this, &these).0;
                 }
                 let these: smallvec::SmallVec<[Value; 4]> =
                     (0..args.len()).map(|i| js.passed_from_js(ctx, args.get(i))).collect();
