@@ -9,8 +9,10 @@
 #include <qabstractsocket.h>
 #include <qbytearray.h>
 #include <qhostaddress.h>
+#include <qhostinfo.h>
 #include <qlist.h>
 #include <qlocalsocket.h>
+#include <qobject.h>
 #include <qscopeguard.h>
 #include <qstring.h>
 #include <qtcpserver.h>
@@ -77,7 +79,13 @@ void TestNetProxy::connectRequests() {
 }
 
 void TestNetProxy::addresses() {
-	for (const auto* address: {"93.184.216.34", "8.8.8.8", "2606:2800:220:1:248:1893:25c8:1946"}) {
+	for (const auto* address:
+	     {"93.184.216.34",
+	      "8.8.8.8",
+	      "2606:2800:220:1:248:1893:25c8:1946",
+	      // An IPv4 address, as a network with nothing but IPv6 has it.
+	      "64:ff9b::5db8:d822"})
+	{
 		QVERIFY2(isPublicAddress(QHostAddress(address)), address);
 	}
 
@@ -107,6 +115,8 @@ void TestNetProxy::addresses() {
 	         "100::1",
 	         "4000::1",
 	         "64:ff9b::7f00:1",
+	         "64:ff9b::c0a8:101",
+	         "64:ff9b:1::5db8:d822",
 	         "2002:7f00:1::1",
 	         "fec0::1",
 	         "2001:0:4136:e378:8000:63bf:3fff:fdd2",
@@ -138,6 +148,7 @@ void TestNetProxy::nearbyAddresses() {
 	         "2a02:8108:7:100::1",
 	         "203.0.113.17",
 	         "::ffff:203.0.113.17",
+	         "64:ff9b::cb00:7111",
 	     })
 	{
 		QVERIFY2(isNearbyAddress(QHostAddress(address), own), address);
@@ -289,16 +300,16 @@ void TestNetProxy::connectionLimits() {
 	QList<int> open;
 
 	// Over the limit the answer has no socket.
-	for (auto i = 0; i < 30; i++) {
+	for (auto i = 0; i < 40; i++) {
 		ask(control.at(1));
 		const auto answer = nextAnswer(control.at(1));
 		QVERIFY(answer.answered);
-		QCOMPARE(answer.fd != -1, i < 24);
+		QCOMPARE(answer.fd != -1, i < 32);
 		if (answer.fd != -1) open.append(answer.fd);
 	}
 
 	close(open.takeLast());
-	QTRY_COMPARE(proxy.findChildren<QLocalSocket*>().size(), 23);
+	QTRY_COMPARE(proxy.findChildren<QLocalSocket*>().size(), 31);
 	ask(control.at(1));
 	open.append(nextAnswer(control.at(1)).fd);
 	QVERIFY(open.last() != -1);
@@ -314,6 +325,54 @@ void TestNetProxy::connectionLimits() {
 	close(control.at(1));
 }
 
+// The next ones wait for the minute to end, and the worker is not hung up on.
+void TestNetProxy::connectionsPerMinute() {
+	std::array<int, 2> control {};
+	QCOMPARE(socketpair(AF_UNIX, SOCK_STREAM, 0, control.data()), 0);
+	auto proxy = NetProxy(control.at(0), {"example.com"}, nullptr);
+
+	for (auto i = 0; i < 30; i++) {
+		for (auto j = 0; j < 20; j++) ask(control.at(1));
+
+		for (auto j = 0; j < 20; j++) {
+			const auto fd = nextAnswer(control.at(1)).fd;
+			QVERIFY(fd != -1);
+			close(fd);
+		}
+
+		QTRY_COMPARE(proxy.findChildren<QLocalSocket*>().size(), 0);
+	}
+
+	ask(control.at(1));
+	QVERIFY(!nextAnswer(control.at(1)).answered);
+	QCOMPARE(send(control.at(1), "", 1, MSG_NOSIGNAL), 1);
+	close(control.at(1));
+}
+
+// More than are looked up at once. All have their turn, but for one nobody waits for any more.
+void TestNetProxy::lookups() {
+	std::array<int, 2> control {};
+	QCOMPARE(socketpair(AF_UNIX, SOCK_STREAM, 0, control.data()), 0);
+	auto proxy = NetProxy(control.at(0), {}, nullptr);
+	auto found = 0;
+	auto gone = false;
+
+	{
+		QObject asker;
+		for (auto i = 0; i < 5; i++) {
+			proxy.lookUp("localhost", &asker, [&](const QHostInfo&) { gone = true; });
+		}
+	}
+
+	for (auto i = 0; i < 10; i++) {
+		proxy.lookUp("localhost", &proxy, [&](const QHostInfo&) { found++; });
+	}
+
+	QTRY_COMPARE(found, 10);
+	QVERIFY(!gone);
+	close(control.at(1));
+}
+
 void TestNetProxy::relay() {
 	std::array<int, 2> control {};
 	QCOMPARE(socketpair(AF_UNIX, SOCK_STREAM, 0, control.data()), 0);
@@ -326,16 +385,23 @@ void TestNetProxy::relay() {
 	socklen_t size = sizeof(address);
 	// NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast)
 	QCOMPARE(bind(listener, reinterpret_cast<sockaddr*>(&address), size), 0);
-	QCOMPARE(listen(listener, 8), 0);
+	QCOMPARE(listen(listener, 64), 0);
 	QCOMPARE(getsockname(listener, reinterpret_cast<sockaddr*>(&address), &size), 0);
 	// NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
 
 	const auto closeControl = qScopeGuard([&] { close(control.at(1)); });
 	auto relay = NetRelay(listener, control.at(1), nullptr);
-	std::array<QTcpSocket, 4> clients;
+	// More than it opens at once: the others wait for their turn.
+	std::array<QTcpSocket, 60> clients;
 
 	for (auto& client: clients) {
 		client.connectToHost(QHostAddress::LocalHost, ntohs(address.sin_port));
+	}
+
+	for (auto& client: clients) QTRY_COMPARE(client.state(), QAbstractSocket::ConnectedState);
+	QTRY_COMPARE(proxy.findChildren<QLocalSocket*>().size(), 24);
+
+	for (auto& client: clients) {
 		client.write("CONNECT other.example.org:443 HTTP/1.1\r\n\r\n");
 	}
 
@@ -344,6 +410,35 @@ void TestNetProxy::relay() {
 		QVERIFY(client.readAll().startsWith("HTTP/1.1 403 "));
 		QTRY_COMPARE(client.state(), QAbstractSocket::UnconnectedState);
 	}
+}
+
+// One address of a name can be of no use, such as its IPv6 one on a network without.
+void TestNetProxy::nextAddress() {
+	QTcpServer server;
+	QVERIFY(server.listen(QHostAddress::LocalHost));
+	std::array<int, 2> control {};
+	QCOMPARE(socketpair(AF_UNIX, SOCK_STREAM, 0, control.data()), 0);
+	auto proxy = NetProxy(control.at(0), {}, nullptr);
+
+	const auto connect = [&](const QList<QHostAddress>& addresses) {
+		std::array<int, 2> pair {};
+		if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair.data()) != 0) return QByteArray();
+		auto* connection = new ProxyConnection(pair.at(0), &proxy);
+		connection->connectTo(addresses, server.serverPort());
+		if (QTest::qWaitFor([&] { return server.hasPendingConnections(); }, 500)) {
+			server.nextPendingConnection()->disconnectFromHost();
+		}
+		const auto answer = readAll(pair.at(1));
+		close(pair.at(1));
+		return answer;
+	};
+
+	// Nothing listens on this one.
+	const auto other = QHostAddress("127.0.0.2");
+	const auto answer = connect({other, QHostAddress(QHostAddress::LocalHost)});
+	QVERIFY2(answer.startsWith("HTTP/1.1 200 "), answer.constData());
+	QVERIFY(connect({other, other}).startsWith("HTTP/1.1 502 "));
+	close(control.at(1));
 }
 
 // A server may close as soon as it has sent its answer, long before a slow worker has read it.
@@ -364,7 +459,7 @@ void TestNetProxy::farEndCloses() {
 	std::array<int, 2> pair {};
 	QCOMPARE(socketpair(AF_UNIX, SOCK_STREAM, 0, pair.data()), 0);
 	auto* connection = new ProxyConnection(pair.at(0), &proxy);
-	connection->connectTo(QHostAddress::LocalHost, server.serverPort());
+	connection->connectTo({QHostAddress(QHostAddress::LocalHost)}, server.serverPort());
 
 	const auto answer = readAll(pair.at(1));
 	QCOMPARE(answer.size() - answer.indexOf("\r\n\r\n") - 4, body.size());

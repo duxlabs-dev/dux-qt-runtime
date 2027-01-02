@@ -8,7 +8,7 @@
 #include <qabstractsocket.h>
 #include <qalgorithms.h>
 #include <qbytearray.h>
-#include <qdatetime.h>
+#include <qendian.h>
 #include <qhostaddress.h>
 #include <qhostinfo.h>
 #include <qiodevice.h>
@@ -16,6 +16,7 @@
 #include <qlocalsocket.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
+#include <qminmax.h>
 #include <qnamespace.h>
 #include <qnetworkinterface.h>
 #include <qobject.h>
@@ -23,23 +24,35 @@
 #include <qsocketnotifier.h>
 #include <qstring.h>
 #include <qtcpsocket.h>
+#include <qtimer.h>
 #include <qtypes.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include "../core/logcat.hpp"
 #include "compositor.hpp"
+#include "sentfiles.hpp"
 
 namespace qs::sandbox {
 
 namespace {
 QS_LOGGING_CATEGORY(logProxy, "quickshell.sandbox.proxy", QtWarningMsg);
 
-constexpr int MAX_CONNECTIONS = 24;
-constexpr int MAX_CONNECTIONS_PER_MINUTE = 240;
+constexpr int MAX_CONNECTIONS = 32;
+// Of these the worker's end opens, and lets others wait. Fewer, as the shell can hear of the end
+// of one only after it was asked for the next.
+constexpr int AT_ONCE = 24;
+// The next ones wait until the minute is over.
+constexpr int MAX_CONNECTIONS_PER_MINUTE = 600;
+constexpr int MINUTE = 60000;
+// Names looked up at once. All of the shell share a few threads for it, which a name that takes
+// long holds on to.
+constexpr int MAX_LOOKUPS = 4;
 constexpr qsizetype MAX_REQUEST = 4096;
 constexpr qint64 BUFFER = 256LL * 1024;
 constexpr int SETUP_TIMEOUT = 15000;
+// How long one address is waited for while there is another.
+constexpr int ADDRESS_TIMEOUT = 3000;
 // A joined connection that carries nothing for this long is closed.
 constexpr int IDLE_TIMEOUT = 300000;
 constexpr quint16 HTTPS_PORT = 443;
@@ -99,6 +112,18 @@ bool parseConnect(const QByteArray& request, QString& host, quint16& port) {
 	return true;
 }
 
+namespace {
+// The IPv4 address that an address of 64:ff9b::/96 stands for, null for another. Networks with
+// nothing but IPv6 reach the rest of the internet by these.
+QHostAddress translated(const QHostAddress& address) {
+	static const auto network = QHostAddress(QStringLiteral("64:ff9b::"));
+	if (address.protocol() != QAbstractSocket::IPv6Protocol) return {};
+	if (!address.isInSubnet(network, 96)) return {};
+	const auto v6 = address.toIPv6Address();
+	return QHostAddress(qFromBigEndian<quint32>(v6.c + 12)); // NOLINT
+}
+} // namespace
+
 bool isPublicAddress(const QHostAddress& address) {
 	auto ok = false;
 	const auto v4 = address.toIPv4Address(&ok);
@@ -107,9 +132,11 @@ bool isPublicAddress(const QHostAddress& address) {
 		if (address.protocol() != QAbstractSocket::IPv6Protocol) return false;
 
 		const auto v6 = address.toIPv6Address();
+
+		if (const auto inside = translated(address); !inside.isNull()) return isPublicAddress(inside);
 		// Only the addresses handed out for the internet at large, 2000::/3. The rest is this
 		// machine, its local networks, multicast, and the ranges that carry an IPv4 address
-		// that was not looked at: ::/96, ::ffff:0:0:0/96 and 64:ff9b::/96.
+		// that was not looked at: ::/96 and ::ffff:0:0:0/96.
 		if ((v6[0] & 0xe0) != 0x20) return false; // NOLINT
 		// 2002::/16 carries one as well.
 		if (v6[0] == 0x20 && v6[1] == 0x02) return false; // NOLINT
@@ -140,7 +167,8 @@ bool isPublicAddress(const QHostAddress& address) {
 bool isNearbyAddress(const QHostAddress& address, const QList<std::pair<QHostAddress, int>>& own) {
 	auto ok = false;
 	const auto v4 = address.toIPv4Address(&ok);
-	const auto plain = ok ? QHostAddress(v4) : address;
+	const auto inside = translated(address);
+	const auto plain = ok ? QHostAddress(v4) : inside.isNull() ? address : inside;
 
 	return std::ranges::any_of(own, [&](const auto& entry) {
 		const auto& [mine, prefix] = entry;
@@ -190,6 +218,26 @@ void NetProxy::hangUp() {
 	shutdown(this->fd, SHUT_RDWR);
 }
 
+void NetProxy::lookUp(const QString& host, QObject* asker, OnLookedUp then) {
+	this->lookups.append({.host = host, .asker = asker, .then = std::move(then)});
+	this->lookUpNext();
+}
+
+void NetProxy::lookUpNext() {
+	while (this->activeLookups < MAX_LOOKUPS && !this->lookups.isEmpty()) {
+		const auto next = this->lookups.takeFirst();
+		if (!next.asker) continue;
+		this->activeLookups++;
+
+		// Not aborted when the asker goes: its thread would be busy with it all the same.
+		QHostInfo::lookupHost(next.host, this, [this, next](const QHostInfo& info) {
+			this->activeLookups--;
+			if (next.asker) next.then(info);
+			this->lookUpNext();
+		});
+	}
+}
+
 bool NetProxy::answer(int socket) const {
 	char byte = 0;
 	iovec io = {.iov_base = &byte, .iov_len = 1}; // NOLINT(misc-include-cleaner)
@@ -214,9 +262,10 @@ bool NetProxy::answer(int socket) const {
 }
 
 void NetProxy::onReadable() {
-	// Files that come with the byte are not asked for, and the kernel closes them.
+	// Files that come with the byte are not asked for.
 	char byte = 0;
-	const auto count = recv(this->fd, &byte, 1, MSG_DONTWAIT);
+	auto files = false;
+	const auto count = receive(this->fd, &byte, 1, files);
 
 	if (count == 0 || (count == -1 && errno != EAGAIN && errno != EINTR)) {
 		this->notifier->setEnabled(false);
@@ -225,10 +274,8 @@ void NetProxy::onReadable() {
 
 	if (count == -1) return;
 
-	const auto now = QDateTime::currentMSecsSinceEpoch();
-
-	if (now - this->windowStart > 60000) {
-		this->windowStart = now;
+	if (!this->window.isValid() || this->window.elapsed() >= MINUTE) {
+		this->window.start();
 		this->windowCount = 0;
 		this->windowMessages = 0;
 	}
@@ -244,8 +291,7 @@ void NetProxy::onReadable() {
 	std::array<int, 2> pair = {-1, -1};
 
 	// No more connections than a plugin has use for. One over that is answered with no socket.
-	const auto allowed = this->connections < MAX_CONNECTIONS
-	                  && this->windowCount < MAX_CONNECTIONS_PER_MINUTE && limits::filesLeft()
+	const auto allowed = this->connections < MAX_CONNECTIONS && limits::filesLeft()
 	                  && socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair.data()) == 0;
 
 	const auto answered = this->answer(pair.at(1));
@@ -261,8 +307,12 @@ void NetProxy::onReadable() {
 	if (!allowed) return;
 
 	this->connections++;
-	this->windowCount++;
 	new ProxyConnection(pair.at(0), this);
+	if (++this->windowCount < MAX_CONNECTIONS_PER_MINUTE) return;
+
+	this->notifier->setEnabled(false);
+	const auto left = qMax<qint64>(0, MINUTE - this->window.elapsed());
+	QTimer::singleShot(left, this, [this] { this->notifier->setEnabled(true); });
 }
 
 ProxyConnection::ProxyConnection(int fd, NetProxy* proxy)
@@ -291,14 +341,18 @@ ProxyConnection::ProxyConnection(int fd, NetProxy* proxy)
 	this->deadline.setSingleShot(true);
 	QObject::connect(&this->deadline, &QTimer::timeout, this, &ProxyConnection::finish);
 	this->deadline.start(SETUP_TIMEOUT);
+
+	this->attempt.setSingleShot(true);
+	this->attempt.setInterval(ADDRESS_TIMEOUT);
+	QObject::connect(&this->attempt, &QTimer::timeout, this, [this] {
+		if (!this->addresses.isEmpty()) this->tryNext();
+	});
 }
 
-ProxyConnection::~ProxyConnection() {
-	if (this->lookup != -1) QHostInfo::abortHostLookup(this->lookup);
-	this->proxy->connectionClosed();
-}
+ProxyConnection::~ProxyConnection() { this->proxy->connectionClosed(); }
 
 void ProxyConnection::finish() {
+	this->attempt.stop();
 	QObject::disconnect(this->worker, nullptr, this, nullptr);
 	if (this->remote) QObject::disconnect(this->remote, nullptr, this, nullptr);
 	this->deleteLater();
@@ -334,7 +388,7 @@ void ProxyConnection::onWorkerReadable() {
 	}
 
 	// Asked once; what else arrives before the answer waits in the socket.
-	if (this->lookup != -1 || this->remote) return;
+	if (this->lookingUp || this->remote) return;
 
 	this->request += this->worker->read(MAX_REQUEST - this->request.size());
 	const auto end = this->request.indexOf("\r\n\r\n");
@@ -364,12 +418,11 @@ void ProxyConnection::onWorkerReadable() {
 		return;
 	}
 
-	this->lookup = QHostInfo::lookupHost(host, this, &ProxyConnection::onLookedUp);
+	this->lookingUp = true;
+	this->proxy->lookUp(host, this, [this](const QHostInfo& info) { this->onLookedUp(info); });
 }
 
 void ProxyConnection::onLookedUp(const QHostInfo& info) {
-	this->lookup = -1;
-
 	// Every address has to be a public one: a name that also points inside is not trusted
 	// to be reached at its outside address.
 	const auto found = info.addresses();
@@ -383,11 +436,39 @@ void ProxyConnection::onLookedUp(const QHostInfo& info) {
 		return;
 	}
 
-	// The address that was checked, not the name looked up a second time.
-	this->connectTo(found.first(), HTTPS_PORT);
+	// The addresses that were checked, not the name looked up a second time. The two kinds take
+	// turns, as all of one kind can be of no use.
+	QList<QHostAddress> first;
+	QList<QHostAddress> second;
+
+	for (const auto& address: found) {
+		(address.protocol() == found.first().protocol() ? first : second).append(address);
+	}
+
+	QList<QHostAddress> mixed;
+
+	for (qsizetype i = 0; i < found.size(); i++) {
+		if (i < first.size()) mixed.append(first.at(i));
+		if (i < second.size()) mixed.append(second.at(i));
+	}
+
+	this->connectTo(mixed, HTTPS_PORT);
 }
 
-void ProxyConnection::connectTo(const QHostAddress& address, quint16 port) {
+void ProxyConnection::connectTo(const QList<QHostAddress>& addresses, quint16 port) {
+	this->addresses = addresses;
+	this->port = port;
+	this->tryNext();
+}
+
+void ProxyConnection::tryNext() {
+	if (this->remote) {
+		QObject::disconnect(this->remote, nullptr, this, nullptr);
+		this->remote->abort();
+		this->remote->deleteLater();
+	}
+
+	this->attempt.start();
 	this->remote = new QTcpSocket(this);
 	this->remote->setReadBufferSize(BUFFER);
 
@@ -402,15 +483,17 @@ void ProxyConnection::connectTo(const QHostAddress& address, quint16 port) {
 		// The far end is done, which drain() sees to once what it sent has been read.
 		if (this->joined && error == QAbstractSocket::RemoteHostClosedError) return;
 		if (this->joined) this->finish();
+		else if (!this->addresses.isEmpty()) this->tryNext();
 		else this->refuse("502 Bad Gateway");
 	});
 	// clang-format on
 
-	this->remote->connectToHost(address, port);
+	this->remote->connectToHost(this->addresses.takeFirst(), this->port);
 }
 
 void ProxyConnection::onRemoteConnected() {
 	this->joined = true;
+	this->attempt.stop();
 	this->deadline.start(IDLE_TIMEOUT);
 	this->worker->write("HTTP/1.1 200 Connection established\r\n\r\n");
 
@@ -455,7 +538,23 @@ NetRelay::NetRelay(int listenFd, int proxyFd, QObject* parent)
 }
 
 void NetRelay::onNewConnection() {
-	while (auto* client = this->server.nextPendingConnection()) {
+	// The others wait with the server until one of these is done.
+	while (this->open < AT_ONCE) {
+		auto* client = this->server.nextPendingConnection();
+		if (!client) return;
+		this->open++;
+
+		QObject::connect(
+		    client,
+		    &QObject::destroyed,
+		    this,
+		    [this] {
+			    this->open--;
+			    this->onNewConnection();
+		    },
+		    Qt::QueuedConnection
+		);
+
 		const char byte = 0;
 
 		if (send(this->proxyFd, &byte, 1, MSG_NOSIGNAL) != 1) {

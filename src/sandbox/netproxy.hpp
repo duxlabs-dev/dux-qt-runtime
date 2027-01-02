@@ -1,8 +1,10 @@
 #pragma once
 
+#include <functional>
 #include <utility>
 
 #include <qbytearray.h>
+#include <qelapsedtimer.h>
 #include <qhostaddress.h>
 #include <qhostinfo.h>
 #include <qlist.h>
@@ -58,6 +60,11 @@ public:
 	[[nodiscard]] const QList<QString>& hosts() const { return this->mHosts; }
 	void connectionClosed() { this->connections--; }
 
+	using OnLookedUp = std::function<void(const QHostInfo&)>;
+	// Looks up a name, after the others that were asked for. Nothing comes of it once `asker` is
+	// gone.
+	void lookUp(const QString& host, QObject* asker, OnLookedUp then);
+
 private slots:
 	void onReadable();
 
@@ -65,14 +72,24 @@ private:
 	// Answers a request, without a socket for -1. False if the worker does not take it.
 	[[nodiscard]] bool answer(int socket) const;
 	void hangUp();
+	void lookUpNext();
+
+	struct Lookup {
+		QString host;
+		QPointer<QObject> asker;
+		OnLookedUp then;
+	};
 
 	int fd;
 	QSocketNotifier* notifier;
 	QList<QString> mHosts;
 	int connections = 0;
-	qint64 windowStart = 0;
+	QElapsedTimer window;
 	int windowCount = 0;
 	int windowMessages = 0;
+	QList<Lookup> lookups;
+	// Under way, also those that nobody waits for any more.
+	int activeLookups = 0;
 };
 
 // One connection of a worker, from its CONNECT request to the end.
@@ -84,12 +101,13 @@ public:
 	~ProxyConnection() override;
 	Q_DISABLE_COPY_MOVE(ProxyConnection);
 
-	// Joins the worker to what is at an address, which was checked.
-	void connectTo(const QHostAddress& address, quint16 port);
+	// Joins the worker to what is at the first of these addresses to answer. They were checked.
+	void connectTo(const QList<QHostAddress>& addresses, quint16 port);
 
 private slots:
 	void onWorkerReadable();
 	void onLookedUp(const QHostInfo& info);
+	void tryNext();
 	void onRemoteConnected();
 	void onRemoteReadable();
 	void finish();
@@ -103,9 +121,12 @@ private:
 	QLocalSocket* worker;
 	QTcpSocket* remote = nullptr;
 	QByteArray request;
+	// The ones to try if the one before is of no use.
 	QList<QHostAddress> addresses;
+	quint16 port = 0;
 	QTimer deadline;
-	int lookup = -1;
+	QTimer attempt;
+	bool lookingUp = false;
 	bool joined = false;
 	bool workerClosed = false;
 	bool remoteClosed = false;
@@ -128,6 +149,7 @@ private:
 	static void join(QTcpSocket* client, int fd);
 
 	QTcpServer server;
+	int open = 0;
 	int proxyFd;
 	QSocketNotifier* notifier;
 	// The ones that wait for the shell's answer, in the order it was asked. Null once gone.

@@ -15,6 +15,9 @@ private slots:
 	static void refusals_data(); // NOLINT(readability-identifier-naming)
 	static void refusals();
 	static void connectionLimits();
+	static void connectionsPerMinute();
+	static void lookups();
 	static void relay();
+	static void nextAddress();
 	static void farEndCloses();
 };

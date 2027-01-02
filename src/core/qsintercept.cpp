@@ -8,6 +8,7 @@
 #include <qloggingcategory.h>
 #include <qminmax.h>
 #include <qnetworkaccessmanager.h>
+#include <qnetworkproxy.h>
 #include <qnetworkrequest.h>
 #include <qobject.h>
 #include <qqmlabstracturlinterceptor.h>
@@ -169,6 +170,14 @@ QNetworkReply* QsInterceptNetworkAccessManager::createRequest(
 
 		fileReq.setUrl(fileUrl);
 		return this->QNetworkAccessManager::createRequest(op, fileReq, outgoingData);
+	}
+
+	// A sandboxed worker reaches the network through a proxy with room for a few connections. Kept
+	// for as long as they usually are, those to one host leave none for the next.
+	if (QNetworkProxy::applicationProxy().type() == QNetworkProxy::HttpProxy) {
+		auto proxied = req;
+		proxied.setAttribute(QNetworkRequest::ConnectionCacheExpiryTimeoutSecondsAttribute, 10);
+		return this->QNetworkAccessManager::createRequest(op, proxied, outgoingData);
 	}
 
 	return this->QNetworkAccessManager::createRequest(op, req, outgoingData);
