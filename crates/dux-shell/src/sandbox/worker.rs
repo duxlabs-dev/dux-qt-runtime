@@ -6,13 +6,13 @@ use crate::child::Event;
 use crate::process;
 use dux_sandbox::channel::Stream;
 use dux_sandbox::host::{RemoteFunction, RemoteTarget, Wake};
-use dux_sandbox::process::{Finished, Streams};
+use dux_sandbox::process::{Finished, INPUT_STEP, Streams};
 use dux_sandbox::worker::{
     Connection, Notice, ProcessOrder, ProcessReport, ProcessRequest, Request, connection, next_call,
 };
 use dux_services::ipc::{WireFunction, WireTarget};
 use serde_json::{Map, Value as Json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::Duration;
 
 /// The connection to the shell. Tests have one without a shell.
@@ -177,7 +177,11 @@ impl Shell {
                 }
                 process::happened(&o, Event::Output)
             }
-            ProcessReport::InputWanted(_) => {}
+            ProcessReport::InputWanted(wanted) => {
+                asked.input.borrow_mut().is_held = !wanted;
+                asked.input.borrow_mut().given = 0;
+                asked.feed()
+            }
             ProcessReport::Finished(end) => {
                 self.calls.borrow_mut().remove(&call);
                 asked.is_done.set(true);
@@ -203,6 +207,16 @@ pub(crate) struct Asked {
     unread: RefCell<[Vec<u8>; 2]>,
     is_paused: Cell<bool>,
     is_done: Cell<bool>,
+    input: RefCell<Input>,
+}
+/// What the program is yet to get. The shell ends one that has too much waiting there.
+#[derive(Default)]
+struct Input {
+    waiting: VecDeque<u8>,
+    /// Since the shell last said whether it wants more.
+    given: usize,
+    is_held: bool,
+    ends: bool,
 }
 impl Asked {
     fn order(&self, order: ProcessOrder) {
@@ -218,10 +232,26 @@ impl Asked {
         self.order(ProcessOrder::Signal(number))
     }
     pub fn write(&self, bytes: &[u8]) {
-        self.order(ProcessOrder::Write(bytes.to_vec()))
+        self.input.borrow_mut().waiting.extend(bytes);
+        self.feed()
     }
     pub fn end_input(&self) {
-        self.order(ProcessOrder::EndInput)
+        self.input.borrow_mut().ends = true;
+        self.feed()
+    }
+    fn feed(&self) {
+        let mut input = self.input.borrow_mut();
+        let more = if input.is_held { 0 } else { INPUT_STEP.saturating_sub(input.given).min(input.waiting.len()) };
+        if more > 0 {
+            input.given += more;
+            self.order(ProcessOrder::Write(input.waiting.drain(..more).collect()))
+        }
+        if input.waiting.is_empty() {
+            input.waiting.shrink_to(INPUT_STEP);
+            if std::mem::take(&mut input.ends) {
+                self.order(ProcessOrder::EndInput)
+            }
+        }
     }
     pub fn take(&self) -> [Vec<u8>; 2] {
         let taken = self.unread.take();
@@ -285,6 +315,7 @@ pub(crate) fn start(o: &Obj, wanted: Wanted, [input, output, errors]: [bool; 3])
         unread: RefCell::default(),
         is_paused: Cell::default(),
         is_done: Cell::default(),
+        input: RefCell::default(),
     })
 }
 pub(crate) fn start_detached(e: &Engine, wanted: Wanted) {

@@ -201,7 +201,7 @@ impl Channel {
     }
 
     /// Sends what it can at once and the rest when the other side takes it. An error if too much waits already. False for
-    /// a message that is too long, which changes nothing.
+    /// a message that is too long or has too many values, which changes nothing.
     pub fn send(&mut self, message: &Message) -> Result<bool, Closed> {
         let Some(bytes) = encode(message) else { return Ok(false) };
         if self.is_deaf {
@@ -301,6 +301,10 @@ fn encode(message: &Message) -> Option<Vec<u8>> {
         Message::Json(object) => {
             all.write_all(&[JSON]).ok()?;
             serde_json::to_writer(&mut all, object).ok()?;
+            // The other side would hang up.
+            if values(&all.0[5..]) > MAX_VALUES {
+                return None;
+            }
         }
         Message::Bytes { call, stream, bytes } => {
             let kind = match stream {
@@ -398,6 +402,14 @@ mod tests {
         // The socket is empty by now, so only the channel can ask for the turn.
         assert_eq!(reactor.wait().unwrap().key, channel.key());
         assert_eq!(channel.take().unwrap().unwrap().0, message("two"));
+    }
+
+    #[test]
+    fn what_the_other_side_would_hang_up_at_is_not_sent() {
+        let (_reactor, mut channel, _peer) = pair(None);
+        let list = |count: usize| Message::Json(Map::from_iter([("a".into(), vec![0; count].into())]));
+        assert!(channel.send(&list(MAX_VALUES / 2)).unwrap());
+        assert!(!channel.send(&list(MAX_VALUES)).unwrap());
     }
 
     #[test]

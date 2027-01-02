@@ -39,6 +39,8 @@ const MAX_BACKLOG: usize = 8 << 20;
 const MAX_BACKLOGS: usize = 32 << 20;
 /// The worker is told to wait with more from here on.
 const HOLD_BACKLOG: usize = 1 << 20;
+/// How much of a program's input a worker sends before it waits to hear whether more is wanted.
+pub const INPUT_STEP: usize = 256 << 10;
 /// For a program that is asked to end, as a recorder that has to finish its file.
 const STOP_GRACE: Duration = Duration::from_secs(5);
 const MAX_ARGUMENTS: usize = 4096;
@@ -127,6 +129,8 @@ struct Program {
     started: bool,
     /// The worker was told to wait with input.
     input_held: bool,
+    /// Bytes it was given since the worker heard whether more is wanted.
+    input_given: usize,
     paused: bool,
     stopping: bool,
     timed_out: bool,
@@ -395,6 +399,7 @@ impl Program {
             deadline,
             started: false,
             input_held: false,
+            input_given: 0,
             paused: false,
             stopping: false,
             timed_out: false,
@@ -468,18 +473,20 @@ impl Program {
             return self.signal(Signal::KILL.as_raw());
         }
         input.waiting.extend(bytes);
+        self.input_given += bytes.len();
         self.feed(events);
     }
 
-    /// Gives the program what it takes, and says so if that changes whether the worker is to wait with more.
+    /// Gives the program what it takes, and says whether the worker is to wait with more if that changes, and after each
+    /// [`INPUT_STEP`].
     fn feed(&mut self, events: &mut Vec<ProcessEvent>) {
         self.write_waiting();
         let Some(waiting) = self.input.as_ref().map(|input| input.waiting.len()) else { return };
         let held = if self.input_held { waiting > HOLD_BACKLOG / 2 } else { waiting >= HOLD_BACKLOG };
-        if held != self.input_held {
+        if held != self.input_held || (!held && self.input_given >= INPUT_STEP) {
             // Its start comes before all else of it.
             self.tell(events);
-            (self.input_held, self.input_wanted) = (held, Some(!held));
+            (self.input_held, self.input_given, self.input_wanted) = (held, 0, Some(!held));
             self.tell(events);
         }
     }
@@ -795,7 +802,7 @@ mod tests {
         let piece = vec![b'x'; 1 << 20];
         shell.write(1, &piece);
         shell.write(1, &piece);
-        assert_eq!((shell.wanted.clone(), shell.pids.len()), (vec![false], 1));
+        assert_eq!((shell.wanted.last(), shell.pids.len()), (Some(&false), 1));
         for _ in 0..8 {
             shell.write(1, &piece);
         }
@@ -805,7 +812,7 @@ mod tests {
         shell.shell(2, "sleep 0.2; wc -c");
         shell.write(2, &piece);
         shell.write(2, &piece);
-        shell.until(|shell| shell.wanted == [false, true]);
+        shell.until(|shell| shell.wanted.ends_with(&[false, true]));
         shell.processes.end_input(2);
         assert_eq!(shell.finish(2).0.trim(), (2 << 20).to_string());
 
@@ -815,16 +822,26 @@ mod tests {
         shell.processes.signal(3, libc::SIGSTOP);
         shell.write(3, &piece);
         shell.write(3, &piece);
-        assert_eq!(shell.wanted, [false]);
+        assert_eq!(shell.wanted.last(), Some(&false));
         shell.processes.signal(3, libc::SIGCONT);
         let end = Instant::now() + Duration::from_secs(20);
-        while shell.wanted != [false, true] {
+        while !shell.wanted.ends_with(&[false, true]) {
             shell.write(3, b"");
             assert!(Instant::now() < end, "the worker waits for ever");
             std::thread::sleep(Duration::from_millis(1));
         }
         shell.processes.stop(3);
         shell.finish(3);
+
+        // A worker that waits after each step hears that it can go on.
+        shell.wanted.clear();
+        shell.shell(4, "exec cat > /dev/null");
+        for steps in 1..4 {
+            (0..4).for_each(|_| shell.write(4, &piece[..INPUT_STEP / 4]));
+            shell.until(|shell| shell.wanted == vec![true; steps]);
+        }
+        shell.processes.stop(4);
+        shell.finish(4);
     }
 
     #[test]

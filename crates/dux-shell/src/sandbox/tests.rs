@@ -12,7 +12,7 @@ use dux_scene::{
     Button, ClientBuffers, ClientFrame, ClientGpu, ClientSurface, ClientTold, Clipboard, ClipboardRead, Hold,
     InputEvent, KeyEvent, Modifiers, Point, TouchPhase, WindowRole,
 };
-use dux_services::ipc::{IpcRegistry, IpcValue};
+use dux_services::ipc::{IpcRegistry, IpcValue, WireTarget};
 use dux_services::log::LogConfig;
 use fake::{Fake, Glass};
 use serde_json::{Value as Json, json};
@@ -197,6 +197,12 @@ fn call(call: u64, name: &str) -> Event {
 }
 fn drawn(surface: u64, size: (i32, i32)) -> WindowEvent {
     committed(surface, size, 1)
+}
+/// Its worker takes the contents off.
+fn taken_off(window: u64) -> [WindowEvent; 2] {
+    let WindowEvent::Content { surface, mut content } = drawn(window + 100, (0, 0)) else { unreachable!() };
+    content.frame = None;
+    [WindowEvent::Content { surface, content }, WindowEvent::Mapped { window: Key(window), mapped: false }]
 }
 fn committed(surface: u64, size: (i32, i32), commit: u64) -> WindowEvent {
     let pixels = wire::Pixels { bytes: Vec::new(), charge: wire::Lease::new(|| {}) };
@@ -666,6 +672,14 @@ fn a_surface_shows_the_window_with_its_name_and_gives_it_the_input_it_gets() {
     stage.told();
     press(&glass, 49.75, 49.75);
     assert_eq!(stage.given()[0], Input::PointerEnter(39.75, 29.75));
+    // The mouse stands still, and what is under it changes.
+    for (width, over) in [(10, Input::PointerLeave), (40, Input::PointerEnter(39.75, 29.75))] {
+        let WindowEvent::Content { surface: of, mut content } = committed(101, (40, 30), 2) else { unreachable!() };
+        content.input = Some(vec![Area { x: 0, y: 0, width, height: 30 }].into());
+        stage.windows([WindowEvent::Content { surface: of, content }]);
+        glass.handler.frame(std::time::Instant::now());
+        assert!(stage.given().contains(&over), "{width}");
+    }
 
     // With the name of another window it shows that one, and this one hears that it has neither any more.
     stage.windows(named(2, "elsewhere"));
@@ -679,6 +693,24 @@ fn a_surface_shows_the_window_with_its_name_and_gives_it_the_input_it_gets() {
     assert_eq!(is("mapped"), "true");
     stage.set("running", false);
     assert_eq!(is("mapped"), "false");
+}
+
+#[test]
+fn a_window_without_contents_gets_no_input() {
+    let stage = shown();
+    stage.windows(named(1, "main"));
+    let glass = stage.glass()[0].clone();
+    glass.handler.event(dux_scene::WindowEvent::ActiveChanged(true));
+    press(&glass, 15., 30.);
+    stage.told();
+    stage.windows(taken_off(1));
+    let given = stage.given();
+    assert!(given.contains(&Input::PointerLeave) && given.contains(&Input::KeyboardLeave), "{given:?}");
+    press(&glass, 16., 30.);
+    key(&glass, 'A', 0);
+    assert_eq!(stage.given(), []);
+    stage.windows([drawn(101, (40, 30)), WindowEvent::Mapped { window: Key(1), mapped: true }]);
+    assert!(stage.given().contains(&Input::KeyboardEnter));
 }
 
 #[test]
@@ -914,6 +946,61 @@ fn a_window_on_two_screens_is_drawn_for_the_sharper_one() {
     assert_eq!(last().unwrap(), "2.0 })");
     set(&other, "name", "");
     assert_eq!(last().unwrap(), "1.25 })");
+
+    // It hears of the screen that goes with the scale.
+    stage.platform.screens.borrow_mut().push(2);
+    stage.glass()[0].tell(dux_scene::WindowEvent::ScreenChanged(Some(2)));
+    set(&other, "name", "main");
+    let entered = |screen| format!("Window(Entered {{ surface: Key(101), screen: Some(\"{screen}\") }})");
+    assert!(stage.told().contains(&entered("DP-1")));
+    stage.glass()[0].tell(dux_scene::WindowEvent::ScaleChanged(3.));
+    assert!(stage.told().contains(&entered("DP-2")));
+}
+
+#[test]
+fn a_popup_moves_on_when_the_item_it_is_on_shows_another_window() {
+    let stage = shown_as(
+        r#"Scope {
+            property Sandbox sandbox: Sandbox { entry: "/app/shell.qml"; running: true }
+            property SandboxSurface surface: one
+            property SandboxSurface other: two
+            FloatingWindow { SandboxSurface { id: one; name: "main" } }
+            FloatingWindow { id: second; Item { id: place } SandboxSurface { id: two; name: "main" } }
+            function move() { one.parent = place }
+        }"#,
+    );
+    stage.windows(named(1, "main"));
+    let shows = [drawn(102, (20, 20)), WindowEvent::Mapped { window: Key(2), mapped: true }];
+    stage.windows([popup(2, 1)].into_iter().chain(shows));
+    // Which of the two windows each popup is on.
+    let parents = || {
+        let all = stage.glass();
+        let at = |parent: &Rc<dyn dux_scene::Window>| {
+            all.iter().position(|g| std::ptr::addr_eq(Rc::as_ptr(g), Rc::as_ptr(parent)))
+        };
+        let of = |glass: &Rc<Glass>| match &glass.spec.role {
+            WindowRole::Popup { parent, .. } => at(parent),
+            _ => None,
+        };
+        all.iter().filter_map(of).collect::<Vec<_>>()
+    };
+    assert_eq!(parents(), [0]);
+    let close = "Window(Close { window: Key(2) })".to_owned();
+    stage.told();
+    set(&stage.surface(), "name", "");
+    stage.turn();
+    assert_eq!(parents(), [1]);
+    assert!(!stage.told().contains(&close));
+
+    // Back on the first, which then goes into the other window.
+    let other = stage.root.get_named("other").unwrap().as_object().unwrap();
+    set(&stage.surface(), "name", "main");
+    set(&other, "name", "");
+    stage.turn();
+    assert_eq!(parents(), [0]);
+    stage.told();
+    stage.run("move");
+    assert!(stage.told().contains(&close));
 }
 
 #[test]
@@ -1009,6 +1096,14 @@ fn panels_of_a_worker_stand_where_they_may_with_the_shells_mark_on_them() {
 }
 
 #[test]
+fn a_panel_that_can_not_be_shown_is_closed() {
+    let stage = Stage::new(LAYERS);
+    stage.platform.has_no_layers.set(true);
+    stage.windows(panel(1, bar()));
+    assert!(stage.told().contains(&"Window(Close { window: Key(1) })".to_owned()));
+}
+
+#[test]
 fn a_panel_that_names_no_screen_hears_which_it_is_on() {
     let stage = Stage::new(LAYERS);
     stage.platform.screens.borrow_mut().push(2);
@@ -1052,6 +1147,19 @@ fn a_popup_goes_with_the_item_that_its_window_is_in() {
     stage.turn();
     assert!(stage.told().contains(&"Window(Close { window: Key(2) })".to_owned()));
     assert!(stage.glass()[1..].iter().all(|g| g.asked.borrow().last().is_some_and(|a| a == "hide")));
+}
+
+#[test]
+fn a_popup_that_its_worker_took_off_can_come_back() {
+    let stage = shown();
+    stage.windows(named(1, "main"));
+    let shows = || [drawn(102, (20, 20)), WindowEvent::Mapped { window: Key(2), mapped: true }];
+    stage.windows([popup(2, 1)].into_iter().chain(shows()));
+    stage.told();
+    stage.windows(taken_off(2));
+    assert!(!stage.told().contains(&"Window(Close { window: Key(2) })".to_owned()));
+    stage.windows(shows());
+    assert!(stage.glass().last().unwrap().asked.borrow().last().is_none_or(|a| a != "hide"));
 }
 
 #[test]
@@ -1269,6 +1377,29 @@ fn a_target_of_the_shell_is_called_before_one_of_a_worker() {
     assert!(names(&registry).is_empty());
 }
 
+#[test]
+fn a_target_of_two_workers_is_the_firsts_for_as_long_as_it_has_it() {
+    let stage = Stage::new(PLAIN);
+    let called = Rc::new(RefCell::new(Vec::new()));
+    let lists = |o: &Obj, who: &'static str, names: &[&str]| {
+        let target = |name: &&str| WireTarget { name: name.to_string(), ..Default::default() };
+        let called = called.clone();
+        let ask = move |name: &str, _: &str, _| called.borrow_mut().push(format!("{who} {name}"));
+        ipc::set_remote(o, names.iter().map(target).collect(), Rc::new(ask));
+    };
+    let (first, second) = (&stage.sandbox, &stage.root);
+    let asks = |name: &str| {
+        ipc::ipc_registry(stage.root.engine()).call(name, "go", Vec::new());
+        called.take()
+    };
+    lists(first, "first", &["player"]);
+    lists(second, "second", &["player", "other"]);
+    lists(first, "first", &["player", "other"]);
+    assert_eq!((asks("player"), asks("other")), (vec!["first player".into()], vec!["second other".into()]));
+    ipc::remove_remote(first);
+    assert_eq!(asks("player"), ["second player"]);
+}
+
 /// The shell of a worker, which does what a test says.
 #[derive(Default)]
 struct Told {
@@ -1393,6 +1524,31 @@ fn a_process_of_a_worker_is_the_shells_to_run() {
     worker.process();
     process.destroy();
     assert_eq!(worker.orders(), [ProcessOrder::Forget]);
+}
+
+#[test]
+fn a_process_gets_its_input_as_fast_as_it_takes_it() {
+    let worker = Worker::new(
+        r#"Scope {
+            property var process: Process {
+                command: ["slow"]; running: true; stdinEnabled: true
+                onStarted: { write("x".repeat(1000000)); write("y"); stdinEnabled = false }
+            }
+        }"#,
+    );
+    let (call, _) = worker.process();
+    let hears = |report| {
+        worker.hears([Notice::OfProcess { call, report }]);
+        let size = |order| if let ProcessOrder::Write(bytes) = order { bytes.len() } else { 0 };
+        worker.orders().into_iter().map(size).collect::<Vec<_>>()
+    };
+    let step = dux_sandbox::process::INPUT_STEP;
+    assert_eq!(hears(ProcessReport::Started { pid: 9 }), [step]);
+    assert!(hears(ProcessReport::InputWanted(false)).is_empty());
+    assert_eq!(hears(ProcessReport::InputWanted(true)), [step]);
+    assert_eq!(hears(ProcessReport::InputWanted(true)), [step]);
+    // The last of it, and that there is no more.
+    assert_eq!(hears(ProcessReport::InputWanted(true)), [1_000_001 - 3 * step, 0]);
 }
 
 #[test]

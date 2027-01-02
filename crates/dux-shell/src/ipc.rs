@@ -25,20 +25,25 @@ type Ask = dyn Fn(&str, &str, Vec<String>);
 /// them, so they return nothing.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 struct Remote {
-    /// The object that lists them, by its number.
+    /// The object that lists it, by its number.
     owner: u64,
-    targets: Vec<WireTarget>,
+    target: WireTarget,
     ask: Rc<Ask>,
 }
-/// Replaces what the owner listed before. A name goes to the first to take it.
+/// Replaces what the owner listed before. A name goes to the first to take it, and to the next once that one is gone.
 #[cfg(target_os = "linux")]
 pub fn set_remote(o: &Obj, mut targets: Vec<WireTarget>, ask: Rc<Ask>) {
     let handlers = o.engine().provided_or(Handlers::default);
-    remove_remote(o);
-    targets.retain(|t| handlers.remote(&t.name, |_, _| ()).is_none() && !is_own(&t.name));
-    if !targets.is_empty() {
-        handlers.1.borrow_mut().push(Remote { owner: o.id(), targets, ask });
-    }
+    let (owner, mut all) = (o.id(), handlers.1.borrow_mut());
+    // What it still has keeps its place.
+    all.retain_mut(|r| {
+        let mut is_listed = r.owner != owner;
+        if !is_listed && let Some(at) = targets.iter().position(|t| t.name == r.target.name) {
+            (r.target, r.ask, is_listed) = (targets.remove(at), ask.clone(), true);
+        }
+        is_listed
+    });
+    all.extend(targets.into_iter().map(|target| Remote { owner, target, ask: ask.clone() }));
 }
 #[cfg(target_os = "linux")]
 pub fn remove_remote(o: &Obj) {
@@ -48,9 +53,7 @@ pub fn remove_remote(o: &Obj) {
 #[cfg(target_os = "linux")]
 pub fn keep_remote(o: &Obj, keep: impl Fn(&str) -> bool) {
     if let Some(handlers) = o.engine().provided::<Handlers>() {
-        let mut all = handlers.1.borrow_mut();
-        all.iter_mut().filter(|r| r.owner == o.id()).for_each(|r| r.targets.retain(|t| keep(&t.name)));
-        all.retain(|r| !r.targets.is_empty());
+        handlers.1.borrow_mut().retain(|r| r.owner != o.id() || keep(&r.target.name));
     }
 }
 fn is_own(name: &str) -> bool {
@@ -64,13 +67,11 @@ impl Handlers {
     fn find(&self, name: &str) -> Option<Obj> {
         self.0.borrow().iter().filter(|(t, _)| **t == *name).find_map(|(_, o)| o.upgrade())
     }
-    fn remote<T>(&self, name: &str, found: impl FnOnce(&Remote, &WireTarget) -> T) -> Option<T> {
+    fn remote<T>(&self, name: &str, found: impl FnOnce(&Remote) -> T) -> Option<T> {
         if is_own(name) {
             return None;
         }
-        let all = self.1.borrow();
-        let (remote, target) = all.iter().find_map(|r| Some((r, r.targets.iter().find(|t| t.name == name)?)))?;
-        Some(found(remote, target))
+        self.1.borrow().iter().find(|r| r.target.name == name).map(found)
     }
     fn own_targets(&self) -> Vec<WireTarget> {
         let handlers: Vec<_> = self.0.borrow().iter().filter_map(|(_, o)| o.upgrade()).collect();
@@ -84,18 +85,18 @@ impl IpcRegistry for Registry {
     fn targets(&self) -> Vec<WireTarget> {
         let mut targets = self.0.own_targets();
         let remote = self.0.1.borrow();
-        targets.extend(remote.iter().flat_map(|r| &r.targets).filter(|t| !is_own(&t.name)).cloned());
+        targets.extend(remote.iter().map(|r| &r.target).filter(|t| !is_own(&t.name)).cloned());
         targets.sort_by(|a, b| a.name.cmp(&b.name));
         targets.dedup_by(|a, b| a.name == b.name);
         targets
     }
     // Queries and calls name one target. Only "show" needs the full catalogue.
     fn target(&self, name: &str) -> Option<WireTarget> {
-        self.0.find(name).as_ref().map(metadata).or_else(|| self.0.remote(name, |_, target| target.clone()))
+        self.0.find(name).as_ref().map(metadata).or_else(|| self.0.remote(name, |remote| remote.target.clone()))
     }
     fn call(&mut self, target: &str, function: &str, arguments: Vec<IpcValue>) -> IpcValue {
         let Some(o) = self.0.find(target) else {
-            if let Some(ask) = self.0.remote(target, |remote, _| remote.ask.clone()) {
+            if let Some(ask) = self.0.remote(target, |remote| remote.ask.clone()) {
                 // Qt's text of a number has fewer digits than it.
                 let text = |v: &IpcValue| if let IpcValue::Real(n) = v { n.to_string() } else { v.to_string() };
                 ask(target, function, arguments.iter().map(text).collect())

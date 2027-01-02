@@ -54,6 +54,8 @@ pub struct Fake {
     token: Option<String>,
     desk: Option<Rc<Desk>>,
     pub screens: RefCell<Vec<u64>>,
+    /// As a compositor without the layer shell.
+    pub has_no_layers: Cell<bool>,
     pub windows: RefCell<Vec<Rc<Glass>>>,
     pub text: RefCell<Rc<dyn TextEngine>>,
     pub board: Rc<Board>,
@@ -75,6 +77,7 @@ impl Fake {
             token,
             desk,
             screens,
+            has_no_layers: Cell::default(),
             windows: RefCell::default(),
             text: RefCell::new(Rc::new(NoText)),
             board: Rc::default(),
@@ -239,6 +242,9 @@ impl Platform for Fake {
         Some(&self.watched)
     }
     fn open(&self, spec: WindowSpec, handler: Rc<dyn WindowHandler>) -> Result<Rc<dyn Window>, String> {
+        if self.has_no_layers.get() && matches!(spec.role, WindowRole::Layer(_)) {
+            return Err("no layer shell".into());
+        }
         let mut windows = self.windows.borrow_mut();
         let id = windows.len() as u64 + 1;
         let window = Rc::new(Glass {
