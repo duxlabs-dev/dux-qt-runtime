@@ -60,7 +60,7 @@ pub use dux_native::rune;
 pub fn ahead() {
     // A sandboxed worker shows none of them, and has to confine itself before it has threads.
     #[cfg(target_os = "linux")]
-    if crate::sandboxed::is_meant(&std::env::args().collect::<Vec<_>>()) {
+    if crate::sandboxed::is_meant(&crate::own_arguments()) {
         return;
     }
     dux_rune::render::native_ahead();
