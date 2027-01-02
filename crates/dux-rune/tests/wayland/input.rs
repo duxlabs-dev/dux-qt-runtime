@@ -776,6 +776,7 @@ fn copies_and_pastes(name: &str) {
 }
 
 fn pastes_without_waiting_for_the_other_program(name: &str) {
+    use std::sync::mpsc::RecvTimeoutError;
     use std::time::{Duration, Instant};
     let v = Kept::default();
     let (to, got) = std::sync::mpsc::channel();
@@ -816,15 +817,11 @@ fn pastes_without_waiting_for_the_other_program(name: &str) {
                 });
                 assert!(begun.elapsed() < long);
                 held.borrow_mut().extend(holds);
-                let to = to.clone();
+                // Nobody wants this one any more, so it ends without a word.
+                let (to, off) = std::sync::mpsc::channel();
                 let c = t.platform.clipboard(ClipboardKind::Clipboard);
-                // Nobody wants this one any more.
-                drop(c.read(
-                    "stalls",
-                    99,
-                    Duration::from_millis(1),
-                    Box::new(move |data| _ = to.send(("off", 99, data))),
-                ));
+                drop(c.read("stalls", 99, long, Box::new(move |data| _ = to.send(data))));
+                assert_eq!(off.recv_timeout(long / 6), Err(RecvTimeoutError::Disconnected));
             }),
             {
                 let all = RefCell::new(Vec::new());
