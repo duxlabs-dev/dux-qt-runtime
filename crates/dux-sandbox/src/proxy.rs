@@ -31,7 +31,10 @@ use rustix::net::{
 use crate::files::files_left;
 use crate::reactor::{Interest, Key, Listener, Scope, Teller, Timer, Watched, What};
 
-const MAX_CONNECTIONS: usize = 24;
+const MAX_CONNECTIONS: usize = 32;
+/// Of these the worker's end opens, and lets others wait. Fewer, as the shell can hear of the end of one only after it was
+/// asked for the next.
+const AT_ONCE: usize = 24;
 const MAX_CONNECTIONS_PER_MINUTE: u32 = 240;
 const MAX_REQUEST: usize = 4096;
 /// Read at once, and no more before the other side has taken it.
@@ -717,6 +720,13 @@ impl ProxyRelay {
         {
             self.joined.swap_remove(at);
         }
+        // A client that isn't taken waits, as one of a busy server does.
+        let is_full = self.waiting.len() + self.joined.len() >= AT_ONCE;
+        if let Some(listener) = &mut self.listener
+            && listener.wait_for(if is_full { Interest::NONE } else { Interest::READ }).is_err()
+        {
+            self.listener = None;
+        }
     }
 
     fn accept(&mut self) {
@@ -1041,7 +1051,7 @@ mod tests {
     #[test]
     fn a_worker_has_only_so_many_connections() {
         let mut setting = setting(&["example.com"]);
-        let mut open: Vec<_> = (0..30).map(|_| setting.ask()).collect();
+        let mut open: Vec<_> = (0..MAX_CONNECTIONS + 6).map(|_| setting.ask()).collect();
         assert!(open.iter().enumerate().all(|(at, socket)| socket.is_some() == (at < MAX_CONNECTIONS)));
         open.truncate(MAX_CONNECTIONS - 1);
         while setting.proxy.connections.len() == MAX_CONNECTIONS {
@@ -1131,6 +1141,24 @@ mod tests {
             }
         });
         assert!(setting.relay.as_ref().unwrap().joined.is_empty());
+        // One too many waits until another is gone.
+        let mut others: Vec<_> = (0..AT_ONCE).map(|_| TcpStream::connect(at).unwrap()).collect();
+        let mut client = TcpStream::connect(at).unwrap();
+        client.write_all(b"CONNECT other.example.org:443 HTTP/1.1\r\n\r\n").unwrap();
+        while setting.relay.as_ref().unwrap().joined.len() < AT_ONCE {
+            setting.during(|| ());
+        }
+        setting.during(|| {
+            client.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+            assert_eq!(client.read(&mut [0]).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+        });
+        let relay = setting.relay.as_ref().unwrap();
+        assert_eq!((relay.joined.len(), relay.waiting.len()), (AT_ONCE, 0));
+        setting.during(|| {
+            others.pop();
+            client.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            assert!(read_all(client).starts_with(b"HTTP/1.1 403 "));
+        });
         // Without the shell they end, and don't wait.
         let (mut shell, kept) = UnixStream::pair().unwrap();
         setting.relay = None;

@@ -24,6 +24,11 @@ pub const KEEP: Duration = Duration::from_secs(120);
 const KEEP_ONCE: Duration = Duration::from_secs(15);
 /// Each has what it reads into. There are more requests than this at the same time only while many servers are slow.
 const IDLE: usize = 24;
+/// With a proxy, which can have a limit for all there are, unused ones make room from this many on. That of the sandbox
+/// has 24, also for what else connects.
+const AT_PROXY: usize = 16;
+/// Shorter than a WebSocket or a request waits to be connected, as the place at the proxy may be what it waits for.
+const KEEP_AT_PROXY: Duration = Duration::from_secs(20);
 /// The network isn't expected to change between requests closer to each other than this.
 const SETTLED: Duration = Duration::from_secs(1);
 
@@ -46,6 +51,8 @@ pub struct Pool {
     pub(super) config: OnceLock<Config>,
     connector: Arc<reach::Connects>,
     idle: Mutex<Idle>,
+    /// One is held by each line, also while it is used.
+    lines: Arc<()>,
 }
 
 #[derive(Default)]
@@ -63,6 +70,7 @@ pub struct Line {
     seen: Arc<Mutex<Seen>>,
     /// Not an `Instant`, which stands still while a laptop sleeps.
     since: SystemTime,
+    _counted: Arc<()>,
 }
 
 /// The newest connection of an agent.
@@ -128,8 +136,23 @@ impl Pool {
         let seen = Arc::<Mutex<Seen>>::default();
         let opener = Opener { connector: self.connector.clone(), seen: seen.clone() };
         let config = self.config.get_or_init(config).clone();
+        if config.proxy().is_some() {
+            self.make_room();
+        }
         let agent = Agent::with_parts(config, opener, Later);
-        Line { agent, origin: origin(url).into(), seen, since: SystemTime::now() }
+        Line { agent, origin: origin(url).into(), seen, since: SystemTime::now(), _counted: self.lines.clone() }
+    }
+
+    fn has_proxy(&self) -> bool {
+        self.config.get().is_some_and(|config| config.proxy().is_some())
+    }
+
+    fn make_room(&self) {
+        let mut idle = self.idle().0;
+        let over = (Arc::strong_count(&self.lines) - 1).saturating_sub(AT_PROXY - 1).min(idle.lines.len());
+        let oldest = idle.lines.drain(..over).collect::<Vec<_>>();
+        drop(idle);
+        drop(oldest);
     }
 
     /// Keeps the connection, if the server left it open.
@@ -137,10 +160,11 @@ impl Pool {
         if !line.open() {
             return;
         }
+        let most = if self.has_proxy() { AT_PROXY } else { IDLE };
         let (mut idle, now) = self.idle();
         line.since = now;
         idle.lines.push(line);
-        let oldest = (idle.lines.len() > IDLE).then(|| idle.lines.remove(0));
+        let oldest = (idle.lines.len() > most).then(|| idle.lines.remove(0));
         if idle.watch.is_none() {
             // Without a thread the next one put back tries again.
             _ = self.watch(&mut idle);
@@ -166,9 +190,10 @@ impl Pool {
 
     /// Returns when to look again, if any connection is left.
     fn close_unused(&self) -> Option<Duration> {
+        let keep = if self.has_proxy() { KEEP_AT_PROXY } else { KEEP };
         let (mut idle, now) = self.idle();
-        let old = idle.lines.extract_if(.., |line| line.unused(now) >= KEEP).collect::<Vec<_>>();
-        let next = idle.lines.iter().map(|line| KEEP - line.unused(now)).min();
+        let old = idle.lines.extract_if(.., |line| line.unused(now) >= keep).collect::<Vec<_>>();
+        let next = idle.lines.iter().map(|line| keep - line.unused(now)).min();
         if next.is_none() {
             idle.watch = None;
         }
@@ -435,6 +460,22 @@ mod tests {
         }
         let expected = [(0, "CONNECT nobody.invalid:80"), (0, "GET /x"), (0, "GET /x")];
         assert_eq!(*lock(&requests), expected.map(|(number, line)| (number, line.to_owned())));
+        for host in 0..AT_PROXY + 2 {
+            ask(&client, "GET", format!("http://{host}.invalid/x")).unwrap();
+        }
+        assert_eq!(kept(&client), AT_PROXY);
+        // Those in use count as well.
+        let url = |host| Url::parse(&format!("http://{host}.invalid")).unwrap();
+        let used = [100, 101, 102].map(|host| client.pool.take(&url(host), "GET", config));
+        assert_eq!(kept(&client), AT_PROXY - 3);
+        drop(used);
+        _ = client.pool.take(&url(103), "GET", config);
+        assert_eq!(kept(&client), AT_PROXY - 3, "there is room");
+        assert!(client.pool.close_unused().unwrap() <= KEEP_AT_PROXY);
+        for line in &mut lock(&client.pool.idle).lines {
+            line.since -= KEEP_AT_PROXY;
+        }
+        assert_eq!(client.pool.close_unused(), None);
     }
 
     #[test]
@@ -469,6 +510,8 @@ mod tests {
     #[test]
     fn unused_connections_are_few_and_close() {
         let client = client();
+        // Not one of the environment.
+        client.pool.config.set(Agent::config_builder().proxy(None).build()).ok().unwrap();
         let servers = (0..IDLE + 2).map(|_| serve().0).collect::<Vec<_>>();
         for base in &servers {
             ask(&client, "GET", base.clone()).unwrap();
