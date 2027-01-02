@@ -56,7 +56,8 @@ public:
 	Q_DISABLE_COPY_MOVE(Seat);
 
 	[[nodiscard]] Surface* pointerFocus() const { return this->mPointerFocus; }
-	// If `serial` is of a press of a button or a key this worker was given a moment ago.
+	// If `serial` is of a press of a button or a key this worker was given a moment ago, and the
+	// user has pressed nothing elsewhere since.
 	[[nodiscard]] bool tookInput(wl_client* client, uint32_t serial) const;
 	// The same, or of letting go of one, which is when a click is one.
 	[[nodiscard]] bool hadInput(wl_client* client, uint32_t serial) const;
@@ -67,7 +68,14 @@ public:
 	void pointerMotion(Surface* surface, QPointF position);
 	void pointerButton(Surface* surface, Qt::MouseButton button, bool pressed);
 	// Deltas as Qt reports them: angle in eighths of a degree, pixels where the device has them.
-	void pointerAxis(Surface* surface, QPoint angleDelta, QPoint pixelDelta, bool finished);
+	// `continuous` is what a wheel does not do, as a finger does.
+	void pointerAxis(
+	    Surface* surface,
+	    QPoint angleDelta,
+	    QPoint pixelDelta,
+	    bool continuous,
+	    bool finished
+	);
 
 	void keyboardEnter(Surface* surface);
 	void keyboardLeave(Surface* surface);
@@ -107,6 +115,8 @@ private:
 		bool pressed;
 		// When it was given, on the clock of Compositor::time().
 		uint32_t time;
+		// Of the host's last input then, 0 if it has none.
+		uint32_t hostSerial;
 	};
 
 	QList<uint32_t> pressedKeys;

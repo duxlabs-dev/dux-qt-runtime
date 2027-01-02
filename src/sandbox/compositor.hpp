@@ -35,12 +35,16 @@ class DataDeviceManager;
 namespace limits {
 constexpr int MAX_SURFACES = 64;
 constexpr int MAX_REGIONS = 256;
-constexpr int MAX_REGION_RECTS = 256;
+// A round window on a large screen has a few for each row of its corners.
+constexpr int MAX_REGION_RECTS = 2048;
+// Of changed contents. With more, all of it is copied.
+constexpr int MAX_DAMAGE_RECTS = 256;
 constexpr int MAX_FRAME_CALLBACKS = 32;
 constexpr int MAX_BUFFER_AXIS = 8192;
-constexpr qint64 MAX_BUFFER_PIXELS = 16LL * 1024 * 1024;
+// A window that fills a screen of 7680x4320 fits.
+constexpr qint64 MAX_BUFFER_PIXELS = 32LL * 1024 * 1024;
 // Copies of surface contents the shell holds for one worker.
-constexpr qint64 MAX_SESSION_BYTES = 256LL * 1024 * 1024;
+constexpr qint64 MAX_SESSION_BYTES = 384LL * 1024 * 1024;
 constexpr int MAX_TITLE_LENGTH = 256;
 // Popups open on one window at a time.
 constexpr int MAX_POPUPS = 8;
@@ -57,14 +61,17 @@ constexpr int MAX_LAYER_SURFACES = 8;
 constexpr int MAX_NAMESPACE_LENGTH = 64;
 // Protocol objects of any kind. Each costs the shell memory, and most kinds have no other cap.
 constexpr int MAX_RESOURCES = 4096;
-// Far above any refresh rate; a worker past it is not waiting for its frames to be shown.
+// A worker past it is not waiting for its frames to be shown.
 constexpr int MAX_COMMITS_PER_SECOND = 1000;
-// What a popup or a window of the worker's own counts for among those: the shell opens a
-// window of its own for each.
+// For each window that shows something, up to so many. Above any refresh rate.
+constexpr int MAX_COMMITS_PER_WINDOW = 300;
+constexpr int MAX_BUSY_WINDOWS = 16;
+// What costs the shell more than a commit is counted by itself, up to MAX_COMMITS_PER_SECOND. A
+// popup or a window of the worker's own: the shell opens a window of its own for each.
 constexpr int COMMITS_PER_WINDOW = 25;
-// What counts as one of those too, of contents the shell copies when it has shown nothing since
-// the last it copied, or never copied any.
-constexpr qint64 COPIED_BYTES_PER_COMMIT = 256LL * 1024;
+// Contents the shell copies when it has shown nothing since the last it copied, or never copied
+// any.
+constexpr qint64 COPIED_BYTES_PER_COMMIT = 512LL * 1024;
 // The same for rows, as each can be a read of its own however short it is.
 constexpr int COPIED_ROWS_PER_COMMIT = 256;
 
@@ -72,6 +79,10 @@ constexpr int COPIED_ROWS_PER_COMMIT = 256;
 // itself. All workers draw on that one number, whatever each may have.
 [[nodiscard]] bool filesLeft();
 } // namespace limits
+
+// Closes a file of a worker's that is not what it should be. That can wait, as for a disk on the
+// network, so it is not this thread that does it.
+void closeForeign(int fd);
 
 // One connected worker.
 class ClientSession: public QObject {
@@ -109,7 +120,7 @@ public:
 	void removeLayer(LayerSurface* layer) { this->mLayers.removeOne(layer); }
 	// A layer surface made its first commit and waits to be told its size.
 	void announceLayer(LayerSurface* layer) {
-		if (this->countCommit(limits::COMMITS_PER_WINDOW)) emit this->layerSurfaceReady(layer);
+		if (this->countCost(limits::COMMITS_PER_WINDOW)) emit this->layerSurfaceReady(layer);
 	}
 
 	[[nodiscard]] Clipboard* clipboard();
@@ -126,8 +137,9 @@ public:
 	bool adjustBytes(qint64 delta);
 	bool adjustSurfaces(int delta);
 	bool adjustRegions(int delta);
-	// Counts a commit, or what costs the shell as much as that many of them.
-	bool countCommit(int count = 1);
+	bool countCommit();
+	// Counts what costs the shell as much as that many commits.
+	bool countCost(int commits);
 
 	void addToplevel(Toplevel* toplevel);
 	void removeToplevel(Toplevel* toplevel);
@@ -163,7 +175,11 @@ private:
 	// Shared with the buffers themselves, which the renderer may let go of on its own thread
 	// and after the worker is gone.
 	std::shared_ptr<std::atomic<int>> mBufferFds = std::make_shared<std::atomic<int>>(0);
+	[[nodiscard]] int windowsWithContent() const;
+	void startWindow();
+
 	int commits = 0;
+	int costs = 0;
 	uint32_t commitWindow = 0;
 	wl_client* mClient = nullptr;
 	Clipboard* mClipboard = nullptr;
@@ -197,8 +213,8 @@ public:
 	[[nodiscard]] Output* output() const { return this->mOutput; }
 	// The output a surface of that worker is on when the shell shows it on that screen.
 	[[nodiscard]] Output* outputFor(const ClientSession* session, QScreen* screen) const;
-	// The same pointer if it is still an output, null otherwise.
-	[[nodiscard]] Output* knownOutput(const Output* output) const;
+	// Null if its screen is gone.
+	[[nodiscard]] Output* knownOutput(quint64 number) const;
 	// Makes the layer shell and an output for each screen, for the workers that may use them.
 	void offerScreens();
 	// Path of the render node workers can render on, once the shell's renderer is known to

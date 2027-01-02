@@ -44,6 +44,8 @@ public:
 
 	// Follows the host's keyboard if it has appeared, gone or been replaced since.
 	void refresh();
+	// Of the last press or release the shell was given, 0 where it has no such number.
+	[[nodiscard]] static uint32_t lastInputSerial();
 	void trackKey(uint32_t key, bool pressed);
 
 signals:

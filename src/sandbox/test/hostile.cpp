@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -50,6 +51,7 @@
 #include "../seat.hpp"
 #include "../surface.hpp"
 #include "../surfaceitem.hpp"
+#include "../surfaceviewer.hpp"
 #include "../xdgshell.hpp"
 #include "support.hpp"
 
@@ -433,6 +435,30 @@ void TestHostileClient::limits_data() {
 		return client.roundtrip();
 	});
 
+	// Each of these is gone at once, but libwayland keeps a place for each number.
+	row("numbers", "too many protocol objects", [](Client& client) {
+		// After the numbers that are free again come new ones, and one after another.
+		uint32_t last = 0;
+		for (auto i = 0; i < 100; i++) {
+			// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+			auto* callback = reinterpret_cast<wl_proxy*>(wl_display_sync(client.display));
+			last = std::max(last, wl_proxy_get_id(callback));
+		}
+		wl_display_flush(client.display);
+		const auto fd = wl_display_get_fd(client.display);
+
+		std::array<char, 4096> answers {};
+
+		for (uint32_t i = 1; i < 40000; i++) {
+			while (recv(fd, answers.data(), answers.size(), MSG_DONTWAIT) > 0) {}
+			// wl_display.sync, on the object with the number 1.
+			const std::array<uint32_t, 3> request = {1, 12U << 16U, last + i};
+			if (send(fd, request.data(), sizeof(request), MSG_NOSIGNAL) != sizeof(request)) return false;
+		}
+
+		return true;
+	});
+
 	row("region", "region too complex", [](Client& client) {
 		auto* region = wl_compositor_create_region(client.compositor);
 		// Diagonal, so that no two merge.
@@ -561,6 +587,215 @@ void TestHostileClient::limits() {
 	const auto result = run(body);
 	QVERIFY(!result.result);
 	QVERIFY(result.kicked);
+}
+
+// What a large screen or several lively windows need.
+void TestHostileClient::withinLimits_data() {
+	QTest::addColumn<ClientBody>("body");
+	const auto row = [](const char* name, const ClientBody& body) { QTest::newRow(name) << body; };
+
+	row("large screens", [](Client& client) {
+		for (const auto* title: {"one", "two"}) {
+			client.draw(client.createWindow(title), 7680, 4320);
+			if (!client.roundtrip()) return false;
+		}
+
+		return true;
+	});
+
+	row("busy windows", [](Client& client) {
+		QList<Client::Window> windows;
+
+		for (auto i = 0; i < 5; i++) {
+			windows.append(client.createWindow("busy"));
+			client.draw(windows.last(), 8, 8);
+		}
+
+		// All in one second, which is what they are counted for.
+		if (!client.roundtrip()) return false;
+		const auto second = Compositor::time() / 1000;
+		while (Compositor::time() / 1000 == second) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		for (auto i = 0; i < 280; i++) {
+			for (const auto& window: windows) wl_surface_commit(window.surface);
+			if (i % 20 == 19 && !client.roundtrip()) return false;
+		}
+
+		return true;
+	});
+
+	row("round mask", [](Client& client) {
+		constexpr auto radius = 540;
+		auto* region = wl_compositor_create_region(client.compositor);
+
+		for (auto y = -radius; y < radius; y++) {
+			const auto half = static_cast<int>(std::sqrt((radius * radius) - (y * y)));
+			wl_region_add(region, radius - half, y + radius, half * 2, 1);
+			if (y % 100 == 0 && !client.roundtrip()) return false;
+		}
+
+		return client.roundtrip();
+	});
+
+	// Nobody sees these, so nobody answers.
+	row("unseen frames", [](Client& client) {
+		const auto window = client.createWindow("unseen");
+		client.draw(window, 8, 8);
+
+		for (auto i = 0; i < limits::MAX_FRAME_CALLBACKS * 2; i++) {
+			wl_surface_frame(window.surface);
+			wl_surface_commit(window.surface);
+		}
+
+		return client.roundtrip();
+	});
+}
+
+void TestHostileClient::withinLimits() {
+	QFETCH(const ClientBody, body);
+	const auto result = run(body);
+	QVERIFY(result.result);
+	QVERIFY(!result.kicked);
+}
+
+// A window that several items show is drawn for the best of those that can be seen.
+void TestHostileClient::viewers() {
+	const auto result = run(
+	    [](Client& client) {
+		    const auto window = client.createWindow("shared");
+		    auto* region = wl_compositor_create_region(client.compositor);
+		    wl_region_add(region, 0, 0, 100, 40);
+		    wl_surface_set_input_region(window.surface, region);
+		    client.draw(window, 120, 80);
+		    return client.roundtrip();
+	    },
+	    [](ClientSession* session) {
+		    auto* surface = session->toplevels().first()->surface();
+		    SurfaceViewer sharp = {.showing = true, .scale = 2};
+		    SurfaceViewer plain = {.showing = true, .scale = 1.25};
+		    surface->addViewer(&sharp);
+		    surface->addViewer(&plain);
+		    surface->viewersChanged();
+		    QCOMPARE(surface->preferredScale(), 2.0);
+		    sharp.showing = false;
+		    surface->viewersChanged();
+		    QCOMPARE(surface->preferredScale(), 1.25);
+		    plain.showing = false;
+		    surface->viewersChanged();
+		    QCOMPARE(surface->preferredScale(), 2.0);
+		    surface->removeViewer(&sharp);
+		    QCOMPARE(surface->preferredScale(), 1.25);
+		    surface->removeViewer(&plain);
+
+		    auto item = SandboxSurface();
+		    item.setSize(QSizeF(200, 200));
+		    QVERIFY(!item.contains(QPointF(5, 5)));
+		    item.setName("shared");
+		    item.setSession(session);
+		    QVERIFY(item.contains(QPointF(99.9, 39.9)));
+		    QVERIFY(!item.contains(QPointF(100, 12)) && !item.contains(QPointF(12, 40)));
+
+		    // What hears of the size can take the window away.
+		    item.setSession(nullptr);
+		    QObject::connect(&item, &SandboxSurface::surfaceSizeChanged, &item, [&item] {
+			    item.setName("other");
+		    });
+		    item.setSession(session);
+		    QVERIFY(!item.isMapped());
+		    QCOMPARE(item.surfaceSize(), QSize(0, 0));
+	    }
+	);
+
+	QVERIFY(result.result);
+	QVERIFY(!result.kicked);
+}
+
+// The window is on a screen before the client knows of that.
+void TestHostileClient::lateOutput() {
+	std::atomic<int> entered = 0;
+
+	const auto result = run([&](Client& client) {
+		static const wl_surface_listener listener = [] {
+			wl_surface_listener listener {};
+			listener.enter = [](void* data, wl_surface*, wl_output*) {
+				(*static_cast<std::atomic<int>*>(data))++;
+			};
+			listener.leave = [](void*, wl_surface*, wl_output*) {};
+			return listener;
+		}();
+
+		const auto window = client.createWindow("owner");
+		wl_surface_add_listener(window.surface, &listener, &entered);
+		client.draw(window, 8, 8);
+		if (!client.roundtrip() || entered != 1) return false;
+
+		static const wl_registry_listener again = {
+		    .global = &onGlobal,
+		    .global_remove = [](void*, wl_registry*, uint32_t) {},
+		};
+
+		wl_registry_add_listener(wl_display_get_registry(client.display), &again, &client);
+		return client.roundtrip() && client.roundtrip() && entered == 2;
+	});
+
+	QVERIFY(result.result);
+	QVERIFY(!result.kicked);
+}
+
+// Slow enough, a finger moves less than a pixel. Qt says so with an angle alone.
+void TestHostileClient::fingerScroll() {
+	struct Axis {
+		std::atomic<int> sources = 0;
+		std::atomic<int> moved = 0;
+		std::atomic<uint32_t> source = 99;
+	} axis;
+
+	std::atomic<bool> mapped = false;
+	auto scrolled = false;
+
+	const auto result = run(
+	    [&](Client& client) {
+		    static const auto listener = [] {
+			    wl_pointer_listener listener {};
+			    listener.enter = [](void*, wl_pointer*, uint32_t, wl_surface*, wl_fixed_t, wl_fixed_t) {};
+			    listener.frame = [](void*, wl_pointer*) {};
+			    listener.axis = [](void* data, wl_pointer*, uint32_t, uint32_t, wl_fixed_t value) {
+				    static_cast<Axis*>(data)->moved += wl_fixed_to_int(value);
+			    };
+			    listener.axis_source = [](void* data, wl_pointer*, uint32_t source) {
+				    static_cast<Axis*>(data)->sources++;
+				    static_cast<Axis*>(data)->source = source;
+			    };
+			    listener.axis_discrete = [](void*, wl_pointer*, uint32_t, int32_t) {};
+			    return listener;
+		    }();
+
+		    wl_pointer_add_listener(wl_seat_get_pointer(client.seat), &listener, &axis);
+		    client.draw(client.createWindow("owner"), 120, 80);
+		    if (!client.roundtrip()) return false;
+		    mapped = true;
+
+		    while (axis.moved == 0) {
+			    if (wl_display_dispatch(client.display) == -1) return false;
+		    }
+
+		    return axis.sources == 1 && axis.source == WL_POINTER_AXIS_SOURCE_FINGER && axis.moved == 1;
+	    },
+	    {},
+	    [&](ClientSession* session) {
+		    if (!mapped || scrolled) return;
+		    scrolled = true;
+		    auto* seat = Compositor::instance()->seat();
+		    auto* surface = session->toplevels().first()->surface();
+		    seat->pointerEnter(surface, QPointF(1, 1));
+		    seat->pointerAxis(surface, QPoint(0, -4), QPoint(), true, false);
+		    seat->pointerAxis(surface, QPoint(0, -4), QPoint(0, -1), true, false);
+	    }
+	);
+
+	QVERIFY(result.result);
 }
 
 // What each worker may have does not count on the others having theirs.

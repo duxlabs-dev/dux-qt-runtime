@@ -22,6 +22,8 @@ private slots:
 	void contextUpdates();
 	void pointerInput();
 	void keyboardInput();
+	void pressTakenAway();
+	void hiddenSurface();
 	void popupGrab();
 	void copyAndPaste();
 	void pasteOnlyOnKey();
@@ -35,6 +37,7 @@ private slots:
 	void confinement();
 	static void seccompSyncFailure();
 	void nestedPaths();
+	void writtenByWorker();
 	static void eglVendor();
 	static void environmentOfPid1();
 	void fontConfig();

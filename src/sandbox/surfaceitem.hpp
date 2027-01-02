@@ -142,8 +142,12 @@ private:
 	void leavePointer();
 	void leaveKeyboard();
 	void scheduleFrame();
-	void releaseButtons();
+	void cancelPointer();
+	// What goes with being seen and having something to show.
+	void updateShown();
 	[[nodiscard]] bool showing() const;
+	// If there is something of the worker's to see that the user can mean.
+	[[nodiscard]] bool takesInput() const { return this->mMapped && this->showing(); }
 	[[nodiscard]] QPointF offsetToPixelGrid() const;
 	[[nodiscard]] Surface* surface() const;
 

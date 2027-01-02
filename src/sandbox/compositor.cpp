@@ -1,7 +1,10 @@
 #include "compositor.hpp"
+#include <algorithm>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
+#include <system_error>
+#include <thread>
 #include <utility>
 
 #include <fcntl.h>
@@ -75,8 +78,19 @@ ClientSession* ClientSession::create(int fd, QObject* parent) {
 	return session;
 }
 
-void ClientSession::onResourceCreated(wl_listener* listener, void* /*data*/) {
+void ClientSession::onResourceCreated(wl_listener* listener, void* data) {
 	auto* session = reinterpret_cast<Listener*>(listener)->session; // NOLINT
+
+	// Clients use the numbers of objects that are gone again. One that does not has libwayland keep
+	// a place for each it ever used. The server's own start at the other end.
+	constexpr uint32_t ofServer = 0xff000000;
+	const auto number = wl_resource_get_id(static_cast<wl_resource*>(data));
+
+	if (number < ofServer && number > limits::MAX_RESOURCES * 4) {
+		session->kick("too many protocol objects");
+		return;
+	}
+
 	if (++session->resourcesCreated < limits::MAX_RESOURCES) return;
 
 	// Counting the live ones walks all of them, so it only happens once enough were made
@@ -107,6 +121,15 @@ bool limits::filesLeft() {
 	return static_cast<rlim_t>(next) < most.rlim_cur - most.rlim_cur / 4;
 }
 
+void closeForeign(int fd) {
+	try {
+		std::thread([fd] { close(fd); }).detach();
+	} catch (const std::system_error&) {
+		// There are too many threads already.
+		close(fd);
+	}
+}
+
 bool ClientSession::takesBufferFd() {
 	const auto held = this->mBufferFds->load();
 
@@ -123,16 +146,41 @@ bool ClientSession::takesBufferFd() {
 	return true;
 }
 
-bool ClientSession::countCommit(int count) {
+void ClientSession::startWindow() {
 	const auto now = Compositor::time() / 1000;
+	if (now == this->commitWindow) return;
+	this->commitWindow = now;
+	this->commits = 0;
+	this->costs = 0;
+}
 
-	if (now != this->commitWindow) {
-		this->commitWindow = now;
-		this->commits = 0;
-	}
+int ClientSession::windowsWithContent() const {
+	auto count = 0;
 
-	this->commits += count;
-	if (this->commits <= limits::MAX_COMMITS_PER_SECOND) return true;
+	const auto add = [&](const auto* window, const QList<Popup*>& popups) {
+		count += window->isMapped() ? 1 : 0;
+		for (const auto* popup: popups) count += popup->isMapped() ? 1 : 0;
+	};
+
+	for (auto* toplevel: this->mToplevels) add(toplevel, toplevel->popups());
+	for (auto* layer: this->mLayers) add(layer, layer->popupSet()->list());
+	return count;
+}
+
+bool ClientSession::countCommit() {
+	this->startWindow();
+	if (++this->commits <= limits::MAX_COMMITS_PER_SECOND) return true;
+
+	const auto windows = std::min(this->windowsWithContent(), limits::MAX_BUSY_WINDOWS);
+	if (this->commits <= windows * limits::MAX_COMMITS_PER_WINDOW) return true;
+	this->kick("committing faster than frames can be shown");
+	return false;
+}
+
+bool ClientSession::countCost(int commits) {
+	this->startWindow();
+	this->costs += commits;
+	if (this->costs <= limits::MAX_COMMITS_PER_SECOND) return true;
 	this->kick("committing faster than frames can be shown");
 	return false;
 }
@@ -349,11 +397,11 @@ Output* Compositor::outputFor(const ClientSession* session, QScreen* screen) con
 	return this->screenOutputs.isEmpty() ? nullptr : this->screenOutputs.first();
 }
 
-Output* Compositor::knownOutput(const Output* output) const {
-	if (output == this->mOutput) return this->mOutput;
+Output* Compositor::knownOutput(quint64 number) const {
+	if (number == this->mOutput->number()) return this->mOutput;
 
 	for (auto* known: this->screenOutputs) {
-		if (known == output) return known;
+		if (known->number() == number) return known;
 	}
 
 	return nullptr;

@@ -160,6 +160,8 @@ public:
 	// Null for an output that is not one of these, or whose screen is gone.
 	static QScreen* screenOf(wl_resource* resource);
 	[[nodiscard]] QScreen* screen() const { return this->mScreen; }
+	// No other output has or had it.
+	[[nodiscard]] quint64 number() const { return this->mNumber; }
 	// Tells the workers that have it of the screen's size as it is now.
 	void sendChanged();
 
@@ -171,6 +173,7 @@ private:
 	void sendState(Resource* resource);
 
 	QPointer<QScreen> mScreen;
+	quint64 mNumber;
 };
 
 // NOLINTNEXTLINE(cppcoreguidelines-virtual-class-destructor, misc-multiple-inheritance)
@@ -204,6 +207,8 @@ public:
 	// viewer has to last until it is removed.
 	void addViewer(const SurfaceViewer* viewer) { this->viewers.append(viewer); }
 	void removeViewer(const SurfaceViewer* viewer);
+	// One of them is shown on another screen or at another scale, or no longer.
+	void viewersChanged();
 	void releaseRetired();
 	// Size in the worker's logical pixels.
 	[[nodiscard]] QSize size() const { return this->mSize; }
@@ -219,8 +224,11 @@ public:
 	[[nodiscard]] bool hasFrameCallbacks() const { return !this->frameCallbacks.isEmpty(); }
 	// Tells the worker its last frame was shown, which lets it draw the next one.
 	void sendFrameDone();
-	// On the output of that screen, for a worker that has one for each.
+	// On the output of that screen, for a worker that has one for each. Without one it stays where
+	// it is, or goes on the first.
 	void enterOutput(QScreen* screen = nullptr);
+	// The worker only now has that output.
+	void outputBound(const Output* output, wl_resource* resource);
 
 	void setViewport(Viewport* viewport) { this->viewport = viewport; }
 	[[nodiscard]] Viewport* currentViewport() const { return this->viewport; }
@@ -258,6 +266,7 @@ protected:
 
 private:
 	static void onCallbackDestroyed(wl_resource* resource);
+	static void finishCallback(wl_resource* callback);
 	bool applyBuffer(wl_resource* buffer);
 	bool applyShmBuffer(const ShmBuffer* buffer);
 	void retireHeldBuffer();
@@ -308,8 +317,8 @@ private:
 	bool inputRegionSet = false;
 	QList<wl_resource*> frameCallbacks;
 	qreal mPreferredScale = 1.0;
-	// Never dereferenced: an output goes with its screen.
-	const Output* enteredOutput = nullptr;
+	// The number of an output, 0 for none.
+	quint64 enteredOutput = 0;
 };
 
 } // namespace qs::sandbox

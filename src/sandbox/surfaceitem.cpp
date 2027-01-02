@@ -10,6 +10,7 @@
 #include <qevent.h>
 #include <qguiapplication.h>
 #include <qimage.h>
+#include <qinputdevice.h>
 #include <qlist.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
@@ -17,6 +18,7 @@
 #include <qnumeric.h>
 #include <qobject.h>
 #include <qpoint.h>
+#include <qpointer.h>
 #include <qqml.h>
 #include <qqmlcomponent.h>
 #include <qqmlcontext.h>
@@ -261,8 +263,7 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 	if (auto* surface = this->boundSurface.data()) {
 		this->viewer.serial = 0;
 		surface->removeViewer(&this->viewer);
-		this->releaseButtons();
-		this->leavePointer();
+		this->cancelPointer();
 		this->leaveKeyboard();
 		QObject::disconnect(surface, nullptr, this, nullptr);
 
@@ -287,6 +288,10 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 		QObject::disconnect(this->layer->popupSet(), nullptr, this, nullptr);
 	}
 
+	// Another item that shows the window can open these again.
+	QList<QPointer<Popup>> left;
+	const QPointer<PopupSet> leftBy = this->popupSet();
+
 	// Not at once: this can be the answer to a click on something of the shell's in one of them.
 	for (auto* window: std::exchange(this->hostPopups, {})) {
 		auto* content = window->findChild<SandboxSurface*>(QStringLiteral("content"));
@@ -294,6 +299,9 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 		if (auto* open = content->popup.data()) {
 			QObject::disconnect(window, nullptr, open, nullptr);
 			open->hostWindow = nullptr;
+			// It took the keyboard for a press on this item.
+			if (open->wantsGrab()) open->dismiss();
+			else left.append(open);
 		}
 
 		content->setPopup(nullptr, QSize());
@@ -347,13 +355,20 @@ void SandboxSurface::bind(Toplevel* toplevel, Popup* popup, LayerSurface* layer)
 
 		QObject::connect(surface, &Surface::frameRequested, this, &SandboxSurface::onFrameRequested);
 
+		// A frame has the pointer looked for again.
+		QObject::connect(surface, &Surface::inputRegionChanged, this, &QQuickItem::update);
+
 		this->updateScale();
 		this->updateRequestedSize();
-		this->updateKeyboardFocus();
 		if (surface->hasFrameCallbacks()) this->scheduleFrame();
 	}
 
 	this->onContentChanged();
+	this->updateShown();
+
+	for (const auto& open: std::as_const(left)) {
+		if (open && leftBy && !open->isDismissed()) emit leftBy->added(open);
+	}
 }
 
 namespace {
@@ -429,7 +444,7 @@ PopupSet* SandboxSurface::popupSet() const {
 // Of the items that show the window one opens the popup: the one last given input, or any while
 // that is not shown. While none is, the popup waits for the first that is.
 bool SandboxSurface::hostsPopup(const Popup* popup) const {
-	if (popup->hostWindow || popup->isDismissed() || !this->showing()) return false;
+	if (popup->hostWindow || popup->isDismissed() || !this->takesInput()) return false;
 	const auto* popups = this->popupSet();
 	const auto* used = popups ? qobject_cast<SandboxSurface*>(popups->lastUsed) : nullptr;
 	return !used || used == this || used->popupSet() != popups || !used->showing();
@@ -528,15 +543,36 @@ void SandboxSurface::onContentChanged() {
 
 	this->update();
 
-	if (size != this->mSurfaceSize) {
-		this->mSurfaceSize = size;
+	// Both first: what hears of one can give the item another window.
+	const auto sizeChanges = size != this->mSurfaceSize;
+	const auto mappedChanges = mapped != this->mMapped;
+	this->mSurfaceSize = size;
+	this->mMapped = mapped;
+
+	if (sizeChanges) {
 		this->setImplicitSize(size.width(), size.height());
 		emit this->surfaceSizeChanged();
 	}
 
-	if (mapped != this->mMapped) {
-		this->mMapped = mapped;
-		emit this->mappedChanged();
+	if (!mappedChanges || this->mMapped != mapped) return;
+	emit this->mappedChanged();
+	this->updateShown();
+}
+
+void SandboxSurface::updateShown() {
+	this->updateKeyboardFocus();
+
+	if (!this->takesInput()) {
+		this->cancelPointer();
+
+		const auto windows = this->hostPopups;
+		for (auto* window: windows) {
+			const auto* content = window->findChild<SandboxSurface*>(QStringLiteral("content"));
+			if (content && content->popup) content->popup->dismiss();
+		}
+	} else if (const auto* popups = this->popupSet()) {
+		const auto open = popups->list();
+		for (auto* popup: open) this->onPopupAdded(popup);
 	}
 }
 
@@ -566,6 +602,8 @@ void SandboxSurface::updateRequestedSize() {
 	if (!this->toplevel) return;
 
 	if (this->mFill) {
+		// Out of sight it has no say over one that is seen.
+		if (!this->showing() && this->toplevel->isSizedByOther(this)) return;
 		const auto size = QSize(qRound(this->width()), qRound(this->height()));
 		this->toplevel->setRequestedSize(this, size);
 	} else {
@@ -577,18 +615,21 @@ void SandboxSurface::updateScale() {
 	auto* surface = this->surface();
 	if (!surface) return;
 
-	auto* window = this->window();
-	if (window && !this->layer) surface->enterOutput(window->screen());
-	surface->setPreferredScale(
-	    window ? window->effectiveDevicePixelRatio() : qGuiApp->devicePixelRatio()
-	);
+	const auto* window = this->window();
+	auto* screen = window ? window->screen() : nullptr;
+	// One that named a screen is on that. Without, the shell's compositor chose.
+	if (this->layer && this->layer->screen()) screen = this->layer->screen();
+	this->viewer.screen = screen;
+	this->viewer.scale = window ? window->effectiveDevicePixelRatio() : qGuiApp->devicePixelRatio();
+	this->viewer.showing = this->showing();
+	surface->viewersChanged();
 }
 
 void SandboxSurface::updateKeyboardFocus() {
 	auto* surface = this->surface();
 	if (!surface) return;
 
-	if (!this->hasActiveFocus()) {
+	if (!this->hasActiveFocus() || !this->takesInput()) {
 		this->leaveKeyboard();
 		return;
 	}
@@ -633,6 +674,7 @@ void SandboxSurface::watchWindow(QQuickWindow* window) {
 	QObject::connect(window, &QQuickWindow::frameSwapped, this, &SandboxSurface::onFrameSwapped);
 
 	QObject::connect(window, &QWindow::visibleChanged, this, &SandboxSurface::onShowingChanged);
+	QObject::connect(window, &QWindow::screenChanged, this, &SandboxSurface::updateScale);
 }
 
 // The window is on screen, or changed size there: what a layer surface is told.
@@ -648,13 +690,16 @@ bool SandboxSurface::eventFilter(QObject* watched, QEvent* event) {
 
 void SandboxSurface::onShowingChanged() {
 	auto* surface = this->surface();
-	if (surface && surface->hasFrameCallbacks()) this->scheduleFrame();
-	if (!surface || !this->showing()) return;
+	if (!surface) return;
+	if (surface->hasFrameCallbacks()) this->scheduleFrame();
+	this->updateScale();
 
-	if (auto* popups = this->popupSet()) {
-		const auto open = popups->list();
-		for (auto* popup: open) this->onPopupAdded(popup);
+	if (this->toplevel && this->mFill) {
+		if (this->showing()) this->updateRequestedSize();
+		else this->toplevel->offerRequestedSize(this);
 	}
+
+	this->updateShown();
 }
 
 void SandboxSurface::onFrameRequested() { this->scheduleFrame(); }
@@ -689,7 +734,6 @@ void SandboxSurface::onContentSynced() {
 void SandboxSurface::itemChange(ItemChange change, const ItemChangeData& data) {
 	if (change == ItemSceneChange) {
 		this->watchWindow(data.window);
-		this->updateScale();
 		this->onShowingChanged();
 	} else if (change == ItemDevicePixelRatioHasChanged) {
 		this->updateScale();
@@ -843,10 +887,11 @@ bool SandboxSurface::contains(const QPointF& point) const {
 	if (!this->QQuickItem::contains(point)) return false;
 
 	auto* surface = this->surface();
-	if (!surface) return true;
+	// What is under it takes the input while there is nothing to see.
+	if (!surface || !this->mMapped) return false;
 
 	const auto* region = surface->inputRegion();
-	return !region || region->contains(point.toPoint());
+	return !region || region->contains(QPoint(qFloor(point.x()), qFloor(point.y())));
 }
 
 void SandboxSurface::hoverEnterEvent(QHoverEvent* event) {
@@ -880,7 +925,15 @@ void SandboxSurface::mousePressEvent(QMouseEvent* event) {
 		return;
 	}
 
-	if (this->mFocusOnPress) this->forceActiveFocus(Qt::MouseFocusReason);
+	if (this->mFocusOnPress) {
+		this->forceActiveFocus(Qt::MouseFocusReason);
+
+		// What hears of that can hide the item or give it another window, which was not pressed.
+		if (this->surface() != surface || !this->takesInput()) {
+			event->accept();
+			return;
+		}
+	}
 
 	this->enterPointer(event->position());
 	seat()->pointerMotion(surface, event->position());
@@ -911,7 +964,10 @@ void SandboxSurface::mouseReleaseEvent(QMouseEvent* event) {
 		this->pressedButtons &= ~Qt::MouseButtons(event->button());
 	}
 
-	if (this->pressedButtons == Qt::NoButton && !this->contains(event->position())) {
+	// A finger is nowhere once it is lifted.
+	const auto lifted = event->deviceType() == QInputDevice::DeviceType::TouchScreen;
+
+	if (this->pressedButtons == Qt::NoButton && (lifted || !this->contains(event->position()))) {
 		this->leavePointer();
 	}
 
@@ -919,24 +975,15 @@ void SandboxSurface::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void SandboxSurface::mouseUngrabEvent() {
-	this->releaseButtons();
+	if (this->pressedButtons != Qt::NoButton) this->cancelPointer();
 	this->QQuickItem::mouseUngrabEvent();
 }
 
-void SandboxSurface::releaseButtons() {
-	auto* surface = this->boundSurface.data();
-	if (!surface || this->pressedButtons == Qt::NoButton) {
-		this->pressedButtons = Qt::NoButton;
-		return;
-	}
-
-	for (const auto button:
-	     {Qt::LeftButton, Qt::RightButton, Qt::MiddleButton, Qt::BackButton, Qt::ForwardButton})
-	{
-		if (this->pressedButtons.testFlag(button)) seat()->pointerButton(surface, button, false);
-	}
-
+// Something else took what was pressed, or there is nothing to press any more. Letting go of the
+// buttons would make it a click.
+void SandboxSurface::cancelPointer() {
 	this->pressedButtons = Qt::NoButton;
+	this->leavePointer();
 }
 
 void SandboxSurface::wheelEvent(QWheelEvent* event) {
@@ -953,6 +1000,7 @@ void SandboxSurface::wheelEvent(QWheelEvent* event) {
 	    surface,
 	    event->angleDelta(),
 	    event->pixelDelta(),
+	    event->phase() != Qt::NoScrollPhase,
 	    event->phase() == Qt::ScrollEnd
 	);
 
@@ -961,7 +1009,7 @@ void SandboxSurface::wheelEvent(QWheelEvent* event) {
 
 void SandboxSurface::keyPressEvent(QKeyEvent* event) {
 	auto* surface = this->surface();
-	const auto code = surface ? keyCode(event) : 0;
+	const auto code = surface && this->takesInput() ? keyCode(event) : 0;
 
 	if (code == 0) {
 		event->ignore();

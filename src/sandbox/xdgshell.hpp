@@ -139,6 +139,7 @@ public:
 	// False if the window has as many popups as it may.
 	bool add(Popup* popup);
 	void remove(Popup* popup) { this->popups.removeOne(popup); }
+	void dismissAll() const;
 
 	// The item showing the window that last gave it the pointer or the keyboard.
 	QPointer<QObject> lastUsed;
@@ -253,6 +254,12 @@ public:
 	// Leaves the size to the worker again, unless another item asks for one. Does nothing if
 	// the size is not from `viewer`.
 	void releaseRequestedSize(const QObject* viewer);
+	// Lets another item size it, if there is one that shows it and wants to. `viewer` does not.
+	void offerRequestedSize(const QObject* viewer);
+	[[nodiscard]] bool isSizedByOther(const QObject* viewer) const {
+		return this->sizedBy && this->sizedBy != viewer;
+	}
+
 	void setActivated(bool activated);
 	void sendInitialConfigure();
 	void sendClose();

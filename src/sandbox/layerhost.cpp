@@ -554,7 +554,7 @@ void LayerHost::onToplevelMapped(Toplevel* toplevel) {
 		return;
 	}
 
-	if (!this->session || !this->session->countCommit(limits::COMMITS_PER_WINDOW)) return;
+	if (!this->session || !this->session->countCost(limits::COMMITS_PER_WINDOW)) return;
 
 	// No larger than a screen, or the mark at its top could be off it.
 	const auto screen = screenSize(nullptr);

@@ -242,7 +242,7 @@ void XdgSurface::xdg_surface_get_popup(
 	}
 
 	auto* session = this->mSurface->session();
-	if (session && !session->countCommit(limits::COMMITS_PER_WINDOW)) return;
+	if (session && !session->countCost(limits::COMMITS_PER_WINDOW)) return;
 
 	// A popup of a popup has nowhere to go: only what goes with a toplevel is shown, or with
 	// a layer surface, which says so itself after this.
@@ -355,7 +355,7 @@ void Toplevel::xdg_toplevel_set_title(Resource* /*resource*/, const QString& tit
 	// The item that shows the window finds it by this name, and opens its popups again.
 	const auto popups = static_cast<int>(this->popups().size());
 	const auto cost = 1 + popups * limits::COMMITS_PER_WINDOW;
-	if (this->session && !this->session->countCommit(cost)) return;
+	if (this->session && !this->session->countCost(cost)) return;
 
 	this->mTitle = trimmed;
 	emit this->titleChanged();
@@ -390,7 +390,11 @@ void Toplevel::commitSizeBounds() {
 void Toplevel::setMapped(bool mapped) {
 	if (mapped == this->mMapped) return;
 	this->mMapped = mapped;
-	if (!mapped) this->initialConfigureSent = false;
+
+	if (!mapped) {
+		this->initialConfigureSent = false;
+		this->mPopups.dismissAll();
+	}
 
 	if (mapped) {
 		if (auto* surface = this->surface()) surface->enterOutput();
@@ -409,6 +413,10 @@ void Toplevel::releaseRequestedSize(const QObject* viewer) {
 	this->sizedBy = nullptr;
 	emit this->requestedSizeReleased();
 	if (!this->sizedBy) this->changeRequestedSize(QSize());
+}
+
+void Toplevel::offerRequestedSize(const QObject* viewer) {
+	if (viewer == this->sizedBy) emit this->requestedSizeReleased();
 }
 
 void Toplevel::changeRequestedSize(QSize size) {
@@ -453,6 +461,11 @@ void Toplevel::sendConfigure() {
 void Toplevel::sendClose() {
 	this->send_close();
 	Compositor::instance()->scheduleFlush();
+}
+
+void PopupSet::dismissAll() const {
+	const auto open = this->popups;
+	for (auto* popup: open) popup->dismiss();
 }
 
 bool PopupSet::add(Popup* popup) {
@@ -539,7 +552,7 @@ void Popup::setMapped(bool mapped) {
 	if (mapped && this->shownBefore) {
 		auto* surface = this->surface();
 		auto* session = surface ? surface->session() : nullptr;
-		if (session && !session->countCommit(limits::COMMITS_PER_WINDOW)) return;
+		if (session && !session->countCost(limits::COMMITS_PER_WINDOW)) return;
 	}
 
 	this->shownBefore = this->shownBefore || mapped;

@@ -9,6 +9,7 @@
 #include <qpoint.h>
 #include <qstring.h>
 #include <qwayland-server-wayland.h>
+#include <ranges>
 #include <wayland-server-core.h>
 #include <wayland-server-protocol.h>
 #include <wayland-util.h>
@@ -137,6 +138,7 @@ void Seat::noteInput(Surface* surface, uint32_t serial, bool pressed) {
 	    .serial = serial,
 	    .pressed = pressed,
 	    .time = Compositor::time(),
+	    .hostSerial = HostKeyboard::lastInputSerial(),
 	});
 
 	if (this->inputSerials.size() > 32) this->inputSerials.removeFirst();
@@ -147,7 +149,14 @@ bool Seat::tookInput(wl_client* client, uint32_t serial) const {
 		return input.pressed && input.client == client && input.serial == serial;
 	});
 
-	return pressed && this->hadInput(client, serial);
+	if (!pressed || !this->hadInput(client, serial)) return false;
+
+	// The shell's own popup would take the grab with the newest input, whoever that was for.
+	for (const auto& input: this->inputSerials | std::views::reverse) {
+		if (input.client == client) return input.hostSerial == HostKeyboard::lastInputSerial();
+	}
+
+	return false;
 }
 
 bool Seat::hadInput(wl_client* client, uint32_t serial) const {
@@ -248,11 +257,19 @@ void Seat::pointerButton(Surface* surface, Qt::MouseButton button, bool pressed)
 	this->compositor->scheduleFlush();
 }
 
-void Seat::pointerAxis(Surface* surface, QPoint angleDelta, QPoint pixelDelta, bool finished) {
+void Seat::pointerAxis(
+    Surface* surface,
+    QPoint angleDelta,
+    QPoint pixelDelta,
+    bool continuous,
+    bool finished
+) {
 	if (!surface || surface != this->mPointerFocus) return;
 
 	const auto time = Compositor::time();
-	const auto continuous = !pixelDelta.isNull() || (angleDelta.isNull() && finished);
+	continuous = continuous || !pixelDelta.isNull() || (angleDelta.isNull() && finished);
+	// Less than a pixel. Qt keeps it for the next one.
+	if (continuous && pixelDelta.isNull() && !finished) return;
 
 	// Wayland scrolls down and right on positive values, Qt's deltas are the other way around.
 	const QPoint angle = -angleDelta;

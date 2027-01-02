@@ -37,9 +37,11 @@
 #include <qobject.h>
 #include <qobjectdefs.h>
 #include <qpoint.h>
+#include <qpointingdevice.h>
 #include <qprocess.h>
 #include <qqmlapplicationengine.h>
 #include <qqmlcontext.h>
+#include <qquickitem.h>
 #include <qquickwindow.h>
 #include <qregularexpression.h>
 #include <qscopeguard.h>
@@ -52,6 +54,7 @@
 #include <qtestkeyboard.h>
 #include <qtestmouse.h>
 #include <qtestsupport_core.h>
+#include <qtesttouch.h>
 #include <qtypes.h>
 #include <qurl.h>
 #include <qvariant.h>
@@ -225,6 +228,130 @@ void TestSandbox::keyboardInput() {
 	QTest::keyClick(this->window, Qt::Key_B);
 	QTest::keyRelease(this->window, Qt::Key_Shift);
 	QTRY_COMPARE(this->recorder.last("key").value("text").toString(), "B");
+}
+
+// As by what the item is in, for a drag of its own.
+void TestSandbox::pressTakenAway() {
+	auto* item = qobject_cast<QQuickItem*>(this->surface);
+	const auto at = QPoint(20 + 10, 30 + 15);
+	this->recorder.clear();
+
+	const auto press = [&, this] {
+		QTest::mousePress(this->window, Qt::LeftButton, {}, at);
+		QTRY_VERIFY(this->recorder.last("pressed").value("pressed").toBool());
+	};
+
+	// Each time another click still is one.
+	const auto isNoClick = [&, this] {
+		QTRY_VERIFY(!this->recorder.last("hover").value("inside").toBool());
+		QTest::mouseRelease(this->window, Qt::LeftButton, {}, at);
+		item->setVisible(true);
+		QCOMPARE(this->probe("echo here"), "here\n");
+		QCOMPARE(this->recorder.count("clicked"), 0);
+		QTest::mouseMove(this->window, QPoint(5, 5));
+		QTest::mouseClick(this->window, Qt::LeftButton, {}, at);
+		QTRY_COMPARE(this->recorder.count("clicked"), 1);
+		QTRY_VERIFY(!this->recorder.last("pressed").value("pressed").toBool());
+		this->recorder.clear();
+	};
+
+	press();
+	item->ungrabMouse();
+	isNoClick();
+
+	press();
+	item->setVisible(false);
+	isNoClick();
+
+	// What hears of the focus can give the item another window, which was not pressed.
+	item->setFocus(false);
+	const auto connection =
+	    QObject::connect(item, &QQuickItem::activeFocusChanged, item, [item](bool active) {
+		    if (active) item->setProperty("name", "second");
+	    });
+	QTest::mouseClick(this->window, Qt::LeftButton, {}, at);
+	QObject::disconnect(connection);
+	item->setProperty("name", "main");
+	QCOMPARE(this->probe("echo here"), "here\n");
+	QCOMPARE(this->recorder.count("clicked"), 0);
+	QCOMPARE(this->recorder.count("pressed"), 0);
+
+	// A finger is not above it once it is lifted.
+	const std::unique_ptr<QPointingDevice> finger(QTest::createTouchDevice());
+	QTest::mouseMove(this->window, QPoint(5, 5));
+	this->recorder.clear();
+	QTest::touchEvent(this->window, finger.get()).press(1, at);
+	QTest::touchEvent(this->window, finger.get()).release(1, at);
+	QTRY_COMPARE(this->recorder.count("clicked"), 1);
+	QTRY_VERIFY(!this->recorder.last("hover").value("inside").toBool());
+}
+
+void TestSandbox::hiddenSurface() {
+	auto* item = qobject_cast<QQuickItem*>(this->surface);
+	const auto isActive = [this] { return this->recorder.last("focus").value("active").toBool(); };
+	const auto wasActive = item->hasActiveFocus();
+	this->recorder.clear();
+	item->setFocus(false);
+	// The worker hears nothing of a change that is undone at once.
+	QTRY_COMPARE(this->recorder.count("focus"), wasActive ? 1 : 0);
+	this->recorder.clear();
+	item->forceActiveFocus();
+	QTRY_VERIFY(isActive());
+
+	// Qt leaves the focus with an item that cannot be seen.
+	item->setVisible(false);
+	QTRY_VERIFY(!isActive());
+	item->forceActiveFocus();
+	QTest::keyClick(this->window, Qt::Key_A);
+
+	item->setVisible(true);
+	QTRY_VERIFY(isActive());
+	QCOMPARE(this->recorder.count("focus"), 3);
+	QTest::keyClick(this->window, Qt::Key_B);
+	QTRY_COMPARE(this->recorder.last("key").value("text").toString(), "b");
+	QCOMPARE(this->recorder.count("key"), 1);
+
+	// Its menu goes with it.
+	const auto hasMenu = [item] {
+		return std::ranges::any_of(item->findChildren<QObject*>(), [](const QObject* child) {
+			return child->inherits("ProxyPopupWindow");
+		});
+	};
+
+	QTest::mousePress(this->window, Qt::MiddleButton, {}, QPoint(20 + 10, 30 + 15));
+	QTRY_VERIFY(hasMenu());
+	QTest::mouseRelease(this->window, Qt::MiddleButton, {}, QPoint(20 + 10, 30 + 15));
+	item->setVisible(false);
+	QTRY_VERIFY(!hasMenu());
+	item->setVisible(true);
+
+	// Out of sight it has no say over the size of a window that another item shows.
+	auto* second = this->window->findChild<QObject*>("second");
+	item->setSize(QSizeF(200, 90));
+	item->setProperty("fill", true);
+	second->setProperty("width", 100);
+	second->setProperty("height", 60);
+	second->setProperty("fill", true);
+	second->setProperty("name", "main");
+	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(100, 60));
+	item->setSize(QSizeF(210, 90));
+	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(210, 90));
+	item->setVisible(false);
+	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(100, 60));
+	item->setSize(QSizeF(220, 90));
+	QCOMPARE(this->probe("echo here"), "here\n");
+	QCOMPARE(second->property("surfaceSize").toSize(), QSize(100, 60));
+	item->setVisible(true);
+	QTRY_COMPARE(second->property("surfaceSize").toSize(), QSize(220, 90));
+
+	second->setProperty("fill", false);
+	second->setProperty("width", QVariant());
+	second->setProperty("height", QVariant());
+	second->setProperty("name", "second");
+	item->setProperty("fill", false);
+	item->resetWidth();
+	item->resetHeight();
+	QTRY_COMPARE(item->property("surfaceSize").toSize().height(), 80);
 }
 
 void TestSandbox::popupGrab() {
@@ -495,7 +622,7 @@ QString deniedSyscalls(int tcpError) {
 
 	return line("unshare", EPERM) + line("clone", EPERM) + line("clone3", ENOSYS)
 	     + line("io_uring", EPERM) + line("ptrace", EPERM) + line("tiocsti", EPERM)
-	     + line("unix", EAFNOSUPPORT) + line("datagram pair", EAFNOSUPPORT)
+	     + line("unix", EAFNOSUPPORT) + "linger: ignored\n" + line("datagram pair", EAFNOSUPPORT)
 	     + line("udp", EAFNOSUPPORT) + line("tcp", tcpError);
 }
 
@@ -513,6 +640,8 @@ void TestSandbox::confinement() {
 	// Every thread of the worker, which is the shell's parent.
 	QCOMPARE(this->probe("grep -h '^Seccomp:' /proc/$PPID/task/*/status | sort -u"), "Seccomp:\t2\n");
 	QCOMPARE(this->probe(self + " --probe-syscalls"), deniedSyscalls(EAFNOSUPPORT));
+
+	QCOMPARE(this->probe("ulimit -Hn"), "512\n");
 
 	// Mounted at /app, and not at their own path.
 	QCOMPARE(this->probe("ls /app"), "fields.qml\nnet.qml\nrelay.qml\nshell.qml\n");
@@ -688,6 +817,84 @@ void TestSandbox::nestedPaths() {
 	QCOMPARE(plan(granted), "");
 	QVERIFY(QFile::link("/nowhere", kept + "/project"));
 	QVERIFY(plan(granted).contains(inUserHome));
+}
+
+// What a worker could have left in its folders for the next one to run.
+void TestSandbox::writtenByWorker() {
+	const auto base = QFileInfo(this->hostDir.path()).canonicalFilePath() + "/written";
+	const auto kept = base + "/kept";
+	QVERIFY(QDir().mkpath(kept + "/own") && QDir().mkpath(base + "/other"));
+
+	LaunchRequest request;
+	request.entry = SANDBOX_TEST_DATA "/worker/shell.qml";
+	request.home = kept;
+	LaunchPlan plan;
+	QString error;
+
+	const auto makePlan = [&] {
+		plan = {};
+		error.clear();
+		return Launcher::plan(request, plan, error);
+	};
+
+	const auto has = [&](const QString& arguments) {
+		return plan.arguments.join(' ').contains(arguments);
+	};
+
+	// What is read only is that by its name in the home too, and nothing in it can be run.
+	request.readPaths = {kept + "/own"};
+	request.mounts = {{.source = kept + "/own", .target = "/shown/own"}};
+	QVERIFY2(makePlan(), qPrintable(error));
+	const auto inHome = QDir::homePath() + "/own";
+	QVERIFY(has(QString("--ro-bind %1 %2").arg(kept + "/own", inHome)));
+
+	for (const auto& path: {kept + "/own", inHome, QStringLiteral("/shown/own")}) {
+		QVERIFY2(plan.dataPaths.contains(path), qPrintable(path));
+	}
+
+	QVERIFY(!plan.dataPaths.contains("/usr"));
+	request.readPaths.clear();
+	request.mounts.clear();
+
+	// Libraries are loaded before the worker is confined.
+	const auto had = qgetenv("LD_LIBRARY_PATH");
+	const auto restore = qScopeGuard([&] {
+		if (had.isEmpty()) qunsetenv("LD_LIBRARY_PATH");
+		else qputenv("LD_LIBRARY_PATH", had);
+	});
+
+	const auto inUserHome = QDir::homePath() + "/libraries";
+	QVERIFY(QDir().mkpath(inUserHome));
+	QVERIFY(QFile::link("/usr/share", QDir::homePath() + "/linked"));
+
+	const QList<QString> given = {
+	    inUserHome,
+	    "/usr/lib/",
+	    "relative",
+	    "",
+	    base + "/other",
+	    QDir::homePath() + "/linked",
+	    "/usr/lib",
+	};
+
+	qputenv("LD_LIBRARY_PATH", given.join(':').toUtf8());
+	QVERIFY2(makePlan(), qPrintable(error));
+	QVERIFY2(
+	    has("--setenv LD_LIBRARY_PATH /usr/lib:/usr/share:/usr/lib "),
+	    qPrintable(plan.arguments.join(' '))
+	);
+
+	// The worker's own would be loaded if it put a link where the shell's is shown.
+	const auto library = plan.arguments.at(plan.arguments.lastIndexOf("--") + 2);
+	const auto folder = QFileInfo(library).absolutePath();
+	const auto home = qgetenv("HOME");
+	qputenv("HOME", QFileInfo(folder).absolutePath().toUtf8());
+	const auto starts = makePlan();
+	QVERIFY(QFile::link(base + "/other", kept + '/' + QFileInfo(folder).fileName()));
+	const auto startsAgain = makePlan();
+	qputenv("HOME", home);
+	QVERIFY(starts && !startsAgain);
+	QVERIFY2(error.contains("needs to start"), qPrintable(error));
 }
 
 // Without a GPU the shell's EGL driver is of no use to the worker.
@@ -1594,6 +1801,15 @@ int probeSyscalls() {
 	report("tiocsti", ioctl(STDIN_FILENO, TIOCSTI, "x")); // NOLINT(misc-include-cleaner)
 	report("unix", socket(AF_UNIX, SOCK_STREAM, 0));
 	std::array<int, 2> pair {};
+
+	// The shell would wait for it when it closes one that the worker sent.
+	linger waits = {.l_onoff = 1, .l_linger = 3600};
+	socklen_t size = sizeof(waits);
+	socketpair(AF_UNIX, SOCK_STREAM, 0, pair.data());
+	const auto set = setsockopt(pair[0], SOL_SOCKET, SO_LINGER, &waits, size);
+	getsockopt(pair[0], SOL_SOCKET, SO_LINGER, &waits, &size);
+	printf("linger: %s\n", set == 0 && waits.l_onoff == 0 ? "ignored" : "set");
+
 	report("datagram pair", socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, pair.data()));
 	report("udp", socket(AF_INET, SOCK_DGRAM, 0));
 

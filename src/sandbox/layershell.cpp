@@ -325,6 +325,7 @@ void LayerSurface::surfaceDestroyed() {
 void LayerSurface::setMapped(bool mapped) {
 	if (mapped == this->mMapped) return;
 	this->mMapped = mapped;
+	if (!mapped) this->mPopups.dismissAll();
 	if (mapped && this->mSurface) this->mSurface->enterOutput(this->mScreen);
 	emit this->mappedChanged();
 }

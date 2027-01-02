@@ -182,7 +182,7 @@ void Shm::shm_create_pool(Resource* resource, uint32_t id, int32_t fd, int32_t s
 
 	// Only a file in memory has seals to ask for. Reading any other could make the shell wait.
 	if (!session || size <= 0 || fcntl(fd, F_GET_SEALS) == -1) {
-		close(fd);
+		closeForeign(fd);
 		wl_resource_post_error(resource->handle, error_invalid_fd, "not a pool the shell can read");
 		return;
 	}

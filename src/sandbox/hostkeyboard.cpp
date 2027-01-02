@@ -140,6 +140,12 @@ void HostKeyboard::releaseKeyboard() {
 	this->keyboard = nullptr;
 }
 
+uint32_t HostKeyboard::lastInputSerial() {
+	if (QGuiApplication::platformName() != "wayland") return 0;
+	auto* integration = QtWaylandClient::QWaylandIntegration::instance();
+	return integration ? integration->display()->lastInputSerial() : 0;
+}
+
 void HostKeyboard::refresh() {
 	if (QGuiApplication::platformName() != "wayland") return;
 

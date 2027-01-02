@@ -38,6 +38,9 @@ ShellRoot {
 				acceptedButtons: Qt.AllButtons
 				hoverEnabled: true
 				onPressed: mouse => menu.visible = mouse.button === Qt.MiddleButton
+				onPressedChanged: SandboxHost.send("pressed", {
+					pressed: pressed
+				})
 				onClicked: mouse => SandboxHost.send("clicked", {
 					x: mouse.x,
 					y: mouse.y,

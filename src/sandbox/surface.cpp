@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <utility>
 
@@ -250,7 +251,10 @@ void FractionalScaleManager::wp_fractional_scale_manager_v1_get_fractional_scale
 
 Output::Output(wl_display* display, QScreen* screen)
     : QtWaylandServer::wl_output(display, std::min(4, interfaceVersion()))
-    , mScreen(screen) {}
+    , mScreen(screen) {
+	static quint64 last = 0;
+	this->mNumber = ++last;
+}
 
 QScreen* Output::screenOf(wl_resource* resource) {
 	if (!resource) return nullptr;
@@ -259,7 +263,30 @@ QScreen* Output::screenOf(wl_resource* resource) {
 	return static_cast<Output*>(object->output_object)->mScreen; // NOLINT
 }
 
-void Output::output_bind_resource(Resource* resource) { this->sendState(resource); }
+void Output::output_bind_resource(Resource* resource) {
+	this->sendState(resource);
+
+	// What is shown on it already, as on a screen that was just plugged in.
+	struct Bound {
+		const Output* output;
+		wl_resource* resource;
+	} bound = {.output = this, .resource = resource->handle};
+
+	wl_client_for_each_resource(
+	    resource->client(),
+	    [](wl_resource* other, void* data) {
+		    const auto* bound = static_cast<Bound*>(data);
+
+		    if (strcmp(wl_resource_get_class(other), "wl_surface") == 0) {
+			    auto* surface = Surface::fromResource(other);
+			    if (surface) surface->outputBound(bound->output, bound->resource);
+		    }
+
+		    return WL_ITERATOR_CONTINUE;
+	    },
+	    &bound
+	);
+}
 
 void Output::sendChanged() {
 	for (auto* resource: this->resourceMap()) this->sendState(resource);
@@ -371,7 +398,7 @@ void Surface::surface_damage_buffer(
 ) {
 	if (this->pending.damageAll) return;
 	this->pending.damage += clampRect(x, y, w, h);
-	if (this->pending.damage.rectCount() > limits::MAX_REGION_RECTS) this->pending.damageAll = true;
+	if (this->pending.damage.rectCount() > limits::MAX_DAMAGE_RECTS) this->pending.damageAll = true;
 }
 
 void Surface::onCallbackDestroyed(wl_resource* resource) {
@@ -382,9 +409,7 @@ void Surface::onCallbackDestroyed(wl_resource* resource) {
 }
 
 void Surface::surface_frame(Resource* resource, uint32_t callback) {
-	if (this->frameCallbacks.size() + this->pending.frameCallbacks.size()
-	    >= limits::MAX_FRAME_CALLBACKS)
-	{
+	if (this->pending.frameCallbacks.size() >= limits::MAX_FRAME_CALLBACKS) {
 		if (this->mSession) this->mSession->kick("too many frame callbacks");
 		return;
 	}
@@ -481,6 +506,11 @@ void Surface::surface_commit(Resource* /*resource*/) {
 	this->frameCallbacks += this->pending.frameCallbacks;
 	this->pending.frameCallbacks.clear();
 
+	// Not shown, it can still draw a few times. The oldest have been waiting for nothing since.
+	while (this->frameCallbacks.size() > limits::MAX_FRAME_CALLBACKS) {
+		finishCallback(this->frameCallbacks.takeFirst());
+	}
+
 	if (this->mRole) this->mRole->afterCommit();
 	if (changed) emit this->contentChanged();
 	if (inputChanged) emit this->inputRegionChanged();
@@ -533,6 +563,19 @@ void Surface::releaseRetired() {
 void Surface::removeViewer(const SurfaceViewer* viewer) {
 	this->viewers.removeOne(viewer);
 	this->releaseRetired();
+	this->viewersChanged();
+}
+
+// It is drawn for the one that shows it at the highest scale. For the others it is scaled down.
+void Surface::viewersChanged() {
+	const auto less = [](const SurfaceViewer* a, const SurfaceViewer* b) {
+		return std::pair(a->showing, a->scale) < std::pair(b->showing, b->scale);
+	};
+
+	const auto best = std::ranges::max_element(this->viewers, less);
+	if (best == this->viewers.end()) return;
+	this->setPreferredScale((*best)->scale);
+	if ((*best)->screen) this->enterOutput((*best)->screen);
 }
 
 bool Surface::applyBuffer(wl_resource* buffer) {
@@ -611,7 +654,7 @@ bool Surface::applyShmBuffer(const ShmBuffer* buffer) {
 		const auto bytes = static_cast<qint64>(rect.width()) * rect.height() * 4;
 		const auto cost = static_cast<int>(bytes / limits::COPIED_BYTES_PER_COMMIT)
 		                + rect.height() / limits::COPIED_ROWS_PER_COMMIT;
-		if (!this->mSession->countCommit(cost)) return false;
+		if (!this->mSession->countCost(cost)) return false;
 	}
 
 	this->shown = false;
@@ -678,22 +721,26 @@ void Surface::sendFrameDone() {
 
 	const auto callbacks = this->frameCallbacks;
 	this->frameCallbacks.clear();
-	const auto time = Compositor::time();
+	for (auto* callback: callbacks) finishCallback(callback);
+}
 
-	for (auto* callback: callbacks) {
-		wl_resource_set_user_data(callback, nullptr);
-		wl_callback_send_done(callback, time);
-		wl_resource_destroy(callback);
-	}
-
+void Surface::finishCallback(wl_resource* callback) {
+	wl_resource_set_user_data(callback, nullptr);
+	wl_callback_send_done(callback, Compositor::time());
+	wl_resource_destroy(callback);
 	Compositor::instance()->scheduleFlush();
+}
+
+void Surface::outputBound(const Output* output, wl_resource* resource) {
+	if (output->number() == this->enteredOutput) this->send_enter(resource);
 }
 
 void Surface::enterOutput(QScreen* screen) {
 	if (!this->resource()) return;
+	if (!screen && Compositor::instance()->knownOutput(this->enteredOutput)) return;
 
 	auto* output = Compositor::instance()->outputFor(this->mSession, screen);
-	if (!output || output == this->enteredOutput) return;
+	if (!output || output->number() == this->enteredOutput) return;
 
 	auto* client = this->resource()->client();
 
@@ -702,7 +749,7 @@ void Surface::enterOutput(QScreen* screen) {
 		for (auto* resource: before->resourceMap().values(client)) this->send_leave(resource->handle);
 	}
 
-	this->enteredOutput = output;
+	this->enteredOutput = output->number();
 	for (auto* resource: output->resourceMap().values(client)) this->send_enter(resource->handle);
 }
 

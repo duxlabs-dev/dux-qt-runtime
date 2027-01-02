@@ -1,9 +1,12 @@
 #include "dmabuf.hpp"
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #include <drm_fourcc.h>
@@ -43,6 +46,14 @@ QS_LOGGING_CATEGORY(logDmabuf, "quickshell.sandbox.dmabuf", QtWarningMsg);
 bool acceptedFormat(uint32_t format) {
 	return format == DRM_FORMAT_ARGB8888 || format == DRM_FORMAT_XRGB8888
 	    || format == DRM_FORMAT_ABGR8888 || format == DRM_FORMAT_XBGR8888;
+}
+
+// Anything else can make the shell wait, to close it or to tell its size.
+bool isDmabuf(int fd) {
+	std::array<char, 16> name {};
+	const auto path = "/proc/self/fd/" + std::to_string(fd);
+	if (readlink(path.c_str(), name.data(), name.size() - 1) == -1) return false;
+	return std::string_view(name.data()).starts_with("/dmabuf:");
 }
 
 bool formatHasAlpha(uint32_t format) {
@@ -93,6 +104,12 @@ void DmabufParams::zwp_linux_buffer_params_v1_add(
     uint32_t modifierHi,
     uint32_t modifierLo
 ) {
+	if (!isDmabuf(fd)) {
+		closeForeign(fd);
+		wl_resource_post_error(resource->handle, error_out_of_bounds, "not a buffer of a GPU");
+		return;
+	}
+
 	// The fd is this process's from here on, whatever becomes of the request.
 	const auto closeFd = [fd] { close(fd); };
 
@@ -187,7 +204,6 @@ std::shared_ptr<DmabufContents> DmabufParams::build(
 	const auto minStride = static_cast<quint64>(width) * 4;
 	const auto end = static_cast<quint64>(plane.offset) + static_cast<quint64>(plane.stride) * height;
 
-	// lseek tells a dmabuf's size, and fails on what is not one.
 	const auto size = lseek(plane.fd, 0, SEEK_END);
 
 	if (plane.stride < minStride || size <= 0 || std::cmp_greater(end, size)) {
