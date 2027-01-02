@@ -11,6 +11,8 @@ namespace qs::sandbox {
 struct Confinement {
 	// Readable and executable.
 	QList<QString> readPaths;
+	// Those of them from which nothing may be run, as the worker may have written it.
+	QList<QString> dataPaths;
 	// Readable and writable, never executable.
 	QList<QString> writePaths;
 	// The writable ones where a named pipe can be made: only the worker opens files there. A

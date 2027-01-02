@@ -481,6 +481,7 @@ void Sandbox::start() {
 	    {"t", "config"},
 	    {"entry", this->mEntry},
 	    {"readPaths", toJson(plan.readPaths)},
+	    {"dataPaths", toJson(plan.dataPaths)},
 	    {"writePaths", toJson(plan.writePaths)},
 	    {"fifoPaths", toJson(plan.fifoPaths)},
 	    {"network", this->mNetwork},

@@ -59,6 +59,8 @@ struct LaunchPlan {
 	QList<QString> writePaths;
 	// The writable ones that hold nothing of the host's.
 	QList<QString> fifoPaths;
+	// Readable paths from which nothing may be run, as the worker may have written it.
+	QList<QString> dataPaths;
 	QString runtimeDir;
 };
 

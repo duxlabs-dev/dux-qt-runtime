@@ -24,6 +24,7 @@
 #include <qtemporarydir.h>
 #include <qtenvironmentvariables.h>
 #include <qtypes.h>
+#include <ranges>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/sysmacros.h>
@@ -142,6 +143,8 @@ bool leadsThroughLinkIn(const QList<QString>& writable, const QString& path) {
 struct Mount {
 	QString path;
 	bool writable = false;
+	// Where it is on the host, if that is somewhere else.
+	QString source = {};
 };
 
 class Mounts {
@@ -325,30 +328,23 @@ constexpr const char* TMP_SIZE = "67108864";
 constexpr const char* RUNTIME_SIZE = "16777216";
 constexpr const char* HOME_SIZE = "33554432";
 constexpr const char* SHM_SIZE = "16777216";
-// Processes and threads in one sandbox.
+
+// Over the limit the whole sandbox goes, not whichever process the kernel picks.
+const QList<QString>& endsAll() {
+	static const QList<QString> option = {"-p", "OOMPolicy=kill"};
+	return option;
+}
 
 // If a transient scope can be made in the user's systemd, which is what can limit a sandbox
 // as a whole.
-bool probeScope(const QString& systemdRun) {
+bool probeScope(const QString& systemdRun, const QList<QString>& options) {
 	QProcess process;
 	process.setProcessChannelMode(QProcess::MergedChannels);
 	process.setStandardInputFile(QProcess::nullDevice());
 
-	process.start(
-	    systemdRun,
-	    {
-	        "--user",
-	        "--scope",
-	        "--quiet",
-	        "--collect",
-	        "-p",
-	        "MemoryMax=64M",
-	        "-p",
-	        "TasksMax=16",
-	        "--",
-	        "true",
-	    }
-	);
+	const QList<QString> scope = {"--user", "--scope", "--quiet", "--collect"};
+	const QList<QString> limits = {"-p", "MemoryMax=64M", "-p", "TasksMax=16"};
+	process.start(systemdRun, scope + limits + options + QList<QString> {"--", "true"});
 
 	if (!process.waitForFinished(5000)) {
 		process.kill();
@@ -358,16 +354,61 @@ bool probeScope(const QString& systemdRun) {
 
 	return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
 }
-} // namespace
 
-bool Launcher::limitsEnforced() {
-	static const auto enforced = [] {
+// Where else a worker looks for libraries, as far as it cannot put one there: they are loaded
+// before it confines itself.
+QString
+safeLibraryPath(const QString& value, const QList<Mount>& mounts, const QList<QString>& writable) {
+	static const QRegularExpression separator("[:;]");
+	QList<QString> safe;
+
+	// The last that holds it is the one that is seen.
+	const auto isShown = [&](const QString& path) {
+		for (const auto& mount: mounts | std::views::reverse) {
+			if (isBeneath(path, mount.path)) return !mount.writable;
+		}
+
+		return false;
+	};
+
+	for (const auto& dir: value.split(separator, Qt::SkipEmptyParts)) {
+		const auto real = QFileInfo(dir).canonicalFilePath();
+		if (!dir.startsWith('/') || real.isEmpty()) continue;
+
+		const auto isWritable = [&](const QString& path) {
+			return !isShown(path) && std::ranges::any_of(writable, [&](const QString& other) {
+				return isBeneath(path, other);
+			});
+		};
+
+		if (isWritable(real)) continue;
+		const auto clean = QDir::cleanPath(dir);
+		// By way of a link that the worker can change, it is named by where that leads now.
+		safe.append(isWritable(clean) || leadsThroughLinkIn(writable, clean) ? real : clean);
+	}
+
+	return safe.join(':');
+}
+
+struct Limits {
+	bool enforced = false;
+	// From systemd 253 on.
+	bool endAll = false;
+};
+
+const Limits& scopeLimits() {
+	static const auto limits = [] {
 		const auto systemdRun = QStandardPaths::findExecutable("systemd-run");
-		return !systemdRun.isEmpty() && probeScope(systemdRun);
+		if (systemdRun.isEmpty()) return Limits();
+		if (probeScope(systemdRun, endsAll())) return Limits {.enforced = true, .endAll = true};
+		return Limits {.enforced = probeScope(systemdRun, {})};
 	}();
 
-	return enforced;
+	return limits;
 }
+} // namespace
+
+bool Launcher::limitsEnforced() { return scopeLimits().enforced; }
 
 QByteArrayView Launcher::program() {
 	return {
@@ -653,6 +694,8 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	         "/etc/glvnd",
 	         "/etc/drirc",
 	         "/etc/static",
+	         // Where /etc/localtime leads on NixOS.
+	         "/etc/zoneinfo",
 	         "/nix/store",
 	         "/gnu/store",
 	         "/run/current-system",
@@ -665,7 +708,15 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 
 	// Certificates, for a worker that makes TLS connections of its own.
 	if (request.network || request.proxy) {
-		for (const auto* path: {"/etc/ssl", "/etc/pki", "/etc/ca-certificates", "/etc/crypto-policies"})
+		for (const auto* path:
+		     {
+		         "/etc/ssl",
+		         "/etc/pki",
+		         "/etc/ca-certificates",
+		         "/etc/crypto-policies",
+		         // Where the links in /etc/ssl lead on openSUSE.
+		         "/var/lib/ca-certificates",
+		     })
 		{
 			mounts.read(path);
 		}
@@ -706,6 +757,11 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	         ".icons",
 	         ".local/share/icons",
 	         ".nix-profile",
+	         ".local/state/nix/profile",
+	         ".guix-profile",
+	         ".guix-home/profile",
+	         ".local/share/flatpak/exports/share",
+	         ".local/share/flatpak/app",
 	     })
 	{
 		mounts.read(home + '/' + path);
@@ -722,6 +778,8 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	}
 
 	// A Qt outside of the system directories, and this library.
+	QList<QString> loaded;
+
 	for (const auto location:
 	     {
 	         QLibraryInfo::PrefixPath,
@@ -730,12 +788,25 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	         QLibraryInfo::QmlImportsPath,
 	     })
 	{
-		mounts.read(QLibraryInfo::path(location));
+		loaded.append(QLibraryInfo::path(location));
 	}
 
 	// The directory, not the file: what the library was loaded as is a link in it.
 	const auto library = libraryPath();
-	mounts.read(QFileInfo(library).absolutePath());
+	loaded.append(QFileInfo(library).absolutePath());
+
+	// The worker is not confined yet when it loads them. Left out, its own would be in their place.
+	for (const auto& path: std::as_const(loaded)) {
+		if (path.isEmpty() || !QFileInfo::exists(path)) continue;
+		const auto reason = refusal(path, path);
+
+		if (!reason.isEmpty()) {
+			error = QStringLiteral("what a worker needs to start cannot be shown to it: %1").arg(reason);
+			return false;
+		}
+
+		mounts.read(path);
+	}
 
 	// None of these was asked for, so one the worker may have replaced is left out. One in a
 	// path it can write is there already, and must not become executable.
@@ -757,20 +828,63 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	for (const auto& path: readPaths) granted.append({.path = path, .writable = false});
 	for (const auto& path: writePaths) granted.append({.path = path, .writable = true});
 
+	// What is read only and in a folder that the worker writes is that there too, also if the folder
+	// has another name.
+	struct Written {
+		QString real;
+		QString path;
+	};
+
+	QList<Written> written;
+
+	for (const auto& path: writePaths) {
+		written.append({.real = QFileInfo(path).canonicalFilePath(), .path = path});
+	}
+
+	if (!request.home.isEmpty()) {
+		written.append({.real = QFileInfo(request.home).canonicalFilePath(), .path = home});
+	}
+
+	for (const auto& mount: QList(granted)) {
+		const auto real = QFileInfo(mount.path).canonicalFilePath();
+		if (mount.writable || real.isEmpty()) continue;
+
+		for (const auto& folder: std::as_const(written)) {
+			if (real == folder.real || !isBeneath(real, folder.real)) continue;
+			const auto path = folder.path + real.sliced(folder.real.size());
+
+			const auto known =
+			    std::ranges::any_of(granted, [&](const Mount& other) { return other.path == path; });
+
+			if (!known) granted.append({.path = path, .writable = false, .source = mount.path});
+		}
+	}
+
+	// The worker may have made what is in one of its folders the last time, whatever name it has now.
+	const auto isWritten = [&](const QString& source) {
+		const auto real = QFileInfo(source).canonicalFilePath();
+
+		return std::ranges::any_of(written, [&](const Written& folder) {
+			return isBeneath(real, folder.real) || isBeneath(folder.real, real);
+		});
+	};
+
 	std::ranges::stable_sort(granted, [](const Mount& a, const Mount& b) {
 		return a.path.size() < b.path.size();
 	});
 
 	for (const auto& mount: granted) {
 		if (mount.writable) mounts.write(mount.path);
-		else if (QFileInfo::exists(mount.path)) mounts.mounts.append(mount);
+		else if (!mount.source.isEmpty() || QFileInfo::exists(mount.path)) mounts.mounts.append(mount);
 		else qCDebug(logLauncher) << "Readable path does not exist, leaving it out:" << mount.path;
 	}
 
 	for (const auto& mount: mounts.mounts) {
-		args.append({mount.writable ? "--bind" : "--ro-bind", mount.path, mount.path});
+		const auto& source = mount.source.isEmpty() ? mount.path : mount.source;
+		args.append({mount.writable ? "--bind" : "--ro-bind", source, mount.path});
 		if (mount.writable) writable.append(mount.path);
 		else plan.readPaths.append(mount.path);
+		if (!mount.writable && isWritten(source)) plan.dataPaths.append(mount.path);
 	}
 
 	for (const auto& mount: request.mounts) {
@@ -788,6 +902,7 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 
 		args.append({"--ro-bind", mount.source, mount.target});
 		plan.readPaths.append(mount.target);
+		if (isWritten(mount.source)) plan.dataPaths.append(mount.target);
 
 		// A file lands in a directory Bubblewrap makes for it, which the worker has to be able
 		// to list: a module is found by what its directory holds.
@@ -800,7 +915,11 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 				                     return isBeneath(directory, path);
 			                     });
 
-			if (!directory.isEmpty() && !covered) plan.readPaths.append(directory);
+			if (!directory.isEmpty() && !covered) {
+				plan.readPaths.append(directory);
+				// It would allow that for all that is below it. The file itself has a right of its own.
+				plan.dataPaths.append(directory);
+			}
 		}
 	}
 
@@ -866,7 +985,6 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	         "LC_MEASUREMENT",
 	         "TZ",
 	         "NO_COLOR",
-	         "LD_LIBRARY_PATH",
 	         "QT_PLUGIN_PATH",
 	         "QML_IMPORT_PATH",
 	         "QML2_IMPORT_PATH",
@@ -901,6 +1019,11 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 	     })
 	{
 		if (host.contains(name)) setenv(name, host.value(name));
+	}
+
+	const auto* libraries = "LD_LIBRARY_PATH";
+	if (host.contains(libraries)) {
+		setenv(libraries, safeLibraryPath(host.value(libraries), mounts.mounts, writable));
 	}
 
 	// Names the driver of the GPU the shell draws on. Without the GPU that driver draws nothing.
@@ -956,8 +1079,7 @@ bool Launcher::plan(const LaunchRequest& request, LaunchPlan& plan, QString& err
 		if (request.memoryLimit > 0) {
 			scope.append({"-p", QStringLiteral("MemoryMax=%1M").arg(request.memoryLimit)});
 			scope.append({"-p", "MemorySwapMax=0"});
-			// Over the limit the whole sandbox goes, not whichever process the kernel picks.
-			scope.append({"-p", "OOMPolicy=kill"});
+			if (scopeLimits().endAll) scope.append(endsAll());
 		}
 
 		scope.append("--");

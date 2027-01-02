@@ -225,7 +225,8 @@ bool applyLandlock(const Confinement& confinement, int& abi, QString& error) {
 
 	for (const auto& path: confinement.readPaths) {
 		auto access = landlock::FS_READ & fsMask;
-		if (holdsWritable(path)) access &= ~landlock::FS_EXECUTE;
+		if (holdsWritable(path) || confinement.dataPaths.contains(path))
+			access &= ~landlock::FS_EXECUTE;
 		ok = ok && allowPath(ruleset, path, access);
 	}
 
@@ -404,6 +405,15 @@ bool applySeccomp(const Confinement& confinement, QString& error) {
 	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, tioclinux, 0, 1);
 	filter.deny(EPERM);
 
+	// The shell closes what the worker sends it, and the last close of a socket that lingers waits
+	// for its peer. None can be made to, which whoever asks does not need to know.
+	filter.forSyscall(SYS_setsockopt, 5);
+	filter.loadArg(1);
+	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, SOL_SOCKET, 0, 3);
+	filter.loadArg(2);
+	filter.jump(BPF_JMP | BPF_JEQ | BPF_K, SO_LINGER, 0, 1);
+	filter.deny(0);
+
 	// Only the default execution domain, or asking which one is set.
 	filter.forSyscall(SYS_personality, 4);
 	filter.loadArg(0);
@@ -490,6 +500,22 @@ bool confineFiles(const Confinement& confinement, int& landlockAbi, QString& err
 
 	const rlimit noCore = {.rlim_cur = 0, .rlim_max = 0};
 	setrlimit(RLIMIT_CORE, &noCore);
+
+	// The kernel counts the files on their way through sockets for all of the user's programs
+	// together, and lets none of them send more once there are as many as its own limit, which is
+	// 1024 for most.
+	struct rlimit files = {};
+	constexpr rlim_t mostFiles = 512;
+
+	if (getrlimit(RLIMIT_NOFILE, &files) == 0) {
+		files.rlim_cur = std::min(files.rlim_cur, mostFiles);
+		files.rlim_max = std::min(files.rlim_max, mostFiles);
+	}
+
+	if (files.rlim_cur == 0 || setrlimit(RLIMIT_NOFILE, &files) == -1) {
+		error = QStringLiteral("limit of open files: %1").arg(QString::fromLocal8Bit(strerror(errno)));
+		return false;
+	}
 
 	// Counted for the worker's own user namespace from Linux 5.14 on. Before that it counts
 	// everything the user runs, and would stop the worker at once.

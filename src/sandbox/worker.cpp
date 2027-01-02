@@ -142,6 +142,7 @@ int prepareWorker(int argc, char** argv, QString& entry) {
 
 	const Confinement confinement = {
 	    .readPaths = stringList(config.value("readPaths")),
+	    .dataPaths = stringList(config.value("dataPaths")),
 	    .writePaths = stringList(config.value("writePaths")),
 	    .fifoPaths = stringList(config.value("fifoPaths")),
 	    .network = config.value("network").toBool(),
