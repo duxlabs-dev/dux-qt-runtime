@@ -278,13 +278,14 @@ pub fn load(o: &Obj, data: &[u8]) {
         return;
     }
     let Some(a) = o.state::<Adapter>() else { return };
-    match serde_json::from_slice::<Json>(data) {
+    // Qt reads past a byte order mark too.
+    match serde_json::from_slice::<Json>(data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data)) {
         Ok(v @ Json::Object(_)) => {
             // A handler can load again in the middle of it.
             let is_within = a.loading.replace(true);
             let had_made = !a.made.borrow().is_empty();
             a.loads.set(a.loads.get() + 1);
-            apply(o, o, &v);
+            apply(o, a.loads.get(), o, &v);
             a.loading.set(is_within);
             a.start(o);
             if had_made && !is_within && !a.is_settled.get() {
@@ -340,15 +341,20 @@ fn create(adapter: &Obj, o: &Obj, t: ObjTy) -> Result<Obj, Error> {
     adapter.state::<Adapter>().unwrap().made.borrow_mut().push(made.downgrade());
     Ok(made)
 }
-fn apply(adapter: &Obj, o: &Obj, json: &Json) {
+/// `load`: which one it is. Once a handler has had another text loaded, the rest of this one is old.
+fn apply(adapter: &Obj, load: u64, o: &Obj, json: &Json) {
+    let is_latest = || adapter.state::<Adapter>().is_some_and(|a| a.loads.get() == load);
     for s in o.ty().declared() {
+        if !is_latest() {
+            return;
+        }
         let prop = &o.ty().props[s];
         let Some(v) = json.get(prop.name.str()) else { continue };
         if let Some(c) = o.obj(s)
             && c.is_class(&OBJECT)
             && matches!(v, Json::Object(_))
         {
-            apply(adapter, &c, v);
+            apply(adapter, load, &c, v);
             continue;
         }
         // A list of objects is filled all the same, as in Qt.
@@ -371,15 +377,18 @@ fn apply(adapter: &Obj, o: &Obj, json: &Json) {
                             }
                         }
                     };
-                    apply(adapter, &c, v);
+                    apply(adapter, load, &c, v);
                     items.push(c)
+                }
+                if !is_latest() {
+                    return;
                 }
                 // Into the list that is there: a detached one would tell nobody of its changes.
                 o.write(s, Value::List(ObjList::detached(items)))
             }
             (PropTy::Object(t), Json::Object(_)) => create(adapter, o, t).and_then(|c| {
-                apply(adapter, &c, v);
-                o.write(s, c.into())
+                apply(adapter, load, &c, v);
+                if is_latest() { o.write(s, c.into()) } else { Ok(()) }
             }),
             (PropTy::Native(Ty::Seq(_)), Json::Array(a)) => {
                 o.write(s, a.iter().map(|v| decode(o, v)).collect::<Vec<_>>().into())

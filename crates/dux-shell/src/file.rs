@@ -243,6 +243,8 @@ fn a_reader_does_not_stop_an_atomic_write() {
     assert_eq!(dir.path().read_dir().unwrap().count(), 1);
 }
 struct Pending {
+    id: u64,
+    path: PathBuf,
     /// Nothing for a read.
     written: Option<Arc<Vec<u8>>>,
     /// What is written is what the adapter has.
@@ -256,13 +258,17 @@ struct File {
     turn: Cell<u64>,
     /// The path as it was last taken over from the program.
     target: RefCell<Rc<str>>,
-    /// Something of this path was shown.
-    is_known: Cell<bool>,
+    /// Whether the adapter still has to get the text, and whoever listens to hear of it. A handler can have the same one
+    /// read again in the middle of that.
+    owed: Cell<(bool, bool)>,
+    /// The path that `bytes` are of.
+    shown: RefCell<PathBuf>,
     prepared: Cell<bool>,
     failed: Cell<bool>,
     bytes: RefCell<Rc<[u8]>>,
     jobs: Arc<Mutex<Option<VecDeque<Job>>>>,
-    pending: RefCell<Option<Pending>>,
+    /// What isn't told of yet: writes, and at most one read, which the next request takes back.
+    pending: RefCell<VecDeque<Pending>>,
     watch: RefCell<Vec<Watch>>,
     adapter: RefCell<Option<(dux_engine::WeakObj, u64)>>,
 }
@@ -291,8 +297,10 @@ impl Native for File {
             WATCH => self.watch(o),
             ADAPTER => {
                 self.connect(o);
+                // The text can still be that of the path before.
                 if let Some(a) = o.obj(ADAPTER)
                     && o.flag(LOADED)
+                    && *self.shown.borrow() == path(o)
                 {
                     json::load(&a, o.string(TEXT).as_bytes())
                 }
@@ -320,25 +328,35 @@ impl File {
             self.adapter.replace(Some((a.downgrade(), id)));
         }
     }
-    /// Goes over to the path that the program gave, if it is another. `starts`: whether to read it now if it is to be
-    /// preloaded.
+    /// Goes over to the path that the program gave, if it is another. The old text stays until the new file is read, as
+    /// Quickshell has it. `starts`: whether to read that now.
     fn path(&self, o: &Obj, starts: bool) -> bool {
         let target = o.string(PATH);
         if *self.target.borrow() == target {
             return false;
         }
-        self.target.replace(target);
-        self.pending.take();
+        self.target.replace(target.clone());
+        self.pending.borrow_mut().retain(|p| p.written.is_some());
+        self.wait(o);
+        // Who is told of a write can give yet another path.
+        if *self.target.borrow() != target {
+            return true;
+        }
         self.prepared.set(false);
         self.turn.set(self.turn.get() + 1);
-        self.is_known.set(false);
         self.watch(o);
-        self.bytes.take();
-        o.set_together(&[(LOADED, false.into()), (TEXT, "".into())]);
-        o.announce(DATA);
-        // Who was told can have had it read.
-        if starts && o.flag(PRELOAD) && !self.prepared.get() && self.pending.borrow().is_none() {
+        if o.string(PATH).is_empty() {
+            self.show(o, PathBuf::new(), vec![], false, false);
+            return true;
+        }
+        let preloads = o.flag(PRELOAD);
+        if starts && (preloads || o.obj(ADAPTER).is_some()) {
             self.start(o)
+        }
+        if !preloads {
+            // Who asks for the text then has it loaded.
+            o.emit(DATA_CHANGED, &[]);
+            o.emit(TEXT_CHANGED, &[])
         }
         true
     }
@@ -383,13 +401,14 @@ impl File {
     }
     fn read(&self, o: &Obj, s: Slot) -> Value {
         o.read(PATH);
-        // A binding can run before the change of its path arrives here. What it has read is no news to it.
-        o.engine().reading(o, s, || self.path(o, false));
+        // A binding can run before the change of its path arrives here.
+        self.path(o, false);
         let waits = || o.flag(ALL) || (o.flag(BLOCK) && !o.flag(LOADED));
-        if !self.prepared.get() && self.pending.borrow().is_none() {
+        if !self.prepared.get() && self.pending.borrow().is_empty() {
             self.request(o, None, false, waits())
         }
         if waits() {
+            // The text that it waits for is no news to the one who asks.
             o.engine().reading(o, s, || self.wait(o));
         }
         o.read(s)
@@ -401,10 +420,17 @@ impl File {
             }
             return false;
         }
-        let is_same = match self.pending.borrow().as_ref() {
-            Some(last) => last.written.as_deref() == Some(&bytes),
+        let path = path(o);
+        let is_same = match self.pending.borrow_mut().back_mut() {
+            Some(last) => {
+                let is_same = last.path == path && last.written.as_deref() == Some(&bytes);
+                // What the adapter gets since isn't taken back for it.
+                last.of_adapter |= is_same && of_adapter;
+                is_same
+            }
             None => {
                 self.prepared.get()
+                    && *self.shown.borrow() == path
                     && !self.failed.get()
                     && o.flag(LOADED)
                     && &**self.bytes.borrow() == bytes.as_slice()
@@ -427,11 +453,15 @@ impl File {
         let id = self.revision.get() + 1;
         self.revision.set(id);
         let (tx, result) = mpsc::channel();
-        let written = write.map(Arc::new);
-        let saving = written.is_some();
-        self.pending.replace(Some(Pending { written: written.clone(), of_adapter, result }));
-        let job = Job { path: path(o), write: written.map(Save::new), atomic: o.flag(ATOMIC), id, done: tx };
-        let block = saving && o.flag(BLOCK_WRITES);
+        let (path, written) = (path(o), write.map(Arc::new));
+        let block = written.is_some() && o.flag(BLOCK_WRITES);
+        let job =
+            Job { path: path.clone(), write: written.clone().map(Save::new), atomic: o.flag(ATOMIC), id, done: tx };
+        {
+            let mut pending = self.pending.borrow_mut();
+            pending.retain(|p| p.written.is_some());
+            pending.push_back(Pending { id, path, written, of_adapter, result });
+        }
         self.enqueue(o, job, waits || block);
         if block {
             self.wait(o);
@@ -475,11 +505,7 @@ impl File {
                 let result = std::panic::catch_unwind(AssertUnwindSafe(|| run(&job, &mut replaced)))
                     .unwrap_or_else(|_| Err(io::Error::other("FileView worker panicked").into()));
                 if job.done.send(result).is_ok() {
-                    target.post(move |o| {
-                        if state(o).revision.get() == id {
-                            state(o).wait(o);
-                        }
-                    });
+                    target.post(move |o| _ = state(o).finish(o, id));
                 }
                 // Not before the answer, which the interface may be waiting for.
                 drop(replaced);
@@ -494,19 +520,29 @@ impl File {
             // Only the engine enqueues. Until submit returns there is no tail.
             lock(&self.jobs).take();
             _ = done.send(Err(error.into()));
-            events::target(o).post(move |o| {
-                if state(o).revision.get() == id {
-                    state(o).wait(o);
-                }
-            });
+            events::target(o).post(move |o| _ = state(o).finish(o, id));
         }
         Replaced::default()
     }
 
+    /// Waits for all that is asked for by now.
     fn wait(&self, o: &Obj) -> bool {
-        let Some(Pending { written, of_adapter, result }) = self.pending.take() else { return false };
+        self.finish(o, self.revision.get())
+    }
+    /// Tells in order what became of the requests up to one.
+    fn finish(&self, o: &Obj, last: u64) -> bool {
+        let next = || self.pending.borrow_mut().pop_front_if(|p| p.id <= last);
+        let mut is_any = false;
+        while let Some(pending) = next() {
+            if let Some(data) = dux_quick::worker::wait_for(o.engine(), &pending.result) {
+                self.tell(o, pending, data);
+                is_any = true
+            }
+        }
+        is_any
+    }
+    fn tell(&self, o: &Obj, Pending { path, written, of_adapter, .. }: Pending, data: Data) {
         let saving = written.is_some();
-        let Some(data) = dux_quick::worker::wait_for(o.engine(), &result) else { return false };
         self.prepared.set(true);
         self.failed.set(data.is_err());
         let (bytes, exists, code) = match data {
@@ -521,7 +557,7 @@ impl File {
                 };
                 if o.flag(PRINT) {
                     if saving {
-                        o.warn(&format!("Write of {} failed: {e}", path(o).display()))
+                        o.warn(&format!("Write of {} failed: {e}", path.display()))
                     } else {
                         let reason = match code {
                             2 => "File does not exist.",
@@ -529,7 +565,7 @@ impl File {
                             4 => "Not a file.",
                             _ => "Unknown failure when opening file.",
                         };
-                        o.warn(&format!("Read of {} failed: {reason}", path(o).display()))
+                        o.warn(&format!("Read of {} failed: {reason}", path.display()))
                     }
                 }
                 // What couldn't be written is shown all the same, as in Quickshell.
@@ -537,7 +573,7 @@ impl File {
                 (bytes, existed, Some(code))
             }
         };
-        let is_latest = self.show(o, bytes, exists, of_adapter);
+        let is_latest = self.show(o, path, bytes, exists, of_adapter);
         match code {
             Some(code) if saving => o.emit(file::ERROR, &[code.into()]),
             None if saving => o.emit(SAVE, &[]),
@@ -546,16 +582,18 @@ impl File {
             Some(code) => o.emit(FAIL, &[code.into()]),
             None => o.emit(LOAD, &[]),
         }
-        true
     }
     /// Takes over what was read or written. As in Quickshell only what differs is told of and given to the adapter: what
     /// the program changed there since isn't lost to the same file read again. Nor is what it changed since it had the
     /// adapter written, which Quickshell takes back. Gives whether that is still the latest when all were told.
-    fn show(&self, o: &Obj, bytes: Vec<u8>, exists: bool, of_adapter: bool) -> bool {
+    fn show(&self, o: &Obj, path: PathBuf, bytes: Vec<u8>, exists: bool, of_adapter: bool) -> bool {
         let turn = self.turn.get() + 1;
         self.turn.set(turn);
         let is_latest = || self.turn.get() == turn;
-        let differs = !self.is_known.replace(true) || **self.bytes.borrow() != *bytes;
+        // What is to be written of the adapter later is what it has by now. What a handler writes of it below isn't.
+        let is_old = self.pending.borrow().iter().any(|p| p.of_adapter);
+        let differs = **self.bytes.borrow() != *bytes || *self.shown.borrow() != path;
+        self.shown.replace(path);
         let mut news = vec![];
         if o.flag(LOADED) != exists {
             news.push((LOADED, exists.into()))
@@ -563,27 +601,29 @@ impl File {
         if differs {
             news.push((TEXT, String::from_utf8_lossy(&bytes).into_owned().into()));
             self.bytes.replace(bytes.into());
+            self.owed.set((!of_adapter, true));
         }
         // Who hears that it is loaded finds the text.
         o.set_together(&news);
         if news.iter().any(|(slot, _)| *slot == LOADED) {
             o.emit(READY, &[])
         }
-        if !differs || !is_latest() {
-            return is_latest();
+        if differs && is_latest() {
+            o.announce(DATA);
+            if is_latest() {
+                o.emit(DATA_CHANGED, &[])
+            }
         }
-        let bytes = self.bytes.borrow().clone();
-        o.announce(DATA);
-        if is_latest() {
-            o.emit(DATA_CHANGED, &[])
+        let (by_adapter, by_others) = self.owed.get();
+        if is_latest() && by_adapter {
+            self.owed.set((false, by_others));
+            if !is_old && let Some(a) = o.obj(ADAPTER) {
+                let bytes = self.bytes.borrow().clone();
+                json::load(&a, &bytes)
+            }
         }
-        if is_latest()
-            && !of_adapter
-            && let Some(a) = o.obj(ADAPTER)
-        {
-            json::load(&a, &bytes)
-        }
-        if is_latest() {
+        if is_latest() && by_others {
+            self.owed.set((false, false));
             o.emit(TEXT_CHANGED, &[])
         }
         is_latest()
@@ -613,8 +653,8 @@ FileView { printErrors: false; property int failure: 0; onLoadFailed: code => fa
     );
     let view = state(&o);
     let (done, result) = mpsc::channel();
-    view.pending.replace(Some(Pending { written: None, of_adapter: false, result }));
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    view.pending.replace([Pending { id: 0, path: path.clone(), written: None, of_adapter: false, result }].into());
     drop(view.dispatch(&o, Job { path: path.clone(), write: None, atomic: false, id: 0, done }, false, |_| {
         Err(io::Error::other("no thread"))
     }));

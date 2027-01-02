@@ -363,6 +363,7 @@ FileView {
     }
     function shaped() { adapter = shapes; writeAdapter(); return text() }
     function took() { const all = log; log = ""; return all }
+    function digit() { return text().match(/\d/)[0] }
     function run() {
         waitForJob()
         const all = [(took(), setText('{"n": 5}'), took())]
@@ -374,8 +375,9 @@ FileView {
         path = "DIR/settings.json/none"; waitForJob(); took()
         setText('{"n": 9}'); all.push("failing", took())
         blockWrites = false
-        path = "DIR/first"; setText('{"n": 1}')
-        all.push("same", setText('{"n": 1}')); waitForJob(); all.push(took())
+        path = "DIR/first"
+        all.push("two", setText('{"n": 1}'), setText('{"n": 2}'), setText('{"n": 2}'), took())
+        path = "DIR/new"; all.push(took(), "old", loaded, digit()); waitForJob(); all.push("new", digit(), took())
         blockWrites = true
         return all.join(" ").replace(/ +/g, " ")
     }
@@ -384,7 +386,7 @@ FileView {
     assert_eq!(
         &*o.engine().invoke(&o, "run", &[]).unwrap().unwrap().text(),
         "data1 text5 saved5 again loaded6 later data6 text7 saved7 waiting data8 text8 saved8 failing data8 text9 \
-         failed3:9 same false data9 text1 saved1 "
+         failed3:9 two true true false data9 text1 saved1 data1 text2 saved2 old true 2 new 7 data2 text7 loaded7 "
     );
     o.set(o.ty().slot(dux_engine::Atom::new("path")).unwrap(), Value::str(in_qml(&dir.path().join("shapes"))));
     assert_eq!(
@@ -411,6 +413,70 @@ FileView {
 }
 "#
     );
+}
+/// None of these may leave an old value, which the next save would write.
+#[test]
+fn an_adapter_keeps_up_with_what_is_written_and_read() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, text) in [
+        ("both", "{}"),
+        ("again", r#"{"n": 7}"#),
+        ("nested", "{}"),
+        ("same", "{}"),
+        ("early", r#"{"n": 7}"#),
+        ("other", "old"),
+        ("b", r#"{"m": 2}"#),
+    ] {
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
+    std::fs::write(dir.path().join("a"), "\u{feff}{\"n\": 1, \"m\": 1}").unwrap();
+    let o = qml(&r#"import QtQuick
+import Quickshell.Io
+Item {
+    component Two: JsonAdapter { property int n; property int m }
+    // An adapter that is written after a text was.
+    FileView { id: both; path: "DIR/both"; Two { id: first } }
+    // The same text is read again before the adapter has it.
+    FileView {
+        id: again
+        property bool once: true
+        property int told
+        onDataChanged: if (once) { once = false; reload(); waitForJob() }
+        onTextChanged: told++
+        Two { id: second }
+    }
+    // Another text is written while the adapter takes one over.
+    FileView {
+        id: nested; path: "DIR/nested"; blockWrites: true
+        Two { id: third; onMChanged: if (m === 1) nested.setText('{"n": 2, "m": 2}') }
+    }
+    // The adapter writes what a text has.
+    FileView { id: same; path: "DIR/same"; Two { id: sixth } }
+    // The adapter is written before it has what was read.
+    FileView { id: early; path: "DIR/early"; onDataChanged: writeAdapter(); Two { id: seventh } }
+    // The same text is written to another file.
+    FileView {
+        id: copied; path: "DIR/first"; preload: false
+        onSaved: if (path === "DIR/other") setText("copy")
+    }
+    FileView { id: swapped; path: "DIR/a"; Two { id: fourth } }
+    Two { id: fifth }
+    function run() {
+        both.waitForJob()
+        both.setText('{"n": 1}'); first.n = 2; both.writeAdapter(); both.waitForJob()
+        again.path = "DIR/again"; again.waitForJob()
+        same.waitForJob(); same.setText('{\n    "m": 0,\n    "n": 2\n}\n'); sixth.n = 2; same.writeAdapter(); sixth.n = 3; same.waitForJob()
+        nested.waitForJob(); nested.setText('{"n": 1, "m": 1}')
+        early.waitForJob(); early.waitForJob()
+        copied.setText("copy"); copied.path = "DIR/other"; copied.waitForJob()
+        swapped.waitForJob(); const old = fourth.n
+        swapped.path = "DIR/b"; swapped.adapter = fifth; swapped.waitForJob()
+        return [first.n, second.n, again.told, third.n, third.m, old, fifth.n, fifth.m, sixth.n, seventh.n].join()
+    }
+}"#
+    .replace("DIR", &in_qml(dir.path())));
+    assert_eq!(&*o.engine().invoke(&o, "run", &[]).unwrap().unwrap().text(), "2,7,1,2,2,1,0,2,3,7");
+    assert_eq!(std::fs::read(dir.path().join("other")).unwrap(), b"copy");
 }
 /// The counts are those of Quickshell on Qt 6.12.
 #[test]
