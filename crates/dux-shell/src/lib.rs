@@ -35,7 +35,7 @@ mod widgets;
 mod window;
 #[cfg(all(unix, not(target_vendor = "apple")))]
 mod xkb;
-pub use reload::{post_reload, reload, reload_with_roots};
+pub use reload::{hand_over, post_reload, reload, reload_with_roots};
 pub use services::{hyprland, reload_finished};
 pub use window::{HostedWindow, window_around};
 mod ipc;

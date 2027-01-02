@@ -223,9 +223,11 @@ impl App {
                 let extra = new.layers.roots(previous.map(|g| &g.layers));
                 #[cfg(not(feature = "native"))]
                 let extra = [];
-                dux_shell::reload_with_roots(&new.root, previous.map(|g| &g.root), extra);
-                if let Some(old) = self.generation.take() {
-                    old.end();
+                dux_shell::hand_over(&new.root, previous.map(|g| &g.root), extra);
+                // Nothing of the new one starts beside the old one, also after a hard reload.
+                match self.generation.take() {
+                    Some(old) => old.end(),
+                    None => post_reload(&new.engine),
                 }
                 #[cfg(feature = "native")]
                 new.layers.show();
