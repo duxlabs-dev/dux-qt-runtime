@@ -1172,11 +1172,21 @@ impl Vm {
                 if flags & FROZEN != 0 {
                     return refused(sloppy, || self.read_only(key));
                 }
-                if flags & NON_EXTENSIBLE != 0 && !self.host_has(id, key)? {
-                    return refused(sloppy, || self.not_extensible(key));
+                // A function of the host takes others itself, as any function does, and another object only what a
+                // program put there.
+                let own = self.heap[id as usize].props.prop(key, &self.shapes);
+                let takes = obj.callable
+                    || own.is_some_and(|p| p.flags & (WRITABLE | ACCESSOR) == WRITABLE);
+                if !takes || self.host_class_has(obj, key)? {
+                    if flags & NON_EXTENSIBLE != 0 && !self.host_has(id, key)? {
+                        return refused(sloppy, || self.not_extensible(key));
+                    }
+                    return self.host_set(obj, key, Slot::pack(val));
                 }
-                return self.host_set(obj, key, Slot::pack(val));
+                self.note_own(id)?;
             }
+            // By a symbol.
+            Kind::HostObject(_) => self.note_own(id)?,
             Kind::Promise(_) if !self.has_key(id, key) => return Err(self.unawaited()),
             Kind::HostItems(hooks) => {
                 let set = hooks[1];
@@ -1477,6 +1487,8 @@ impl Vm {
         }
         if let (Value::Obj(id), Value::Num(n)) = (v, k) {
             if let Kind::HostObject(obj) = self.heap[*id as usize].kind
+                // A function takes one itself.
+                && !obj.callable
                 && self.heap[*id as usize].flags & (FROZEN | NON_EXTENSIBLE) == 0
                 && *n == (*n as u32) as f64
                 && *n < u32::MAX as f64
@@ -1625,6 +1637,7 @@ impl Vm {
         }
         if let Kind::HostObject(obj) = self.heap[id as usize].kind
             && !self.atoms.is_symbol(key)
+            && !self.has_own(id, key)
         {
             if self.heap[id as usize].flags & (FROZEN | SEALED) != 0 && self.host_has(id, key)? {
                 return Ok(false);
@@ -2041,7 +2054,7 @@ impl Vm {
             return self.proxy_keys(id, true);
         }
         if let Kind::HostObject(obj) = self.heap[id as usize].kind {
-            return self.host_keys(obj);
+            return self.host_keys(id, obj);
         }
         if self.is_namespace(id) {
             return self.namespace_names(id);
@@ -2668,6 +2681,7 @@ impl Vm {
                         self.charge_heap(crate::heap::PROPERTY_BYTES);
                     }
                 }
+                self.note_own(target)?;
             }
             _ => {}
         }
@@ -4607,6 +4621,6 @@ impl Vm {
         }
         self.heap[id as usize].set_proto(p);
         self.arrays_walked = false;
-        Ok(())
+        self.note_own(id)
     }
 }

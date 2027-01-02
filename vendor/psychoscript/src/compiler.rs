@@ -5431,6 +5431,7 @@ impl<'a, 's> Compiler<'a, 's> {
             }
             tag => {
                 self.expr(tag)?;
+                self.mark_called(tag);
                 self.emit(Op::Undef);
             }
         }
@@ -5823,6 +5824,9 @@ impl<'a, 's> Compiler<'a, 's> {
             Expression::Super(_) => return self.super_call(c),
             callee => {
                 self.expr(callee)?;
+                if c.arguments.iter().all(|a| a.as_expression().is_some()) {
+                    self.mark_called(callee);
+                }
                 self.emit(Op::Undef);
             }
         }
@@ -5861,6 +5865,22 @@ impl<'a, 's> Compiler<'a, 's> {
             self.f().sites.push((at as u32, [callee, callee]));
         }
         Ok(())
+    }
+
+    /// Marks the read of a name that is itself called, for a host that gives it its `this`. Not with spread arguments,
+    /// as in Qt.
+    fn mark_called(&mut self, callee: &Expression) {
+        let mut callee = callee.without_parentheses();
+        while let Expression::SequenceExpression(s) = callee
+            && let Some(last) = s.expressions.last()
+        {
+            callee = last.without_parentheses();
+        }
+        let qml = self.qml;
+        let f = self.f();
+        if qml && matches!((callee, f.code.last()), (Expression::Identifier(_), Some(Op::GetGlobal(_)))) {
+            f.callees.push((f.code.len() as u32 - 1, crate::functions::CALLED.into()));
+        }
     }
 
     /// Notes how the call or `new` at `at` names its callee in errors, when it can be named.

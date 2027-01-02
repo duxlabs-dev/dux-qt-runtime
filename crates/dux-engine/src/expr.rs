@@ -583,9 +583,14 @@ fn compute(
     let js = engine.js();
     let doc = scope.ctx.doc();
     let name = |i: u32| Value::String(doc.string(i).str().into());
-    let load = |i: u32| {
-        let (v, from) = scope.get_from(body.first + i)?;
+    let load = |i: u32, called: bool| {
+        let (v, from) = scope.get_from(body.first + i, called)?;
         Ok::<_, Error>(kept(scope, v, from.as_ref().map(|(o, s)| (o, *s)), || None))
+    };
+    // A function in a property is called on the object that has it.
+    let called_on = |i: u32| match scope.callee(body.first + i) {
+        Some(Place::Member(o, Member::Prop(_))) => Value::Object(o),
+        _ => Value::Undefined,
     };
     let call = |f: Value, this: Value, args: &[Value], named: Option<Value>| {
         js.at_object(false);
@@ -599,7 +604,7 @@ fn compute(
         }
     };
     let what = match op {
-        Op::Load(i) => return load(i),
+        Op::Load(i) => return load(i, false),
         Op::Get(i) | Op::GetOptional(i, _) => {
             js.at_object(args[0].is_nullish());
             if let Value::Js(o) = &args[0] {
@@ -619,7 +624,7 @@ fn compute(
             args.push(name(i));
             Operation::Method
         }
-        Op::CalleeFree(i) => return load(i),
+        Op::CalleeFree(i) => return load(i, true),
         Op::Set(i) => {
             args.insert(1, name(i));
             Operation::Set
@@ -645,22 +650,22 @@ fn compute(
             let f = if held.is_nullish() { js.operate(Operation::Method, &[this.clone(), name(i)])? } else { held };
             return call(f, this, args, Some(name(i)));
         }
-        Op::CallFree(i, _) => return call(load(i)?, Value::Undefined, args, None),
+        Op::CallFree(i, _) => return call(load(i, true)?, called_on(i), args, None),
         Op::CallFreeHeld(i, _) => {
             let held = args.remove(0);
-            let f = if held.is_nullish() { load(i)? } else { held };
-            return call(f, Value::Undefined, args, None);
+            let f = if held.is_nullish() { load(i, true)? } else { held };
+            return call(f, called_on(i), args, None);
         }
         Op::CallValue(_) => return call(args.remove(0), Value::Undefined, args, None),
         Op::NewDate(i, _) => {
-            args.insert(0, load(i)?);
+            args.insert(0, load(i, false)?);
             Operation::New
         }
         Op::New(_) => Operation::New,
         Op::Text => return call(js.global("String").unwrap_or_default(), Value::Undefined, args, None),
         Op::As => return call(js.global(AS).unwrap_or_default(), Value::Undefined, args, None),
         Op::FindField(i, field) => {
-            args.insert(0, load(i)?);
+            args.insert(0, load(i, false)?);
             args.insert(1, name(field));
             Operation::Find
         }
@@ -857,7 +862,7 @@ fn execute(
                             stack.push(v);
                             continue;
                         }
-                        let (v, from) = scope.get_from(base + i).ok()?;
+                        let (v, from) = scope.get_from(base + i, false).ok()?;
                         let from = from.as_ref().map(|(o, s)| (o, *s));
                         stack.push(kept(scope, v, from, || following(body, ops, at)));
                         continue;

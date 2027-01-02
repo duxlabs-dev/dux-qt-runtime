@@ -1283,6 +1283,8 @@ impl Vm {
         if let Kind::HostObject(obj) = self.heap[id as usize].kind {
             let hidden = self.class(obj.class).hidden_keys();
             keys.extend(hidden.iter().map(|k| self.atoms.intern_static(k)));
+            let own = self.own_of_host(id).filter(|&(k, listed)| !listed || self.atoms.is_symbol(k));
+            keys.extend(own.map(|(k, _)| k));
         }
         Ok(keys)
     }
@@ -1297,7 +1299,7 @@ impl Vm {
             return self.proxy_keys(id, false);
         }
         if let Kind::HostObject(obj) = self.heap[id as usize].kind {
-            return self.host_keys(obj);
+            return self.host_keys(id, obj);
         }
         if self.is_namespace(id) {
             return self.namespace_names(id);
@@ -1594,6 +1596,7 @@ impl Vm {
         }
         let slot = self.applied(current.as_ref(), desc);
         self.write_slot(id, key, slot);
+        self.note_own(id)?;
         Ok(true)
     }
 

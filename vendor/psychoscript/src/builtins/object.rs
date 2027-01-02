@@ -647,6 +647,7 @@ fn set_flags(vm: &mut Vm, args: &[Value], flags: u8) -> Res {
     let v = arg(args, 0);
     if let Value::Obj(id) = v {
         vm.heap[id as usize].flags |= flags;
+        vm.note_own(id)?;
     }
     Ok(v)
 }
@@ -688,6 +689,7 @@ fn object_freeze(vm: &mut Vm, _this: Value, args: &[Value], _: Id) -> Res {
     let v = arg(args, 0);
     if let Value::Obj(id) = v {
         freeze_object(vm, id);
+        vm.note_own(id)?;
     }
     Ok(v)
 }
@@ -976,7 +978,7 @@ fn object_get_own_property_symbols(vm: &mut Vm, _this: Value, args: &[Value], _:
     require_coercible(vm, &v, "getOwnPropertySymbols")?;
     let symbols: Vec<Value> = match v {
         Value::Obj(id) => vm
-            .own_property_keys(id)?
+            .listed_keys(id)?
             .into_iter()
             .filter(|k| vm.atoms.is_symbol(*k))
             .map(Value::Sym)
@@ -1239,8 +1241,10 @@ fn proto_property_is_enumerable(vm: &mut Vm, this: Value, args: &[Value], _: Id)
             let v = vm.get_calling(d, key)?;
             return Ok(vm.truthy(&v));
         }
-        if let Kind::HostObject(obj) = vm.heap[id as usize].kind {
-            return Ok(!obj.list && vm.host_keys(obj)?.contains(&k));
+        if let Kind::HostObject(obj) = vm.heap[id as usize].kind
+            && !vm.atoms.is_symbol(k)
+        {
+            return Ok(!obj.list && vm.host_keys(id, obj)?.contains(&k));
         }
         let o = &vm.heap[id as usize];
         // A sparse array's far elements are properties, read below.

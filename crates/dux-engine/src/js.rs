@@ -1005,6 +1005,23 @@ impl Js {
         })
     }
 
+    /// Keeps the wrapper of `o`, or of the function of it with this handle, with what a program put on it: for good, or as
+    /// long as scripts have `by`. `None` where there is none any more.
+    pub(crate) fn pin_own(&self, by: Option<&Obj>, o: &Obj, function: Option<u64>) -> Option<Hold> {
+        let (class, handle) = match function {
+            Some(h) => {
+                self.0.functions.get(h).filter(|f| f.id == o.id())?;
+                (self.classes().function, h)
+            }
+            None => (self.classes().object, u64::from(o.js_handle().get().checked_sub(1)?)),
+        };
+        self.with(|ctx| {
+            let v = ctx.live_host_object(class, handle)?;
+            let by = by.map(|by| self.wrap_object(ctx, by));
+            ctx.keep_while(by, v)
+        })
+    }
+
     /// Nothing counts any more that the VM was told for as long as some object is there.
     pub(crate) fn end_lasting(&self) {
         if let Some(lasting) = self.0.lasting.get() {
@@ -2740,12 +2757,8 @@ impl Js {
         self.function(o, m, false)
     }
 
-    /// The same, for code that names it without the object.
-    pub(crate) fn free_function(&self, o: &Obj, m: Member) -> Value {
-        self.function(o, m, true)
-    }
-
-    fn function(&self, o: &Obj, m: Member, free: bool) -> Value {
+    /// The same. `called` by its name alone it is called on its object.
+    pub(crate) fn function(&self, o: &Obj, m: Member, free: bool) -> Value {
         self.with(|ctx| {
             let v = self.function_object(ctx, o, m, free);
             self.from_js(ctx, v)
@@ -3110,7 +3123,8 @@ impl HostClass for Bridge {
     fn get<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, key: PropKey) -> Js2<'a, Option<Val<'a>>> {
         let js = self.js(ctx)?;
         if self.kind == Kind::Object {
-            let Some(o) = Self::object(&js, handle) else { return Ok(None) };
+            // Nor does one that ended show what a program put on it.
+            let Some(o) = Self::object(&js, handle) else { return Ok(Some(Val::undefined())) };
             if let Some(slot) = js.place(&o, key)
                 && let Some(v) = js.ready(ctx, &o, slot)
             {
@@ -3253,6 +3267,8 @@ impl HostClass for Bridge {
                         crate::models::list_model::set_role(&o, name, v);
                         Ok(())
                     }
+                    // Lost.
+                    None if o.is_class(&crate::builtin::QT) => Ok(()),
                     None if o.is_extensible() => {
                         o.add_property(name, v);
                         Ok(())
@@ -3496,6 +3512,22 @@ impl HostClass for Bridge {
             Kind::Function | Kind::Binding => Vec::new(),
         };
         Ok(names.iter().map(|n| ctx.prop_key(n)).collect())
+    }
+
+    fn has_own(&self, ctx: &mut HostCtx<'_>, handle: u64) {
+        let Some(js) = self.js.upgrade().map(Js) else { return };
+        match self.kind {
+            Kind::Object => {
+                if let Some(o) = Self::object(&js, handle) {
+                    ctx.with_reentry(|| o.keep_own(None));
+                }
+            }
+            Kind::Function => {
+                let Some(o) = js.0.functions.get(handle).and_then(|f| f.obj) else { return };
+                ctx.with_reentry(|| o.keep_own(Some(handle)));
+            }
+            _ => {}
+        }
     }
 
     fn hidden_keys(&self) -> &'static [&'static str] {
@@ -4131,30 +4163,42 @@ impl ScopeHost for Names {
         self.0.upgrade().map(|e| e.js().frames()).unwrap_or_default()
     }
 
-    fn scope_get<'a>(&self, ctx: &mut HostCtx<'a>, unit: u32, scope: u64, slot: u32) -> Js2<'a, Val<'a>> {
+    fn scope_get<'a>(&self, ctx: &mut HostCtx<'a>, unit: u32, scope: u64, slot: u32, called: bool) -> Js2<'a, Val<'a>> {
         let (engine, s) = match self.scope(ctx, unit, scope, slot, true)? {
             Reach::Scope(e, s) => (e, s),
             Reach::Global(v) => return Ok(self.0.upgrade().map_or_else(Val::null, |e| e.js().to_js(ctx, &v))),
             Reach::Null => return Ok(Val::null()),
         };
         let js = engine.js();
+        // A function in a property is called on the object that has it.
+        let on_owner = |ctx: &mut HostCtx<'a>, o: &Obj, v: Val<'a>| {
+            if called {
+                let on = js.wrap_object(ctx, o);
+                ctx.call_on(on);
+            }
+            v
+        };
         // Same-component ids cannot be shadowed by a delegate in an intervening context.
         match s.ctx.doc().found(slot) {
             Found::Scope(Member::Prop(p)) => {
-                if let Some(v) = s.obj.upgrade().and_then(|o| js.ready(ctx, &o, p)) {
-                    return Ok(v);
+                if let Some(o) = s.obj.upgrade()
+                    && let Some(v) = js.ready(ctx, &o, p)
+                {
+                    return Ok(on_owner(ctx, &o, v));
                 }
             }
             Found::Root { out: 0, member: Member::Prop(p) } => {
-                if let Some(v) = s.ctx.root().and_then(|o| js.ready(ctx, &o, p)) {
-                    return Ok(v);
+                if let Some(o) = s.ctx.root()
+                    && let Some(v) = js.ready(ctx, &o, p)
+                {
+                    return Ok(on_owner(ctx, &o, v));
                 }
             }
             // A type made from the document's may declare a method again.
             Found::Scope(m) => {
                 if let Some(o) = s.obj.upgrade().filter(|o| o.ty().shadowed.is_empty()) {
                     ctx.keep_always();
-                    return Ok(js.function_object(ctx, &o, m, true));
+                    return Ok(js.function_object(ctx, &o, m, called));
                 }
             }
             Found::Root { out: 0, member } => {
@@ -4163,7 +4207,7 @@ impl ScopeHost for Names {
                 {
                     of.is_known_to_vm().set(true);
                     ctx.keep_always();
-                    return Ok(js.function_object(ctx, &o, member, true));
+                    return Ok(js.function_object(ctx, &o, member, called));
                 }
             }
             Found::Id { out: 0, index } => {
@@ -4208,9 +4252,13 @@ impl ScopeHost for Names {
             }
             _ => {}
         }
-        let r = ctx.with_reentry(|| s.get_from(slot));
+        let r = ctx.with_reentry(|| s.get_from(slot, called));
         match r {
-            Ok((v, from)) => Ok(js.to_js_from(ctx, &v, from.as_ref().map(|(o, s)| (o, *s)))),
+            Ok((v, from)) => {
+                let from = from.as_ref().map(|(o, s)| (o, *s));
+                let v = js.to_js_from(ctx, &v, from);
+                Ok(from.map_or(v, |(o, _)| on_owner(ctx, o, v)))
+            }
             Err(e) => Err(js.throw(ctx, &e)),
         }
     }

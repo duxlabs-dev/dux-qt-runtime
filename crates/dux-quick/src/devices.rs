@@ -173,6 +173,7 @@ fn device(e: &Engine, kind: u32) -> Obj {
         return o.clone();
     }
     let o = Obj::of(e, &POINTER_DEVICE);
+    o.set_lasting(true);
     let (pointer, points, buttons, name) = match kind {
         MOUSE => (GENERIC, 1.0, 3.0, "core pointer"),
         TOUCH_PAD => (FINGER, 2.0, 0.0, "touchpad"),

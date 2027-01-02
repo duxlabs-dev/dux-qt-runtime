@@ -165,6 +165,8 @@ enum Holder {
     Script,
     /// The root of what a view, a loader or the program made: code may not destroy it.
     Maker,
+    /// Native code, which gives the same one again. See [`Obj::set_lasting`].
+    Native,
 }
 
 /// Most have one or two. Every object has room for them, and a `SmallVec` would need a word more.
@@ -1162,6 +1164,11 @@ enum Extra {
     Held {
         _by: Hold,
     },
+    /// Something a program put on the wrapper of the object, or of the function of it with this handle. See [`Obj::keep_own`].
+    Own {
+        function: Option<NonZeroU32>,
+        _by: Option<Hold>,
+    },
     /// What a script owns in the list property of a slot, by its id: how often it is there, and its pin.
     Listed(u32, Box<FxHashMap<u64, (u32, Option<Hold>)>>),
     /// The slot, its target, and the target's slot or `WHOLE`.
@@ -1174,8 +1181,12 @@ enum Extra {
     Attached(&'static Class, Obj),
     /// Kept alive with the object: `resources` that aren't children, native helpers.
     Owned(Obj),
+    /// What has the object as its `Owned`, where it has no parent.
+    Keeper(WeakObj),
     /// A property that JavaScript added.
     Added(Box<(Atom, Value)>),
+    /// Of the object in one. See [`Obj::pin`].
+    AddedPin(Atom, #[expect(dead_code, reason = "kept for its drop")] Option<Hold>),
 }
 
 const WHOLE: u32 = u32::MAX;
@@ -1558,9 +1569,13 @@ impl Obj {
         got
     }
 
-    /// Whether JavaScript can add properties. As in Qt, not to what a document wrote.
+    /// Whether JavaScript can add properties. As in Qt, not to what a document wrote, nor to a singleton but `Qt.application`.
     pub(crate) fn is_extensible(&self) -> bool {
-        !self.ty().singleton && self.contexts(|c| c.outer.clone().or_else(|| c.own.clone())).is_none()
+        if self.ty().singleton && !self.is_class(&crate::qt_api::APPLICATION) {
+            return false;
+        }
+        let is_group = |p: Self| p.ty().groups.iter().any(|&g| p.stored_obj(g).as_ref() == Some(self));
+        self.contexts(|c| c.outer.clone().or_else(|| c.own.clone())).is_none() || self.parent().is_some_and(is_group)
     }
 
     pub(crate) fn added(&self, name: Atom) -> Option<Value> {
@@ -1573,11 +1588,26 @@ impl Obj {
 
     pub(crate) fn add_property(&self, name: Atom, value: Value) {
         self.remove_added(name);
+        let target = value.as_object();
         self.add_extra(Extra::Added(Box::new((name, value))));
+        if let Some(target) = target {
+            self.add_extra(Extra::AddedPin(name, self.pin_added(&target)));
+        }
+    }
+
+    /// Without an owner it keeps the other only as long as scripts have it: the two may know each other.
+    fn pin_added(&self, target: &Self) -> Option<Hold> {
+        if self.is_owned() {
+            return self.pin(target);
+        }
+        self.note_holding();
+        self.engine().js().pin_object(Some(self), target)
     }
 
     pub(crate) fn remove_added(&self, name: Atom) -> bool {
-        !self.take_extras(|e| e.added().is_some_and(|p| p.0 == name)).is_empty()
+        let of_it =
+            |e: &Extra| matches!(e, Extra::AddedPin(n, _) if *n == name) || e.added().is_some_and(|p| p.0 == name);
+        !self.take_extras(of_it).is_empty()
     }
 
     pub(crate) fn set_ctx(&self, ctx: &Ctx) {
@@ -3825,7 +3855,47 @@ impl Obj {
     /// Keeps `o` until this object is destroyed, and destroys it then.
     pub fn own(&self, o: Self) {
         self.engine().ownership_changed();
+        if o.parent().is_none() {
+            o.add_extra(Extra::Keeper(self.downgrade()));
+        }
+        o.set_lasting(true);
         self.add_extra(Extra::Owned(o));
+    }
+
+    /// The same for one of many, which has no use for a parent: its link to one tells who has it, without more room.
+    pub(crate) fn own_row(&self, row: Self) {
+        row.0.parent.set(self.downgrade());
+        self.own(row);
+    }
+
+    /// What ends the object when it goes.
+    fn above(&self) -> Option<Self> {
+        self.parent().or_else(|| {
+            self.extras(|e| e.iter().find_map(|e| if let Extra::Keeper(o) = e { o.upgrade() } else { None }))
+        })
+    }
+
+    /// Native code keeps the object without being its parent, and tells when it no longer does, unless it destroys it then.
+    /// So what a program puts on it stays too. It doesn't on others without an owner, as an event, as nothing tells when
+    /// those end.
+    pub fn set_lasting(&self, on: bool) {
+        let (from, to) = if on { (Holder::Parent, Holder::Native) } else { (Holder::Native, Holder::Parent) };
+        if self.0.holder.get() == from {
+            self.0.holder.set(to);
+            self.renew_pins(true);
+        }
+    }
+
+    /// Whether something decides when the object goes, or what it is a part of. A document does for its objects, not for a
+    /// component that its code asked for.
+    fn is_owned(&self) -> bool {
+        std::iter::successors(Some(self.clone()), Self::above).any(|o| {
+            o.0.holder.get() != Holder::Parent
+                || o.ty().singleton
+                || o.0.reserved.get()
+                || o.0.written.get().is_some()
+                || o.contexts(|c| c.own.clone()).is_some()
+        })
     }
 
     pub fn set_script_owned(&self, on: bool) {
@@ -3856,13 +3926,46 @@ impl Obj {
     fn note_holding(&self) {
         let mut at = Some(self.clone());
         while let Some(o) = at.filter(|o| !o.0.holds.replace(true)) {
-            at = o.parent();
+            at = o.above();
         }
     }
 
     /// A script owns it, or may once it is made.
     pub(crate) fn is_loose(&self) -> bool {
-        self.0.holder.get() != Holder::Parent
+        matches!(self.0.holder.get(), Holder::Script | Holder::Maker)
+    }
+
+    /// Keeps what a program put on the wrapper of this object, or of the function of it with this handle, as long as the
+    /// object is there, as Qt does. Where a script owns the object, or what it is a part of, that is as long as a script
+    /// has that one: the two may know each other. What one without an owner is given goes with its wrapper.
+    pub(crate) fn keep_own(&self, function: Option<u64>) {
+        let Ok(of) = function.map(|h| u32::try_from(h + 1).and_then(NonZeroU32::try_from)).transpose() else { return };
+        if self.is_destroyed()
+            || self.extras(|e| e.iter().any(|e| matches!(e, Extra::Own { function, .. } if *function == of)))
+        {
+            return;
+        }
+        self.note_holding();
+        self.add_extra(Extra::Own { function: of, _by: None });
+        self.hold_own();
+    }
+
+    fn hold_own(&self) {
+        let all = self.take_extras(|e| matches!(e, Extra::Own { .. }));
+        if all.is_empty() || !self.is_owned() {
+            return;
+        }
+        for old in &all {
+            let &Extra::Own { function: of, .. } = old else { continue };
+            let whole = self.whole();
+            // It ends with its wrapper then.
+            let is_whole = of.is_none() && whole.as_ref() == Some(self);
+            let function = of.map(|h| u64::from(h.get()) - 1);
+            let pin = if is_whole { None } else { self.engine().js().pin_own(whole.as_ref(), self, function) };
+            if is_whole || pin.is_some() {
+                self.add_extra(Extra::Own { function: of, _by: pin });
+            }
+        }
     }
 
     /// Keeps the wrapper of what this object holds. What a script owns is kept only as long as a script has the nearest object
@@ -3878,7 +3981,7 @@ impl Obj {
     }
 
     fn whole(&self) -> Option<Self> {
-        std::iter::successors(Some(self.clone()), Self::parent).find(Self::is_script_owned)
+        std::iter::successors(Some(self.clone()), Self::above).find(Self::is_script_owned)
     }
 
     /// A list property of a document keeps what a script owns, as a property does with its one value. Each change tells
@@ -3964,6 +4067,14 @@ impl Obj {
                 self.hold_listed(slot, &all, Items::default);
             }
         }
+        self.hold_own();
+        for old in &self.take_extras(|e| matches!(e, Extra::AddedPin(..))) {
+            if let Extra::AddedPin(name, _) = old
+                && let Some(Value::Object(target)) = self.added(*name)
+            {
+                self.add_extra(Extra::AddedPin(*name, self.pin_added(&target)));
+            }
+        }
         // Groups and attached objects too.
         let mut owned = Vec::new();
         self.each_owned(|o| owned.extend(o.is_holding().then(|| o.clone())));
@@ -3979,7 +4090,7 @@ impl Obj {
     /// Whether `destroy()` works: on what a document declares or code made, not on what others count on.
     pub(crate) fn is_destructible(&self) -> bool {
         match self.0.holder.get() {
-            Holder::Parent => self.ctx().is_some(),
+            Holder::Parent | Holder::Native => self.ctx().is_some(),
             Holder::Script => true,
             Holder::Maker => false,
         }

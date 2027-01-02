@@ -1,0 +1,32 @@
+item Error Error false false
+object Error Error false false
+timer Error Error false false
+given Error Error false false
+written Error Error false false
+part Error Error false false
+anchors 1 2 true true
+content 1 2 true true
+application 1 2 true true
+hints 1 2 true true
+run 1 2 true true
+bare 1 2 true true
+Qt undefined
+at once 5 1 1 true symbol row 7 3 component root group child
+at once false true true true value true true true false 8 8 3 4 ran true
+at once 1 2 2 2 sum {"value":5,"writable":false,"enumerable":false,"configurable":false} true true true 1
+collected 5 1 1 true symbol row 7 3 component root group child
+collected false true true true value true true true false 8 8 3 4 ran true
+collected 3 4 4 4 sum {"value":5,"writable":false,"enumerable":false,"configurable":false} true true true 1
+again 5 1 1 true symbol row 7 3 component root group child
+again false true true true value true true true false 8 8 3 4 ran true
+again 5 6 6 6 sum {"value":5,"writable":false,"enumerable":false,"configurable":false} true true true 1
+change 2 Error true undefined false true false sum
+changed 5 1 2 undefined symbol row 7 3 component root group child
+changed false true true true value true true true false 8 8 3 4 ran true
+changed 7 8 8 8 sum {"value":5,"writable":false,"enumerable":false,"configurable":false} true true true 1
+self 5
+child 5
+functions 5
+held 1 true
+kept 0 [ran,ran,ran,ran,ran]
+freed true 0

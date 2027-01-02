@@ -892,7 +892,7 @@ fn weak_key(vm: &mut Vm, v: &Value, label: &str) -> Result<(), Value> {
     if let Some(id) = vm.obj_through(*v)
         && !matches!(vm.heap[id as usize].kind, Kind::Namespace(_))
     {
-        return Ok(());
+        return vm.note_own(id);
     }
     let d = describe_value(vm, v);
     Err(vm.type_error(&format!(

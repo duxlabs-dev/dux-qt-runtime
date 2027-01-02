@@ -9,6 +9,7 @@ impl ScopeHost for Scope {
         unit: u32,
         scope: u64,
         slot: u32,
+        _: bool,
     ) -> Result<Val<'a>, Val<'a>> {
         match slot {
             0 => Ok(Val::num(self.0.get())),

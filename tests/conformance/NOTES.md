@@ -45,6 +45,10 @@ even when the order is not specified by the public API.
 - [field_binding](bindings/field_binding.qml) writes one point field and
   detaches the binding for the whole point.
 
+- A function of an item has the item as `this` where its name alone is called (`f(1)`, `(f)(1)`, `f?.(1)`), also in an
+  arrow function, and one that a property holds has the item of that property. As a value, for `map`, `call` or `bind`,
+  it has none of its own ([binding_this](bindings/binding_this.qml)). Differs: in a method of a `class` a name that is
+  called gives no `this` in Qt.
 - A write to a `list<var>` tells of a change whatever it holds, other lists only when they differ
   ([list_written_again](bindings/list_written_again.qml)).
 
@@ -56,6 +60,12 @@ even when the order is not specified by the public API.
 - [closure_after_destroy](js/closure_after_destroy.qml) retains a callable
   function, but reading the destroyed object's property by name raises
   ReferenceError.
+- What a program puts on an object itself stays as long as the object: `Object.defineProperty`, a symbol, a prototype,
+  `Object.freeze`, an entry of a `WeakMap`. By name alone only an object that no document made takes one, and any function
+  of a document's, each object's apart ([own_properties](js/own_properties.qml)). Differs: a signal and a native method
+  are other functions in Qt each time they are read, here they keep what is put on them, as `Application` by its type's
+  name does, and an object that a `WeakMap` leads to by itself alone ends. What has no owner, as an event, has them as long
+  as the program has it.
 - [keys_qobject](js/keys_qobject.qml) includes notify signals and methods.
   [json_qobject](js/json_qobject.qml) serializes only the data properties.
 - [async_syntax](js/async_syntax.qml) reports SyntaxError for an async
