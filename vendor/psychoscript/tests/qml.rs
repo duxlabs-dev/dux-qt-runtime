@@ -141,6 +141,14 @@ fn bound_callbacks() {
 }
 
 #[test]
+fn replaced_methods() {
+    check(
+        "const p=Date.prototype,orig=p.valueOf,r=[];p.toString=()=>'42';const f=(p,d,z)=>{const before=d-z;p.valueOf=0;return [before,d-z]};for(let i=0;i<3;i++){r.push(f(p,new Date(7),0));p.valueOf=orig}const q={x:0,size(){return 9}},m=Object.setPrototypeOf(new Map(),q),g=o=>{try{return o.size()}catch(e){return e.name}};r.push(g(m),g(Object.create(q)),g(m));return JSON.stringify(r)",
+        r#"[[7,42],[7,42],[7,42],"TypeError",9,"TypeError"]"#,
+    );
+}
+
+#[test]
 fn error_prototype_locations() {
     check(
         "\nfunction fail(){throw new TypeError('oops')}\ntry{fail()}catch(e){let d=Object.getOwnPropertyDescriptor(Error.prototype,'lineNumber');return [e.fileName,e.lineNumber,e.columnNumber>0,typeof d.get,d.enumerable,Object.hasOwn(e,'lineNumber')].join()}",

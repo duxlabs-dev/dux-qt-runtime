@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use super::{
-    FrameKind, Handler, Heap, MAX_DEPTH, NATIVE_FUEL, NO_YIELD, Vm, arith_num, compare, fast_index,
-    spare_frame, to_i32,
+    FrameKind, HINT_MASK, Handler, Heap, MAX_DEPTH, NATIVE_FUEL, NO_YIELD, PROTO_HINT_BIT, Vm,
+    arith_num, compare, fast_index, spare_frame, to_i32,
 };
 use crate::builtins::array::{call_arguments, next_call};
 use crate::bytecode::{self as bc, Arith, FuncProto, Op};
@@ -153,6 +153,22 @@ fn own_at(
     values.get(at).copied()
 }
 
+/// The value of `key` that an object keeps at `at`, if it is there and no accessor.
+#[inline(always)]
+fn plain_at(shapes: &ShapeTable, o: &Obj, key: Atom, at: u32) -> Option<Slot> {
+    let at = at as usize;
+    let (k, flags, v) = if let Some(p) = o.props.listed().get(at) {
+        (p.key, p.flags, p.slot())
+    } else if let Props::Inline1 { value, key, flags } = &o.props {
+        (*key, *flags, *value)
+    } else {
+        let (shape, values) = o.props.shaped_parts().filter(|(shape, _)| !shape.is_empty())?;
+        let (k, flags) = shapes.get(shape).slot_at(at)?;
+        (k, flags, *values.get(at)?)
+    };
+    (k == key && flags & (ACCESSOR | PENDING_STACK) == 0 && !v.is_uninit()).then_some(v)
+}
+
 /// The functions that are an instruction or two.
 #[inline(always)]
 fn of_number(fast: FastMath, x: f64) -> Option<Slot> {
@@ -240,17 +256,20 @@ impl Vm {
     /// A method as an instruction reads it, of an object or a primitive.
     #[inline(always)]
     fn method_known(&mut self, ic: &AtomicU32, o: Slot, key: Atom) -> Option<Slot> {
-        // `Math`'s, mostly.
         if let Some(id) = o.obj()
-            && let o = &self.heap[id as usize]
-            && matches!(o.kind, Kind::Ordinary)
-            && let Some(p) = o.props.listed().get(ic.load(Relaxed) as usize)
-            && p.key == key
-            && p.flags & (ACCESSOR | PENDING_STACK) == 0
-            && !p.slot().is_uninit()
             && id != self.realm.global_this
         {
-            return Some(p.slot());
+            let of = &self.heap[id as usize];
+            match of.kind {
+                Kind::Ordinary => {
+                    let known = plain_at(&self.shapes, of, key, ic.load(Relaxed));
+                    if known.is_some() {
+                        return known;
+                    }
+                }
+                Kind::HostObject(_) => return self.read_other(ic, id, key),
+                _ => {}
+            }
         }
         cold_path();
         self.method_other(ic, o, key)
@@ -258,8 +277,15 @@ impl Vm {
 
     #[inline(never)]
     fn method_other(&mut self, ic: &AtomicU32, o: Slot, key: Atom) -> Option<Slot> {
+        let at = ic.load(Relaxed);
         let id = match o {
-            o if o.obj().is_some() => o.payload(),
+            o if o.obj().is_some() => {
+                let known = self.method_above(o.payload(), key, at);
+                if known.is_some() {
+                    return known;
+                }
+                return self.read_other(ic, o.payload(), key);
+            }
             o if o.is_str() && key != self.names.length && self.atoms.index(key).is_none() => {
                 self.realm.string_proto
             }
@@ -267,7 +293,31 @@ impl Vm {
             Slot::TRUE | Slot::FALSE => self.realm.boolean_proto,
             _ => return None,
         };
+        let known = plain_at(&self.shapes, &self.heap[id as usize], key, at);
+        if known.is_some() {
+            return known;
+        }
         self.read_other(ic, id, key)
+    }
+
+    /// A method of a built-in object that has no property of its own, where its prototype had the last one read here.
+    #[inline(always)]
+    fn method_above(&self, id: Id, key: Atom, at: u32) -> Option<Slot> {
+        let o = &self.heap[id as usize];
+        if at & PROTO_HINT_BIT == 0 || !matches!(o.props, Props::Empty) {
+            return None;
+        }
+        match o.kind {
+            Kind::Array(_) if key != self.names.length && self.atoms.index(key).is_none() => {}
+            Kind::Map(_) | Kind::Set(_) if key != self.names.size => {}
+            Kind::WeakMap(_) | Kind::WeakSet(_) | Kind::Date(_) => {}
+            _ => return None,
+        }
+        let above = &self.heap[o.proto()? as usize];
+        if !matches!(above.kind, Kind::Ordinary | Kind::Array(_)) {
+            return None;
+        }
+        plain_at(&self.shapes, above, key, at & HINT_MASK)
     }
 
     /// The next element of an array walked by its own iterator, `Uninit` after the last one.
@@ -446,7 +496,6 @@ impl Vm {
         if self.budget.get() <= 2 || self.suspend_wanted || func.needs_extra && argc > params {
             return false;
         }
-        let (base, handlers) = (f.base, f.hbase as usize);
         // One made by `bind` has arguments and a receiver of its own, and runs the same function.
         const CALLBACK: usize = 0;
         let callback = self.stack[caller.base + CALLBACK].obj();
@@ -454,6 +503,7 @@ impl Vm {
         if !callback.is_some_and(is_plain) {
             return false;
         }
+        let (base, handlers) = (f.base, f.hbase as usize);
         let Some((this, args)) = next_call(self, op, caller.base, r) else {
             return false;
         };
@@ -1158,8 +1208,8 @@ impl Vm {
                         if let Some(id) = o.obj()
                             && near!(self.write_known(&func.ic_slots()[slot as usize], id, a, v))
                         {
-                            // Mostly a statement.
                             plain = false;
+                            // Mostly a statement.
                             if matches!(ahead.as_slice().first(), Some(Op::Pop)) {
                                 ahead.next();
                                 sp -= 2;
@@ -1819,6 +1869,19 @@ impl Vm {
                             st[at] = v;
                             sp = at + 1;
                             continue;
+                        } else if let Some(id) = st[at].obj()
+                            && let Kind::HostObject(_) = self.heap[id as usize].kind
+                            && let Some(Some(target)) = self.scope_values.target(id, st[at + 1])
+                            && !target.types.is_some()
+                        {
+                            // A function of the program that the host keeps.
+                            (st[at], st[at + 1]) = (Slot::pack(Value::Obj(target.callee)), target.this);
+                            if let Some(locals) =
+                                self.call_plain(target.callee, fi, pc!(), base + at, argc)
+                            {
+                                (fi, sp) = (fi + 1, locals);
+                                continue 'frame;
+                            }
                         }
                         cold_path();
                         self.frames[fi].pc = pc!();
