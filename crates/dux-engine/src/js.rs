@@ -146,6 +146,8 @@ struct Inner {
     bindings: Table<(Value, Value)>,
     /// Engine names by the session's name numbers.
     keys: RefCell<Vec<Option<Atom>>>,
+    /// What `for (let k in object)` gives of each type it was asked of, without what was added to the object.
+    listed: RefCell<FxHashMap<*const Type, (Weak<Type>, Rc<[PropKey]>)>>,
     globals: RefCell<FxHashMap<Rc<str>, Option<Value>>>,
     /// The names of the global functions Rust added.
     given: RefCell<FxHashSet<Rc<str>>>,
@@ -633,6 +635,7 @@ impl Js {
             functions_of: RefCell::default(),
             bindings: Table::default(),
             keys: RefCell::default(),
+            listed: RefCell::default(),
             globals: RefCell::default(),
             given: RefCell::default(),
             owned: RefCell::default(),
@@ -2553,6 +2556,22 @@ impl Js {
         known > 0 && !o.is_destroyed() && ctx.as_host_object(v) == Some((self.classes().object, u64::from(known) - 1))
     }
 
+    /// What `for (let k in o)` gives.
+    fn object_keys(&self, ctx: &mut HostCtx<'_>, o: &Obj) -> Vec<PropKey> {
+        let ty = o.ty();
+        let known = self.0.listed.borrow().get(&Rc::as_ptr(ty)).map(|k| k.1.clone());
+        let known = known.unwrap_or_else(|| {
+            let keys: Rc<[_]> = type_keys(ty).iter().map(|n| ctx.prop_key(n)).collect();
+            let mut listed = self.0.listed.borrow_mut();
+            listed.retain(|_, (t, _)| t.strong_count() > 0);
+            listed.insert(Rc::as_ptr(ty), (Rc::downgrade(ty), keys.clone()));
+            keys
+        });
+        let mut keys = known.to_vec();
+        keys.extend(o.added_names().iter().map(|n| ctx.prop_key(n.str())));
+        keys
+    }
+
     pub fn member_function(&self, o: &Obj, m: Member) -> Value {
         self.function(o, m, false)
     }
@@ -2913,6 +2932,13 @@ impl HostClass for Bridge {
                     }
                     None => {}
                 }
+                // Code that copies an object asks for all of these.
+                if let Some(m) = o.ty().any_member(name)
+                    && ctx.with_reentry(|| o.lookup(name)).is_none()
+                {
+                    ctx.keep_scope_values(true);
+                    return Ok(Some(js.function_object(ctx, &o, m, false)));
+                }
                 match ctx.with_reentry(|| extra_name(&o, name)) {
                     Some(Ok(v)) => Ok(Some(js.to_js(ctx, &v))),
                     Some(Err(e)) => Err(js.throw(ctx, &e)),
@@ -3207,7 +3233,7 @@ impl HostClass for Bridge {
     fn own_keys<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64) -> Js2<'a, Vec<PropKey>> {
         let js = self.js(ctx)?;
         let names: Vec<Rc<str>> = match self.kind {
-            Kind::Object => Self::object(&js, handle).map(|o| object_keys(&o)).unwrap_or_default(),
+            Kind::Object => return Ok(Self::object(&js, handle).map(|o| js.object_keys(ctx, &o)).unwrap_or_default()),
             Kind::Value => {
                 js.0.values
                     .get(handle)
@@ -3225,7 +3251,7 @@ impl HostClass for Bridge {
             }
             Kind::Type => {
                 let attached = js.0.types.get(handle).and_then(|t| t.attached());
-                attached.map(|a| object_keys(&a)).unwrap_or_default()
+                return Ok(attached.map(|a| js.object_keys(ctx, &a)).unwrap_or_default());
             }
             Kind::Function | Kind::Binding => Vec::new(),
         };
@@ -3744,9 +3770,8 @@ fn member_name(ty: &Type, m: Member) -> String {
     }
 }
 
-/// What `for (let k in object)` gives: all properties, then change signals, signals and methods, class by class.
-fn object_keys(o: &Obj) -> Vec<Rc<str>> {
-    let ty = o.ty();
+/// All properties, then change signals, signals and methods, class by class.
+fn type_keys(ty: &Type) -> Vec<Rc<str>> {
     let mut seen = rustc_hash::FxHashSet::default();
     let mut out = Vec::new();
     let hidden = |n: &str| ty.hides(Atom::new(n));
@@ -3759,16 +3784,16 @@ fn object_keys(o: &Obj) -> Vec<Rc<str>> {
         }
     };
     let row = &crate::models::list_model::LIST_ROW;
-    if o.is_class(row) {
+    if ty.is_class(row) {
         ty.props.iter().skip(row.slot_count()).for_each(|p| add(p.name.str().into()));
         return out;
     }
     let named = ty.class.added_name().map(|s| ty.props[s].name.str());
     named.iter().for_each(|n| add((*n).into()));
-    let mut levels: Vec<&crate::types::Type> = std::iter::successors(Some(&**ty), |t| t.base.as_deref()).collect();
+    let mut levels: Vec<&Type> = std::iter::successors(Some(ty), |t| t.base.as_deref()).collect();
     levels.reverse();
     // The aliases of a document come after its other properties.
-    let own = |t: &crate::types::Type, from: usize| {
+    let own = |t: &Type, from: usize| {
         let (aliases, others): (Vec<Slot>, Vec<Slot>) =
             (from..t.props.len()).partition(|s| t.props[*s].has(flag::ALIAS));
         others.into_iter().chain(aliases)
@@ -3792,7 +3817,6 @@ fn object_keys(o: &Obj) -> Vec<Rc<str>> {
         t.methods.iter().skip(methods).for_each(|m| add(m.name().str().into()));
         (props, signals, methods) = (t.props.len(), t.signals.len(), t.methods.len());
     }
-    o.added_names().iter().for_each(|n| add(n.str().into()));
     out
 }
 
