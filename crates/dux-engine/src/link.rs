@@ -1756,15 +1756,13 @@ impl Doc {
     pub(crate) fn coerce_arguments(&self, engine: &Engine, func: u32, args: &[Value]) -> R<Vec<Value>> {
         // A typed call gives the body exactly the declared arguments, also
         // visible through arguments.length. Evaluate extra arguments at the caller.
-        let params = &self.signature(engine, func)?.params;
-        Ok(params
-            .iter()
-            .enumerate()
-            .map(|(i, ty)| {
-                let v = args.get(i).cloned().unwrap_or_default();
-                if let Some(ty) = ty { coerce::for_call(engine, ty, v) } else { v }
-            })
-            .collect())
+        let count = self.signature(engine, func)?.params.len();
+        (0..count).map(|i| self.coerce_argument(engine, func, i, args.get(i).cloned().unwrap_or_default())).collect()
+    }
+
+    pub(crate) fn coerce_argument(&self, engine: &Engine, func: u32, i: usize, v: Value) -> R<Value> {
+        let ty = self.signature(engine, func)?.params.get(i).and_then(Option::as_ref);
+        Ok(if let Some(ty) = ty { coerce::for_call(engine, ty, v) } else { v })
     }
 
     /// The types a function is annotated with: of its parameters, and of what it gives.
@@ -1782,7 +1780,7 @@ impl Doc {
         let params = f.params.iter().map(|p| p.ty.as_ref().map(of).transpose()).collect::<R<_>>()?;
         let void = f.returns.as_ref().is_some_and(|t| t.qualifier.is_none() && t.name == "void");
         let returns = f.returns.as_deref().map(of).transpose()?;
-        Ok(known.get_or_init(|| Box::new(Signature { params, returns, void })))
+        Ok(known.get_or_init(|| Box::new(Signature::new(params, returns, void))))
     }
 
     /// The same, if it was asked for before.
@@ -1797,13 +1795,13 @@ impl Doc {
 
     /// Whether a typed function declares no result: Qt remarks on one that gives something, and keeps it.
     pub(crate) fn is_void(&self, engine: &Engine, func: u32) -> bool {
-        self.signature(engine, func).is_ok_and(|s| s.void || s.returns.is_none())
+        self.signature(engine, func).is_ok_and(Signature::is_void)
     }
 
     pub(crate) fn coerce_result(&self, engine: &Engine, func: u32, v: Value) -> R<Value> {
         let s = self.signature(engine, func)?;
         Ok(match &s.returns {
-            Some(ty) if !s.void => coerce::for_call(engine, ty, v),
+            Some(ty) if !s.is_void() => coerce::for_call(engine, ty, v),
             _ => v,
         })
     }

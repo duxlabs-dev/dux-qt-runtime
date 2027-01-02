@@ -1667,6 +1667,9 @@ impl Enc<'_> {
             FrameKind::Normal => json!(["n"]),
             FrameKind::Native(op, sub) => json!(["x", op.code(), sub]),
             FrameKind::Async(c) => json!(["a", c]),
+            FrameKind::Typed(..) => {
+                return Err(SnapshotError::new("Live host objects cannot be suspended."));
+            }
             FrameKind::Generator(g, r) => {
                 let r = match r {
                     Resume::Iter => json!("i"),

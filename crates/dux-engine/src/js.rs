@@ -9,9 +9,9 @@ use std::slice::from_ref;
 use dux_qml::unit::{FunctionKind, Pos};
 
 use psychoscript::{
-    Args, CompiledFunctions, Detached, FunctionSpec, Hold, HostClass, HostClassId, HostCtx, HostFrame, Lasting,
-    LiteralField, LiveSession, LoadedSet, Parent, Pinned, PrimitiveHint, ProgramOptions, PropKey, Resolution, Runtime,
-    ScopeHost, Seen, SessionHandle, SharedSession, Val, Waiting, compile_functions,
+    Args, CallTarget, CompiledFunctions, Detached, FunctionSpec, Hold, HostClass, HostClassId, HostCtx, HostFrame,
+    Lasting, LiteralField, LiveSession, LoadedSet, Parent, Pinned, PrimitiveHint, ProgramOptions, PropKey, Resolution,
+    Runtime, ScopeHost, Seen, SessionHandle, SharedSession, Types, Val, Waiting, compile_functions,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -1857,7 +1857,7 @@ impl Js {
                 self.run_loaded(ctx, scope, func, this, &args).0.map(Detached::Ended)
             };
             let result = result.and_then(|r| match r {
-                Detached::Ended(v) => self.typed_result(ctx, e, scope, func, v),
+                Detached::Ended(v) => self.typed_result(ctx, e, scope.ctx.doc(), func, v),
                 Detached::Waits(id) => {
                     let (parked, scope) = (self.park(), scope.clone());
                     e.when_ended(id, move |e, r| {
@@ -2234,6 +2234,23 @@ impl Js {
         self.run_typed(ctx, e, scope, func, this, &args)
     }
 
+    /// An argument as the type of its parameter.
+    fn argument<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        e: &Engine,
+        doc: &Doc,
+        func: u32,
+        param: usize,
+        v: Val<'a>,
+    ) -> Js2<'a, Val<'a>> {
+        let v = self.passed_from_js(ctx, v);
+        match ctx.with_reentry(|| doc.coerce_argument(e, func, param, v)) {
+            Ok(v) => Ok(self.to_js(ctx, &v)),
+            Err(e) => Err(self.throw(ctx, &e)),
+        }
+    }
+
     /// Runs a function with arguments that are of its types.
     fn run_typed<'a>(
         &self,
@@ -2248,23 +2265,21 @@ impl Js {
             return (self.run_waiting(ctx, e, scope, func, this, args), true);
         }
         let (r, kept) = self.run_loaded(ctx, scope, func, this, args);
-        (r.and_then(|v| self.typed_result(ctx, e, scope, func, v)), kept)
+        (r.and_then(|v| self.typed_result(ctx, e, scope.ctx.doc(), func, v)), kept)
     }
 
     fn typed_result<'a>(
         &self,
         ctx: &mut HostCtx<'a>,
         e: &Engine,
-        scope: &Scope,
+        doc: &Doc,
         func: u32,
         v: Val<'a>,
     ) -> Js2<'a, Val<'a>> {
-        let body = scope.function(func);
-        if !body.typed() {
+        if !doc.function(func).typed() {
             return Ok(v);
         }
-        let doc = scope.ctx.doc();
-        let returns = doc.known_signature(func).filter(|s| !s.void).and_then(|s| s.returns.as_ref());
+        let returns = doc.known_signature(func).filter(|s| !s.is_void()).and_then(|s| s.returns.as_ref());
         if returns.is_some_and(|ty| self.fits_as_is(ctx, v, Some(ty))) {
             return Ok(v);
         }
@@ -2275,7 +2290,7 @@ impl Js {
             return Ok(v);
         }
         let v = self.passed_from_js(ctx, v);
-        match ctx.with_reentry(|| scope.ctx.doc().coerce_result(e, func, v)) {
+        match ctx.with_reentry(|| doc.coerce_result(e, func, v)) {
             Ok(v) => Ok(self.to_js(ctx, &v)),
             Err(e) => Err(self.throw(ctx, &e)),
         }
@@ -2493,7 +2508,7 @@ impl Js {
         args: &[Val<'a>],
     ) -> Js2<'a, Val<'a>> {
         let id = match self.run_detached(ctx, scope, func, this, args)? {
-            Detached::Ended(v) => return self.typed_result(ctx, e, scope, func, v),
+            Detached::Ended(v) => return self.typed_result(ctx, e, scope.ctx.doc(), func, v),
             Detached::Waits(id) => id,
         };
         let Some(outer) = ctx.with_reentry(|| e.suspend()) else {
@@ -3384,12 +3399,7 @@ impl HostClass for Bridge {
         self.kind == Kind::Function
     }
 
-    fn call_target<'a>(
-        &self,
-        ctx: &mut HostCtx<'a>,
-        handle: u64,
-        this: Val<'a>,
-    ) -> Js2<'a, Option<(Val<'a>, Val<'a>)>> {
+    fn call_target<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, this: Val<'a>) -> Js2<'a, Option<CallTarget<'a>>> {
         let js = self.js(ctx)?;
         // `call` knows what is left to run of one that ended.
         let Some(Method { obj: Some(o), member: Member::Method(i), free, .. }) = js.0.functions.get(handle) else {
@@ -3406,10 +3416,9 @@ impl HostClass for Bridge {
         let doc = &o.ty().docs[doc as usize];
         let f = doc.function(func);
         // The current Rust entry already supplies this document's caller context.
-        // Crossing contexts or coercing a parameter or result needs the full bridge.
-        if f.typed() {
-            return Ok(None);
-        }
+        // Crossing contexts needs the full bridge, as does a typed function until its first call looked up the types.
+        let types = if f.typed() { doc.known_signature(func).and_then(|s| s.fits) } else { Some(Types::default()) };
+        let Some(types) = types else { return Ok(None) };
         let Some(scope) = o.scope_in(doc, f.component) else { return Ok(None) };
         if js.0.callers.borrow().last().map(|c| &c.ctx) != Some(&scope.ctx) {
             return Ok(None);
@@ -3421,13 +3430,37 @@ impl HostClass for Bridge {
         #[cfg(not(feature = "profile-qml"))]
         ctx.keep_call_target();
         let this = if free { js.wrap_object(ctx, &o) } else { this };
-        let target = ctx.cached_function(&code.set, func as usize, scope.handle())?;
+        let function = ctx.cached_function(&code.set, func as usize, scope.handle())?;
         #[cfg(feature = "profile-qml")]
         {
             let count = &doc.counts(func).vm;
             count.set(count.get() + 1);
         }
-        Ok(Some((target, this)))
+        Ok(Some(CallTarget { function, this, types }))
+    }
+
+    fn convert<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, param: Option<usize>, v: Val<'a>) -> Js2<'a, Val<'a>> {
+        let js = self.js(ctx)?;
+        let ty = {
+            let all = js.0.functions.all.borrow();
+            let Some(Some(Method { ty, member: Member::Method(i), .. })) = all.get(handle as usize) else {
+                return Ok(v);
+            };
+            let MethodInfo::Qml { func, doc, .. } = ty.methods[*i as usize] else { return Ok(v) };
+            let signature = ty.docs[doc as usize].known_signature(func);
+            let to = signature.and_then(|s| param.map_or(s.returns.as_ref(), |i| s.params.get(i)?.as_ref()));
+            if (param.is_some() || signature.is_some_and(|s| !s.is_void())) && js.fits_as_is(ctx, v, to) {
+                ctx.keep_scope_values(true);
+                return Ok(v);
+            }
+            (ty.clone(), func, doc)
+        };
+        let (doc, func) = (&ty.0.docs[ty.2 as usize], ty.1);
+        let e = doc.engine().map_err(|e| js.throw(ctx, &e))?;
+        match param {
+            Some(param) => js.argument(ctx, &e, doc, func, param, v),
+            None => js.typed_result(ctx, &e, doc, func, v),
+        }
     }
 
     fn call<'a>(&self, ctx: &mut HostCtx<'a>, handle: u64, args: Args<'a>) -> Js2<'a, Val<'a>> {
@@ -3491,11 +3524,15 @@ impl HostClass for Bridge {
                     }
                     return js.run_loaded(ctx, &scope, func, this, &these).0;
                 }
-                let params = doc.known_signature(func).map(|s| &s.params).filter(|p| p.len() == args.len());
-                if params
-                    .is_some_and(|p| p.iter().enumerate().all(|(i, ty)| js.fits_as_is(ctx, args.get(i), ty.as_ref())))
-                {
-                    let these: smallvec::SmallVec<[Val<'a>; 4]> = (0..args.len()).map(|i| args.get(i)).collect();
+                let signature = ctx.with_reentry(|| doc.signature(o.engine(), func));
+                if let Some(params) = signature.ok().map(|s| &s.params).filter(|p| p.len() <= args.len()) {
+                    // One after the other and without what is too many, as later calls do it in the VM.
+                    let mut these = smallvec::SmallVec::<[Val<'a>; 4]>::new();
+                    for (i, ty) in params.iter().enumerate() {
+                        let v = args.get(i);
+                        let fits = js.fits_as_is(ctx, v, ty.as_ref());
+                        these.push(if fits { v } else { js.argument(ctx, o.engine(), doc, func, i, v)? })
+                    }
                     return js.run_typed(ctx, o.engine(), &scope, func, this, &these).0;
                 }
                 let these: smallvec::SmallVec<[Value; 4]> =

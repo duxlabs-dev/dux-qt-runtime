@@ -4,7 +4,7 @@
 use crate::{
     DecodeError, HostCtx, SharedBytes, Val,
     bytecode::{ModuleSource, Program, SourceCode, SourceText},
-    host_object::HostObject,
+    host_object::{HostObject, Target},
     module_bytes,
     strings::{Atom, ModuleStrings},
     value::{Id, Slot, Value},
@@ -68,7 +68,7 @@ type Name = (u64, u32, u32);
 pub(crate) struct ScopeValues {
     /// The reads kept, each where its name's hash puts it, and the round it was made in.
     kept: [(u64, Name, Slot, u64); Self::ROOM],
-    calls: [Target; 16],
+    calls: [Called; 16],
     /// The same for what was read of the host's objects.
     members: [Known; Self::ROOM],
     /// Counts the writes after which only the objects among them count.
@@ -85,14 +85,13 @@ pub(crate) struct ScopeValues {
 // Like a scope read, a target lasts at most until the next host change,
 // reentry or GC. These are heap indices, never roots of their own.
 #[derive(Clone, Copy, Default)]
-struct Target {
+struct Called {
     round: u64,
-    /// As in `Known`, of an object that has none: `callee` counts only in the round.
+    /// As in `Known`, of an object that has none: `target` counts only in the round.
     lasting: u64,
     object: Id,
-    callee: Id,
     receiver: Slot,
-    this: Slot,
+    target: Target,
 }
 
 /// Ends what the host said would last ([`HostCtx::keep_always`]), from wherever it is.
@@ -145,7 +144,7 @@ impl Default for ScopeValues {
     fn default() -> Self {
         Self {
             kept: [(0, (0, 0, 0), Slot::UNDEF, 0); Self::ROOM],
-            calls: [Target::default(); 16],
+            calls: [Called::default(); 16],
             members: [Known {
                 round: 0,
                 lasting: 0,
@@ -253,7 +252,7 @@ impl ScopeValues {
     }
 
     #[inline]
-    pub fn target(&self, object: Id, receiver: Slot) -> Option<Option<(Id, Slot)>> {
+    pub fn target(&self, object: Id, receiver: Slot) -> Option<Option<Target>> {
         let t = &self.calls[object as usize % self.calls.len()];
         if t.object != object {
             return None;
@@ -261,23 +260,22 @@ impl ScopeValues {
         if t.lasting == self.lasting.now() {
             return Some(None);
         }
-        (t.round == self.round && t.receiver == receiver).then_some(Some((t.callee, t.this)))
+        (t.round == self.round && t.receiver == receiver).then_some(Some(t.target))
     }
 
     /// The host said that `object` never has one.
     pub fn remember_no_target(&mut self, object: Id) {
         let lasting = self.lasting.now();
-        self.calls[object as usize % self.calls.len()] = Target { lasting, object, ..Default::default() };
+        self.calls[object as usize % self.calls.len()] = Called { lasting, object, ..Default::default() };
     }
 
-    pub fn remember_target(&mut self, object: Id, receiver: Slot, callee: Id, this: Slot) {
-        self.calls[object as usize % self.calls.len()] = Target {
+    pub fn remember_target(&mut self, object: Id, receiver: Slot, target: Target) {
+        self.calls[object as usize % self.calls.len()] = Called {
             round: self.round,
             lasting: 0,
             object,
-            callee,
             receiver,
-            this,
+            target,
         };
     }
 

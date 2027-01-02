@@ -4,7 +4,7 @@ use crate::{
     object::{Kind, Obj, SYM_LAST},
     strings::Atom,
     value::{Id, Slot, Value},
-    vm::{Res, Vm},
+    vm::{FrameKind, Res, Vm},
 };
 use rustc_hash::FxHashMap;
 use std::{borrow::Cow, rc::Rc};
@@ -29,6 +29,74 @@ pub enum Parent {
     Object,
     Function,
     Array,
+}
+
+/// What a typed function takes or gives as it is, without the host's conversion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Fit {
+    /// What the host says: it converts each, see [`HostClass::convert`].
+    Ask = 1,
+    /// All but objects, for which that is so.
+    Any,
+    Number,
+    /// A number that is a 32-bit integer.
+    Int,
+    String,
+    Bool,
+    Undefined,
+}
+
+impl Fit {
+    /// Whether that is so without a look at the heap or asking the host.
+    #[inline(always)]
+    pub(crate) fn takes(self, v: Slot) -> bool {
+        match self {
+            Self::Ask => false,
+            Self::Any => v.obj().is_none() && !v.is_lbl(),
+            Self::Number => v.is_num(),
+            Self::Int => v.is_num() && f64::from(v.f() as i32).to_bits() == v.f().to_bits(),
+            Self::String => v.is_str(),
+            Self::Bool => v == Slot::TRUE || v == Slot::FALSE,
+            Self::Undefined => v == Slot::UNDEF,
+        }
+    }
+}
+
+/// The types of a function's result and its parameters, a [`Fit`] in each four bits. By default it has none, and
+/// takes and gives everything.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Types(u32);
+
+impl Types {
+    /// `None` for more parameters than there is room for.
+    pub fn new(result: Fit, params: impl IntoIterator<Item = Fit>) -> Option<Self> {
+        let mut all = result as u32;
+        for (i, fit) in params.into_iter().enumerate() {
+            all |= (fit as u32).checked_shl(4 * (i as u32 + 1))?;
+        }
+        Some(Self(all))
+    }
+
+    #[inline(always)]
+    pub(crate) fn is_some(self) -> bool {
+        self.0 != 0
+    }
+
+    /// Of the result with 0, and then of each parameter.
+    fn at(self, i: usize) -> Option<Fit> {
+        let bits = self.0.checked_shr(4 * i as u32).unwrap_or(0) & 15;
+        [Fit::Ask, Fit::Any, Fit::Number, Fit::Int, Fit::String, Fit::Bool, Fit::Undefined]
+            .into_iter()
+            .find(|fit| *fit as u32 == bits)
+    }
+}
+
+/// See [`HostClass::call_target`].
+pub struct CallTarget<'a> {
+    pub function: Val<'a>,
+    pub this: Val<'a>,
+    pub types: Types,
 }
 
 /// Missing reads fall through to the prototype. Return Some(Val::undefined())
@@ -168,13 +236,25 @@ pub trait HostClass: 'static {
     /// A regular JS closure and receiver to run directly on the VM stack for a
     /// bytecode call. Leave the host wrapper visible to property reads and JS
     /// identity checks. None keeps the usual host call, including conversions.
+    /// So does a call with more or fewer arguments than it has types for.
     fn call_target<'a>(
         &self,
         ctx: &mut HostCtx<'a>,
         handle: u64,
         this: Val<'a>,
-    ) -> Result<Option<(Val<'a>, Val<'a>)>, Val<'a>> {
+    ) -> Result<Option<CallTarget<'a>>, Val<'a>> {
         Ok(None)
+    }
+    /// For the function of [`Self::call_target`], makes `v` what the type of its parameter `param` takes, or without
+    /// one the type of its result. That function has ended then, and an error is one of the call.
+    fn convert<'a>(
+        &self,
+        ctx: &mut HostCtx<'a>,
+        handle: u64,
+        param: Option<usize>,
+        v: Val<'a>,
+    ) -> Result<Val<'a>, Val<'a>> {
+        Ok(v)
     }
     fn call<'a>(
         &self,
@@ -186,6 +266,14 @@ pub trait HostClass: 'static {
     }
     /// Once per wrapper, on sweep or session drop.
     fn finalize(&self, handle: u64) {}
+}
+
+/// What a call of a host object runs.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Target {
+    pub callee: Id,
+    pub this: Slot,
+    pub types: Types,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -433,32 +521,99 @@ impl Vm {
         id: Id,
         obj: HostObject,
         receiver: Slot,
-    ) -> Result<Option<(Id, Slot)>, Value> {
+    ) -> Result<Option<Target>, Value> {
         if let Some(target) = self.scope_values.target(id, receiver) {
             return Ok(target);
         }
         let this = receiver.get();
         let round = self.scope_values.round();
         let target = self.with_class(obj, |class, ctx| {
-            let Some((f, this)) = class.call_target(ctx, obj.handle, Val::of(this))? else {
+            let Some(t) = class.call_target(ctx, obj.handle, Val::of(this))? else {
                 return Ok(None);
             };
-            let Some(id) = f.v.as_obj() else {
+            let function = t.function.v.as_obj();
+            let Some(callee) = function.filter(|id| matches!(ctx.vm().heap[*id as usize].kind, Kind::Closure(_)))
+            else {
                 return Err(ctx.type_error("Expected a closure"));
             };
-            Ok(Some((id, Slot::pack(this.v))))
+            Ok(Some(Target { callee, this: Slot::pack(t.this.v), types: t.types }))
         });
         let keep = self.scope_values.resume(round);
         if !self.heap.marking {
             match target {
-                Ok(Some((callee, this))) if keep == crate::functions::Keep::Target => {
-                    self.scope_values.remember_target(id, receiver, callee, this)
+                Ok(Some(target)) if keep == crate::functions::Keep::Target => {
+                    self.scope_values.remember_target(id, receiver, target)
                 }
                 Ok(None) if keep == crate::functions::Keep::Always => self.scope_values.remember_no_target(id),
                 _ => {}
             }
         }
         target
+    }
+
+    /// Runs the typed function that a call of `id` stands for, or with another number of arguments the usual call.
+    #[inline(never)]
+    pub(crate) fn call_typed(
+        &mut self,
+        id: Id,
+        target: Target,
+        fpos: usize,
+        argc: usize,
+    ) -> Result<bool, Value> {
+        let Target { callee, this, types } = target;
+        let (Kind::HostObject(obj), Kind::Closure(c)) =
+            (&self.heap[id as usize].kind, &self.heap[callee as usize].kind)
+        else {
+            return Err(self.type_error("Expected a closure"));
+        };
+        let (obj, args) = (*obj, fpos + 2);
+        // What these return at once isn't the result.
+        let ends_later = c.proto.is_async || c.proto.is_generator;
+        if ends_later || argc > 0 && types.at(argc).is_none() || types.at(argc + 1).is_some() {
+            return crate::suspend::call_host_object(self, id, fpos, argc);
+        }
+        for i in 0..argc {
+            let v = self.stack[args + i];
+            if !types.at(i + 1).is_some_and(|fit| fit.takes(v)) {
+                self.stack[args + i] = Slot::pack(self.host_convert(obj, Some(i), v.get())?);
+            }
+        }
+        // A collection would run before the frame holds `id`.
+        if self.budget.get() <= 1 {
+            return crate::suspend::call_host_object(self, id, fpos, argc);
+        }
+        self.stack[fpos] = Slot::pack(Value::Obj(callee));
+        self.stack[fpos + 1] = this;
+        let at = self.frames.len();
+        self.push_closure_frame(callee, fpos, argc, false)?;
+        if let Some(result) = types.at(0) {
+            self.frames[at].kind = FrameKind::Typed(id, result);
+        }
+        Ok(true)
+    }
+
+    fn host_convert(&mut self, obj: HostObject, param: Option<usize>, v: Value) -> Result<Value, Value> {
+        let round = self.scope_values.round();
+        let v = self.with_class(obj, |c, ctx| Ok(c.convert(ctx, obj.handle, param, Val::of(v))?.v));
+        self.scope_values.resume(round);
+        v
+    }
+
+    /// The innermost frame, of a typed function, returned `v`. Gives the result of the call.
+    #[inline(never)]
+    pub(crate) fn end_typed(&mut self, v: Slot) -> Result<Slot, Value> {
+        let Some(frame) = self.frames.pop() else { return Ok(v) };
+        self.stack.truncate(frame.base - 2);
+        self.handlers.truncate(frame.hbase as usize);
+        let kind = frame.kind;
+        self.retire_frame(frame);
+        match kind {
+            FrameKind::Typed(f, fit) if !fit.takes(v) => match self.heap[f as usize].kind {
+                Kind::HostObject(obj) => self.host_convert(obj, None, v.get()).map(Slot::pack),
+                _ => Ok(v),
+            },
+            _ => Ok(v),
+        }
     }
 
     pub(crate) fn host_instance(

@@ -589,6 +589,9 @@ impl<F: FnMut(Ref)> Tracer<'_, F> {
                 self.id(a);
             }
         }
+        if let FrameKind::Typed(function, _) = f.kind {
+            self.id(function);
+        }
     }
 
     fn saved(&mut self, s: &SavedFrame) {

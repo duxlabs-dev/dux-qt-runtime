@@ -1658,6 +1658,12 @@ impl Vm {
                             }
                             continue 'frame;
                         }
+                        if matches!(f.kind, FrameKind::Typed(..)) {
+                            let v = st[sp - 1];
+                            let v = self.end_typed(v)?;
+                            self.stack.push(v);
+                            continue 'frame;
+                        }
                     }
                     _ => {}
                 }

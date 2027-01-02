@@ -126,6 +126,8 @@ pub enum FrameKind {
     /// A built-in that calls back into the program (see `native.rs`), by its step function, and for a family's op
     /// (`NativeOp::Arrays`, ...) which of the family's steps.
     Native(crate::native::NativeOp, u16),
+    /// A typed function that a call of this host object runs, and what its result must be.
+    Typed(Id, crate::host_object::Fit),
 }
 
 /// How a generator resumed from bytecode hands its yields and its completion back to the frame below it. A
@@ -395,7 +397,7 @@ pub struct Vm {
     pub start: Instant,
     /// Steps left before `budget_out`: the nearer of the reference's fuel and this VM's own check of the clock and of
     /// suspend requests, both kept in `host.meter`.
-    budget: Cell<i32>,
+    pub(crate) budget: Cell<i32>,
     /// The links of prototype chains followed since the budget was set, which came off `budget` too but are no steps.
     walked: Cell<i32>,
     pub fatal: Option<(DiagnosticKind, String)>,
@@ -3242,7 +3244,7 @@ impl Vm {
     /// callback-heavy calls reuse them without atomic refcount churn (`Full` GC and `trim_idle()`
     /// drop all spare frames).
     #[inline(always)]
-    fn retire_frame(&mut self, mut frame: Box<Frame>) {
+    pub(crate) fn retire_frame(&mut self, mut frame: Box<Frame>) {
         if self.spare_frames.len() < MAX_SPARE_FRAMES {
             if !frame.extra.is_empty() {
                 frame.extra = Box::default();
@@ -3322,7 +3324,7 @@ impl Vm {
     /// in `run_frames` or `call_op` accelerates both `Op::Call` and `call_packed` callbacks
     /// without adding register pressure to the dispatch loop or native calls.
     #[inline(never)]
-    fn push_closure_frame(
+    pub(crate) fn push_closure_frame(
         &mut self,
         id: Id,
         fpos: usize,
@@ -3902,13 +3904,13 @@ impl Vm {
             ),
             Kind::HostObject(obj) if obj.callable => {
                 let receiver = self.stack[fpos + 1];
-                if let Some((callee, this)) = self.host_call_target(id, *obj, receiver)? {
-                    if !matches!(self.heap[callee as usize].kind, Kind::Closure(_)) {
-                        return Err(self.type_error("Expected a closure"));
+                if let Some(target) = self.host_call_target(id, *obj, receiver)? {
+                    if target.types.is_some() {
+                        return self.call_typed(id, target, fpos, argc);
                     }
-                    self.stack[fpos] = Slot::pack(Value::Obj(callee));
-                    self.stack[fpos + 1] = this;
-                    self.push_closure_frame(callee, fpos, argc, false)?;
+                    self.stack[fpos] = Slot::pack(Value::Obj(target.callee));
+                    self.stack[fpos + 1] = target.this;
+                    self.push_closure_frame(target.callee, fpos, argc, false)?;
                     return Ok(true);
                 }
                 crate::suspend::call_host_object(self, id, fpos, argc)
@@ -4635,6 +4637,18 @@ impl Vm {
         self.locate(e, &func, pc);
     }
 
+    /// Fills in the location of what the instruction before the innermost frame's `pc` threw.
+    #[cold]
+    #[inline(never)]
+    fn locate_call(&mut self, e: &Value) {
+        let Some(f) = self.frames.last() else { return };
+        if matches!(f.kind, FrameKind::Native(..)) {
+            return self.locate_native(e, self.frames.len() - 1);
+        }
+        let (func, pc) = (f.func.clone(), f.pc);
+        self.locate(e, &func, pc);
+    }
+
     /// Unwinds to the nearest handler. `Err` carries what `run` must return when the base frame is left.
     #[inline(never)]
     fn handle_throw(&mut self, e: Value) -> Result<(), Result<Exit, Value>> {
@@ -4868,8 +4882,8 @@ impl Vm {
                 FrameKind::Native(..) if f.is_base && i == 0 => {
                     return Some(self.new_coroutine(None));
                 }
-                FrameKind::Normal | FrameKind::Native(..) if f.is_base => return None,
-                FrameKind::Normal | FrameKind::Native(..) => {}
+                FrameKind::Normal | FrameKind::Native(..) | FrameKind::Typed(..) if f.is_base => return None,
+                FrameKind::Normal | FrameKind::Native(..) | FrameKind::Typed(..) => {}
             }
         }
         None
@@ -6112,9 +6126,7 @@ impl Vm {
                     continue;
                 }
                 Err(e) => {
-                    if let (Some(func), Some(f)) = (func.as_deref(), self.frames.last()) {
-                        self.locate(&e, func, f.pc);
-                    }
+                    self.locate_call(&e);
                     match self.handle_throw(e) {
                         Ok(()) => continue,
                         Err(r) => return r,
@@ -8431,6 +8443,19 @@ impl Vm {
                             self.push(v);
                             continue 'outer;
                         }
+                        if matches!(frame.kind, FrameKind::Typed(..)) {
+                            self.frames.push(frame);
+                            match self.end_typed(Slot::pack(v)) {
+                                Ok(v) => self.stack.push(v),
+                                Err(e) => {
+                                    self.locate_call(&e);
+                                    if let Err(r) = self.handle_throw(e) {
+                                        return r;
+                                    }
+                                }
+                            }
+                            continue 'outer;
+                        }
                         // The program's body ends: its bindings are measured before they go.
                         if let FrameKind::Async(c) = frame.kind
                             && self.heap_meter.is_some()
@@ -8441,7 +8466,7 @@ impl Vm {
                         self.stack.truncate(frame.base - 2);
                         self.handlers.truncate(frame.hbase as usize);
                         let result = match frame.kind {
-                            FrameKind::Normal | FrameKind::Native(..) => v,
+                            FrameKind::Normal | FrameKind::Native(..) | FrameKind::Typed(..) => v,
                             FrameKind::Async(c) => match self.coroutines[c as usize].promise {
                                 Some(p) => {
                                     self.free_coroutine(c);

@@ -59,7 +59,7 @@ mod host_object;
 pub use functions::{CompiledFunctions, ErrorInfo, HostFrame, Lasting, LoadedSet, ScopeHost};
 #[cfg(feature = "compiler")]
 pub use functions::{FunctionBody, FunctionSpec, Resolution, compile_functions, compile_script};
-pub use host_object::{HostClass, HostClassId, Parent, PropKey};
+pub use host_object::{CallTarget, Fit, HostClass, HostClassId, Parent, PropKey, Types};
 pub use ops::Hint as PrimitiveHint;
 mod host_function;
 mod iteration;

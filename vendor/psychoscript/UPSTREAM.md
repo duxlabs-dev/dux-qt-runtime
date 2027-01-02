@@ -302,6 +302,8 @@ Changes in this copy are listed here.
   `HostClass::call_target`. The interpreter pushes a frame in the current run. A host method
   still needs its return value, so it blocks suspension of an outer detached entry.
   `HostCtx::cached_function` exposes the same scoped closure used by `call_function`.
+- A `CallTarget` can have `Types`. The interpreter checks plain arguments and results against them itself and has
+  `HostClass::convert` see to the others. The frame is a `FrameKind::Typed`, which holds the host object.
 
 ## Call sites
 

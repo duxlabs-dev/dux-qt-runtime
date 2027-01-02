@@ -4,12 +4,13 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use dux_qml::unit::{FunctionKind, Span, Unit};
+use psychoscript::{Fit, Types};
 use rustc_hash::FxHashMap;
 
 use crate::Value;
 use crate::atom::Atom;
 use crate::context::{Found, TypeRef};
-use crate::types::{Member, PropTy};
+use crate::types::{Member, PropTy, Ty};
 
 /// A function as calls need it, read from the unit at the first one.
 #[derive(Default)]
@@ -37,7 +38,30 @@ const _: () = assert!(size_of::<Body>() == 32);
 pub(crate) struct Signature {
     pub params: Vec<Option<PropTy>>,
     pub returns: Option<PropTy>,
-    pub void: bool,
+    void: bool,
+    /// What the VM needs to call the function itself. `None` when it has too many parameters for that.
+    pub fits: Option<Types>,
+}
+
+impl Signature {
+    pub fn new(params: Vec<Option<PropTy>>, returns: Option<PropTy>, void: bool) -> Self {
+        let fit = |ty: &Option<PropTy>| match ty {
+            None | Some(PropTy::Native(Ty::Var)) => Fit::Any,
+            Some(PropTy::Native(Ty::String)) => Fit::String,
+            Some(PropTy::Native(Ty::Bool)) => Fit::Bool,
+            Some(PropTy::Native(Ty::Real)) => Fit::Number,
+            Some(PropTy::Native(Ty::Int)) => Fit::Int,
+            _ => Fit::Ask,
+        };
+        let result = if void || returns.is_none() { Fit::Undefined } else { fit(&returns) };
+        let fits = Types::new(result, params.iter().map(fit));
+        Self { params, returns, void, fits }
+    }
+
+    /// Whether it declares no result.
+    pub fn is_void(&self) -> bool {
+        self.void || self.returns.is_none()
+    }
 }
 
 impl Body {
