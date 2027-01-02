@@ -711,6 +711,19 @@ fn a_window_without_contents_gets_no_input() {
     assert_eq!(stage.given(), []);
     stage.windows([drawn(101, (40, 30)), WindowEvent::Mapped { window: Key(1), mapped: true }]);
     assert!(stage.given().contains(&Input::KeyboardEnter));
+
+    // Nor does one that the surface shows instead of a window with contents.
+    stage.windows(named(2, "empty"));
+    stage.windows(taken_off(2));
+    stage.told();
+    let surface = stage.root.get_named("surface").unwrap().as_object().unwrap();
+    let keyboard = |name: &str| {
+        set(&surface, "name", name);
+        let is_of_it = |i: &Input| matches!(i, Input::KeyboardEnter | Input::KeyboardLeave);
+        stage.given().into_iter().filter(is_of_it).collect::<Vec<_>>()
+    };
+    assert_eq!(keyboard("empty"), [Input::KeyboardLeave]);
+    assert_eq!(keyboard("main"), [Input::KeyboardEnter]);
 }
 
 #[test]

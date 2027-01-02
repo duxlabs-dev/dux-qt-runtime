@@ -188,8 +188,9 @@ pub(super) fn bind(o: &Obj, to: Option<(Rc<Session>, Rc<Window>)>) {
     popups::open_all(o, &s, &w);
     take_scale(o);
     ask_for_size(o);
-    take_focus(o);
+    // First whether the new window has contents.
     content_changed(o);
+    focus_again(o);
 }
 
 /// What the worker drew in the window, if it is to be seen.
