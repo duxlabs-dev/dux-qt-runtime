@@ -37,16 +37,31 @@ pub fn items(r: &Obj) -> Vec<Obj> {
     r.state::<State>().map_or_else(Vec::new, |s| s.items.borrow().iter().flatten().cloned().collect())
 }
 
-/// The items before and after a row.
-pub fn beside(r: &Obj, at: usize) -> (Option<Obj>, Option<Obj>) {
-    let Some(s) = r.state::<State>() else { return (None, None) };
-    let all = s.items.borrow();
-    let before = all.iter().take(at).rev().flatten().next().cloned();
-    (before, all.iter().skip(at + 1).flatten().next().cloned())
+/// The item before a row.
+pub fn before(r: &Obj, at: usize) -> Option<Obj> {
+    with_rows(r, |all| all.iter().take(at).rev().flatten().next().cloned())?
+}
+
+/// The item after a row. Many are empty yet while they are made.
+pub fn after(r: &Obj, at: usize) -> Option<Obj> {
+    with_rows(r, |all| all.iter().skip(at + 1).flatten().next().cloned())?
+}
+
+/// Looks at the item of each row, which is empty where one is still being made, or is no item.
+pub fn with_rows<T>(r: &Obj, f: impl FnOnce(&[Option<Obj>]) -> T) -> Option<T> {
+    r.state::<State>().map(|s| f(&s.items.borrow()))
+}
+
+/// Which rows have another order: that many are now at `to`.
+#[derive(Clone, Copy)]
+pub struct Moved {
+    pub from: usize,
+    pub to: usize,
+    pub count: usize,
 }
 
 /// Calls `f` when its rows have another order. There is one such listener.
-pub fn on_moved(r: &Obj, f: impl Fn(&Obj) + 'static) {
+pub fn on_moved(r: &Obj, f: impl Fn(&Obj, Moved) + 'static) {
     if let Some(s) = r.state::<State>() {
         s.moved.replace(Some(Rc::new(f)));
     }
@@ -64,7 +79,7 @@ struct State {
     /// By row. Empty where one is still being made, or is no item.
     items: RefCell<Vec<Option<Obj>>>,
     refused: Cell<bool>,
-    moved: RefCell<Option<Rc<dyn Fn(&Obj)>>>,
+    moved: RefCell<Option<Rc<dyn Fn(&Obj, Moved)>>>,
 }
 
 impl State {
@@ -242,7 +257,7 @@ impl State {
                     self.move_items(from, to, count);
                     let moved = self.moved.borrow().clone();
                     if let Some(f) = moved {
-                        f(o)
+                        f(o, Moved { from, to, count })
                     }
                 }
             }
@@ -269,20 +284,22 @@ impl State {
     }
 
     fn move_items(&self, from: usize, to: usize, count: usize) {
-        let all = {
+        let (moved, next, last) = {
             let mut all = self.items.borrow_mut();
             if from + count > all.len() || to + count > all.len() {
                 return;
             }
             let taken: Vec<_> = all.drain(from..from + count).collect();
+            let moved: Vec<_> = taken.iter().flatten().cloned().collect();
             all.splice(to..to, taken);
-            all.clone()
+            let next = all[to + count..].iter().flatten().next().cloned();
+            (moved, next, all[..to].iter().rev().flatten().next().cloned())
         };
         // Those moved go back between their new neighbours.
-        if let Some(next) = all[to + count..].iter().flatten().next() {
-            all[to..to + count].iter().flatten().for_each(|i| place(i, next, false));
-        } else if let Some(last) = all[..to].iter().rev().flatten().next() {
-            all[to..to + count].iter().rev().flatten().for_each(|i| place(i, last, true));
+        if let Some(next) = next {
+            moved.iter().for_each(|i| place(i, &next, false));
+        } else if let Some(last) = last {
+            moved.iter().rev().for_each(|i| place(i, &last, true));
         }
     }
 

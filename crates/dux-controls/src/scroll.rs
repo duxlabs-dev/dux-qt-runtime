@@ -589,10 +589,8 @@ pub(crate) fn content_size(o: &Obj) -> Option<(f64, f64)> {
         return Some((f.get_named("contentWidth")?.number(), f.get_named("contentHeight")?.number()));
     }
     let content = viewport_content(&f)?;
-    Some(match item::children(&content).as_slice() {
-        [only] => (only.num(i::IMPLICIT_WIDTH), only.num(i::IMPLICIT_HEIGHT)),
-        _ => (0., 0.),
-    })
+    let only = item::only_child(&content);
+    Some(only.map_or((0., 0.), |only| (only.num(i::IMPLICIT_WIDTH), only.num(i::IMPLICIT_HEIGHT))))
 }
 
 /// What is taken out stays in the view, as in Qt.
@@ -680,8 +678,12 @@ impl View {
             && let Some(f) = o.obj(c::CONTENT).filter(|f| f != part)
             && let Some(content) = viewport_content(&f)
         {
+            let before = item::child_count(&content);
             view.take(o, &f, &content, part);
-            crate::control::refresh(o)
+            // It was or is as large as the only item in it, if there is just one.
+            if (1..=2).contains(&item::child_count(&content)) && item::child_count(&content) != before {
+                crate::control::refresh(o)
+            }
         }
     }
     /// Gives what it scrolls the size that the view has for it, in one direction.

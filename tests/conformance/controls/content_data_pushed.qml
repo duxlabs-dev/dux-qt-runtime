@@ -49,7 +49,12 @@ Item {
     ScrollView { id: viewOwn; property int n: contentChildren.length; Flickable { Item { } Item { } } }
     SwipeView { id: swipeEarly; property int n: contentChildren.length; Item { } Item { } }
     Item { id: spare }
+    // One that is there twice counts once.
+    Container { id: twice; contentItem: Item { } contentData: [twin, spare, twin] }
+    Item { id: twin; objectName: "twin" }
     Control { id: listed; property int a; property int b; property bool c; property list<Item> own }
+
+    Container { id: repeated; contentItem: Item { } Repeater { id: rows; model: 0 } }
 
     function make(name, of = kid) { return of.createObject(null, { objectName: name }) }
     function names(list) { return `[${Array.from(list, o => o.objectName).join()}]` }
@@ -137,6 +142,16 @@ Item {
         const replaced = heard
         make("in").parent = first
         console.log(replaced, heard - replaced)
+        // A list that is held has what was added since.
+        const held = twice.contentChildren
+        console.log(names(held), twice.count)
+        twice.addItem(make("1"))
+        twice.takeItem(0)
+        console.log(names(held), twice.count)
+        // A Repeater isn't an item, but is there once too.
+        repeated.addItem(rows)
+        repeated.insertItem(0, rows)
+        console.log(repeated.contentData.length)
         // A list of a document's own.
         listed.own.push(make("1"))
         console.log(names(listed.own))

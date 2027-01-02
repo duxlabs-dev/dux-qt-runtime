@@ -43,7 +43,7 @@ pub use incubate::{Incubator, Mode};
 pub use object::{Ending, Handler, Obj, WeakObj};
 pub use tidy::Tidy;
 pub use types::{Class, Def, Ends, Interceptor, Kind, Member, Native, SigId, Slot, Ty, Type, flag};
-pub use value::{Items, ObjList, Value};
+pub use value::{Items, Late, ObjList, Value, lists_changed};
 mod civil;
 pub mod console;
 mod font_string;

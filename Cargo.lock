@@ -734,6 +734,7 @@ dependencies = [
  "dux-qml",
  "dux-quick",
  "dux-scene",
+ "rustc-hash 2.1.5",
  "tempfile",
  "url",
 ]

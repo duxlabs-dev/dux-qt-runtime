@@ -17,6 +17,13 @@ Item {
         Item { implicitWidth: 50; implicitHeight: 20 }
         Item { id: big; implicitWidth: 30; implicitHeight: 60 }
     }
+    // Its handler has it arranged again.
+    SwipeView {
+        id: moving
+        Item { implicitWidth: 50 }
+        Item { implicitWidth: 90 }
+        onCurrentItemChanged: if (currentIndex === 1) moveItem(0, 0)
+    }
     ObjectModel { id: model; Item { } }
     SwipeView { id: shown; Repeater { model: model } }
     Component { id: kid; Item { } }
@@ -67,6 +74,8 @@ Item {
         console.log(size())
         big.implicitWidth = 70
         console.log(size())
+        moving.currentIndex = 1
+        console.log(moving.contentWidth)
         const counts = [shown.count]
         for (let i = 0; i < 2; i++) {
             model.append(kid.createObject(layer))
@@ -77,6 +86,10 @@ Item {
         shown.addItem(view.itemAt(0))
         view.addItem(kid.createObject(null))
         console.log(view.count, shown.count, a.parent === shown.contentItem || a.parent === shown.contentItem.contentItem)
+        // A page that stays in its place keeps the size a script gave it.
+        b.width = 7
+        view.addItem(kid.createObject(null))
+        console.log(b.width, b.SwipeView.index, view.itemAt(view.count - 1).width)
         a.parent = layer
         shown.addItem(kid.createObject(null))
         console.log(shown.count, a.parent === layer)

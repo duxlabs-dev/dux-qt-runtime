@@ -78,6 +78,16 @@ Item {
         model.children.push(made(item, "2"), made(item, "3"))
         console.log(model.count, model.children.pop().objectName, names(model.children), model.count)
 
+        // A list that is held has what was added since.
+        const lists = [b.data, b.visibleChildren, model.children], held2 = () => lists.map(names).join(" ")
+        console.log(held2())
+        b.data.push(made(item, "h"), made(object, "u"))
+        model.insert(0, made(item, "4"))
+        console.log(held2())
+        b.children[0].visible = false
+        model.move(0, 1, 1)
+        console.log(held2())
+
         row.children.push(item.createObject(null, { width: 7, height: 7 }))
         row.forceLayout()
         console.log(row.width, row.children[3].x)

@@ -4,7 +4,7 @@ use smallvec::SmallVec;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
-use dux_engine::{Ends, Error, Obj, ObjList, SigId, Slot, Value, WeakObj, builtin, class};
+use dux_engine::{Ends, Error, Late, Obj, ObjList, SigId, Slot, Value, WeakObj, builtin, class, lists_changed};
 use dux_scene::{Affine, Clip, Cmd, DisplayList, Point, Rect};
 
 use crate::anchor_lines::{self, ANCHORS, Edge};
@@ -214,7 +214,7 @@ pub(crate) enum Watch {
     Part {
         slot: u32,
         owner: WeakObj,
-        refresh: fn(&Obj),
+        refresh: fn(&Obj, Change),
         sized: bool,
     },
 }
@@ -250,7 +250,7 @@ impl Watch {
                     && !parent.is_ending()
                     && parent.obj(slot as Slot).as_ref() == Some(o)
                 {
-                    refresh(&parent);
+                    refresh(&parent, c);
                 }
             }
             Self::Anchors(a, _) => anchor_lines::target_changed(&a, o, c),
@@ -533,7 +533,7 @@ pub fn present_children(o: &Obj) -> SmallVec<[Obj; 4]> {
 // Release the list borrow before visiting any children. Most branches
 // in a delegate fit on the stack, even during recursive scene changes.
 fn snapshot(o: &Obj) -> SmallVec<[Obj; 4]> {
-    if let Value::List(l) = o.get(item::CHILDREN) { l.edit(|v| v.iter().cloned().collect()) } else { SmallVec::new() }
+    if let Value::List(l) = o.get(item::CHILDREN) { l.view(|v| v.iter().cloned().collect()) } else { SmallVec::new() }
 }
 
 pub(crate) fn paint_order(o: &Obj) -> SmallVec<[Obj; 4]> {
@@ -543,6 +543,59 @@ pub(crate) fn paint_order(o: &Obj) -> SmallVec<[Obj; 4]> {
     let mut c = snapshot(o);
     c.sort_by(|a, b| a.num(item::Z).total_cmp(&b.num(item::Z)));
     c
+}
+
+/// The one child of an item that has just one.
+pub fn only_child(o: &Obj) -> Option<Obj> {
+    let Value::List(l) = o.get(item::CHILDREN) else { return None };
+    l.view(|all| if let [only] = all { Some(only.clone()) } else { None })
+}
+
+/// The first visible children, up to that many.
+fn visible_children(o: &Obj, most: usize) -> Vec<Obj> {
+    let Value::List(l) = o.get(item::CHILDREN) else { return Vec::new() };
+    let found = l.view(|all| {
+        let mut found = Vec::new();
+        for c in all {
+            if found.len() == most {
+                break;
+            }
+            if c.settled_flag(item::VISIBLE)? {
+                found.push(c.clone())
+            }
+        }
+        Some(found)
+    });
+    // One that still waits to be told whether it is visible can run code.
+    found.unwrap_or_else(|| l.to_vec().into_iter().filter(|c| c.stored_flag(item::VISIBLE)).collect())
+}
+
+static DATA: Late = Late {
+    count: Some(|o| [item::RESOURCES, item::CHILDREN].map(|s| length(o, s)).iter().sum()),
+    at: |o, i| {
+        let list = |slot| if let Value::List(l) = o.get(slot) { Some(l) } else { None };
+        let before = length(o, item::RESOURCES);
+        if i < before { list(item::RESOURCES)?.get(i) } else { list(item::CHILDREN)?.get(i - before) }
+    },
+    all: |o| {
+        let mut all = o.objects(item::RESOURCES);
+        all.extend(children(o));
+        all
+    },
+};
+
+static VISIBLE: Late = Late {
+    count: None,
+    at: |o, i| visible_children(o, i + 1).into_iter().nth(i),
+    all: |o| visible_children(o, usize::MAX),
+};
+
+pub fn child_count(o: &Obj) -> usize {
+    length(o, item::CHILDREN)
+}
+
+fn length(o: &Obj, slot: Slot) -> usize {
+    if let Value::List(l) = o.get(slot) { l.len() } else { 0 }
 }
 
 pub fn children(o: &Obj) -> Vec<Obj> {
@@ -652,7 +705,7 @@ pub fn watch(o: &Obj, f: impl Fn(&Obj, Change) + 'static) -> u64 {
 
 /// Refresh the owner's layout while this item is still its named part.
 /// With `sized`, also when its size changes.
-pub fn watch_part(part: &Obj, owner: &Obj, slot: Slot, sized: bool, refresh: fn(&Obj)) {
+pub fn watch_part(part: &Obj, owner: &Obj, slot: Slot, sized: bool, refresh: fn(&Obj, Change)) {
     observe(part, Watch::Part { slot: slot as u32, owner: owner.downgrade(), refresh, sized });
 }
 
@@ -1502,6 +1555,7 @@ fn leave_sight(o: &Obj) -> bool {
         return changed;
     }
     o.set_quiet(item::VISIBLE, false);
+    lists_changed();
     if present_children(o).iter().map(leave_sight).fold(false, |any, changed| any | changed) {
         o.announce(item::VISIBLE_CHILDREN);
     }
@@ -1850,6 +1904,7 @@ impl dux_engine::Native for ItemState {
                 self.tell(o, if wide { Change::ImplicitWidth } else { Change::ImplicitHeight });
             }
             item::VISIBLE => {
+                lists_changed();
                 // Inheritance applies to this write only. A child's handler or
                 // binding can already make an explicit write back to us.
                 let inherited = self.implicit.take();
@@ -2020,15 +2075,14 @@ impl dux_engine::Native for ItemState {
     fn read(&self, o: &Obj, slot: Slot) -> Value {
         match slot {
             item::DATA => {
-                let mut all = o.objects(item::RESOURCES);
-                all.extend(children(o));
-                Value::List(ObjList::copied(o, slot, all))
+                // Whoever reads it now depends on both.
+                let _both = (o.get(item::RESOURCES), o.get(item::CHILDREN));
+                Value::List(ObjList::late(o, slot, &DATA))
             }
-            item::VISIBLE_CHILDREN => Value::List(ObjList::copied(
-                o,
-                slot,
-                children(o).into_iter().filter(|c| c.stored_flag(item::VISIBLE)).collect(),
-            )),
+            item::VISIBLE_CHILDREN => {
+                let _all = o.get(item::CHILDREN);
+                Value::List(ObjList::late(o, slot, &VISIBLE))
+            }
             item::TRANSFORM_ORIGIN_POINT => Value::Point(origin(o)),
             item::CHILDREN_RECT => {
                 let known = &self.observers().children_box;

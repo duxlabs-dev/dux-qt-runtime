@@ -2211,6 +2211,16 @@ impl Obj {
         !self.is_destroyed() && self.read_stored(slot, |v| matches!(v, Value::Bool(true)))
     }
 
+    /// The same where nothing waits to be run first, for who looks at many.
+    #[inline]
+    pub fn settled_flag(&self, slot: Slot) -> Option<bool> {
+        if self.0.deferred.get() != 0 {
+            return None;
+        }
+        let held = self.0.value(slot).map(|v| matches!(*v, Value::Bool(true)));
+        Some(!self.is_destroyed() && held.unwrap_or_else(|| self.read_stored(slot, |v| matches!(v, Value::Bool(true)))))
+    }
+
     pub fn flag(&self, slot: Slot) -> bool {
         if self.is_plain(slot) {
             return self.read_stored(slot, |v| matches!(v, Value::Bool(true)));
@@ -2258,6 +2268,34 @@ impl Obj {
 
     /// Writes several slots before anyone hears of the first.
     pub fn set_together(&self, values: &[(Slot, Value)]) {
+        self.start_deferred();
+        let old: SmallVec<[(Slot, Value); 4]> =
+            values.iter().filter_map(|(s, v)| Some((*s, self.exchange(*s, v.clone())?))).collect();
+        for (s, old) in &old {
+            self.engine().notify(|| self.each_native(|n| n.changed(self, *s, old)));
+        }
+        old.iter().for_each(|(s, _)| self.announce(*s));
+        if self.0.ty.tells {
+            old.iter().for_each(|(s, _)| self.each_native(|n| n.announced(self, *s)));
+        }
+    }
+
+    /// The same for two numbers that no class has a say in, which every row after a changed one gets.
+    pub(crate) fn set_numbers(&self, slots: [Slot; 2], value: f64) {
+        self.start_deferred();
+        if self.is_destroyed() {
+            return;
+        }
+        let old = slots.map(|s| self.replace_slot(s, Value::Number(value), false));
+        for (s, old) in slots.iter().zip(&old) {
+            if let Some(old) = old {
+                self.engine().notify(|| self.each_native(|n| n.changed(self, *s, old)));
+            }
+        }
+        slots.iter().zip(&old).filter(|(_, old)| old.is_some()).for_each(|(s, _)| self.announce(*s));
+    }
+
+    fn start_deferred(&self) {
         // A handler of the first property can observe the old result of
         // a binding awaiting the second property's notification.
         if self.0.deferred.get() != 0 {
@@ -2272,15 +2310,6 @@ impl Obj {
             for b in pending {
                 b.run_first()
             }
-        }
-        let old: SmallVec<[(Slot, Value); 4]> =
-            values.iter().filter_map(|(s, v)| Some((*s, self.exchange(*s, v.clone())?))).collect();
-        for (s, old) in &old {
-            self.engine().notify(|| self.each_native(|n| n.changed(self, *s, old)));
-        }
-        old.iter().for_each(|(s, _)| self.announce(*s));
-        if self.0.ty.tells {
-            old.iter().for_each(|(s, _)| self.each_native(|n| n.announced(self, *s)));
         }
     }
 

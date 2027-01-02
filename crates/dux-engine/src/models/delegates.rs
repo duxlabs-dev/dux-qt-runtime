@@ -1200,8 +1200,8 @@ impl Item {
         if self.index.replace(index) == index {
             return;
         }
-        let v = index.filter(|i| !is_loose(*i)).map_or(Value::Number(-1.0), Value::from);
-        self.row.set_together(&[(row::INDEX, v.clone()), (row::ROW, v)]);
+        let v = index.filter(|i| !is_loose(*i)).map_or(-1.0, |i| i as f64);
+        self.row.set_numbers([row::INDEX, row::ROW], v);
     }
 
     fn data_changed(&self, roles: &[Atom]) {

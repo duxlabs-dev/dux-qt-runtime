@@ -2584,7 +2584,7 @@ impl Js {
         let len = if let Some((class, h)) = ctx.as_host_object(v)
             && class == self.classes().list
         {
-            self.0.lists.get(h).map(|l| l.len())
+            self.0.lists.get(h).map(|l| list_len(ctx, &l))
         } else if let Some((class, h)) = ctx.as_host_object(v)
             && class == self.classes().seq
         {
@@ -2831,8 +2831,8 @@ impl HostClass for Bridge {
                 Ok(Some(if tags { js.help(ctx, |h| &h.tag_object, &[x]) } else { x }))
             }
             Kind::List => {
-                let len = js.0.lists.get(handle).map_or(0, |l| l.len());
-                Ok((name == known::LENGTH).then(|| Val::num(len as f64)))
+                let Some(l) = js.0.lists.get(handle).filter(|_| name == known::LENGTH) else { return Ok(None) };
+                Ok(Some(Val::num(list_len(ctx, &l) as f64)))
             }
             Kind::Type => {
                 let Some(t) = js.0.types.get(handle) else { return Ok(None) };
@@ -2944,7 +2944,7 @@ impl HostClass for Bridge {
                 if let Some((o, _)) = &ends {
                     ctx.with_reentry(|| renew(&l, o));
                 }
-                let now = l.len();
+                let now = list_len(ctx, &l);
                 let why = || format!("Cannot make a QML list of {now} items {len} long");
                 if let Some((o, ends)) = ends {
                     let Ends::Open { take, .. } = ends else { return Err(ctx.type_error(&refusal(&o, &l, ends))) };
@@ -2993,7 +2993,9 @@ impl HostClass for Bridge {
             let item = ctx.with_reentry(|| s.now().get(index as usize).cloned());
             return Ok(item.map(|v| js.to_js(ctx, &v)));
         }
-        let item = js.0.lists.get(handle).and_then(|l| l.get(index as usize));
+        let Some(l) = js.0.lists.get(handle) else { return Ok(None) };
+        let at = index as usize;
+        let item = if l.is_late() { ctx.with_reentry(|| l.get(at)) } else { l.get(at) };
         Ok(item.map(|o| js.to_js(ctx, &Value::Object(o))))
     }
 
@@ -3018,7 +3020,7 @@ impl HostClass for Bridge {
         }
         // Without effect, and Qt goes on too.
         if let Some((owner, ends)) = &ends
-            && (index as usize != l.len() || matches!(ends, Ends::Fixed))
+            && (index as usize != list_len(ctx, &l) || matches!(ends, Ends::Fixed))
         {
             js.warn_here(ctx, &js.engine(), Error::new(refusal(owner, &l, ends)));
             return Ok(true);
@@ -3065,7 +3067,10 @@ impl HostClass for Bridge {
             Kind::Value => js.0.values.get(handle).is_some_and(|b| valuetype::get(&b.value.borrow(), name).is_some()),
             Kind::List => {
                 name == known::LENGTH
-                    || name.str().parse::<usize>().is_ok_and(|i| js.0.lists.get(handle).is_some_and(|l| i < l.len()))
+                    || name
+                        .str()
+                        .parse::<usize>()
+                        .is_ok_and(|i| js.0.lists.get(handle).is_some_and(|l| i < list_len(ctx, &l)))
             }
             Kind::Seq => {
                 name == known::LENGTH
@@ -3092,7 +3097,7 @@ impl HostClass for Bridge {
                     .unwrap_or_default()
             }
             Kind::List => {
-                let len = js.0.lists.get(handle).map_or(0, |l| l.len());
+                let len = js.0.lists.get(handle).map_or(0, |l| list_len(ctx, &l));
                 (0..len).map(|i| Rc::from(i.to_string())).collect()
             }
             Kind::Seq => {
@@ -3154,7 +3159,7 @@ impl HostClass for Bridge {
         let ends = ends_of(&l);
         if let Some((o, ends)) = &ends {
             ctx.with_reentry(|| renew(&l, o));
-            let nothing = at_end && new.is_empty() && l.is_empty();
+            let nothing = at_end && new.is_empty() && list_len(ctx, &l) == 0;
             if !nothing && !(at_end && matches!(ends, Ends::Open { .. })) {
                 return Err(ctx.type_error(&refusal(o, &l, ends)));
             }
@@ -3228,7 +3233,7 @@ impl HostClass for Bridge {
                 let Some(l) = js.0.lists.get(handle) else { return Ok(Val::undefined()) };
                 let all: Vec<_> = (0..args.len()).map(|i| args.get(i)).collect();
                 let fit = self.edit(ctx, handle, true, &all)?.unwrap_or_default();
-                let (ends, before, whole) = (ends_of(&l), l.len(), fit.len() == all.len());
+                let (ends, before, whole) = (ends_of(&l), list_len(ctx, &l), fit.len() == all.len());
                 for v in fit {
                     let o = js.from_js(ctx, v).as_object().or_else(|| takes_null(&l).map(|o| nothing(&o)));
                     let Some(o) = o else { continue };
@@ -3246,7 +3251,7 @@ impl HostClass for Bridge {
                 if let Some((owner, _)) = &ends {
                     ctx.with_reentry(|| renew(&l, owner));
                 }
-                let now = l.len();
+                let now = list_len(ctx, &l);
                 if let Some((o, _)) = ends
                     && whole
                     && now < before + all.len()
@@ -3454,8 +3459,15 @@ fn refusal(o: &Obj, l: &ObjList, ends: &Ends) -> String {
     format!("'{}' of {o} can {how}", o.ty().props[l.slot()].name)
 }
 
+fn list_len(ctx: &mut HostCtx<'_>, l: &ObjList) -> usize {
+    if l.is_late() { ctx.with_reentry(|| l.len()) } else { l.len() }
+}
+
 /// A list that is put together when it is read shows what became of it.
 fn renew(l: &ObjList, o: &Obj) {
+    if l.is_of_owner() {
+        return;
+    }
     if let Value::List(now) = o.engine().untracked(|| o.get(l.slot()))
         && !now.same(l)
     {
