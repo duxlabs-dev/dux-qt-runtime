@@ -115,6 +115,8 @@ pub struct Glass {
     pub layer: RefCell<Option<LayerSpec>>,
     /// `show`, `hide`, and the screens it was sent to.
     pub asked: RefCell<Vec<String>>,
+    /// Of a popup, when it last showed.
+    pub grab: Cell<(bool, Option<u64>)>,
     later: Weak<RefCell<Vec<Turn>>>,
 }
 impl std::fmt::Debug for Glass {
@@ -144,8 +146,7 @@ impl Window for Glass {
         self.later(WindowEvent::Hidden)
     }
     fn close(&self) {
-        self.closed.set(true);
-        self.later(WindowEvent::Closed)
+        self.closed.set(true)
     }
     fn request_frame(&self) {}
     fn scale(&self) -> f64 {
@@ -183,6 +184,9 @@ impl Window for Glass {
         self.layer.replace(Some(layer.clone()));
     }
     fn reposition_popup(&self, _: PopupAnchor, _: Size) {}
+    fn set_popup_grab(&self, grab: bool, press: Option<u64>) {
+        self.grab.set((grab, press))
+    }
     fn set_ime(&self, _: Option<ImeState>) {}
     fn set_accessibility(&self, _: Rc<AccessTree>) {}
     fn start_drag(&self, _: DragSpec) {}
@@ -251,6 +255,7 @@ impl Platform for Fake {
         let window = Rc::new(Glass {
             id,
             asked: RefCell::default(),
+            grab: Cell::default(),
             framed: Cell::new(spec.decorations),
             keyboard: Cell::new(match &spec.role {
                 WindowRole::Layer(s) => s.keyboard,

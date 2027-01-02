@@ -127,7 +127,7 @@ impl Wish {
 
 enum Kind {
     Toplevel { parent: Option<u64> },
-    Popup { parent: Weak<WlWindow>, anchor: Cell<PopupAnchor>, grab: bool, press: Option<u64> },
+    Popup { parent: Weak<WlWindow>, anchor: Cell<PopupAnchor>, grab: Cell<(bool, Option<u64>)> },
     Layer(RefCell<LayerSpec>),
     Lock { screen: u64 },
 }
@@ -513,7 +513,8 @@ impl WlWindow {
             WindowRole::Toplevel { parent } => Kind::Toplevel { parent: parent.map(|p| p.id()) },
             WindowRole::Popup { parent, anchor, grab, press } => {
                 let parent = platform.window(parent.id()).ok_or("the popup's parent is closed")?;
-                Kind::Popup { parent: Rc::downgrade(&parent), anchor: Cell::new(anchor), grab, press }
+                let grab = Cell::new((grab, press));
+                Kind::Popup { parent: Rc::downgrade(&parent), anchor: Cell::new(anchor), grab }
             }
         };
         let size = match spec.size {
@@ -815,17 +816,17 @@ impl WlWindow {
                 let output = platform.output(Some(*screen)).ok_or("its screen is gone")?;
                 return Ok(lock.surface(link, surface, &output, of));
             }
-            Kind::Popup { parent, press, .. } => {
+            Kind::Popup { parent, grab, .. } => {
                 let parent = parent.upgrade().ok_or("its parent is gone")?;
                 let place = self.place().ok_or("its parent is gone")?;
                 self.placed.set(Some(place));
                 self.offset.set(place.corner());
                 let seat = platform.seat();
-                let serial = |s: &Seat| match press {
+                let serial = |s: &Seat| match grab.get().1 {
                     // Of a key that is up again it is the release's. GNOME takes no other by then.
                     None => s.serial.get(),
                     Some(_) if self.disturbs_a_grab(platform) => None,
-                    Some(press) => s.last_press.get().filter(|(number, _)| number == press).map(|(_, serial)| serial),
+                    Some(press) => s.last_press.get().filter(|(number, _)| *number == press).map(|(_, serial)| serial),
                 };
                 let grab = seat.as_ref().filter(|_| self.may_grab()).and_then(|s| Some((&s.wl, serial(s)?)));
                 self.grabbed.set(grab.is_some());
@@ -2044,6 +2045,12 @@ impl Window for WlWindow {
         self.set_size(size);
     }
 
+    fn set_popup_grab(&self, on: bool, press: Option<u64>) {
+        if let Kind::Popup { grab, .. } = &self.kind {
+            grab.set((on, press))
+        }
+    }
+
     fn set_ime(&self, state: Option<ImeState>) {
         *self.ime.borrow_mut() = state;
     }
@@ -2234,8 +2241,8 @@ impl WlWindow {
 
     /// A grab only goes on from the window's or from another grab.
     fn may_grab(&self) -> bool {
-        let Kind::Popup { parent, grab: true, .. } = &self.kind else { return false };
-        parent.upgrade().is_some_and(|p| p.grabs() || !matches!(p.kind, Kind::Popup { .. }))
+        let Kind::Popup { parent, grab, .. } = &self.kind else { return false };
+        grab.get().0 && parent.upgrade().is_some_and(|p| p.grabs() || !matches!(p.kind, Kind::Popup { .. }))
     }
 
     /// Compositors end the connection over a second grab that didn't open from the first.

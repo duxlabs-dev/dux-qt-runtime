@@ -361,7 +361,7 @@ impl Program {
         if called && streams.input && options.input {
             let (theirs, ours) = pipe_with(PipeFlags::CLOEXEC)?;
             command.stdin(theirs);
-            input = Some(Input { file: watch(scope, ours, Interest::NONE)?, waiting: VecDeque::new(), ends: false });
+            input = Some(Input { file: watch(scope, ours, Interest::END)?, waiting: VecDeque::new(), ends: false });
         }
         if called && streams.output {
             let (ours, theirs) = pipe_with(PipeFlags::CLOEXEC)?;
@@ -515,7 +515,7 @@ impl Program {
         let waits = !input.waiting.is_empty();
         if open && !waits && input.ends {
             self.input = None;
-        } else if !open || input.file.wait_for(if waits { Interest::WRITE } else { Interest::NONE }).is_err() {
+        } else if !open || input.file.wait_for(if waits { Interest::WRITE } else { Interest::END }).is_err() {
             // The program doesn't read it any more.
             (self.input, self.input_state) = (None, Some(InputState::Closed));
         } else if !waits {
@@ -529,6 +529,10 @@ impl Program {
             self.timed_out |= self.limit.is_some_and(|limit| limit <= Instant::now());
             self.signal(Signal::KILL.as_raw());
         } else if self.input.as_ref().is_some_and(|input| input.file.key() == key) {
+            if matches!(what, What::Ready { gone: true, .. }) {
+                // Told at once: a script then leaves what comes next to who reads on after the program.
+                (self.input, self.input_state) = (None, Some(InputState::Closed));
+            }
             self.feed(events);
         } else if let Some(at) = self.outputs.iter().position(|output| output.as_ref().is_some_and(|o| o.key() == key))
         {
@@ -859,9 +863,9 @@ mod tests {
         // One that reads no more and goes on is given no more.
         shell.inputs.clear();
         shell.shell(5, "exec <&-; echo closed; exec sleep 30");
-        shell.until(|shell| shell.output.contains_key(&5));
-        shell.write(5, b"late");
+        shell.until(|shell| !shell.inputs.is_empty());
         assert_eq!(shell.inputs, [InputState::Closed]);
+        shell.write(5, b"late");
     }
 
     #[test]

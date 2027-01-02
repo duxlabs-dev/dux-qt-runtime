@@ -166,8 +166,6 @@ struct Base {
     /// Where it takes input instead of in its `mask`.
     region: RefCell<Option<Vec<Rect>>>,
     handle: RefCell<Option<Rc<dyn dux_scene::Window>>>,
-    /// Goes up when `handle` is replaced.
-    number: Cell<u32>,
 }
 pub(super) fn handle(o: &Obj) -> Option<Rc<dyn dux_scene::Window>> {
     o.state::<Base>()?.handle.borrow().clone()
@@ -221,12 +219,12 @@ impl HostedWindow {
     }
 
     pub fn handler(&self) -> Rc<dyn WindowHandler> {
-        Rc::new(Surface::of(&self.0))
+        Rc::new(Surface(self.0.downgrade()))
     }
 
     pub fn show(&self, window: Rc<dyn dux_scene::Window>) {
         let b = base(&self.0);
-        let handler = Surface::of(&self.0);
+        let handler = Surface(self.0.downgrade());
         b.handle.replace(Some(window.clone()));
         dux_quick::backing::opened(&b.scene);
         self.0.set(SCALE, window.scale());
@@ -667,13 +665,6 @@ struct Popup {
     parent: RefCell<Option<(WeakObj, u64)>>,
     keyboard: RefCell<Option<(WeakScene, u64, bool)>>,
     press: Cell<Option<u64>>,
-    /// Whether the platform's window takes the keyboard, and the press that is for.
-    opened: Cell<(bool, Option<u64>)>,
-}
-impl Popup {
-    fn grab(&self, o: &Obj) -> (bool, Option<u64>) {
-        (o.flag(popup::GRAB), self.press.get())
-    }
 }
 
 /// The press that the popup has its grab from, in the platform's numbers. Without it, it is the last there was.
@@ -840,11 +831,10 @@ impl Base {
     }
     fn new(o: &Obj) -> Self {
         let scene = Scene::detached(o.engine(), &CONTENT_ITEM);
-        scene.set_client(Rc::new(Surface(o.downgrade(), 0)));
+        scene.set_client(Rc::new(Surface(o.downgrade())));
         Self {
             scene,
             handle: RefCell::default(),
-            number: Cell::default(),
             receiving: Cell::new(false),
             placed: Cell::new(false),
             panel_output: Cell::new(None),
@@ -863,17 +853,7 @@ impl Base {
         }
     }
 }
-/// With the number of the platform's window that it is for.
-pub(super) struct Surface(WeakObj, u32);
-impl Surface {
-    pub fn of(o: &Obj) -> Self {
-        Self(o.downgrade(), o.state::<Base>().map_or(0, |b| b.number.get()))
-    }
-    /// Unless there is another window by now: what is still to come of the one before is not about that.
-    fn told(&self) -> Option<Obj> {
-        self.0.upgrade().filter(|o| base(o).number.get() == self.1)
-    }
-}
+pub(super) struct Surface(pub(super) WeakObj);
 impl Client for Surface {
     // Before a QsWindow has a window, focus belongs to the scopes inside its content. It has one as soon as it is to
     // be visible, which is before the first frame, and keeps it while it is hidden.
@@ -1098,15 +1078,6 @@ pub(super) fn present(o: &Obj) {
         return;
     }
     b.scene.set_visibility(if o.is_class(&FLOATING) { visibility(window_state(o)) } else { 2 });
-    if let Some(p) = o.state::<Popup>()
-        && !b.shown.get()
-        && p.opened.replace(p.grab(o)) != p.grab(o)
-        && let Some(window) = b.handle.take()
-    {
-        // It is only asked for when a window is opened.
-        b.number.set(b.number.get() + 1);
-        window.close()
-    }
     if handle(o).is_none() {
         if o.is_class(&HOSTED) {
             return;
@@ -1114,7 +1085,7 @@ pub(super) fn present(o: &Obj) {
         let Some(platform) = &config(o).platform else { return asked(o) };
         let Some(spec) = spec(o) else { return };
         b.opening.set(true);
-        let opened = platform.open(spec, Rc::new(Surface::of(o)));
+        let opened = platform.open(spec, Rc::new(Surface(o.downgrade())));
         b.opening.set(false);
         b.refused.set(opened.is_err());
         let w = match opened {
@@ -1156,6 +1127,11 @@ pub(super) fn present(o: &Obj) {
         && let Some(a) = o.group(popup::ANCHOR)
     {
         w.reposition_popup(geometry::popup_anchor(&a), size(o))
+    }
+    if let Some(p) = o.state::<Popup>()
+        && !b.shown.get()
+    {
+        w.set_popup_grab(o.flag(popup::GRAB), p.press.get())
     }
     crate::wayland::blur(o);
     b.shown.set(true);
@@ -1232,13 +1208,13 @@ fn backing_changed(o: &Obj) {
 
 impl WindowHandler for Surface {
     fn can_prepare_frame(&self) -> bool {
-        self.told().is_some_and(|o| {
+        self.0.upgrade().is_some_and(|o| {
             o.flag(INPUT) || (!o.is_listened(FRAME_SWAPPED) && dux_quick::backing::can_prepare_frame(&base(&o).scene))
         })
     }
 
     fn frame(&self, now: Instant) -> Option<Frame> {
-        let o = self.told()?;
+        let o = self.0.upgrade()?;
         if !o.flag(UPDATES) || o.flag(INPUT) {
             return None;
         }
@@ -1257,14 +1233,14 @@ impl WindowHandler for Surface {
         Some(frame)
     }
     fn input(&self, event: InputEvent) -> bool {
-        self.told().is_some_and(|o| base(&o).scene.input(&event))
+        self.0.upgrade().is_some_and(|o| base(&o).scene.input(&event))
     }
     fn drop_action(&self) -> u32 {
-        self.told().map_or(0, |o| base(&o).scene.drop_action())
+        self.0.upgrade().map_or(0, |o| base(&o).scene.drop_action())
     }
 
     fn event(&self, event: WindowEvent) {
-        let Some(o) = self.told().filter(|o| !o.is_ending()) else { return };
+        let Some(o) = self.0.upgrade().filter(|o| !o.is_ending()) else { return };
         let b = base(&o);
         match event {
             WindowEvent::Shown if !b.shown.get() && b.handle.borrow().is_some() => {}
@@ -1343,13 +1319,13 @@ impl WindowHandler for Surface {
         }
     }
     fn accessibility_stopped(&self) {
-        if let Some(o) = self.told() {
+        if let Some(o) = self.0.upgrade() {
             dux_quick::access::stop(&base(&o).scene);
         }
     }
 
     fn accessibility(&self) -> Option<Rc<AccessTree>> {
-        self.told().map(|o| dux_quick::access::ask(&base(&o).scene))
+        self.0.upgrade().map(|o| dux_quick::access::ask(&base(&o).scene))
     }
 }
 
@@ -1371,7 +1347,7 @@ fn floating_visibility_follows_the_window_state_after_its_signal() {
             onVisibleChanged: function() { log += "visible " + visible + " " + arguments.length + " " }
         }"#,
     );
-    let surface = Surface::of(&o);
+    let surface = Surface(o.downgrade());
     let scene = &base(&o).scene;
     let log = o.ty().slot(dux_engine::Atom::new("log")).unwrap();
     let take = || {
@@ -1447,8 +1423,8 @@ fn popup_borrows_keyboard_only_while_grabbing() {
         assert_eq!(win.get_named("belowFocused").unwrap().truthy(), below);
         assert_eq!(win.get_named("aboveFocused").unwrap().truthy(), above);
     };
-    let parent = Surface::of(&win);
-    let child = Surface::of(&menu);
+    let parent = Surface(win.downgrade());
+    let child = Surface(menu.downgrade());
     parent.event(WindowEvent::Shown);
     parent.event(WindowEvent::ActiveChanged(true));
     check(true, false);
@@ -1511,7 +1487,7 @@ fn a_panel_waits_for_the_mouse_to_move_once_its_menu_is_gone() {
             }}"
         ));
         let menu = win.get_named("popup").unwrap().as_object().unwrap();
-        let (parent, child) = (Surface::of(&win), Surface::of(&menu));
+        let (parent, child) = (Surface(win.downgrade()), Surface(menu.downgrade()));
         let hovered = || {
             base(&win).scene.frame(Instant::now());
             win.get_named("hovered").unwrap().truthy()
@@ -1553,7 +1529,7 @@ fn who_loses_the_focus_knows_whether_its_window_did() {
     }"#,
     );
     let menu = win.get_named("popup").unwrap().as_object().unwrap();
-    let (parent, child) = (Surface::of(&win), Surface::of(&menu));
+    let (parent, child) = (Surface(win.downgrade()), Surface(menu.downgrade()));
     let told = || {
         win.engine().poll_events();
         win.engine().invoke(&win, "told", &[]).unwrap().unwrap().text().to_string()
@@ -1623,7 +1599,7 @@ fn a_key_inserts_rows_before_the_deferred_reveal() {
         }
     }"#,
     );
-    let surface = Surface::of(&win);
+    let surface = Surface(win.downgrade());
     surface.event(WindowEvent::Shown);
     surface.event(WindowEvent::ActiveChanged(true));
     dux_quick::polish::flush(win.engine());
@@ -1673,7 +1649,7 @@ fn composing_over_text_can_resize_the_field() {
         property bool showing: actions.visible
     }"#,
     );
-    let surface = Surface::of(&win);
+    let surface = Surface(win.downgrade());
     surface.event(WindowEvent::Shown);
     surface.event(WindowEvent::ActiveChanged(true));
     dux_quick::polish::flush(win.engine());

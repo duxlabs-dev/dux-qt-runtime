@@ -44,6 +44,8 @@ pub const FRAME_INPUT_END: u8 = b'e';
 /// The shell's program runs and takes input. Until then the program's own is left alone, as a script may have more to
 /// read from it.
 pub const FRAME_INPUT_WANTED: u8 = b'w';
+/// It reads none any more, or never does. Whoever writes to the program that asked is to hear of that.
+pub const FRAME_INPUT_CLOSED: u8 = b'c';
 pub const FRAME_STDOUT: u8 = b'o';
 pub const FRAME_STDERR: u8 = b'r';
 /// One byte, the exit code.

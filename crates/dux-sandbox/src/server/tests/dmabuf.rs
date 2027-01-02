@@ -7,10 +7,11 @@ use rune_wayland::__bindings::all::*;
 use rustix::pipe::{PipeFlags, pipe_with};
 
 use super::peer::*;
+use super::windows::{keys, short};
 use crate::server::fence::tests::{NEXT, dmabuf};
 use crate::server::shm::ARGB;
 use crate::server::{Settings, limits};
-use crate::window::{Gpu, GpuFrame, Memory, WindowEvent};
+use crate::window::{Gpu, GpuFrame, Input, Memory, WindowEvent, WindowOrder};
 
 const SIDE: i32 = 64;
 const SIZE: u64 = 64 * 64 * 4;
@@ -198,6 +199,35 @@ fn a_popup_goes_with_a_window_that_was_never_drawn() {
     peer.commit(owner.surface);
     peer.sync();
     assert_eq!(peer.take(popup.role, xdg_popup::EVT_POPUP_DONE_OPCODE).len(), 1);
+}
+
+#[test]
+fn a_press_is_not_for_what_a_popup_shows_after_it_was_taken_off() {
+    let Some(file) = dmabuf(SIZE) else { return };
+    let (mut peer, shell) = Peer::with_shell(with_gpu());
+    let dmabufs = peer.bind("zwp_linux_dmabuf_v1", 4);
+    let seat = peer.bind("wl_seat", 9);
+    let pointer = peer.make(seat, wl_seat::REQ_GET_POINTER_OPCODE, &[]);
+    let owner = peer.window(&shell, "gpu");
+    peer.draw(&shell, owner.surface, 100, 100);
+    let (_, surface) = keys(&peer.windows());
+    peer.order(WindowOrder::Input { surface, input: Input::PointerEnter(1.0, 1.0) });
+    peer.order(WindowOrder::Input { surface, input: Input::Button { button: 0x110, pressed: true, press: 77 } });
+    peer.sync();
+    let serial = peer.take(pointer, wl_pointer::EVT_BUTTON_OPCODE).pop().unwrap().word(0);
+    let positioner = peer.positioner(&shell, 60, 40);
+    let popup = peer.popup(&shell, owner.window, positioner);
+    peer.send(popup.role, xdg_popup::REQ_GRAB_OPCODE, &[U(seat), U(serial)]);
+    peer.configured(popup);
+    let picture = buffer(&mut peer, dmabufs, &[plane(&file)], (SIDE, SIDE), ARGB);
+    peer.sync();
+    let _never_done = work();
+    peer.attach(popup.surface, picture);
+    peer.commit(popup.surface);
+    peer.attach(popup.surface, 0);
+    peer.configured(popup);
+    peer.draw(&shell, popup.surface, 60, 40);
+    assert_eq!(short(&peer.windows()), ["popup", "content 60x40", "mapped true"]);
 }
 
 #[test]

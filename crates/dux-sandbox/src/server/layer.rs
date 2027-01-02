@@ -241,7 +241,7 @@ impl Server {
         self.count(limits::COMMITS_PER_WINDOW)?;
         self.know(surface);
         self.say(WindowEvent::Layer { window, surface, layer: state });
-        self.show_popups(window)
+        Ok(())
     }
 
     pub(super) fn show_layer(&mut self, key: Key, surface: Key, has: bool) -> Done {
@@ -260,6 +260,6 @@ impl Server {
             }
             self.mapped(window, surface, has);
         }
-        Ok(())
+        if has { self.show_popups(window) } else { Ok(()) }
     }
 }

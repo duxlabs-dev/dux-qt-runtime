@@ -57,7 +57,7 @@ struct Requests {
     /// With about what each takes in memory.
     list: VecDeque<(Request, usize)>,
     bytes: usize,
-    /// Some of it waits in the channel.
+    /// Some of it waits in the channel, or for the shell to take more input.
     queued: bool,
     /// Nothing is sent any more: the connection is gone, or too much waited for it and the thread is to close it.
     over: bool,
@@ -297,7 +297,7 @@ impl Near {
         }
         let queued = waits(&self.channel);
         let mut state = lock(&self.outgoing.state);
-        state.queued = queued > 0;
+        state.queued = queued > 0 || !self.inputs.waiting.is_empty();
         if state.is_sent() {
             self.outgoing.sent.notify_all();
         } else if queued < MAX_QUEUED_AT_ONCE && !state.list.is_empty() {
@@ -339,6 +339,7 @@ impl Near {
         self.channel = None;
         self.relay = None;
         self.proxy = None;
+        self.inputs.waiting.clear();
         lock(&self.outgoing.state).close();
         self.outgoing.sent.notify_all();
         self.notify(Notice::Closed, 0);
@@ -547,7 +548,7 @@ fn target(target: &RemoteTarget) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use rustix::net::{AddressFamily, SocketFlags, SocketType, socketpair};
+    use rustix::net::{AddressFamily, RecvFlags, SocketFlags, SocketType, socketpair};
 
     use super::*;
     use crate::channel::Rate;
@@ -564,6 +565,11 @@ mod tests {
             far.send(Request::ToProcess { call: 1, order: ProcessOrder::Write(line) });
         }
         far.send(Request::ToProcess { call: 1, order: ProcessOrder::EndInput });
+        // As before a worker ends: then all of it is on its way.
+        far.wait_until_sent(Duration::from_secs(10));
+        let mut sent = vec![0; 1 << 20];
+        let (_, count) = rustix::net::recv(&shell, &mut sent[..], RecvFlags::PEEK).unwrap();
+        assert!(sent[..count].windows(8).any(|text| text == b"proc.eof"), "{count}");
 
         let mut reactor = Reactor::new().unwrap();
         let rate = Rate { bytes: 1 << 20, messages: 1000, values: 1000 };

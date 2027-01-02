@@ -504,9 +504,16 @@ impl Server {
         if std::mem::replace(&mut window.shown, attached) && !attached {
             // Taking the buffer away takes the surface back to before its first configure.
             window.configures = Configures::default();
-            if let Some(Part::Toplevel(key)) = window.part {
+            match window.part {
                 // They have nothing to be on any more, also if what it had was never drawn to its end.
-                self.dismiss_popups(Some(key));
+                Some(Part::Toplevel(key)) => self.dismiss_popups(Some(key)),
+                // What it is shown with next doesn't answer that press.
+                Some(Part::Popup(key)) => {
+                    if let Some(popup) = self.popups.get_mut(&key) {
+                        popup.grab = None;
+                    }
+                }
+                None => {}
             }
         }
         let Some(window) = self.windows.get_mut(&key) else { return Ok(()) };
@@ -539,14 +546,13 @@ impl Server {
         if first {
             self.know(surface);
             self.say(WindowEvent::Toplevel { window: key, surface, title, minimum, maximum });
-            self.show_popups(key)?;
         } else if bounded {
             self.say(WindowEvent::SizeBounds { window: key, minimum, maximum });
         }
         Ok(())
     }
 
-    /// Those that were ready before the window they are on.
+    /// Those that were ready before the window they are on had something to be on.
     pub(super) fn show_popups(&mut self, parent: Key) -> Done {
         let waiting = self.popups.values().filter(|popup| popup.parent == Some(parent) && !popup.told);
         for surface in waiting.map(|popup| popup.surface).collect::<Vec<_>>() {
@@ -624,7 +630,7 @@ impl Server {
         if changes {
             self.mapped(key, surface, has);
         }
-        Ok(())
+        if has { self.show_popups(key) } else { Ok(()) }
     }
 
     pub(super) fn mapped(&mut self, window: Key, surface: Key, mapped: bool) {
@@ -634,7 +640,7 @@ impl Server {
 
     fn show_popup(&mut self, key: Key, surface: Key, has: bool) -> Done {
         let Some(popup) = self.popups.get(&key).filter(|popup| !popup.dismissed) else { return Ok(()) };
-        let Some(parent) = popup.parent.filter(|parent| self.is_told(*parent)) else { return Ok(()) };
+        let Some(parent) = popup.parent.filter(|parent| self.is_seen(*parent)) else { return Ok(()) };
         let Some(popup) = self.popups.get_mut(&key) else { return Ok(()) };
         let changes = std::mem::replace(&mut popup.mapped, has) != has;
         if !has && !changes {
@@ -664,9 +670,11 @@ impl Server {
         Ok(())
     }
 
-    fn is_told(&self, window: Key) -> bool {
-        self.toplevels.get(&window).is_some_and(|toplevel| toplevel.told)
-            || self.layers.values().any(|layer| layer.window == window && layer.told)
+    /// A window whose contents the worker just took off counts as seen no more, also if the user interface is yet to hear.
+    fn is_seen(&self, key: Key) -> bool {
+        let has_contents = |window| self.windows.get(&window).is_some_and(|window| window.shown);
+        self.toplevels.get(&key).is_some_and(|toplevel| toplevel.mapped && has_contents(toplevel.window))
+            || self.layers.values().any(|layer| layer.window == key && layer.mapped)
     }
 
     /// The user interface knows a surface from now on.

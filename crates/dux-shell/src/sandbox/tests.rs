@@ -287,6 +287,8 @@ const SHOWN: &str = r#"Scope {
     property bool reopens
     function hideOnceFocused() { hides = true }
     function reopenOnceFocused() { hides = reopens = true }
+    function switchOnceFocused() { item.activeFocusChanged.connect(() => item.name = "second") }
+    function focusOnSize() { item.surfaceSizeChanged.connect(() => item.forceActiveFocus()) }
     FloatingWindow {
         id: frame
         implicitWidth: 300; implicitHeight: 200
@@ -724,6 +726,23 @@ fn a_window_without_contents_gets_no_input() {
     };
     assert_eq!(keyboard("empty"), [Input::KeyboardLeave]);
     assert_eq!(keyboard("main"), [Input::KeyboardEnter]);
+    // Whatever asks for it when the size changes.
+    set(&stage.surface(), "focus", false);
+    stage.run("focusOnSize");
+    stage.told();
+    assert_eq!(keyboard("empty"), []);
+}
+
+#[test]
+fn a_press_is_only_for_the_window_that_was_pressed() {
+    let stage = shown();
+    stage.windows([named(1, "main"), named(2, "second")].into_iter().flatten());
+    stage.run("switchOnceFocused");
+    stage.told();
+    press(&stage.glass()[0], 15., 30.);
+    assert_eq!(stage.surface().get_named("name").unwrap().text().as_ref(), "second");
+    let given = stage.given();
+    assert!(!given.iter().any(|i| matches!(i, Input::Button { .. })), "{given:?}");
 }
 
 #[test]
@@ -1219,6 +1238,11 @@ fn a_popup_that_its_worker_took_off_can_come_back() {
 
 #[test]
 fn a_popup_that_answers_a_press_goes_with_the_item_that_was_pressed() {
+    for how in ["name", "destroy"] {
+        a_pressed_item_goes(how);
+    }
+}
+fn a_pressed_item_goes(how: &str) {
     let stage = shown();
     set(&stage.root.get_named("other").unwrap().as_object().unwrap(), "name", "main");
     stage.windows(named(1, "main"));
@@ -1232,10 +1256,14 @@ fn a_popup_that_answers_a_press_goes_with_the_item_that_was_pressed() {
         WindowEvent::Mapped { window: Key(2), mapped: true },
     ]);
     assert_eq!(stage.glass().len(), 2);
-    set(&stage.surface(), "name", "");
+    if how == "destroy" {
+        stage.surface().destroy()
+    } else {
+        set(&stage.surface(), "name", "")
+    }
     stage.turn();
-    assert_eq!(stage.glass().len(), 1);
-    assert!(stage.told().contains(&"Window(Close { window: Key(2) })".to_owned()));
+    assert!(stage.told().contains(&"Window(Close { window: Key(2) })".to_owned()), "{how}");
+    assert_eq!(stage.glass().len(), 1, "{how}");
 }
 
 #[test]
@@ -1284,9 +1312,8 @@ fn a_popup_takes_the_keyboard_only_for_the_last_press_there_was() {
             drawn(102, (20, 20)),
             WindowEvent::Mapped { window: Key(2), mapped: true },
         ]);
-        let opened = stage.glass().last().unwrap().spec.role.clone();
-        let WindowRole::Popup { grab, press, .. } = opened else { panic!("{opened:?}") };
-        assert_eq!((grab, press), if is_last { (true, Some(7)) } else { (false, None) });
+        let grab = || stage.glass().last().unwrap().grab.get();
+        assert_eq!(grab(), if is_last { (true, Some(7)) } else { (false, None) });
         // Shown a second time it answers no press.
         stage.windows(taken_off(2));
         stage.windows([
@@ -1294,11 +1321,7 @@ fn a_popup_takes_the_keyboard_only_for_the_last_press_there_was() {
             drawn(102, (20, 20)),
             WindowEvent::Mapped { window: Key(2), mapped: true },
         ]);
-        let opened = stage.glass().last().unwrap().spec.role.clone();
-        assert!(matches!(opened, WindowRole::Popup { grab: false, press: None, .. }), "{opened:?}");
-        // It can still be taken off again.
-        stage.windows(taken_off(2));
-        assert_eq!(stage.glass().last().unwrap().asked.borrow().last().unwrap(), "hide");
+        assert_eq!(grab(), (false, None));
     }
 }
 

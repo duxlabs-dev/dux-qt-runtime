@@ -514,6 +514,8 @@ pub trait Window: std::fmt::Debug {
     fn set_blur_region(&self, region: Option<Vec<Rect>>);
     fn set_layer(&self, spec: &LayerSpec);
     fn reposition_popup(&self, anchor: PopupAnchor, size: Size);
+    /// For a popup that is hidden: the `grab` and the `press` of [`WindowRole::Popup`] with which it shows next.
+    fn set_popup_grab(&self, grab: bool, press: Option<u64>);
     /// Turns text input on with the caret's box, or off.
     fn set_ime(&self, caret: Option<ImeState>);
     /// A change of what [`WindowHandler::accessibility`] gave.

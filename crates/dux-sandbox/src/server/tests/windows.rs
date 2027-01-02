@@ -7,7 +7,7 @@ use crate::server::{Settings, limits};
 use crate::window::{Input, Key, Screen, Wheel, WindowEvent, WindowOrder};
 
 /// Events in short, with the keys of windows and surfaces left out.
-fn short(events: &[WindowEvent]) -> Vec<String> {
+pub fn short(events: &[WindowEvent]) -> Vec<String> {
     let name = |event: &WindowEvent| match event {
         WindowEvent::Toplevel { title, .. } => format!("toplevel {title}"),
         WindowEvent::Title { title, .. } => format!("title {title}"),
@@ -167,6 +167,17 @@ fn a_popup_goes_with_the_contents_of_its_window() {
     peer.commit(owner.surface);
     peer.sync();
     assert_eq!(peer.take(popup.role, xdg_popup::EVT_POPUP_DONE_OPCODE).len(), 1);
+
+    // Another one waits until the window has contents again.
+    let popup = peer.popup(&shell, owner.window, positioner);
+    peer.configured(popup);
+    peer.windows();
+    peer.draw(&shell, popup.surface, 60, 40);
+    assert_eq!(short(&peer.windows()), [""; 0]);
+    peer.configured(owner);
+    peer.draw(&shell, owner.surface, 100, 100);
+    let both = ["content 100x100", "mapped true", "popup", "content 60x40", "mapped true"];
+    assert_eq!(short(&peer.windows()), both);
 }
 
 #[test]

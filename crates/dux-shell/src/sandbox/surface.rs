@@ -137,7 +137,9 @@ pub(super) fn unbind(o: &Obj, w: &Window) {
 
 /// The popups of a window that open on this item.
 fn hosted_popups(o: &Obj, s: &Session, w: &Window) -> Vec<Rc<Window>> {
-    let is_here = |popup: &Rc<Window>| popup.host().is_some_and(|host| host.parent().as_ref() == Some(o));
+    // One that goes together with the item is still its own.
+    let host = |popup: &Rc<Window>| popup.host.borrow().upgrade();
+    let is_here = |popup: &Rc<Window>| host(popup).is_some_and(|host| host.parent().as_ref() == Some(o));
     s.popups(w.key).into_iter().filter(is_here).collect()
 }
 
@@ -424,7 +426,7 @@ pub(super) fn set_cursor(o: &Obj, shape: u32) {
 
 fn enter_pointer(o: &Obj, s: &Session, w: &Window, at: Point) {
     // Whoever heard of the mouse first may have hidden it.
-    if !is_showing(o) || !o.flag(own::MAPPED) {
+    if !is_showing(o) || picture(o).is_none() {
         return;
     }
     if let Some(item) = state(o) {
@@ -474,7 +476,8 @@ fn take_pointer_back(o: &Obj) {
 /// Gives the window the keyboard if the item has it.
 fn take_focus(o: &Obj) {
     let (Some(item), Some((s, w))) = (state(o), bound(o)) else { return };
-    if !o.flag(i::ACTIVE_FOCUS) || !is_showing(o) || !o.flag(own::MAPPED) {
+    // `mapped` can still be about the window before, for a handler that hears of the new size.
+    if !o.flag(i::ACTIVE_FOCUS) || !is_showing(o) || picture(o).is_none() {
         return leave_keyboard(o);
     }
     item.gave_keyboard.set(true);
@@ -523,14 +526,13 @@ impl Input for Forward {
         }
     }
     fn press(&self, o: &Obj, e: &Pointer) -> bool {
-        if bound(o).is_none() || !o.flag(own::MAPPED) {
-            return false;
-        }
+        let Some((_, pressed)) = bound(o).filter(|_| o.flag(own::MAPPED)) else { return false };
         if o.flag(own::FOCUS) {
             dux_quick::focus::force(o, 0);
         }
-        // A handler of that can have ended the worker, or hidden the item.
-        if let Some((s, w)) = bound(o).filter(|_| !o.is_ending() && is_showing(o)) {
+        // A handler of that can have ended the worker, hidden the item, or given it another window.
+        let is_same = |w: &Window| w.key == pressed.key && picture(o).is_some();
+        if let Some((s, w)) = bound(o).filter(|(_, w)| !o.is_ending() && is_showing(o) && is_same(w)) {
             enter_pointer(o, &s, &w, e.at(o));
             button(o, e.button, true);
         }

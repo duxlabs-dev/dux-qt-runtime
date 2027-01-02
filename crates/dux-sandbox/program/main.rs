@@ -59,6 +59,7 @@ mod system {
         fn __errno_location() -> *mut c_int;
         safe fn __libc_current_sigrtmax() -> c_int;
         safe fn __libc_current_sigrtmin() -> c_int;
+        fn close(fd: c_int) -> c_int;
         fn dlerror() -> *const c_char;
         fn dlopen(file: *const c_char, flags: c_int) -> *mut c_void;
         fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
@@ -213,6 +214,12 @@ mod system {
                 let _ = file.into_raw_fd();
             }
         }
+    }
+
+    /// So that who writes to it stops, as for any program that closes its own.
+    pub fn close_input() {
+        // SAFETY: nothing here owns it, and none of the files that do have an owner has this number.
+        unsafe { close(0) };
     }
 
     pub fn ignore(number: c_int) {

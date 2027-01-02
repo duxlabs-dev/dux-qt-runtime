@@ -1037,6 +1037,38 @@ fn the_window_behind_a_shell_window_knows_its_focus() {
 }
 
 #[test]
+fn a_popup_shows_with_the_grab_it_has_by_then() {
+    let r = Rig::new(
+        "ShellRoot {
+            FloatingWindow { id: win }
+            PopupWindow { id: menu; anchor.window: win; visible: true }
+            PopupWindow { id: submenu; anchor.window: menu; visible: true }
+            function grab() { menu.grabFocus = true }
+            function show(on) { menu.visible = submenu.visible = on }
+            function hide() { show(false) }
+            function open() { show(true) }
+        }",
+    );
+    let turns = || (0..4).for_each(|_| r.turn());
+    let grabs = || {
+        let all = r.platform.open_windows().into_iter();
+        let popups = all.filter(|w| matches!(w.spec.role, WindowRole::Popup { .. }));
+        popups.map(|w| (w.id(), w.grab.get().0)).collect::<Vec<_>>()
+    };
+    turns();
+    let before = grabs();
+    assert_eq!(before.iter().map(|(_, on)| *on).collect::<Vec<_>>(), [false, false]);
+    r.run("grab");
+    assert_eq!(grabs(), before, "while it shows");
+    r.run("hide");
+    turns();
+    r.run("open");
+    turns();
+    // The same windows, as the second is on the first.
+    assert_eq!(grabs(), [(before[0].0, true), (before[1].0, false)]);
+}
+
+#[test]
 fn a_popup_opens_at_the_size_of_its_new_rows() {
     let r = Rig::new(
         "ShellRoot {

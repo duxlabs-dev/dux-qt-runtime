@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use crate::names::*;
 use crate::system::{
-    Arguments, POLLERR, POLLIN, POLLOUT, Poll, SIGPIPE, Signals, fill_standard_files, ignore, make_folder, make_pipe,
-    read_some, wait, write_some,
+    Arguments, POLLERR, POLLIN, POLLOUT, Poll, SIGPIPE, Signals, close_input, fill_standard_files, ignore, make_folder,
+    make_pipe, read_some, wait, write_some,
 };
 
 const O_NONBLOCK: i32 = 0o4000;
@@ -249,6 +249,11 @@ fn relay(name: &OsStr, arguments: Arguments) -> i32 {
                 FRAME_EXIT => return if let [code] = *data { code.into() } else { 126 },
                 FRAME_INPUT_WANTED => {
                     input_wanted = true;
+                    continue;
+                }
+                FRAME_INPUT_CLOSED => {
+                    close_input();
+                    (input_ready, input_ended) = (false, true);
                     continue;
                 }
                 // With nobody left to read it this ends here, as the program itself would.

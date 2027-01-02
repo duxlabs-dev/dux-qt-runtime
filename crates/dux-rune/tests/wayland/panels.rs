@@ -660,8 +660,21 @@ fn a_menu_grabs_with_the_press_it_was_asked_for_with(name: &str) {
                 again.set(t.platform.last_press());
             }),
             closed("popup0"),
-            popup_for(&r, &v, &noted),
-            is("popup0", "one for the key grabs", |s| s.frames > 0 && s.grabs.len() == 1),
+            act(&r, "show it again for the key", move |_, r| {
+                r.window().set_popup_grab(true, noted.get());
+                r.window().show()
+            }),
+            is("popup0", "it grabs", |s| s.frames > 0 && s.grabs.len() == 1),
+            act(&r, "close it", |_, r| r.window().hide()),
+            closed("popup0"),
+            act(&r, "show it for nothing", |_, r| {
+                r.window().set_popup_grab(false, None);
+                r.window().show()
+            }),
+            is("popup0", "it doesn't grab", |s| {
+                assert!(s.grabs.is_empty());
+                s.frames > 0
+            }),
         ],
     );
 }

@@ -22,9 +22,9 @@ use rustix::process::Signal;
 use crate::channel::Stream;
 use crate::process::{InputState, Streams};
 use crate::program::{
-    FRAME_EXIT, FRAME_HEAD, FRAME_INPUT, FRAME_INPUT_END, FRAME_INPUT_WANTED, FRAME_MAX, FRAME_STDERR, FRAME_STDOUT,
-    FRAME_TAKEN, RELAY_CALL_LENGTH, RELAY_CALL_PREFIX, RELAY_DIR, RELAY_PIPE, RELAY_SIGNAL_LENGTH, frame_head,
-    frame_size,
+    FRAME_EXIT, FRAME_HEAD, FRAME_INPUT, FRAME_INPUT_CLOSED, FRAME_INPUT_END, FRAME_INPUT_WANTED, FRAME_MAX,
+    FRAME_STDERR, FRAME_STDOUT, FRAME_TAKEN, RELAY_CALL_LENGTH, RELAY_CALL_PREFIX, RELAY_DIR, RELAY_PIPE,
+    RELAY_SIGNAL_LENGTH, frame_head, frame_size,
 };
 use crate::reactor::{Interest, Key, Scope, Timer, Watched, What};
 use crate::worker::{ProcessOrder, ProcessReport, ProcessRequest, next_call};
@@ -321,7 +321,12 @@ impl Call {
                     self.send(FRAME_INPUT_WANTED, &[], events)?;
                 }
             }
-            ProcessReport::Input(state) => self.input_wanted = *state == InputState::Wanted,
+            ProcessReport::Input(state) => {
+                self.input_wanted = *state == InputState::Wanted;
+                if *state == InputState::Closed {
+                    self.send(FRAME_INPUT_CLOSED, &[], events)?;
+                }
+            }
             ProcessReport::Output { stream, bytes } => {
                 let kind = if *stream == Stream::Errors { FRAME_STDERR } else { FRAME_STDOUT };
                 for piece in bytes.chunks(FRAME_MAX) {
@@ -677,6 +682,9 @@ mod tests {
         // Nobody reads the rest.
         assert_eq!(output("sh -c 'yes | head -c 5000000' | head -c 3"), "y\ny");
         assert_eq!(output("yes | sh -c 'exit 3'; echo $?"), "3");
+        // Whoever writes to a program that takes no more input ends before that does.
+        let closes = "{ (yes; echo over >&3) | sh -c 'read x; exec <&-; sleep 1; echo $x'; } 3>&1";
+        assert_eq!(output(closes), "over\ny");
     }
 
     #[test]
