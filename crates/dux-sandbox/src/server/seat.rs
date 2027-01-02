@@ -41,7 +41,7 @@ struct Given {
 #[derive(Default)]
 pub struct Seat {
     /// The surface the pointer is on.
-    pointer: Option<Key>,
+    pub pointer: Option<Key>,
     position: (f64, f64),
     entered: u32,
     /// Of notches that aren't whole yet, for workers that know only whole ones.
@@ -109,18 +109,6 @@ impl Seat {
             self.given.pop_front();
         }
         self.given.push_back(Given { serial, press, at: Instant::now() });
-    }
-
-    /// No input goes to it any more.
-    pub fn lose(&mut self, surface: Key) {
-        if self.pointer == Some(surface) {
-            self.pointer = None;
-            self.remainder = (0, 0);
-        }
-        if self.focus == Some(surface) {
-            self.focus = None;
-            self.keys.clear();
-        }
     }
 }
 
@@ -284,7 +272,7 @@ impl Server {
         }
     }
 
-    fn pointer_left(&mut self) {
+    pub(super) fn pointer_left(&mut self) {
         let Some(surface) = self.seat.pointer.take() else { return };
         if self.seat.shape != USUAL && self.surfaces.contains_key(&surface) {
             self.say(WindowEvent::Cursor { surface, shape: USUAL });
@@ -351,7 +339,7 @@ impl Server {
         self.send_modifiers(keyboards);
     }
 
-    fn keyboard_left(&mut self) {
+    pub(super) fn keyboard_left(&mut self) {
         let Some(surface) = self.seat.focus.take() else { return };
         self.seat.keys.clear();
         let serial = self.next_serial();

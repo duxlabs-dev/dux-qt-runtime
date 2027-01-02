@@ -136,6 +136,10 @@ impl Objects {
     pub fn insert(&mut self, id: u32, entry: Entry) -> bool {
         let Some(at) = id.checked_sub(1).filter(|_| id < SERVER).map(|at| at as usize) else { return false };
         if at == self.client.len() {
+            // Whoever never takes one again that is free would have the list grow for ever.
+            if at >= limits::NUMBERS {
+                return false;
+            }
             self.client.push(Some(entry));
         } else {
             match self.client.get_mut(at) {

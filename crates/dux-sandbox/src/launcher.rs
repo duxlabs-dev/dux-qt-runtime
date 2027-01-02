@@ -23,10 +23,13 @@ use crate::program::{
     HOST_PROGRAMS_DIR, HOST_PROGRAMS_ONLY, HOST_PROGRAMS_OWN, HOST_PROGRAMS_RUN, RUNTIME_FILE, Runtime, WORKER_PROGRAM,
     runtime,
 };
+use crate::resolver;
 use crate::spawn::{CONTROL, PROGRAM, WAYLAND};
 
 /// The worker's own runtime directory.
 const RUNTIME_DIR: &str = "/run/sandbox";
+/// Where the copy of `/etc/resolv.conf` is.
+const RESOLVER_DIR: &str = "/run/dux-sandbox-resolver";
 /// What a worker can put in memory through files, in bytes.
 const TMP_SIZE: &str = "67108864";
 const RUNTIME_SIZE: &str = "16777216";
@@ -637,11 +640,16 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
         "/etc/static",
         // Where `/etc/localtime` leads on NixOS.
         "/etc/zoneinfo",
+        // What a user has installed there.
+        "/etc/profiles",
         "/nix/store",
         "/gnu/store",
         "/run/current-system",
         "/run/opengl-driver",
         "/var/cache/fontconfig",
+        // Icons of the programs from Flatpak, which are links from the first to the second.
+        "/var/lib/flatpak/exports/share",
+        "/var/lib/flatpak/app",
     ] {
         mounts.read(path);
     }
@@ -666,7 +674,18 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
         }
     }
     if request.network {
-        for name in ["resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf", "services", "protocols"] {
+        let changes = resolver::Copy::of_system().map(|copy| copy.dir).filter(|dir| {
+            let is_its_own = write_paths.iter().chain(&request.home).any(|path| dir.starts_with(path));
+            is_clean(dir) && !is_its_own && writable_now.refusal(dir, dir).is_none()
+        });
+        if let Some(dir) = changes {
+            let file = Path::new(RESOLVER_DIR).join(resolver::NAME);
+            all.add([&"--ro-bind", &dir, &RESOLVER_DIR, &"--symlink", &file, &"/etc/resolv.conf"]);
+            plan.read_paths.push(RESOLVER_DIR.into());
+        } else {
+            mounts.read("/etc/resolv.conf");
+        }
+        for name in ["hosts", "nsswitch.conf", "host.conf", "gai.conf", "services", "protocols"] {
             mounts.read(Path::new("/etc").join(name));
         }
     }
@@ -693,6 +712,9 @@ fn plan_on(host: &Host, scope: Option<&Path>, request: &LaunchRequest, gpu: Opti
         ".icons",
         ".local/share/icons",
         ".nix-profile",
+        ".local/state/nix/profile",
+        ".guix-profile",
+        ".guix-home/profile",
     ] {
         mounts.read(home.join(path));
     }

@@ -13,7 +13,7 @@
 use std::collections::VecDeque;
 use std::io::{self, IoSlice, IoSliceMut};
 use std::mem::MaybeUninit;
-use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpListener, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, ToSocketAddrs};
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -121,14 +121,23 @@ fn is_public_address(address: IpAddr) -> bool {
     match address.to_canonical() {
         IpAddr::V4(address) => !v4.iter().any(|(base, bits)| in_range(address.into(), (*base).into(), *bits)),
         // Only the addresses handed out for the internet at large, 2000::/3. The rest is this machine, its local networks,
-        // multicast, and the ranges that carry an IPv4 address that was not looked at: ::/96, ::ffff:0:0:0/96 and
-        // 64:ff9b::/96. 2002::/16 and Teredo's 2001::/32 carry one as well; 2001:db8::/32 is for documents.
+        // multicast, and the ranges that carry an IPv4 address that was not looked at: ::/96 and ::ffff:0:0:0/96. 2002::/16 and Teredo's 2001::/32 carry one as well; 2001:db8::/32 is for documents.
         IpAddr::V6(_) => {
             within([0x2000, 0, 0, 0], 3)
                 && !within([0x2002, 0, 0, 0], 16)
                 && !within([0x2001, 0, 0, 0], 32)
                 && !within([0x2001, 0xdb8, 0, 0], 32)
         }
+    }
+}
+
+/// The address that is reached there: a network without IPv4 has each IPv4 address in 64:ff9b::/96 for its gateway.
+fn behind_gateway(address: IpAddr) -> IpAddr {
+    match address {
+        IpAddr::V6(v6) if in_range(address, Ipv6Addr::new(0x64, 0xff9b, 0, 0, 0, 0, 0, 0).into(), 96) => {
+            Ipv4Addr::from_bits(v6.to_bits() as u32).into()
+        }
+        _ => address,
     }
 }
 
@@ -208,6 +217,11 @@ fn addresses_of(message: &[u8]) -> Vec<(IpAddr, u8)> {
     all
 }
 
+fn is_outside(address: IpAddr, own: &[(IpAddr, u8)]) -> bool {
+    let address = behind_gateway(address);
+    is_public_address(address) && !is_nearby_address(address, own)
+}
+
 type Found = Result<VecDeque<SocketAddr>, &'static str>;
 
 /// Where a host is, all of it on the internet at large, or how to answer.
@@ -219,7 +233,7 @@ fn look_up(host: &str) -> Found {
     }
     // Every address has to be a public one: a name that also points inside is not trusted to be reached at its outside
     // address.
-    let all_public = found.iter().all(|at| is_public_address(at.ip()) && !is_nearby_address(at.ip(), &own));
+    let all_public = found.iter().all(|at| is_outside(at.ip(), &own));
     if all_public { Ok(in_turns(found)) } else { Err(FORBIDDEN) }
 }
 
@@ -921,6 +935,11 @@ mod tests {
         }
         for text in ["2a02:8108:1:2300::1", "2606:2800:220:1::1", "203.0.113.40"] {
             assert!(!is_nearby_address(address(text), &own), "{text}");
+        }
+        // Where a network has no IPv4, its gateway stands for each address of that.
+        assert!(is_outside(address("64:ff9b::93.184.215.14"), &own));
+        for text in ["64:ff9b::127.0.0.1", "64:ff9b::192.168.1.1", "64:ff9b::203.0.113.17", "64:ff9b:1::1.1.1.1"] {
+            assert!(!is_outside(address(text), &own), "{text}");
         }
         assert!(own_addresses().unwrap().contains(&(address("127.0.0.1"), 8)));
     }

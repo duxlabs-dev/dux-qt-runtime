@@ -59,6 +59,8 @@ pub enum Closed {
 pub struct Rate {
     pub bytes: usize,
     pub messages: u32,
+    /// In all of them.
+    pub values: usize,
 }
 
 pub struct Channel {
@@ -72,7 +74,10 @@ pub struct Channel {
     second: Option<Instant>,
     bytes: usize,
     messages: u32,
+    values: usize,
     reads: bool,
+    /// The other side takes nothing any more. What it said before is still to be read.
+    is_deaf: bool,
 }
 
 impl Channel {
@@ -89,7 +94,9 @@ impl Channel {
             second: None,
             bytes: 0,
             messages: 0,
+            values: 0,
             reads: true,
+            is_deaf: false,
         })
     }
 
@@ -149,6 +156,10 @@ impl Channel {
         if values > MAX_VALUES {
             return Err(Closed::Broken("a message of too many values"));
         }
+        self.values += values;
+        if self.rate.is_some_and(|rate| self.values > rate.values) {
+            return Err(Closed::Broken("too many values at once"));
+        }
         let message = parse(body).ok_or(Closed::Broken("a message that is none"))?;
         self.from += 4 + length;
         let large = self.received.capacity() > 2 * CHUNK && self.received.len() - self.from < CHUNK;
@@ -180,7 +191,7 @@ impl Channel {
         self.received.extend_from_slice(&chunk[..count]);
         let now = Instant::now();
         if self.second.is_none_or(|second| now - second >= Duration::from_secs(1)) {
-            (self.second, self.bytes, self.messages) = (Some(now), 0, 0);
+            (self.second, self.bytes, self.messages, self.values) = (Some(now), 0, 0, 0);
         }
         self.bytes += count;
         if self.rate.is_some_and(|rate| self.bytes > rate.bytes) {
@@ -193,6 +204,9 @@ impl Channel {
     /// a message that is too long, which changes nothing.
     pub fn send(&mut self, message: &Message) -> Result<bool, Closed> {
         let Some(bytes) = encode(message) else { return Ok(false) };
+        if self.is_deaf {
+            return Ok(true);
+        }
         if self.queue.len() + bytes.len() > MAX_QUEUED {
             return Err(Closed::Broken("it doesn't take what is sent to it"));
         }
@@ -211,7 +225,10 @@ impl Channel {
                     self.queue.drain(..count);
                 }
                 Err(Errno::AGAIN) => break,
-                Err(_) => return Err(Closed::Gone),
+                Err(_) => {
+                    self.is_deaf = true;
+                    self.queue.clear();
+                }
             }
         }
         if self.queue.capacity() > 2 * CHUNK && self.queue.len() < CHUNK {
@@ -407,12 +424,37 @@ mod tests {
 
     #[test]
     fn a_worker_that_sends_too_many_messages_is_cut_off() {
-        let (_reactor, mut channel, peer) = pair(Some(Rate { bytes: 1 << 20, messages: 20 }));
+        let (_reactor, mut channel, peer) = pair(Some(Rate { bytes: 1 << 20, messages: 20, values: 1000 }));
         for _ in 0..40 {
             write_blocking(&peer, &message("again")).unwrap();
         }
         let taken = (0..40).take_while(|_| matches!(channel.take(), Ok(Some(_)))).count();
         assert_eq!(taken, 20);
+    }
+
+    #[test]
+    fn a_worker_that_sends_too_many_values_is_cut_off() {
+        let (_reactor, mut channel, peer) = pair(Some(Rate { bytes: 1 << 20, messages: 100, values: 1000 }));
+        let list = Message::Json(Map::from_iter([("a".into(), Value::from(vec![0; 300]))]));
+        for _ in 0..5 {
+            write_blocking(&peer, &list).unwrap();
+        }
+        assert_eq!((0..5).take_while(|_| matches!(channel.take(), Ok(Some(_)))).count(), 3);
+    }
+
+    #[test]
+    fn what_the_other_side_said_before_it_hung_up_is_read_after_something_is_sent_to_it() {
+        let (_reactor, mut channel, peer) = pair(None);
+        for name in ["one", "two"] {
+            write_blocking(&peer, &message(name)).unwrap();
+        }
+        drop(peer);
+        for name in ["one", "two"] {
+            assert!(channel.send(&message("answer")).unwrap());
+            assert_eq!(channel.take().unwrap().unwrap().0, message(name));
+        }
+        assert_eq!(channel.queued(), 0);
+        assert!(matches!(channel.take(), Err(Closed::Gone)));
     }
 
     #[test]

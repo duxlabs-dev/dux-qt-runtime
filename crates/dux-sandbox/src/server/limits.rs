@@ -25,8 +25,14 @@ pub const LAYER_SURFACES: usize = 8;
 pub const NAMESPACE: usize = 64;
 /// Protocol objects of any kind. Each costs the shell memory, and most kinds have no other limit.
 pub const OBJECTS: usize = 4096;
+/// The numbers those may have. Some that are free wait for the worker to hear of it.
+pub const NUMBERS: usize = 4 * OBJECTS;
 /// Far above any refresh rate: a worker past it isn't waiting for its frames to be shown.
 pub const COMMITS_PER_SECOND: u32 = 1000;
+/// The same for each of many windows that are shown at once.
+pub const COMMITS_PER_SHOWN: u32 = 300;
+/// More of them than this may be shown, but have to share.
+pub const SHOWN: usize = 16;
 /// What a popup or a window of the worker's own counts for among those: the shell opens a window of its own for each.
 pub const COMMITS_PER_WINDOW: u32 = 25;
 /// What counts as one of those too, of contents the shell copies when it has shown nothing since the last it copied, or

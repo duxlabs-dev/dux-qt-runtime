@@ -267,7 +267,13 @@ impl Server {
                 self.window_gone(role);
             }
         }
-        self.seat.lose(key);
+        // While it still has its number: a key that is down would repeat for ever in a worker that hears nothing.
+        if self.seat.pointer == Some(key) {
+            self.pointer_left();
+        }
+        if self.seat.focus == Some(key) {
+            self.keyboard_left();
+        }
         let Some(surface) = self.surfaces.remove(&key) else { return };
         for id in surface.callbacks.iter().map(|(_, id)| *id).chain(surface.pending.callbacks) {
             self.forget(id);
@@ -278,7 +284,7 @@ impl Server {
     }
 
     fn commit(&mut self, key: Key) -> Done {
-        self.count(1)?;
+        self.count_frame()?;
         let attached = self.surfaces.get(&key).and_then(|surface| surface.pending.buffer).flatten();
         self.before_commit(key, attached.is_some_and(|buffer| self.buffers.contains_key(&buffer)))?;
         let live = self.is_live(key);

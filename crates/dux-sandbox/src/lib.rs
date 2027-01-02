@@ -17,6 +17,7 @@ pub mod program;
 pub mod proxy;
 pub mod reactor;
 pub mod relay;
+mod resolver;
 pub mod server;
 pub mod spawn;
 pub mod window;

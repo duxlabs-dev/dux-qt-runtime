@@ -35,9 +35,10 @@ pub fn main() -> i32 {
     if arguments.get(1).is_some_and(|argument| argument == library::ARGUMENT) {
         return library::run(&arguments[2..]);
     }
-    let tests: [(&str, fn()); 12] = [
+    let tests: [(&str, fn()); 13] = [
         ("a_worker_and_the_shell_exchange_messages_and_calls", exchange),
         ("a_plugin_reaches_only_what_it_was_given", confined),
+        ("a_plugin_on_the_network_asks_the_name_servers_of_the_host", network),
         ("a_plugin_runs_programs_of_the_shell_only_through_it", programs),
         ("a_window_of_a_plugin_is_shown_by_the_shell", window),
         ("a_plugin_has_its_windows_programs_and_calls_in_a_shell", qml::plugin),
@@ -279,6 +280,15 @@ echo done
         ["pair", "own files", "given", "wrote where it may", "made a pipe of its own", "done"]
     );
     assert_eq!(fs::read_to_string(plugin.at("shared/new")).unwrap(), "written\n");
+}
+
+/// The file is replaced when the network changes, so the worker has a copy that follows it.
+fn network() {
+    let script = "grep . /etc/resolv.conf; (echo x > /etc/resolv.conf) 2>/dev/null && echo wrote it; echo done";
+    let mut plugin = Plugin::running(script, |_, request| request.network = true);
+    let servers = fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
+    let expected: Vec<_> = servers.lines().filter(|line| !line.is_empty()).chain(["done"]).collect();
+    assert_eq!(plugin.printed(), expected);
 }
 
 fn programs() {

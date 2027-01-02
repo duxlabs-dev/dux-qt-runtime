@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
 use std::os::unix::process::ExitStatusExt;
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -16,18 +17,20 @@ use rustix::pipe::{PipeFlags, pipe_with};
 use rustix::process::{Pid, PidfdFlags, pidfd_open};
 use serde_json::{Map, Value, json};
 
-use super::hub::Link;
+use super::hub::{Link, TOO_MUCH};
 use super::outbox;
 use super::{
     Event, MAX_NAME, MAX_PENDING, MAX_PENDING_BYTES, Order, RemoteFunction, RemoteTarget, SpawnOptions, Start,
 };
 use crate::channel::{Channel, Closed, Message, Rate, Stream};
-use crate::launch::{MAX_TASKS, is_host_program, limits_enforced, plan};
+use crate::launch::{LaunchRequest, MAX_TASKS, is_host_program, limits_enforced, plan};
 use crate::process::{MAX_QUEUED, ProcessEvent, Processes, Streams};
 use crate::proxy::Proxy;
 use crate::reactor::{Interest, Key, Owner, Reactor, Scope, Timer, Watched, What};
+use crate::resolver::{Copy, Follower};
 use crate::server::{Disconnected, Server, ServerEvent, Settings};
 use crate::spawn;
+use crate::window::Gpu;
 
 // Which part of the host something belongs to.
 const MAIN: u8 = 0;
@@ -37,7 +40,7 @@ const PROCESSES: u8 = 3;
 const PROXY: u8 = 4;
 
 /// What a worker may send before it is taken to be flooding.
-const RATE: Rate = Rate { bytes: 16 << 20, messages: 4000 };
+const RATE: Rate = Rate { bytes: 16 << 20, messages: 4000, values: 256 << 10 };
 const MAX_LOG_LINE: usize = 2048;
 /// What a worker can have logged at once, and how much of that comes back each second: some 40 MB in a day. The logs are in
 /// memory on most systems, and only end with the shell.
@@ -69,12 +72,19 @@ const TURN_ORDERS: usize = 16;
 /// All it takes to start a worker, made by the one who wants it.
 pub struct Parts {
     command: Command,
+    config: Message,
+    /// What both are made from, for a worker that can write somewhere. They are made again right before it starts: another
+    /// one could change what is there until then.
+    again: Option<(LaunchRequest, Value)>,
+    /// What it can write of the host's.
+    writes: Vec<PathBuf>,
+    /// It is on the host's network.
+    network: bool,
     /// Its ends, and what it starts as.
     files: Vec<OwnedFd>,
     control: OwnedFd,
     display: OwnedFd,
     proxy: Option<OwnedFd>,
-    config: Message,
     settings: Settings,
     policy: Policy,
 }
@@ -105,6 +115,30 @@ fn message(value: Value) -> Message {
     }
 }
 
+/// Bubblewrap with its arguments, and what the worker is told at first.
+fn prepare(request: &LaunchRequest, gpu: Option<&Gpu>, context: &Value) -> Result<(Command, Message), String> {
+    let plan = plan(request, gpu.map(|gpu| &*gpu.node))?;
+    let config = message(json!({
+        "t": "config",
+        "entry": request.entry,
+        "readPaths": plan.read_paths,
+        "writePaths": plan.write_paths,
+        "fifoPaths": plan.fifo_paths,
+        "network": request.network,
+        "memoryLimit": request.memory_limit,
+        // Where no systemd scope counts its processes, the worker limits itself.
+        "taskLimit": if limits_enforced() { 0 } else { MAX_TASKS },
+        "hostProcesses": request.host_processes,
+        "hostPrograms": request.host_programs,
+        "proxy": !request.network_hosts.is_empty(),
+        "gpu": gpu.map(|gpu| gpu.device),
+        "context": context,
+    }));
+    let mut command = Command::new(plan.program);
+    command.args(plan.arguments).stdin(Stdio::null());
+    Ok((command, config))
+}
+
 impl Parts {
     /// An error if the worker can't be confined as asked.
     pub fn of(start: Start) -> Result<Self, String> {
@@ -123,7 +157,7 @@ impl Parts {
         if request.network {
             request.network_hosts.clear();
         }
-        let plan = plan(&request, gpu.as_ref().map(|gpu| &*gpu.node))?;
+        let (command, config) = prepare(&request, gpu.as_ref(), &context)?;
         let proxied = !request.network_hosts.is_empty();
 
         let pair = |what: &str| {
@@ -139,25 +173,10 @@ impl Parts {
             ours
         });
 
-        let config = message(json!({
-            "t": "config",
-            "entry": request.entry,
-            "readPaths": plan.read_paths,
-            "writePaths": plan.write_paths,
-            "fifoPaths": plan.fifo_paths,
-            "network": request.network,
-            "memoryLimit": request.memory_limit,
-            // Where no systemd scope counts its processes, the worker limits itself.
-            "taskLimit": if limits_enforced() { 0 } else { MAX_TASKS },
-            "hostProcesses": request.host_processes,
-            "hostPrograms": request.host_programs,
-            "proxy": proxied,
-            "gpu": gpu.as_ref().map(|gpu| gpu.device),
-            "context": context,
-        }));
-        let mut command = Command::new(plan.program);
-        command.args(plan.arguments).stdin(Stdio::null());
-        let layer_surfaces = request.layer_surfaces;
+        let given = request.write_paths.iter().chain(&request.home);
+        let writes: Vec<_> = given.flat_map(|path| [Some(path.clone()), path.canonicalize().ok()]).flatten().collect();
+        let again = (!writes.is_empty()).then(|| (request.clone(), context));
+        let (layer_surfaces, network) = (request.layer_surfaces, request.network);
         let settings = Settings { gpu, layer_surfaces, screens, keyboard, scale, windows_hidden };
         let policy = Policy {
             host_processes: request.host_processes,
@@ -167,7 +186,7 @@ impl Parts {
             targets_policy: 0,
             reserved: reserved_targets,
         };
-        Ok(Self { command, files, control, display, proxy, config, settings, policy })
+        Ok(Self { command, config, again, writes, network, files, control, display, proxy, settings, policy })
     }
 }
 
@@ -206,6 +225,13 @@ pub struct Session {
     policy: Policy,
     /// Bubblewrap, until it is over and nobody has to know any more.
     process: Option<(Child, Watched<OwnedFd>)>,
+    /// The first process in the sandbox, until it is over. The system ends it a moment after bubblewrap, and all others with
+    /// it before it is gone itself.
+    within: Vec<Watched<OwnedFd>>,
+    writes: Vec<PathBuf>,
+    scope: Scope,
+    /// For a worker on the host's network.
+    resolver: Option<Follower>,
     output: Option<Watched<OwnedFd>>,
     lines: Lines,
     /// When more of its output is read.
@@ -233,7 +259,11 @@ pub struct Session {
 
 impl Session {
     pub fn start(reactor: &Reactor, link: Arc<Link>, parts: Parts) -> Result<Self, String> {
-        let Parts { mut command, files, control, display, proxy, config, settings, policy } = parts;
+        let Parts { mut command, mut config, again, writes, network, files, control, display, proxy, settings, policy } =
+            parts;
+        if let Some((request, context)) = again {
+            (command, config) = prepare(&request, settings.gpu.as_ref(), &context)?;
+        }
         let scope = |part| reactor.scope(Owner { worker: link.number, part });
         let failed = |error: std::io::Error| format!("the sandbox could not be set up: {error}");
 
@@ -253,12 +283,19 @@ impl Session {
         let process = watch(&main, child).map_err(failed)?;
         link.push(Event::Started { pid }, 0);
 
+        // Without one it has the name servers of now.
+        let copy = Some(()).filter(|()| network).and_then(|()| Copy::of_system());
+        let resolver = copy.and_then(|copy| Follower::new(&main, copy).ok());
         let (soon, print_later) = (main.timer(), main.timer());
         let told = channel.send(&config);
         let mut session = Self {
             link: link.clone(),
             policy,
             process: Some(process),
+            within: Vec::new(),
+            writes,
+            resolver,
+            scope: main,
             output: Some(output),
             lines: Lines::default(),
             print_later,
@@ -290,6 +327,7 @@ impl Session {
         if std::mem::replace(&mut self.over, true) {
             return;
         }
+        self.look_within();
         // Killing bubblewrap takes the worker's pid namespace, and everything in it, with it.
         if let Some((child, _)) = &mut self.process {
             let _ = child.kill();
@@ -303,6 +341,27 @@ impl Session {
         self.channel = None;
         self.proxy = None;
         self.server = None;
+        self.resolver = None;
+    }
+
+    /// Once, and while bubblewrap is there: nobody knows them after that.
+    fn look_within(&mut self) {
+        let Some((child, _)) = self.process.as_ref().filter(|_| self.within.is_empty()) else { return };
+        let list = std::fs::read_to_string(format!("/proc/{0}/task/{0}/children", child.id())).unwrap_or_default();
+        let numbers = list.split_whitespace().filter_map(|number| Pid::from_raw(number.parse().ok()?));
+        let files = numbers.filter_map(|number| pidfd_open(number, PidfdFlags::empty()).ok());
+        self.within = files.filter_map(|file| self.scope.watch(file, Interest::READ).ok()).collect();
+    }
+
+    /// Whether something of this one may still run, and can change what the other is to be shown.
+    pub fn is_in_the_way_of(&self, other: &Parts) -> bool {
+        let runs = self.process.is_some() || !self.within.is_empty();
+        self.over
+            && runs
+            && self
+                .writes
+                .iter()
+                .any(|own| other.writes.iter().any(|path| own.starts_with(path) || path.starts_with(own)))
     }
 
     fn end_soon(&mut self, reason: String) {
@@ -315,7 +374,7 @@ impl Session {
     /// After each turn. Whether nothing is left to look after.
     pub fn settle(&mut self) -> bool {
         if self.over {
-            return self.process.is_none() && self.processes.is_empty();
+            return self.process.is_none() && self.within.is_empty() && self.processes.is_empty();
         }
         let held = self.link.is_full();
         if held != self.held {
@@ -356,6 +415,12 @@ impl Session {
                 self.end(-1, reason);
             }
             _ if self.process.as_ref().is_some_and(|(_, ended)| ended.key() == key) => self.ended(),
+            _ if self.within.iter().any(|ended| ended.key() == key) => self.within.retain(|ended| ended.key() != key),
+            _ if self.resolver.as_ref().is_some_and(|resolver| resolver.key() == key) => {
+                if self.resolver.as_ref().is_some_and(|resolver| resolver.happened().is_err()) {
+                    self.resolver = None;
+                }
+            }
             _ if key == self.print_later.key() => {
                 if self.wait_for_output().is_err() {
                     self.output = None;
@@ -504,7 +569,7 @@ impl Session {
         for _ in 0..TURN_ORDERS {
             // Looked at before each, as the shell may let go of it at any time. Told to nobody then.
             if self.link.is_over() {
-                return self.end(-1, "the sandbox doesn't keep up with the shell".into());
+                return self.end(-1, TOO_MUCH.into());
             }
             let Some(order) = self.link.next() else { return };
             if !self.over {
@@ -659,6 +724,7 @@ impl Session {
             "hello" if !self.confined => {
                 // The worker sends it before any of its QML runs. A later one changes nothing.
                 self.confined = true;
+                self.look_within();
                 if let Some((child, _)) = &self.process {
                     self.processes.set_worker(child.id());
                 }
@@ -925,17 +991,31 @@ mod tests {
 
     impl Played {
         fn new() -> Self {
+            Self::of("exec sleep 1000", &[])
+        }
+
+        fn of(script: &str, writes: &[&str]) -> Self {
+            let played = Self::waiting(script, writes);
+            assert_eq!(played.told()["t"], "config");
+            played
+        }
+
+        /// Not yet started, maybe.
+        fn waiting(script: &str, writes: &[&str]) -> Self {
             let pair = || socketpair(AddressFamily::UNIX, SocketType::STREAM, SocketFlags::CLOEXEC, None).unwrap();
             let ((control, its_control), (display, its_display)) = (pair(), pair());
-            let mut command = Command::new("sleep");
-            command.arg("1000").stdin(Stdio::null());
+            let mut command = Command::new("sh");
+            command.args(["-c", script]).stdin(Stdio::null());
             let parts = Parts {
                 command,
+                config: message(json!({ "t": "config" })),
+                again: None,
+                writes: writes.iter().map(PathBuf::from).collect(),
+                network: false,
                 files: vec![its_control.try_clone().unwrap(), its_display],
                 control,
                 display,
                 proxy: None,
-                config: message(json!({ "t": "config" })),
                 settings: Settings {
                     gpu: None,
                     layer_surfaces: false,
@@ -955,9 +1035,7 @@ mod tests {
             };
             let (wake, woken) = mpsc::sync_channel(1);
             let link = hub::add(parts, Arc::new(move || _ = wake.try_send(()))).unwrap();
-            let played = Self { link, control: its_control, woken };
-            assert_eq!(played.told()["t"], "config");
-            played
+            Self { link, control: its_control, woken }
         }
 
         fn says(&self, value: Value) {
@@ -1016,6 +1094,69 @@ mod tests {
         };
         assert_eq!((&*output, &end["id"], &end["result"]["exitCode"]), (&b"early"[..], &json!(7), &json!(0)));
         worker.until(|event| matches!(event, Event::Answered { error: None, .. }).then_some(()));
+    }
+
+    /// The new one could be shown what the old one puts in the place of a path that was looked at.
+    #[test]
+    fn a_worker_starts_when_nothing_of_the_last_one_with_its_folder_is_left() {
+        let old = Played::of("sleep 1000 & echo $$ $!; wait", &["/a", "/b"]);
+        let (first, left) = old.until(|event| {
+            let Event::Log(line) = event else { return None };
+            let (first, left) = line.split_once(' ')?;
+            Some((first.to_owned(), left.parse().ok()?))
+        });
+        drop(old);
+        let new = Played::waiting("exec sleep 1000", &["/b/within"]);
+        let end = Instant::now() + Duration::from_secs(20);
+        while std::path::Path::new("/proc").join(&first).exists() {
+            assert!(Instant::now() < end, "it still runs");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let other = Played::of("exec sleep 1000", &["/c"]);
+        other.until(|event| matches!(event, Event::Started { .. }).then_some(()));
+        assert!(new.link.take().events.is_empty());
+        rustix::process::kill_process(Pid::from_raw(left).unwrap(), rustix::process::Signal::KILL).unwrap();
+        new.until(|event| matches!(event, Event::Started { .. }).then_some(()));
+    }
+
+    #[test]
+    fn a_link_made_after_a_worker_was_asked_for_is_seen() {
+        if crate::launch::unavailable().is_some() {
+            return;
+        }
+        let base = std::env::temp_dir().canonicalize().unwrap().join(format!("dux-session-{}", std::process::id()));
+        let (own, shown) = (base.join("own"), base.join("own/a/shown"));
+        for dir in [&shown, &base.join("other/shown")] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(base.join("shell.qml"), "").unwrap();
+        let request = LaunchRequest {
+            entry: base.join("shell.qml"),
+            write_paths: vec![own.clone()],
+            read_paths: vec![shown],
+            ..LaunchRequest::default()
+        };
+        let start = Start {
+            request,
+            context: json!({}),
+            gpu: None,
+            screens: Vec::new(),
+            keyboard: None,
+            scale: 1.,
+            windows_hidden: false,
+            ipc_targets: false,
+            reserved_targets: Vec::new(),
+        };
+        let parts = Parts::of(start).unwrap();
+        std::fs::rename(own.join("a"), own.join("b")).unwrap();
+        std::os::unix::fs::symlink(base.join("other"), own.join("a")).unwrap();
+        let (wake, woken) = mpsc::sync_channel(1);
+        let link = hub::add(parts, Arc::new(move || _ = wake.try_send(()))).unwrap();
+        woken.recv_timeout(Duration::from_secs(20)).unwrap();
+        let events = link.take().events;
+        assert!(matches!(&events[..], [Event::Ended { error, .. }] if error.contains("link")), "{events:?}");
+        link.let_go();
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

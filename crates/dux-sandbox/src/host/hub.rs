@@ -12,6 +12,7 @@ use crate::window::{Input, WindowOrder};
 
 /// Orders nobody has done yet, which is never more than a few.
 const MAX_ORDERS: usize = 16 << 10;
+pub const TOO_MUCH: &str = "the sandbox doesn't keep up with the shell";
 
 /// What other threads have to say to this one.
 struct Door {
@@ -179,16 +180,18 @@ fn run() {
         lock(&DOOR).teller = Some(listener.teller());
         (reactor, listener)
     });
-    let result = result.and_then(|(mut reactor, listener)| look_after(&mut reactor, &listener, &mut sessions));
+    let mut waiting = Vec::new();
+    let result =
+        result.and_then(|(mut reactor, listener)| look_after(&mut reactor, &listener, &mut sessions, &mut waiting));
     // Without a way to wait for anything there can be no workers.
     let Err(error) = result else { return };
     let mut door = lock(&DOOR);
     door.close();
-    let new = std::mem::take(&mut door.new);
+    waiting.append(&mut door.new);
     drop(door);
     let error = format!("the sandbox stopped working: {error}");
-    new.iter().for_each(|(link, _)| link.fail(error.clone()));
-    // None waits for the one before it to be over.
+    waiting.iter().for_each(|(link, _)| link.fail(error.clone()));
+    // No worker waits for the one before it to be over.
     sessions.values_mut().for_each(|session| session.end(-1, error.clone()));
 }
 
@@ -197,31 +200,39 @@ fn look_after(
     reactor: &mut Reactor,
     listener: &Listener,
     sessions: &mut BTreeMap<u32, Session>,
+    waiting: &mut Vec<(Arc<Link>, Parts)>,
 ) -> std::io::Result<()> {
     loop {
         let mut door = lock(&DOOR);
-        let new = std::mem::take(&mut door.new);
-        if new.is_empty() && sessions.is_empty() {
+        waiting.append(&mut door.new);
+        if waiting.is_empty() && sessions.is_empty() {
             door.close();
             return Ok(());
         }
         let told = std::mem::take(&mut door.told);
         drop(door);
-        for (link, parts) in new {
+        // First, as one that is to end can be in the way of a new one.
+        for number in told {
+            turn(sessions, number, Session::orders);
+        }
+        let is_held_up = |parts: &Parts| sessions.values().any(|session| session.is_in_the_way_of(parts));
+        let can_go = |(link, parts): &mut (Arc<Link>, Parts)| link.is_over() || !is_held_up(parts);
+        for (link, parts) in waiting.extract_if(.., can_go).collect::<Vec<_>>() {
             let number = link.number;
             if link.is_over() {
+                // Heard only if the shell still has it, and has asked too much of it meanwhile.
+                link.fail(TOO_MUCH.into());
                 continue;
             }
             match catch_unwind(AssertUnwindSafe(|| Session::start(reactor, link.clone(), parts))) {
                 Ok(Ok(session)) => {
                     sessions.insert(number, session);
+                    // It may have been told of some already.
+                    turn(sessions, number, Session::orders);
                 }
                 Ok(Err(error)) => link.fail(error),
                 Err(_) => link.fail("an error in the sandbox".into()),
             }
-        }
-        for number in told {
-            turn(sessions, number, Session::orders);
         }
         if sessions.is_empty() {
             continue;

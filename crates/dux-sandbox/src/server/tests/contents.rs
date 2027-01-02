@@ -166,7 +166,7 @@ fn a_buffer_outside_of_its_memory_is_refused() {
 #[test]
 fn a_worker_over_a_limit_is_disconnected() {
     let busy = "committing faster than frames can be shown";
-    let cases: [(&str, &dyn Fn(&mut Peer, &Shell)); 11] = [
+    let cases: [(&str, &dyn Fn(&mut Peer, &Shell)); 12] = [
         ("buffer size out of range", &|peer, shell| {
             let file = memory(4, 0);
             peer.buffer(shell, limits::BUFFER_AXIS + 1, 4, &file);
@@ -195,6 +195,13 @@ fn a_worker_over_a_limit_is_disconnected() {
             let seat = peer.bind("wl_seat", 9);
             for _ in 0..limits::OBJECTS / 100 + 1 {
                 (0..100).for_each(|_| _ = peer.make(seat, wl_seat::REQ_GET_POINTER_OPCODE, &[]));
+                peer.sync();
+            }
+        }),
+        ("not a number for a new object", &|peer, _| {
+            // Each is over at once, but never given again.
+            for _ in 0..limits::NUMBERS / 100 + 1 {
+                (0..100).for_each(|_| _ = peer.make(1, wl_display::REQ_SYNC_OPCODE, &[]));
                 peer.sync();
             }
         }),

@@ -200,6 +200,8 @@ fn sealed(name: &str, bytes: &[u8]) -> Option<OwnedFd> {
     Some(file)
 }
 
+const TOO_FAST: &str = "committing faster than frames can be shown";
+
 pub struct Server {
     scope: Scope,
     socket: Watched<OwnedFd>,
@@ -219,6 +221,9 @@ pub struct Server {
     second: u64,
     /// In that second, and what counts as some.
     commits: u32,
+    frames: u32,
+    /// The most windows that were shown at once in this second.
+    shown: u32,
     memory: Held,
     /// Of its buffers.
     files: Held,
@@ -269,6 +274,8 @@ impl Server {
             serial: 0,
             second: 0,
             commits: 0,
+            frames: 0,
+            shown: 0,
             memory: Held::default(),
             files: Held::default(),
             regions: BTreeMap::new(),
@@ -436,15 +443,32 @@ impl Server {
         self.serial
     }
 
-    /// Counts a commit, or what costs the shell as much as some.
-    fn count(&mut self, commits: u32) -> Done {
+    fn count_from_now(&mut self) {
         let second = u64::from(time() / 1000);
         if second != self.second {
-            (self.second, self.commits) = (second, 0);
+            (self.second, self.commits, self.frames, self.shown) = (second, 0, 0, 0);
         }
+    }
+
+    /// Counts a commit by itself. Each window can have one for every frame of its screen.
+    fn count_frame(&mut self) -> Done {
+        self.count_from_now();
+        self.frames += 1;
+        let shown = self.surfaces.values().filter(|surface| surface.shows).count().min(limits::SHOWN);
+        // One that is gone by now had its frames as well.
+        self.shown = self.shown.max(shown as u32);
+        if self.frames > limits::COMMITS_PER_SECOND.max(limits::COMMITS_PER_SHOWN * self.shown) {
+            return Err(Fault::Limit(TOO_FAST));
+        }
+        Ok(())
+    }
+
+    /// Counts what costs the shell as much as some commits.
+    fn count(&mut self, commits: u32) -> Done {
+        self.count_from_now();
         self.commits = self.commits.saturating_add(commits);
         if self.commits > limits::COMMITS_PER_SECOND {
-            return Err(Fault::Limit("committing faster than frames can be shown"));
+            return Err(Fault::Limit(TOO_FAST));
         }
         Ok(())
     }

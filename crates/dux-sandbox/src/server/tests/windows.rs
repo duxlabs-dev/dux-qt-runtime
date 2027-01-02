@@ -446,6 +446,8 @@ fn input_goes_to_the_surface_that_has_it_and_to_none_that_is_gone() {
     // Gone with the keyboard and a key held.
     peer.send(window.surface, wl_surface::REQ_DESTROY_OPCODE, &[]);
     peer.sync();
+    // Without it the key would repeat for ever.
+    assert_eq!(peer.take(keyboard, wl_keyboard::EVT_LEAVE_OPCODE)[0].word(1), window.surface);
     for input in [key(30, false), Input::KeyboardLeave, Input::PointerEnter(1.0, 1.0)] {
         peer.order(WindowOrder::Input { surface, input });
     }
