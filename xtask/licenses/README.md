@@ -1,7 +1,7 @@
 Cargo archives can omit the repository licence. These are the exceptions used by
 `xtask notices`. Check them when updating the corresponding packages.
 
-- Rune and procwatch share the Rune root LICENSE at 1f4754c25b.
+- Rune and procwatch share the Rune root LICENSE at beb8cb3be6.
 - Oxc uses the root LICENSE at d9483516f8.
 - objc2's LICENSE.md at d7d2fa23ce describes the choices. Include the MIT terms
   with attribution from the crate manifests.

@@ -19,8 +19,8 @@
         src = self;
         cargoLock = {
           lockFile = ./Cargo.lock;
-          # Of rev 1f4754c25ba25e19569f7c0a393c40ce1882b342. A test in xtask compares it with Cargo.lock.
-          outputHashes."rune-core-0.0.1" = "sha256-a1QIHipj7DU6RUMAJCyNEj37xfmPY953nW2sqP1SjSY=";
+          # Of rev beb8cb3be6710e271507efa19dd111f0c9cb636f. A test in xtask compares it with Cargo.lock.
+          outputHashes."rune-core-0.0.1" = "sha256-vC9r/vsCHLmiv+F2eLW0iqDJ8v8OO/zZJb7SYoXbbJA=";
         };
         cargoBuildFlags = [ "-p" "dux-qt-runtime" ];
         nativeBuildInputs = [ pkgs.makeWrapper pkgs.patchelf ];

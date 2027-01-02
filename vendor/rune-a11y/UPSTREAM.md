@@ -1,7 +1,7 @@
 # Rune accessibility on Linux and macOS
 
 Copied from `crates/rune-a11y` in anomalyco/rune at
-`1f4754c25ba25e19569f7c0a393c40ce1882b342`. Keep the upstream MIT
+`beb8cb3be6710e271507efa19dd111f0c9cb636f`. Keep the upstream MIT
 [license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 The bridges depend on private tree snapshots, filtering and text navigation.
