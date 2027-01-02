@@ -926,6 +926,32 @@ impl<'a> HostCtx<'a> {
         Some(Pinned(Rc::new(Pin { root, object, host, queue })))
     }
 
+    /// Has `pinned` hold another array or plain object from now on, as if it were dropped for another pin. Only if nobody
+    /// shares it and it holds no object of a [`HostClass`](crate::HostClass), and `false` otherwise.
+    pub fn repin(&mut self, pinned: &mut Pinned, value: Val<'a>) -> bool {
+        use crate::object::Kind;
+        let (Value::Obj(id), Some(pin)) = (value.v(), Rc::get_mut(&mut pinned.0)) else { return false };
+        let vm = self.vm_mut();
+        if pin.host
+            || pin.object.is_none()
+            || !matches!(vm.heap[id as usize].kind, Kind::Array(_) | Kind::Ordinary)
+            || vm.gc_is_doomed(value.v())
+        {
+            return false;
+        }
+        if vm.heap.marking {
+            vm.gc_shade_value(value.v());
+        }
+        let Some(live) = vm.live.as_deref_mut() else { return false };
+        let is_held = live.get(pin.root).is_some();
+        if is_held {
+            live.pinned[pin.root.slot as usize].val = Slot::pack(value.v());
+            live.roots_removed = true;
+            pin.object = Some(id);
+        }
+        is_held
+    }
+
     /// Keeps `value` as long as `by` is reachable, where both may lead to each other, or for good without `by`. It ends
     /// with what this gives: `None` unless both are objects.
     pub fn keep_while(&mut self, by: Option<Val<'a>>, value: Val<'a>) -> Option<Hold> {

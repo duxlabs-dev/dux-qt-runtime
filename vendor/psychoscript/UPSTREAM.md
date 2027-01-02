@@ -355,6 +355,7 @@ Changes in this copy are listed here.
 - The short loop reads and writes properties of host objects itself, and reads them by index. It also enters and leaves
   functions with types whose arguments fit as they are (`takes_as_is`), calls methods of a host class
   (`call_class_method`) and writes names of a scope (`write_scope_top`).
+- `HostCtx::repin` has a pin hold another value, for a host that stores one script object after the other.
 - `for (const x of list)` over a list of the host makes no result objects, as with an array.
 - `Val` holds its value packed in a word, so that it is passed in registers.
 - Patterns of characters and classes in a row are matched in ASCII text by `src/builtins/regexp_simple.rs`. `replace`

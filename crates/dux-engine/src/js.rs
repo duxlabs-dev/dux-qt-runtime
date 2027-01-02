@@ -25,7 +25,7 @@ use crate::link::{Doc, WeakDoc};
 use crate::object::{Handler, Obj, WeakObj};
 use crate::suspend::Ran;
 use crate::texts::{self, Texts};
-use crate::types::{Ends, Member, MethodInfo, ObjTy, PropTy, SigId, Slot, Ty, Type, flag};
+use crate::types::{Ends, Kept, Member, MethodInfo, ObjTy, PropTy, SigId, Slot, Ty, Type, flag};
 use crate::value::{Items, ObjList, TypeValue, Value};
 use crate::valuetype;
 
@@ -2781,8 +2781,16 @@ impl Js {
             ctx.keep_names();
             return Ok(());
         }
-        let mut v = self.from_js(ctx, given);
         let brief = o.ty().brief(slot);
+        let held = |v: &mut Value| if let Value::Js(r) = v { ctx.repin(&mut r.pin, given) } else { false };
+        if brief.kind == Kept::Var
+            && given.as_f64().is_none()
+            && o.is_open(slot, brief)
+            && o.edit_unheard(slot, brief, held)
+        {
+            return Ok(());
+        }
+        let mut v = self.from_js(ctx, given);
         if o.is_open(slot, brief) {
             v = match o.takes(slot, brief, v) {
                 Ok(v) => {

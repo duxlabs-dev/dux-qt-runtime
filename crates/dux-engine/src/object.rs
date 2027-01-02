@@ -2713,6 +2713,15 @@ impl Obj {
         self.replace_unheard(slot, brief, brief.takes(value)?)
     }
 
+    /// The same where the value that is there can be made the other one.
+    pub(crate) fn edit_unheard(&self, slot: Slot, brief: Brief, f: impl FnOnce(&mut Value) -> bool) -> bool {
+        let edited = self.is_unheard(slot, brief) && self.0.value_mut(slot).is_some_and(|mut v| f(&mut v));
+        if edited {
+            self.invalidate_shared(slot);
+        }
+        edited
+    }
+
     /// The same for an [open](Self::is_open) property and a value of its type.
     #[inline]
     pub(crate) fn replace_unheard(&self, slot: Slot, brief: Brief, value: Value) -> Result<(), Value> {
